@@ -3,9 +3,10 @@
 > **For agentic workers:** read `CLAUDE.md` first. Task-by-task, red/green tests, self
 > review, then independent agent review. Root owns dispatch, file leases, integration
 > and merges under rulings 20/35/64. Steps use checkbox syntax. **Status as of
-> 2026-11-30:** the permitted core and adapters are integrated at `750e7bb`.
-> M4 B is merged. Claims RED tests and implementation await the M5 B
-> documentation contract merge under R14 and root's dispatch.
+> 2026-11-30:** M4 B (#34, `ad110cc`) and the R14 documentation contract
+> (#35, `b5e95da`) are merged. Root integrated claims export, positive
+> claims import and R89 history presentation through `c40967e`. See the
+> checkpoint below for focused evidence and remaining gates.
 
 **Goal:** Export selected meetings to a validated `.here.zip` and import such packages
 into any library root without losing identity, timing, citations or audio integrity,
@@ -131,14 +132,15 @@ or changes the full-suite, privacy, p95/heartbeat or milestone acceptance gates.
 ## Claims and answers handoff
 
 This delta extends the coordination map at
-`c643b1e:docs/development/M5_B_POST_M3_PREP.md`. On `750e7bb`, export writes
-empty `answer_ids` and `omitted`, and import rejects inventories with answers.
+`c643b1e:docs/development/M5_B_POST_M3_PREP.md`. The preparatory baseline
+`750e7bb` wrote empty `answer_ids` and `omitted` and rejected answer imports.
 PR #34 merged at `ad110ccf8424bce9fceca25b518ab3388c738999` with the same tree
 as its reviewed head. The [SPEC](M5_PORTABILITY_SPEC.md#answers-and-claims-handoff)
-pins the accepted source and Windows runs. After the M5 B documentation
-contract merges under R14, root dispatches claims RED and implementation
-with exclusive file leases. At that point disjoint work may proceed alongside
-M5 A. Final validation of root composition requires the M5 A handoff.
+pins the accepted source and Windows runs. PR #35 merged the M5 B
+documentation contract under R14 at `b5e95dadd8bd97404e222bfe8eb8bf67035f9fe0`.
+Root then dispatched claims RED and implementation under exclusive file leases.
+Disjoint work may proceed alongside M5 A under CLAUDE §11. Final validation of
+root composition requires the M5 A handoff.
 
 - **Export projection.** M4 B confirms store semantics. M5 B maps durable
   rows to the existing format-1 manifest and answer path in the already-open
@@ -164,11 +166,12 @@ M5 A. Final validation of root composition requires the M5 A handoff.
   their local representation and history state, using the existing schema
   if it can represent that distinction.
 - **Publication and recovery.** M4 B owns the three tables, commit guard and
-  R51 purge. M5 B owns placement in the existing import flow. Agree on the
-  commit and replay boundary after all dependencies are durable (inserted or
-  unchanged), including partial meeting publication, cancellation, crash,
-  retry and catalog loss. Any local evidence added for answer recovery needs
-  a suppression-safe lifecycle and purge contract.
+  R51 purge. M5 B owns placement in the existing import flow. The
+  commit boundary follows durable publication of all dependencies (inserted or
+  unchanged). Under R92, total catalog loss reconstructs meetings from managed
+  receipts. Eligible answers are restored only by explicit reimport of the ZIP,
+  subject to current dependency and suppression checks. Local recovery uses
+  the existing database for answer data, with no separate durable copy.
 - **Root composition.** M5 A owns the configured root, quiescence and verified
   migration. Compose `MemoryService`, `AnswerStore` and `PortabilityService`
   on that root. R86 keeps preferences in `%LOCALAPPDATA%\here\settings.json`.
@@ -179,6 +182,87 @@ Root coordinates shared-file leases and future evidence. Verify R68 before
 loading full JSON on import and before publishing export. Count answer JSON
 and the manifest against the 32 MiB budget and retain the 8 MiB manifest,
 10,000 entries, 20 GiB and 100:1 limits.
+
+### Local Windows checkpoint — 2026-11-30
+
+The RED and GREEN runs, reviews and receipts below belong to the M5 B
+workstream `codex/m5-b-post-m3-integration` at checkpoint `e8d4ed5`.
+Experimental RED attempts ran in their original worktrees at the exact commits
+listed below. These historical results provide evidence for those B checkpoints.
+Verification on `main` and the final A+B gates require their own runs.
+
+Level 2 evidence covers only the synthetic Windows focuses on the exact commits
+listed here. Export RED `4aaf3b2` recorded two expected failures for empty
+`answer_ids` and `omitted`. Import RED `b3715d9` recorded two expected
+failures because answer import was unavailable. Neither RED had harness errors.
+Receipts are `m5-b-claims-export-t1-red-4aaf3b2.xml` and
+`m5-b-claims-import-t2-red-b3715d9.xml`.
+
+| Head | Focus and result | JUnit receipt |
+|---|---|---|
+| `9665a79` | Export 2/2 and 10/10 CLI, Qt, Markdown and playback controls. `m5_claims_export_t1_review_sol` gave a static GO on the exact head. | `m5-b-claims-export-t1-green-9665a79.xml`, `m5-b-claims-export-integration-9665a79.xml` |
+| `6d9e238` | Positive import and idempotent reimport 2/2, plus a CLI control for a package without answers 1/1. `m5_claims_import_t2_review_sol` gave GO to measure the two positive cases. T2 acceptance remains open. | `m5-b-claims-import-t2-green-6d9e238.xml`, `m5-b-claims-import-compat-6d9e238.xml` |
+| `dbd7943` | Qt history RED had one expected failure because the selector and body omitted the original question. | `m5-b-portable-history-red-dbd7943.xml` |
+| `ded4aa2` | `m5_portable_history_r89_review_sol` gave a static GO. Three native controls passed. The test clicked the imported citation without first scrolling it into view, and the callback did not fire. | `m5-b-portable-history-green-ded4aa2.xml` |
+| `c40967e` | 4/4 passed in 7.621 s with identical product code. The callback fired after the test scrolled the citation into view and clicked it. The focus covers the original question in the selector and body as plain text, citation activation and native history controls. | `m5-b-portable-history-scroll-c40967e.xml` |
+| `bc62b96` | Partial report RED recorded two expected failures after meeting commits in 5.784 s, with zero harness errors. | `m5-b-claims-partial-report-red-bc62b96.xml` |
+| `6669688` | 2/2 in 5.823 s. A storage failure or cancellation during answer publication rolls back the answer transaction and preserves committed meetings and their outcomes. The core `ImportReport.answer_publication` distinguishes `failed` from `cancelled`. Reviewed by `m5_claims_partial_report_t2_review_sol`. | `m5-b-claims-partial-report-green-6669688.xml` |
+| `9a14311` | 2/2 in 6.216 s. Test-only controls of behavior already present in `6669688`, reviewed by `m5_portable_answer_lifecycle_review_sol`. Under R83, a fresh equivalent query creates a local answer and later cache lookups reuse that local answer. The imported answer remains consultable. Under R51 and R85, deletion of an uncited dependency leaves `answers`, `claims` and `claim_citations` empty in the test catalog. The inventory is stored in `answers.source_inventory_json`. Passive citations to surviving meetings still resolve. | `m5-b-portable-answer-lifecycle-9a14311.xml` |
+| `7088af6591aaf2fdd021f7f5e9ae01f969c129df` | R92 2/2 in 8.986 s with zero failures, errors or skips. Synthetic catalog loss via the test rebuild helper restores meetings from receipts. Explicit ZIP reimport restores an eligible answer outside the cache. Rebuilt suppression keeps a deleted uncited dependency and its answer out. Independently reviewed by `m5_portable_answer_recovery_review_sol`. | `m5-b-portable-answer-recovery-r92-7088af6.xml` |
+| `fa12620e7f17122be13e961880c1becdc973b428` | 1/1 in 10.163 s with zero failures, errors, skips or residual processes. The test terminated and reaped its own importer child after durable meeting publication while the answer transaction was still open. Reopening the same catalog preserves meetings and textual citation evidence, and reconciliation clears the import staging. No partial answer, claim or citation rows survive. Explicit ZIP reimport restores one consultable answer outside the cache, and repeating it adds no duplicates. Tested tree `3905afd09f41b7e63e183a5654dbe6c776187f5a`, with static review by `m5_portable_answers_crash_review_sol`. | `m5-b-portable-answers-crash-fa12620.xml` |
+
+R89 carries the recorded question with eligible answers after full R85 closure,
+including uncited sources. Qt displays it for consultation with verified citations.
+A fresh query still requires explicit user action.
+
+CLI and Qt still need to expose partial answer publication while preserving the
+meeting report. The R92 focus used synthetic total catalog loss. The real-process
+focus verified the interruption before the answer commit with the same catalog.
+The remaining crash windows and rebuild checks at receipt and group-proof
+boundaries are pending.
+
+### Pending A+B handoff
+
+Apply the [configured root and relocation contract](M5_PORTABILITY_SPEC.md#configured-root-and-relocation-handoff).
+A owns admission, composition and relocation. B owns portable job lifetimes,
+export recovery and citation provenance. The existing `RootAdmission`,
+`_recover_exports_locked` and R50 catalog lock are audit references. Repin the
+actual cutover seam, lock and shared-file ownership against A's reviewed and merged
+head. Root coordinates the reanchor of this delta and R92 (`d1f4cda`) onto
+post-A `main`, the R14 documentation PR, ownership, evidence and gates.
+
+In the composed root, measure admission for ZIP export, import and Markdown
+export across cancellation and cleanup. For pending `.exports` registrations,
+confirm B recovers proven temporaries under A's single catalog lock, and check
+that an unresolved registration blocks before copying or activation while
+preserving the current root, settings and published ZIP. Fixture `962369e`
+is separate and may supply synthetic inputs after handoff.
+
+For the transfer check, reuse `make_cross_group_sessions` from
+`tests/fixtures/m5_portability_cross_group.py` and its original-to-retry sequence.
+Reuse only the M5 A transfer fixture's temporary roots and settings anchor setup.
+Start the transfer source root with an empty catalog. Export normally with
+`include_audio=False`, import into that source root, then move to the second root.
+Compare meeting and revision IDs, exact audio links, size and digest metadata,
+the `missing` state and textual timing. Verify the WAV remains absent. Use the
+same fixture with audio included to check local citation authority after the move.
+Verify that playback uses the group's canonical relative WAV under the active
+root, proves exact meeting, revision, asset and ordinal membership using A's
+verified relocation authority, and leaves the retained origin unopened.
+The existing focused runs did not exercise this transfer.
+
+Milestone [criterion 5](../MILESTONE_5_PLAN.md#criterios-verificables-de-terminado)
+requires one integrated canary through the real A+B composition. Run
+synthetic recording, search, an explicit question, export and deletion with
+canary phrases in the transcript, titles, participant names and question. Verify every
+retained log contains none of those phrases and rotation retains at most
+three files with the 10 MiB per-file limit. Criterion 13 separately checks
+the R88/R91 deletion and retained-root canary. Both the composed criterion 5
+run and the full Windows suite, CI and package gates remain pending.
+The prepared canary fixture at `3cbcb04a1c4762283263d95679e3de7d221ecfc6`
+on `codex/m5-privacy-canary-fixture` has independent static approval.
+It still needs reanchoring and its first runtime run on the integrated A+B
+candidate.
 
 ## Review focus
 
