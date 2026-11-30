@@ -1,0 +1,295 @@
+"""Exercise the provider and publication boundary using intercepted SDK requests."""
+
+from __future__ import annotations
+
+import json
+from contextlib import closing
+from dataclasses import replace
+from threading import Event
+
+import httpx
+import pytest
+from fixtures.intelligence_provider_payloads import (
+    CROSS_MEETING_RESPONSE,
+    REJECTED_RESPONSES,
+)
+from openai import OpenAI
+from test_intelligence_verifier import evidence
+from test_memory_search import _Factory, _identity, _open_catalog, _publish
+from test_memory_search_guarded import _record
+
+from here.intelligence import models
+from here.config.settings import ProviderConfigurationError
+from here.intelligence.retrieval import Retriever
+from here.memory.search import SearchService
+
+MODEL = "gpt-synthetic-mock"
+QUESTION = "What did the two meetings confirm?"
+
+
+class SnapshotSearch:
+    def __init__(self, snapshot):
+        self.snapshot = snapshot
+        self.queries = []
+        self.revalidations = []
+        self.valid = True
+        self.reading = False
+
+    def evidence_snapshot(self, query):
+        self.queries.append(query)
+        self.reading = True
+        try:
+            return replace(self.snapshot, query=query)
+        finally:
+            self.reading = False
+
+    def revalidate_evidence(self, snapshot):
+        assert not self.reading
+        self.revalidations.append(snapshot)
+        return self.valid and snapshot.blocks == self.snapshot.blocks
+
+
+def response_body(payload):
+    return {
+        "id": "resp_synthetic",
+        "object": "response",
+        "created_at": 0,
+        "model": MODEL,
+        "status": "completed",
+        "output": [{
+            "id": "msg_synthetic",
+            "type": "message",
+            "role": "assistant",
+            "status": "completed",
+            "content": [{
+                "type": "output_text",
+                "annotations": [],
+                "text": json.dumps(payload, ensure_ascii=False),
+            }],
+        }],
+    }
+
+
+@pytest.fixture
+def provider_harness(monkeypatch):
+    from here.intelligence import providers
+    from here.intelligence.service import IntelligenceService
+
+    def build(snapshot, on_request, *, search=None):
+        if search is None:
+            search = SnapshotSearch(snapshot)
+        requests = []
+        cancellation = Event()
+
+        def handle(request):
+            assert not getattr(search, "reading", False)
+            assert request.method == "POST"
+            assert request.url.path == "/v1/responses"
+            body = json.loads(request.content)
+            requests.append(body)
+            result = on_request(search, cancellation, len(requests))
+            return result if isinstance(result, httpx.Response) else httpx.Response(
+                200, json=response_body(result),
+            )
+
+        client = OpenAI(
+            api_key="sk-synthetic-test",
+            base_url="https://provider.invalid/v1",
+            http_client=httpx.Client(transport=httpx.MockTransport(handle)),
+        )
+        monkeypatch.setattr(providers, "build_client", lambda: client)
+        # Explicit configuration keeps tests independent of the model ruling.
+        monkeypatch.setattr(providers, "require_provider_key", lambda: "sk-synthetic-test")
+        provider = providers.OpenAIProvider(model=MODEL)
+        service = IntelligenceService(Retriever(search), provider=provider)
+        question = models.QuestionRequest(
+            QUESTION,
+            meeting_ids=snapshot.query.meeting_ids,
+            mode="provider",
+            budget=models.Budget(output_tokens=321),
+        )
+        return service, question, cancellation, search, requests, client
+
+    return build
+
+
+def test_mock_transport_uses_strict_schema_bounds_and_revalidates_exact_snapshot(provider_harness):
+    blocks, snapshot = evidence()
+    service, question, cancel, search, requests, client = provider_harness(
+        snapshot, lambda *_: CROSS_MEETING_RESPONSE,
+    )
+    with client:
+        answer = service.ask(question, cancel)
+    assert answer.mode == "provider"
+    assert answer.model == MODEL
+    assert answer.coverage == models.Coverage(segments=2, meetings=2)
+    assert answer.claims[0].kind == "synthesis"
+    assert tuple(c.meeting_id for c in answer.claims[0].citations) == question.meeting_ids
+    assert len(search.revalidations) == 1
+    assert search.revalidations[0].blocks == snapshot.blocks
+    assert search.queries[0].meeting_ids == question.meeting_ids
+    assert not search.queries[0].whole_library
+
+    body, = requests
+    assert body["model"] == MODEL
+    assert body["store"] is False
+    assert body["max_output_tokens"] == 321
+    assert not body.get("tools")
+    response_format = body["text"]["format"]
+    assert response_format["type"] == "json_schema"
+    assert response_format["strict"] is True
+    schema = response_format["schema"]
+    assert schema["additionalProperties"] is False
+    assert set(schema["required"]) == {"claims", "extractions"}
+    claim_schema = schema["properties"]["claims"]["items"]
+    if "$ref" in claim_schema:
+        claim_schema = schema["$defs"][claim_schema["$ref"].rsplit("/", 1)[-1]]
+    assert claim_schema["additionalProperties"] is False
+    assert set(claim_schema["properties"]) == {
+        "kind", "text", "evidence_ids", "quotes", "uncertainty",
+    }
+    wire = json.dumps(body, ensure_ascii=False)
+    for block in blocks:
+        assert block.meeting_id in wire
+        assert block.revision_id in wire
+        assert block.segment_id in wire
+
+
+def test_no_evidence_abstains_without_transport(provider_harness):
+    _, snapshot = evidence()
+    service, question, cancel, _, requests, client = provider_harness(
+        replace(snapshot, blocks=()), lambda *_: pytest.fail("unexpected provider request"),
+    )
+    with client:
+        answer = service.ask(question, cancel)
+    assert answer.status == "insufficient_evidence"
+    assert not answer.claims
+    assert not requests
+
+
+@pytest.mark.parametrize("valid_repair", [True, False])
+def test_exactly_one_repair_with_same_evidence(provider_harness, valid_repair):
+    _, snapshot = evidence()
+
+    def reply(search, cancellation, request_no):
+        if request_no == 2 and valid_repair:
+            return CROSS_MEETING_RESPONSE
+        return REJECTED_RESPONSES["unknown_evidence_id"]
+
+    service, question, cancel, search, requests, client = provider_harness(snapshot, reply)
+    with client:
+        if valid_repair:
+            assert service.ask(question, cancel).claims
+        else:
+            with pytest.raises(models.VerificationFailed):
+                service.ask(question, cancel)
+    assert len(requests) == 2
+    assert requests[0]["text"] == requests[1]["text"]
+    assert requests[0]["max_output_tokens"] == requests[1]["max_output_tokens"]
+    assert requests[0] != requests[1]
+    assert len(search.queries) == 1
+    assert len(search.revalidations) == int(valid_repair)
+
+
+def test_fresh_guard_failure_prevents_publication_without_further_request(provider_harness):
+    _, snapshot = evidence()
+
+    def reply(search, cancellation, request_no):
+        search.valid = False
+        return CROSS_MEETING_RESPONSE
+
+    service, question, cancel, search, requests, client = provider_harness(snapshot, reply)
+    with client, pytest.raises(models.VerificationFailed):
+        service.ask(question, cancel)
+    assert len(requests) == 1
+    assert len(search.revalidations) == 1
+    assert search.revalidations[0].blocks == snapshot.blocks
+
+
+@pytest.mark.parametrize("when", ["before", "after"])
+def test_cancel_never_publishes_provider_claims(provider_harness, when):
+    _, snapshot = evidence()
+
+    def reply(search, cancellation, request_no):
+        cancellation.set()
+        return CROSS_MEETING_RESPONSE
+
+    service, question, cancel, _, requests, client = provider_harness(snapshot, reply)
+    if when == "before":
+        cancel.set()
+    with client:
+        answer = service.ask(question, cancel)
+    assert answer.status == "cancelled"
+    assert not answer.claims
+    assert len(requests) == int(when == "after")
+
+
+def test_provider_is_explicit_and_missing_key_precedes_client_creation(monkeypatch):
+    from here.intelligence import providers
+    from here.intelligence.service import IntelligenceService
+
+    _, snapshot = evidence()
+    search = SnapshotSearch(snapshot)
+
+    def unavailable():
+        raise ProviderConfigurationError("synthetic missing credential")
+
+    def prohibit_client():
+        pytest.fail("missing credential must prevent client construction")
+
+    monkeypatch.setattr(providers, "require_provider_key", unavailable)
+    monkeypatch.setattr(providers, "build_client", prohibit_client)
+    service = IntelligenceService(Retriever(search), provider=providers.OpenAIProvider(model=MODEL))
+    question = models.QuestionRequest(QUESTION, meeting_ids=snapshot.query.meeting_ids)
+    assert service.ask(question, Event()).mode == "local"
+    with pytest.raises(models.ProviderUnavailable):
+        service.ask(replace(question, mode="provider"), Event())
+
+
+def test_transport_failure_is_redacted_and_does_not_retry(provider_harness):
+    _, snapshot = evidence()
+    sentinel = "SYNTHETIC_PRIVATE_SERVER_DETAIL"
+    service, question, cancel, _, requests, client = provider_harness(
+        snapshot,
+        lambda *_: httpx.Response(503, json={"error": {"message": sentinel}}),
+    )
+    with client, pytest.raises(models.ProviderUnavailable) as failure:
+        service.ask(question, cancel)
+    assert sentinel not in str(failure.value)
+    assert len(requests) == 1
+
+def test_real_guard_reopens_after_provider_and_rejects_pending_meeting(
+    tmp_path, provider_harness,
+):
+    root = tmp_path / "library"
+    library, repo = _open_catalog(root)
+    with closing(library):
+        _publish(repo, 1, texts=("Two meetings confirm assembly.",))
+    factory = _Factory(root)
+    search_service = SearchService(factory)
+    question = models.QuestionRequest(QUESTION, meeting_ids=(_identity(1),), mode="provider")
+    snapshot = Retriever(search_service).retrieve(question).snapshot
+    assert len(snapshot.blocks) == 1
+    factory.connections.clear()
+    result = {"claims": [{
+        "kind": "fact",
+        "text": "Assembly was confirmed.",
+        "evidence_ids": ["E1"],
+        "quotes": ["Two meetings confirm assembly."],
+        "uncertainty": False,
+    }], "extractions": []}
+
+    def reply(search, cancellation, request_no):
+        assert len(factory.connections) == 1
+        assert factory.connections[0].closed
+        _record(root, _identity(1), phase="pending")
+        return result
+
+    service, question, cancel, _, requests, client = provider_harness(
+        snapshot, reply, search=search_service,
+    )
+    with client, pytest.raises(models.VerificationFailed):
+        service.ask(question, cancel)
+    assert len(requests) == 1
+    assert len(factory.connections) == 2
+    assert all(connection.closed for connection in factory.connections)
