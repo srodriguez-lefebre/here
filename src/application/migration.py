@@ -676,7 +676,7 @@ def _sync_file(path: Path) -> None:
 
 
 def _sync_directory(path: Path) -> None:
-    if os.name != "nt":
+    if sys.platform != "win32":
         fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
         try:
             os.fsync(fd)
@@ -758,26 +758,26 @@ def _remove_installed_directory(path: Path, identity: tuple[int, int]) -> None:
 def _publish(target: Path, stage: Path, files: dict[str, str], rollback: ExitStack) -> None:
     directories = {Path(relative).parent for relative in files}
     directories.update(parent for directory in tuple(directories) for parent in directory.parents)
-    for relative in sorted(directories, key=lambda path: (len(path.parts), path)):
-        directory = target / relative
+    for relative_dir in sorted(directories, key=lambda path: (len(path.parts), path)):
+        directory = target / relative_dir
         validate_session_directory(directory)
         if directory != target or not target.exists():
             directory.mkdir()
             identity = _directory_identity(directory)
             rollback.callback(_remove_installed_directory, directory, identity)
 
-    for relative in files:
-        destination = managed_path(target, relative)
+    for relative_file in files:
+        destination = managed_path(target, relative_file)
         with destination.open("xb") as stream:
             info = os.fstat(stream.fileno())
         rollback.callback(_remove_installed_file, destination, (info.st_dev, info.st_ino))
-        staged = managed_path(stage, relative)
+        staged = managed_path(stage, relative_file)
         info = staged.lstat()
         os.replace(staged, destination)
         rollback.callback(_remove_installed_file, destination, (info.st_dev, info.st_ino))
 
-    for relative in sorted(directories, key=lambda path: -len(path.parts)):
-        _sync_directory(target / relative)
+    for relative_dir in sorted(directories, key=lambda path: -len(path.parts)):
+        _sync_directory(target / relative_dir)
     _sync_directory(target.parent)
 
 
