@@ -3314,3 +3314,25 @@ Independent reviewer `m4_product_contract_review_sol` approved the slice on
 This is scoped level 1 and local synthetic evidence. The Qt diagnostic action
 and end-to-end privacy canary, integrated Windows CI and level 3 certification
 remain pending.
+
+## 2026-11-30 — M5 A T1 first-run dialog checkpoint
+
+The standalone Qt dialog has local synthetic offscreen evidence for
+plain-text paths, keyboard access to Continue, credential availability,
+and the distinction between local storage and provider transmission.
+Receipts are under `m5-settings-20261130-01` in the local Here evidence
+directory.
+
+| Receipt | Recorded result |
+| --- | --- |
+| `t1-first-run-red-e97c773` | Three failures because the first-run module was absent. |
+| `t1-first-run-green` | Three passed in 3.71 s on `46e6654`. |
+| `t1-first-run-disclosure-red-a249ef2` | The new disclosure check failed and three controls passed. |
+| `t1-first-run-disclosure-green` | Three passed and the disclosure check still failed because its regex did not match the accented wording in the revised copy. |
+| `t1-first-run-disclosure-green-final` | Four passed in 9.31 s on tree `2a2dfea85b68bc36ebc87da873273981dbcb3e69`. |
+
+Independent reviewer `m4_product_contract_review_sol` identified that the
+initial copy omitted that **Nueva grabación** starts sending audio to OpenAI
+during capture. The reviewer approved the corrected component at
+`046deeba0ebb6f1aff7a34e3ce26acfc3b3e7eb9`. Production Qt wiring to the
+R86 preferences and integrated M5 acceptance remain pending.
