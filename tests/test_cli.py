@@ -1206,3 +1206,30 @@ def test_intelligence_cli_shares_json_allowlist_and_preserves_evidence_values(
     assert untimed["quote"] is untimed["start_char"] is untimed["end_char"] is None
     assert untimed["start_ms"] is untimed["end_ms"] is None
     assert untimed["timing_source"] == "absent"
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        pytest.param(["ask", "montaje", "--all"], id="ask"),
+        pytest.param(
+            ["extract", "11111111-1111-4111-8111-111111111111"],
+            id="extract",
+        ),
+    ],
+)
+def test_intelligence_cli_redacts_catalog_io_error_paths(tmp_path, monkeypatch, arguments):
+    root = tmp_path / "disposable-catalog"
+    sensitive_path = root / "SYNTHETIC_PRIVATE_PATH_CANARY.sqlite3"
+    monkeypatch.setenv("HERE_DATA_DIR", str(root))
+    monkeypatch.setenv("HERE_ENV_FILE", str(tmp_path / "absent.env"))
+
+    def unavailable_catalog(data_dir):
+        assert data_dir == root
+        raise OSError(5, "Synthetic filesystem error", str(sensitive_path))
+
+    monkeypatch.setattr(cli_module, "MemoryService", unavailable_catalog)
+    outcome = runner.invoke(cli_module.app, [*arguments, "--mode", "local", "--json"])
+    assert outcome.exit_code == 4, outcome.output + repr(outcome.exception)
+    assert json.loads(outcome.stdout)["error_category"] == "io"
+    assert "SYNTHETIC_PRIVATE_PATH_CANARY" not in outcome.output

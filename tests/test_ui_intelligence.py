@@ -17,7 +17,7 @@ from here.intelligence.models import (
     Extraction,
     ProviderUnavailable,
 )
-from here.intelligence.store import ProductCancellation, ProductIntelligence
+from here.intelligence.store import ProductCancellation, ProductIntelligence, ProductResult
 from here.memory.models import Citation, CitationTarget
 from here.memory.service import MemoryService
 from here.ui.app import HereDesktop
@@ -521,3 +521,48 @@ def test_desktop_keeps_committed_result_after_late_cancel(
     second_token = requests[1][1]
     assert isinstance(second_token, ProductCancellation) and second_token is not token
     assert requests[1][2] is False
+
+
+def test_catalog_change_during_ask_revalidates_before_showing_saved_result(ui_intelligence, qtbot):
+    create, adapter, jobs, _ = ui_intelligence
+    started, return_answer, reading, return_history = Event(), Event(), Event(), Event()
+    looked_up = []
+
+    def ask(request, cancellation):
+        started.set()
+        if not return_answer.wait(5):
+            raise TimeoutError("Test did not release the first answer")
+        return ProductResult(_answer().answer, answer_id="saved-answer", request=request)
+
+    def get_answer(answer_id):
+        looked_up.append((answer_id, get_ident()))
+        reading.set()
+        if not return_history.wait(5):
+            raise TimeoutError("Test did not release the historical answer")
+        return ProductResult(
+            _answer().answer,
+            answer_id=answer_id,
+            historical=True,
+            request=adapter.asked[0][0],
+        )
+
+    adapter.ask_handler = ask
+    adapter.get_answer = get_answer
+    view = create()
+    try:
+        _ask(qtbot, view)
+        qtbot.waitUntil(started.is_set)
+        view.catalog_changed()
+        return_answer.set()
+        qtbot.waitUntil(lambda: reading.is_set() or not jobs.busy)
+        assert reading.is_set(), "Catalog change was lost while the query had no answer ID"
+        assert _ORIGINAL not in _text(view)
+    finally:
+        return_answer.set()
+        return_history.set()
+    qtbot.waitUntil(lambda: not jobs.busy)
+    assert _ORIGINAL in _text(view)
+    assert "históric" in _text(view).casefold()
+    ((answer_id, worker_thread),) = looked_up
+    assert answer_id == "saved-answer"
+    assert worker_thread != get_ident()
