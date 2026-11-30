@@ -7,12 +7,13 @@ import sqlite3
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Literal, TypeVar
 from uuid import uuid4
 
 from here.memory.database import IntegrityFailure, LibraryConnection, storage_error
 from here.memory.models import (
     AudioAsset,
+    Citation,
     IngestSource,
     Meeting,
     MeetingDetail,
@@ -25,6 +26,7 @@ from here.memory.models import (
     SpeakerAssignment,
     TranscriptRevision,
 )
+from here.memory.portable_package import _SHA256, _is_uuid
 
 if TYPE_CHECKING:
     from here.memory.portable_import import _PortableImportedMeeting
@@ -56,9 +58,102 @@ class _PortableMeetingRows:
         return self.detail.audio_assets
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _PortableClaimCitation(Citation):
+    ordinal: int
+
+
+@dataclass(frozen=True, slots=True)
+class _PortableClaim:
+    id: str
+    ordinal: int
+    kind: str
+    text: str
+    owner_text: str | None
+    due_text: str | None
+    uncertainty: bool
+    citations: tuple[_PortableClaimCitation, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _PortableAnswerCoverage:
+    segments: int
+    meetings: int
+    truncated: bool
+    degraded: bool
+
+
+_PortableSourceInventory = tuple[tuple[str, str, str], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _PortableAnswer:
+    """The allowlisted format-1 answer document detached from storage."""
+
+    id: str
+    question: str | None
+    mode: Literal["local", "provider"]
+    coverage: _PortableAnswerCoverage
+    source_inventory: _PortableSourceInventory
+    claims: tuple[_PortableClaim, ...]
+
+
 @dataclass(frozen=True, slots=True)
 class _PortableExportRows:
     meetings: tuple[_PortableMeetingRows, ...]
+    answers: tuple[_PortableAnswer, ...] = ()
+    omitted_answer_ids: tuple[str, ...] = ()
+
+
+def _citation_matches_text(citation: Citation, text: str) -> bool:
+    """Match M3 citation coordinates against the original Unicode segment."""
+    start, end, quote = citation.start_char, citation.end_char, citation.quote
+    if quote is not None and (not isinstance(quote, str) or not quote):
+        return False
+    if start is None and end is None:
+        return quote is None or quote in text
+    return (
+        type(start) is int
+        and type(end) is int
+        and 0 <= start < end <= len(text)
+        and (quote is None or quote == text[start:end])
+    )
+
+
+def _portable_source_inventory(document: object) -> _PortableSourceInventory | None:
+    if (
+        not isinstance(document, list)
+        or not document
+        or any(
+            not isinstance(item, list)
+            or len(item) != 3
+            or any(not isinstance(value, str) for value in item)
+            or not _is_uuid(item[0])
+            or not _is_uuid(item[1])
+            or _SHA256.fullmatch(item[2]) is None
+            for item in document
+        )
+    ):
+        return None
+    inventory = tuple((meeting, revision, digest) for meeting, revision, digest in document)
+    return inventory if inventory == tuple(sorted(set(inventory))) else None
+
+
+def _portable_answer_coverage(document: object) -> _PortableAnswerCoverage | None:
+    if not isinstance(document, dict):
+        return None
+    segments, meetings = document.get("segments"), document.get("meetings")
+    truncated, degraded = document.get("truncated"), document.get("degraded")
+    if (
+        type(segments) is not int
+        or type(meetings) is not int
+        or segments < 0
+        or meetings < 0
+        or type(truncated) is not bool
+        or type(degraded) is not bool
+    ):
+        return None
+    return _PortableAnswerCoverage(segments, meetings, truncated, degraded)
 
 
 class MemoryRepository:
@@ -229,6 +324,161 @@ class MemoryRepository:
             )
             meetings.append(_PortableMeetingRows(self.meeting_detail(meeting), events))
         return _PortableExportRows(tuple(meetings))
+
+    def portable_answer_rows(
+        self, ids: tuple[str, ...], suppressed: frozenset[str]
+    ) -> tuple[tuple[_PortableAnswer, ...], tuple[str, ...]]:
+        """Project the eligible answer documents and ID-only omissions in the R50 view."""
+        if not self.connection.in_transaction:
+            raise IntegrityFailure("Portable answers require an explicit read transaction")
+        if (
+            self.library.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='answers'"
+            ).fetchone()
+            is None
+        ):
+            return (), ()
+
+        answers = []
+        omitted = []
+        selected = set(ids)
+        # The native store records an empty question for an extraction. Consult
+        # the request discriminator without loading or projecting its scope.
+        rows = self.library.execute(
+            """
+            SELECT id, mode, coverage_json, source_inventory_json,
+                   CASE WHEN question='' AND json_type(scope_json,'$.meeting_id') IS NOT NULL
+                        THEN NULL ELSE question END AS question
+            FROM answers
+            WHERE status IN ('completed','historical') AND EXISTS (
+                SELECT 1 FROM json_each(answers.source_inventory_json) AS source
+                WHERE CASE WHEN source.type='array'
+                           THEN json_extract(source.value,'$[0]') END
+                      IN (SELECT value FROM json_each(?))
+            )
+            ORDER BY id
+            """,
+            (json.dumps(ids),),
+        )
+        for row in rows:
+            identity, question = row["id"], row["question"]
+            if (
+                not isinstance(identity, str)
+                or not _is_uuid(identity)
+                or (question is not None and not isinstance(question, str))
+            ):
+                continue
+            try:
+                inventory = _portable_source_inventory(json.loads(row["source_inventory_json"]))
+                coverage = _portable_answer_coverage(json.loads(row["coverage_json"]))
+            except (ValueError, TypeError, RecursionError):
+                continue
+            if (
+                inventory is None
+                or coverage is None
+                or not self._portable_sources_available(inventory, suppressed)
+            ):
+                continue
+            sources = {(meeting_id, revision_id) for meeting_id, revision_id, _ in inventory}
+            claims = self._portable_answer_claims(identity, sources)
+            if not claims:
+                continue
+            if any(meeting_id not in selected for meeting_id, _ in sources):
+                omitted.append(identity)
+            else:
+                answers.append(
+                    _PortableAnswer(identity, question, row["mode"], coverage, inventory, claims)
+                )
+        return tuple(answers), tuple(omitted)
+
+    def _portable_sources_available(
+        self, inventory: _PortableSourceInventory, suppressed: frozenset[str]
+    ) -> bool:
+        for meeting_id, revision_id, content_hash in inventory:
+            if (
+                meeting_id in suppressed
+                or self.library.execute(
+                    """
+                    SELECT 1 FROM transcript_revisions r JOIN meetings m ON m.id=r.meeting_id
+                    WHERE m.id=? AND r.id=? AND r.content_hash=? AND m.status!='deleting'
+                    """,
+                    (meeting_id, revision_id, content_hash),
+                ).fetchone()
+                is None
+            ):
+                return False
+        return True
+
+    def _portable_answer_claims(
+        self, answer_id: str, sources: set[tuple[str, str]]
+    ) -> tuple[_PortableClaim, ...] | None:
+        claims = []
+        rows = self.library.execute(
+            """
+            SELECT id, ordinal, kind, text, owner_text, due_text, uncertainty
+            FROM claims WHERE answer_id=? ORDER BY ordinal
+            """,
+            (answer_id,),
+        )
+        for row in rows:
+            identity = row["id"]
+            if (
+                not isinstance(identity, str)
+                or not _is_uuid(identity)
+                or not isinstance(row["text"], str)
+                or type(row["ordinal"]) is not int
+                or any(
+                    row[field] is not None and not isinstance(row[field], str)
+                    for field in ("owner_text", "due_text")
+                )
+            ):
+                return None
+            citations = self._portable_claim_citations(identity, sources)
+            if not citations:
+                return None
+            claims.append(
+                _PortableClaim(
+                    identity,
+                    row["ordinal"],
+                    row["kind"],
+                    row["text"],
+                    row["owner_text"],
+                    row["due_text"],
+                    bool(row["uncertainty"]),
+                    citations,
+                )
+            )
+        return tuple(claims)
+
+    def _portable_claim_citations(
+        self, claim_id: str, sources: set[tuple[str, str]]
+    ) -> tuple[_PortableClaimCitation, ...] | None:
+        citations = []
+        rows = self.library.execute(
+            """
+            SELECT c.ordinal, c.meeting_id, c.revision_id, c.segment_id,
+                   c.quote, c.start_char, c.end_char, s.text AS segment_text
+            FROM claim_citations c
+            LEFT JOIN segments s ON s.id=c.segment_id AND s.revision_id=c.revision_id
+            WHERE c.claim_id=? ORDER BY c.ordinal
+            """,
+            (claim_id,),
+        )
+        for row in rows:
+            fields = dict(row)
+            segment_text = fields.pop("segment_text")
+            citation = _PortableClaimCitation(**fields)
+            if (
+                (citation.meeting_id, citation.revision_id) not in sources
+                or not isinstance(citation.segment_id, str)
+                or not _is_uuid(citation.segment_id)
+                or type(citation.ordinal) is not int
+                or not isinstance(segment_text, str)
+                or not _citation_matches_text(citation, segment_text)
+            ):
+                return None
+            citations.append(citation)
+        return tuple(citations)
 
     def insert_portable_meeting(
         self, bundle: _PortableImportedMeeting, source: IngestSource

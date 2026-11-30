@@ -9,7 +9,7 @@ import os
 from collections import defaultdict
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -307,6 +307,11 @@ def _json_payloads(rows: _PortableExportRows, include_audio: bool) -> Iterator[t
         ),
     )
     yield "speaker_assignments.json", _json_bytes(assignments)
+    for answer in rows.answers:
+        document = asdict(answer)
+        if answer.question is None:
+            del document["question"]
+        yield f"answers/{answer.id}.json", _json_bytes(document)
 
 
 def _json_bytes(document: object) -> bytes:
@@ -497,7 +502,7 @@ class PortabilityService:
         cancellation: Callable[[], bool],
     ) -> ExportResult:
         _check_cancelled(cancellation)
-        with self._memory._portable_export_view(ids) as view:
+        with self._memory._portable_export_view(ids, include_answers=True) as view:
             rows = view.rows
             entries = []
             json_bytes = 0
@@ -536,8 +541,8 @@ class PortabilityService:
                 meeting_ids=tuple(meeting.meeting.id for meeting in rows.meetings),
                 audio_included=include_audio,
                 participant_ids=tuple(participant.id for participant in _participants(rows)),
-                answer_ids=(),
-                omitted=(),
+                answer_ids=tuple(answer.id for answer in rows.answers),
+                omitted=rows.omitted_answer_ids,
                 files=tuple(entries),
             )
             manifest_bytes = manifest.model_dump_json().encode("utf-8")

@@ -72,7 +72,7 @@ from here.memory.models import (
     TranscriptRevision,
 )
 from here.memory.portable_package import validate_entry_name
-from here.memory.repository import MemoryRepository, _PortableExportRows
+from here.memory.repository import MemoryRepository, _citation_matches_text, _PortableExportRows
 from here.output.export_binding import (
     ExportBindingError,
     ExportIdentity,
@@ -881,6 +881,7 @@ class _PortableExportView:
     _ids: tuple[str, ...]
     _suppression: SuppressionSnapshot
     rows: _PortableExportRows
+    _include_answers: bool
     warnings: tuple[str, ...] = ()
     _active: bool = True
     _temporary: WindowsExportSibling | None = None
@@ -981,7 +982,9 @@ class _PortableExportView:
         try:
             with closing(_catalog_publication_lock(self._memory.data_dir)):
                 try:
-                    suppression, rows = self._memory._portable_rows_locked(self._ids)
+                    suppression, rows = self._memory._portable_rows_locked(
+                        self._ids, include_answers=self._include_answers
+                    )
                 except NotFound as exc:
                     raise Conflict(
                         "Catalog changed during export; select the meetings again"
@@ -1308,7 +1311,7 @@ class MemoryService:
         leases.enter_context(closing(_FileLock(path, timeout=0)))
 
     def _portable_rows_locked(
-        self, ids: tuple[str, ...]
+        self, ids: tuple[str, ...], *, include_answers: bool
     ) -> tuple[SuppressionSnapshot, _PortableExportRows]:
         with (
             closing(open_library(self.data_dir)) as library,
@@ -1316,15 +1319,23 @@ class MemoryService:
         ):
             if set(ids).intersection(suppression.suppressed_meeting_ids):
                 raise NotFound("Selected meeting does not exist")
-            rows = MemoryRepository(library).portable_export_rows(ids)
+            repo = MemoryRepository(library)
+            rows = repo.portable_export_rows(ids)
             if tuple(item.meeting.id for item in rows.meetings) != ids or any(
                 item.meeting.status == MeetingStatus.DELETING for item in rows.meetings
             ):
                 raise NotFound("Selected meeting does not exist")
+            if include_answers:
+                answers, omitted = repo.portable_answer_rows(
+                    ids, frozenset(suppression.suppressed_meeting_ids)
+                )
+                rows = replace(rows, answers=answers, omitted_answer_ids=omitted)
             return suppression, rows
 
     @contextmanager
-    def _portable_export_view(self, ids: tuple[str, ...]) -> Iterator[_PortableExportView]:
+    def _portable_export_view(
+        self, ids: tuple[str, ...], *, include_answers: bool = False
+    ) -> Iterator[_PortableExportView]:
         if not ids:
             raise InvalidInput("Select at least one meeting for export")
         for identity in ids:
@@ -1336,7 +1347,7 @@ class MemoryService:
         view: _PortableExportView | None = None
         try:
             with closing(_catalog_publication_lock(self.data_dir)):
-                suppression, rows = self._portable_rows_locked(ids)
+                suppression, rows = self._portable_rows_locked(ids, include_answers=include_answers)
                 if any(
                     item.meeting.status in {MeetingStatus.RECORDING, MeetingStatus.PROCESSING}
                     for item in rows.meetings
@@ -1345,7 +1356,7 @@ class MemoryService:
                 for identity in ids:
                     self._retain_native_owners(identity, owners)
                     self._retain_catalog_owner(identity, owners)
-            view = _PortableExportView(self, ids, suppression, rows)
+            view = _PortableExportView(self, ids, suppression, rows, include_answers)
             yield view
         finally:
             if view is not None:
@@ -4611,10 +4622,9 @@ class MemoryService:
         ):
             raise InvalidInput("Citation segment does not belong to its meeting and revision")
         segment = Segment(**dict(segment_row))
-        if start is not None and end is not None:
-            if end > len(segment.text) or (quote is not None and quote != segment.text[start:end]):
+        if not _citation_matches_text(citation, segment.text):
+            if start is not None and end is not None:
                 raise InvalidInput("Citation evidence does not match its character bounds")
-        elif quote is not None and quote not in segment.text:
             raise InvalidInput("Citation quote does not match its segment")
 
         speaker = library.execute(
