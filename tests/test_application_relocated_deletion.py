@@ -5,11 +5,14 @@ from pathlib import Path
 
 import pytest
 from fixtures.m5_settings_cases import DATA_ROOT_RELOCATION
-from memory_fixtures import MEETING_ID, OTHER_MEETING_ID, make_session
+from memory_fixtures import MEETING_ID, OTHER_MEETING_ID, make_session, write_json
 from test_application_migration import _migrate, library as library
 from test_memory_delete import _hidden, _rows
 
 from here.config import paths
+from here.config.preferences import PreferencesService, SettingsUnreadable
+from here.memory import service as memory_service
+from here.memory.database import LibraryError
 from here.memory.service import MemoryService
 from here.output.ownership import FileLease
 
@@ -122,3 +125,102 @@ def test_retained_cleanup_contention_is_pending_and_retryable_after_restart(relo
     _assert_cleaned(retained, audio_paths)
     _assert_controls(controls)
     assert paths.get_data_dir() == active.data_dir
+
+def test_unreadable_fixed_preferences_cannot_turn_r88_into_single_root_delete(
+    relocated_library, monkeypatch
+):
+    retained, active, audio_paths, controls = relocated_library
+    from here.application.migration import delete_relocated_meeting
+
+    settings_file = paths.get_preferences_path()
+    unreadable = b"{invalid synthetic settings"
+    settings_file.write_bytes(unreadable)
+    monkeypatch.setenv("HERE_DATA_DIR", str(active.data_dir))
+    assert paths.get_data_dir() == active.data_dir
+
+    try:
+        result = delete_relocated_meeting(active, MEETING_ID)
+    except (SettingsUnreadable, LibraryError):
+        pass
+    else:
+        assert result.status == "rejected"
+
+    assert settings_file.read_bytes() == unreadable
+    for memory in (active, retained):
+        assert memory.get_meeting(MEETING_ID).segments
+        assert all(path.is_file() for path in audio_paths[memory.data_dir])
+    _assert_controls(controls)
+
+
+def test_rejected_active_ack_does_not_leave_a_pending_relocated_deletion(relocated_library):
+    retained, active, audio_paths, controls = relocated_library
+    from here.application.migration import delete_relocated_meeting
+
+    def reject(meeting_id):
+        assert meeting_id == MEETING_ID
+        raise OSError("Synthetic playback release failed")
+
+    active.before_delete.append(reject)
+    result = delete_relocated_meeting(active, MEETING_ID)
+
+    assert result.status == "rejected"
+    for memory in (active, retained):
+        assert memory.get_meeting(MEETING_ID).segments
+        assert all(path.is_file() for path in audio_paths[memory.data_dir])
+    _assert_controls(controls)
+    assert MEETING_ID not in PreferencesService().load().pending_relocated_deletions
+
+
+def test_retained_resume_requires_proof_beyond_minimal_tombstone(relocated_library, monkeypatch):
+    retained, active, _, controls = relocated_library
+    from here.application.migration import delete_relocated_meeting
+
+    root = retained.data_dir
+    marker = root / ".deletions" / f"{MEETING_ID}.json"
+    attempted_records = []
+    write_durable_json = memory_service.write_durable_json
+
+    def stop_before_retained_barrier(path, document):
+        if path == marker:
+            attempted_records.append(document)
+            raise OSError("Synthetic retained root barrier write failed")
+        return write_durable_json(path, document)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(memory_service, "write_durable_json", stop_before_retained_barrier)
+        assert delete_relocated_meeting(active, MEETING_ID).status == "pending"
+
+    _hidden(active)
+    assert len(attempted_records) == 1
+    assert not marker.exists()
+    delete_query = "SELECT id FROM pending_operations WHERE kind='delete' AND meeting_id=?"
+    assert _rows(root, delete_query, (MEETING_ID,)) == []
+
+    previous_revision = retained.active_revision(MEETING_ID)
+    assert previous_revision is not None
+    text = "Independent publication after the interrupted cleanup."
+    updated = make_session(
+        root / "sessions" / "new-retained-revision",
+        meeting_id=MEETING_ID,
+        transcript_text=text,
+        segments=[{"text": text, "start": 0.0, "end": 1.0}],
+    )
+    assert retained.ingest_session(updated.directory, revision_of=previous_revision).status == (
+        "revised"
+    )
+    revision = retained.active_revision(MEETING_ID)
+    assert revision is not None and revision != previous_revision
+    publication = root / "meetings" / MEETING_ID / "revisions" / revision
+    changed_files = {path: path.read_bytes() for path in publication.iterdir() if path.is_file()}
+    assert changed_files
+
+    # The original origin list matches the move, but no canonical retained
+    # deletion journal ever attested to this newer publication.
+    write_json(marker, attempted_records[0])
+    restarted = MemoryService(active.data_dir, sessions_root=active.data_dir / "sessions")
+    assert delete_relocated_meeting(restarted, MEETING_ID).status == "pending"
+
+    assert _rows(root, delete_query, (MEETING_ID,)) == []
+    assert {path: path.read_bytes() for path in changed_files} == changed_files
+    _hidden(restarted)
+    _assert_controls(controls)
