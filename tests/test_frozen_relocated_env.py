@@ -138,3 +138,38 @@ def test_frozen_start_preserves_earlier_user_dotenv_outside_anchor(
 
     _start_frozen(tmp_path, monkeypatch)
     _assert_startup(destination, user_file, USER_KEY)
+
+
+@pytest.mark.parametrize("prior", ["repository", "library"])
+def test_frozen_start_resolves_historical_path_only_reference(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, checkout: Path, prior: str
+) -> None:
+    fixed_file = paths.get_preferences_path()
+    anchor_dotenv = fixed_file.parent / ".env"
+    previous_file = checkout
+    if prior == "library":
+        source = tmp_path / "retained-original-library"
+        PreferencesService().update(data_dir=source)
+        previous_file = source / ".env"
+        _dotenv(previous_file, USER_KEY)
+
+    destination = tmp_path / "relocated"
+    _relocate(destination)
+    # Older v1 writers recorded only the active root and implicit dotenv path.
+    fixed_file.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "data_dir": str(destination),
+                "implicit_env_file": str(previous_file),
+            }
+        ),
+        encoding="utf-8",
+    )
+    _dotenv(anchor_dotenv, "synthetic-anchor")
+    _start_frozen(tmp_path, monkeypatch)
+
+    if prior == "library":
+        _assert_startup(destination, previous_file, USER_KEY)
+    else:
+        _assert_startup(destination, anchor_dotenv, "synthetic-anchor")
