@@ -1,18 +1,20 @@
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 from threading import Event
 
 import pytest
 from fixtures.m5_settings_cases import DATA_ROOT_RELOCATION
-from memory_fixtures import MEETING_ID, OTHER_MEETING_ID, make_session
+from memory_fixtures import MEETING_ID, OTHER_MEETING_ID, make_session, write_json
 
 from here.config import paths, settings
+from here.memory.artifacts import read_pending_intent
 from here.memory.service import MemoryService, OwnershipBusy
 from here.output.ownership import FileLease
 
@@ -156,6 +158,93 @@ def test_missing_admission_blocks_before_destination_or_anchor_write(library, tm
     assert not destination.exists()
     assert set(fixed_file.parent.iterdir()) == anchor_entries
     assert fixed_file.stat().st_mtime_ns == original_mtime
+    _retained(memory, fixed_file, original)
+
+
+def test_late_destination_sidecar_blocks_activation_and_preserves_old_settings(library, tmp_path):
+    memory, fixed_file, _ = library
+    original = fixed_file.read_bytes()
+    destination = tmp_path / "destination"
+    database = destination / "library.sqlite3"
+    sidecar = destination / "library.sqlite3-journal"
+    injected = b"synthetic late destination write"
+
+    def insert_sidecar(update):
+        if update.phase == "activate":
+            assert database.is_file(), "the target database must already be published"
+            assert fixed_file.read_bytes() == original
+            assert not sidecar.exists()
+            sidecar.write_bytes(injected)
+
+    result = _migrate(memory, fixed_file, destination, progress=insert_sidecar)
+
+    assert sidecar.read_bytes() == injected
+    assert result.status == "blocked"
+    assert not database.exists()
+    _retained(memory, fixed_file, original)
+
+
+def test_legacy_origin_keeps_allocated_identity_and_exact_files_across_two_moves(library, tmp_path):
+    memory, fixed_file, _ = library
+    relative = Path("sessions") / "legacy-native"
+    old_root = memory.data_dir
+    source = make_session(old_root / relative, meeting_id=None)
+    before = {path.name: path.read_bytes() for path in source.directory.iterdir()}
+    assert "meeting_id" not in json.loads(before["session.json"])
+    initial = memory.ingest_session(source.directory)
+    assert initial.status == "inserted"
+    allocated = initial.meeting_id
+    assert allocated and allocated != MEETING_ID
+    published = memory.get_meeting(allocated)
+    assert published.revisions and published.audio_assets
+
+    retained = [old_root]
+    for destination in (tmp_path / "first-destination", tmp_path / "second-destination"):
+        assert _migrate(memory, fixed_file, destination).status == "completed"
+        assert paths.get_data_dir() == destination
+        memory = MemoryService(destination)
+        assert memory.get_meeting(allocated) == published
+        relocated = destination / relative
+        replay = memory.ingest_session(relocated)
+        assert (replay.status, replay.meeting_id) == ("unchanged", allocated)
+        database_url = (destination / "library.sqlite3").as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(database_url, uri=True)) as connection:
+            identities = {row[0] for row in connection.execute("SELECT id FROM meetings")}
+            assert identities == {MEETING_ID, allocated}
+        retained.append(destination)
+        for root in retained:
+            assert {path.name: path.read_bytes() for path in (root / relative).iterdir()} == before
+
+
+def test_pending_native_publication_in_declared_external_root_blocks_activation(
+    library, tmp_path, monkeypatch
+):
+    memory, fixed_file, _ = library
+    original = fixed_file.read_bytes()
+    external_root = tmp_path / "external-sessions"
+    monkeypatch.setenv("TRANSCRIPTIONS_DIR", str(external_root))
+    external = make_session(external_root / "unpublished-native", meeting_id=OTHER_MEETING_ID)
+    marker = external.directory / "memory_pending.json"
+    write_json(marker, {"schema_version": 1, "meeting_id": OTHER_MEETING_ID, "revision_of": None})
+    assert read_pending_intent(external.directory, OTHER_MEETING_ID).intent == "ingest"
+    before = {path.name: path.read_bytes() for path in external.directory.iterdir()}
+    with closing(sqlite3.connect(memory.data_dir / "library.sqlite3")) as connection:
+        assert connection.execute(
+            "SELECT 1 FROM pending_operations WHERE phase='prepared'"
+        ).fetchone() is None
+        assert connection.execute(
+            "SELECT 1 FROM meetings WHERE id=?", (OTHER_MEETING_ID,)
+        ).fetchone() is None
+    MemoryService.check_owner(memory.data_dir, OTHER_MEETING_ID)
+    assert not (external_root / ".capture_owners").exists()
+
+    memory = MemoryService(memory.data_dir, sessions_root=external_root)
+    destination = tmp_path / "destination"
+    result = _migrate(memory, fixed_file, destination)
+
+    assert {path.name: path.read_bytes() for path in external.directory.iterdir()} == before
+    assert result.status == "blocked"
+    assert not destination.exists()
     _retained(memory, fixed_file, original)
 
 
