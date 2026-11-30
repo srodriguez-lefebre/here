@@ -168,13 +168,24 @@ Store usage and cost only when supplied by the provider.
 
 ### Cache and invalidation
 
-`cache_key` is a hash of question, mode, provider, model, prompt and schema version,
-budget, scope and the `content_hash` of every revision used. A repeated question with
-the same key returns the stored answer marked as cached. When a retry activates a new
-revision for any source meeting in the inventory, affected answers become `historical`;
-the UI shows them as such and offers explicit regeneration. Before saving and
-publishing a fresh result, use A's active-source validation and guard the save
-against a revision switch or deletion between validation and write. Bind the
+`cache_key` hashes the question, mode, provider, model, prompt and schema version,
+budget, scope, request filters and the `content_hash` of every revision used.
+Under R83, a hit also requires exact equality between the evidence that produced
+the stored answer and the evidence admitted by current R50 retrieval. Compare the
+ordered sequence of `(meeting_id, revision_id, segment_id, content_hash)` and
+the answer's coverage (`segments`, `meetings`, `truncated`, `degraded`). The
+comparison may be encoded in the key or enforced as a predicate before serving
+the hit. Revisions with identical content can supply different citations, and
+ranking or budget selection can change the admitted blocks while both revisions
+remain active. Keep the distinct durable revision inventory for R51 purge and
+invalidation. A request that satisfies the cache checks returns the stored
+answer marked as cached.
+
+When a retry activates a new revision for any source meeting in the inventory,
+affected answers become `historical`. The UI shows them as such and offers
+explicit regeneration. Before saving and publishing a fresh result, use A's
+active-source validation and guard the save against a revision switch or deletion
+between validation and write. Bind the
 writer-side validation with the memory owner under `MemoryService._operation` and
 `MemoryRepository.transaction()`. Use the operation's loaded deletion records
 and shared alias resolution. Keep this validation and persistence in the same
@@ -270,8 +281,13 @@ snapshots, sent IDs, raw provider payloads and secrets out of CLI JSON.
 - The cache key changes when the `content_hash` of any evidence dependency changes,
   including a source supplied as context without a citation. A retry of a dependency
   marks affected answers `historical`. A retry of a meeting selected only in scope
-  leaves the cache key and historical status unchanged. The UI shows the badge and
-  regenerates only on explicit action.
+  leaves the historical status unchanged. The cache key stays unchanged for that
+  control when the admitted blocks and coverage stay the same. The UI shows the
+  badge and regenerates only on explicit action.
+- A repeat query hits only when the ordered R50-admitted block identities and
+  hashes and the user-facing coverage match exactly, with the same request
+  and configuration inputs. Equal revision hashes with different source IDs,
+  reordered blocks and different coverage each miss.
 - A synthetic canary key and canary prompt phrase are absent from the database, logs
   and artifacts after a provider-mode run with mock transport.
 - Qt tests: scope control never defaults to whole library; provider notice shown once

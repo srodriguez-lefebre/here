@@ -82,10 +82,10 @@ dependency.
 `tests/test_intelligence_store.py`, `tests/test_memory_service.py`.
 
 **Interfaces:** `AnswerStore.save(answer) -> AnswerRecord`, `find_cached(cache_key)`,
-`mark_historical(revision_id)`; `cache_key(request, revisions) -> str`; bind the
-private SQL purger to `MemoryService._derived_row_purgers` in `_finish_delete`,
-before FTS and core cleanup. Compose it for deletion and replay as well as ask
-and extract. Cache/history reads use `catalog_read_view`. Writer validation uses
+`mark_historical(revision_id)`. Bind the key and guarded lookup interfaces to
+R83. Bind the private SQL purger to `MemoryService._derived_row_purgers` in
+`_finish_delete`, before FTS and core cleanup. Compose it for deletion and replay
+as well as ask and extract. Cache/history reads use `catalog_read_view`. Writer validation uses
 `_operation`, `_catalog_records`, `_suppressed_meeting_ids` and the existing
 repository transaction. Bind historical marking to effective activation at
 `_ingest_session` / `MemoryRepository.activate_revision`; account for the separate
@@ -93,22 +93,34 @@ import activation path and state-only `finish_attempt`. Confirm final store
 interfaces and durable serialization against A before implementation. Resolve
 the cache identity for the request purpose, kinds and evidence filters in
 addition to the SPEC's cache inputs. Bind where cache lookup gets the guarded
-source inventory and configured provider identity/version inputs before
-transport. B owns the cache decision and saved-answer hit marker. Leave missing
-provider-reported usage, cost and provider cache counters null and confirm the
-scope of any privately reported counters across repair. R82 confines
+ordered block sequence, coverage and configured provider identity/version inputs
+before transport. Enforce exact block identity, hash, ordering and coverage
+equivalence in the key or before serving a hit. Preserve the distinct durable
+revision inventory for purge and invalidation. B owns the cache decision and
+saved-answer hit marker. Leave missing provider-reported usage, cost and
+provider cache counters null and confirm the scope of any privately reported
+counters across repair. R82 confines
 `insufficient_evidence` to the current query. The existing `Answer` reaches
 the caller without a durable write or cache entry.
 
 - [ ] Write failing migration tests: three tables, FKs, answer-to-claim/citation
   cascades, integrity checks and future-schema rejection.
-- [ ] Write failing tests: cache key changes with any evidence dependency hash;
-  same key returns the cached answer flagged cached; retry marks affected answers
-  historical, including when the changed revision supplied uncited context.
+- [ ] Write failing tests: the cache key changes with any evidence dependency
+  hash and retry marks affected answers historical, including when the changed
+  revision supplied uncited context.
   The answer and dependency inventory persist atomically. Exercise the
   verified-result handoff with batched evidence and provider repair using the
-  reviewed A seam. Cover a cache hit without transport, unavailable reported
-  metadata and replay of verified extraction nulls.
+  reviewed A seam. Cover unavailable reported metadata and replay of verified
+  extraction nulls.
+- [ ] Write failing R83 tests with the request inputs and configuration fixed.
+  Let current R50 retrieval select a block from a different active meeting with
+  the same revision content hash and distinct meeting, revision and segment IDs.
+  Keep the original revision active and outside the admitted sequence. Expect
+  a miss and verify that the previously cached citations are not returned.
+  Test the same block tuples in a different order with coverage held fixed, and
+  the same ordered tuples with changed coverage. Both miss. As a positive control,
+  repeat with the same ordered tuples and coverage and verify that the stored
+  answer is marked cached without provider transport.
 - [ ] Write failing R82 tests for a local no-hit, an invalid guard that
   yields abstention and a valid empty provider result. Each returns the
   existing `insufficient_evidence` answer for that query and leaves no
