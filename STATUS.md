@@ -4,6 +4,24 @@ Actualizado el 2026-11-30. Leé `CLAUDE.md`, este archivo,
 `docs/MASTER_PLAN.md` y el SPEC y PLAN del grupo activo. Los rulings y
 la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 
+## Reanudación — 2026-11-30
+
+Se reanudó desde `15ab91c`, con `main` en `5792a08` y M3 cerrado en
+0.4.0. El chat M4 A tiene la ventana Windows para `t2-full-resumed-02`
+sobre `a06ce01`. La corrida anterior sigue registrada como interrumpida.
+T2 conserva su foco 68/68 de nivel 2 y la suite nueva sigue en curso.
+El mismo chat integra T3 en su worktree separado mientras corre T2.
+
+`m5_wav_playback_exact_review_sol` revisó `116a85b` en su propio worktree.
+La revisión estática no encontró bloqueantes en el diff y señaló la
+ausencia de tests para historiales que combinan revisiones nativas e
+importadas. También identificó un caso preexistente en el que una revisión
+nativa puede reutilizar un activo sin bytes por hash aunque aporte el WAV.
+El chat M5 B prepara fixtures sintéticos en un worktree separado. El
+nivel 2 de este candidato sigue pendiente. Claims espera a M4 B.
+La preparación de M4 B sigue sujeta al contrato revisado de M4 A y
+a la apertura de su PR.
+
 ## Pausa solicitada — 2026-11-30, 11:52 Montevideo
 
 La ventana Windows quedó devuelta, con cero procesos propios y cero
@@ -131,7 +149,7 @@ explícitamente al reanudar.
 | M2 B | `M2_LIFECYCLE` | [Merge #25](https://github.com/srodriguez-lefebre/here/pull/25), 0.3.0 |
 | M3 A | `M3_SEARCH` | [Merge #28](https://github.com/srodriguez-lefebre/here/pull/28), contrato #29 |
 | M3 B | `M3_LIBRARY` | [Merge #30](https://github.com/srodriguez-lefebre/here/pull/30), 0.4.0 |
-| M4 A | `M4_GROUNDED` | Contrato [merge #31](https://github.com/srodriguez-lefebre/here/pull/31); T2 y T3 pausados |
+| M4 A | `M4_GROUNDED` | Contrato [merge #31](https://github.com/srodriguez-lefebre/here/pull/31); T2 en verificación, T3 en integración |
 | M4 B | `M4_PRODUCT` | Espera contrato y ventana de solapamiento de M4 A |
 | M5 A | `M5_SETTINGS` | Espera cierre M4 |
 | M5 B | `M5_PORTABILITY` | Adelanto permitido de nivel 2, claims esperan M4 B |
@@ -151,7 +169,7 @@ suites sensibles. Migraciones, `pyproject.toml` y versiones van en serie.
 | M4 A, grupo | `codex/m4-grounded`, `m4-grounded-group/here` | Chat `01a1af04-e779-7363-be61-c840651b0b18`, GPT-6.2 Sol, T1 `429c88b` sobre `5792a08`, responsable de T1–T3 |
 | M4 A, RED T1 | `codex/m4-grounded-models-red`, `m4-grounded-models-red/here`; `codex/m4-grounded-retrieval-red`, `m4-grounded-retrieval-red/here` | Chat M4 A, escritores separados. `dc94be6` y `86d8c89` |
 | M4 A, candidatos T1 originales | `codex/m4-t1-intelligence-green`, `m4-t1-intelligence-green/here`; `codex/m4-t1-memory-green`, `m4-t1-memory-green/here` | Chat M4 A, `2c3f2a7` y `8246910` ya trasladados al grupo |
-| M4 A, T2 candidato | `codex/m4-t2-integration`, `m4-t2-integration/here` | Chat M4 A, foco 68/68 y review en `a06ce01`; full interrumpido |
+| M4 A, T2 candidato | `codex/m4-t2-integration`, `m4-t2-integration/here` | Chat M4 A, foco 68/68 y review en `a06ce01`; full `t2-full-resumed-02` en curso |
 | M4 A, T2 roles | `codex/m4-t2-local-red`, `m4-t2-local-red/here`; `codex/m4-t2-local-green`, `m4-t2-local-green/here` | Chat M4 A, `aebcef4` y `07390c2` |
 | M4 A, T3 integración y SDK | `codex/m4-t3-integration`, `m4-t3-integration/here`; `codex/m4-t3-sdk-green`, `m4-t3-sdk-green/here` | Chat M4 A, `5ed87f4`; falta integración de servicio y verificador |
 | M4 A, T3 otros roles | `codex/m4-t3-provider-red`, `m4-t3-provider-red/here`; `codex/m4-t3-verifier-green`, `m4-t3-verifier-green/here` | Chat M4 A, `b6f68b5` y `3c550d0` |
@@ -163,7 +181,8 @@ suites sensibles. Migraciones, `pyproject.toml` y versiones van en serie.
 | M5 B, traslado sobre 0.4.0 | `codex/m5-b-post-m3-integration`, `m5-b-post-m3-integration/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, `ff6805d` sobre `7239ba6`, R50 integrado hasta `baf2000` |
 | M5 B, RED de cruces | `codex/m5-b-m3-cross-group-red`, `m5-b-m3-cross-group-red/here`; `codex/m5-b-read-preflight-red`, `m5-b-read-preflight-red/here` | Chat M5 B, RED medidos `15b5048` y `35c1fa0` sobre `ff6805d` |
 | M5 B, GREEN de R50 | `codex/m5-b-read-preflight-green`, `m5-b-read-preflight-green/here` | Chat M5 B, `baf2000`, revisión aprobada y 5/5 nivel 2 |
-| M5 B, autoridad de audio importado | `codex/m5-b-imported-citation-authority-red`, `m5-b-imported-citation-authority-red/here`; `codex/m5-b-imported-citation-audio-green`, `m5-b-imported-citation-audio-green/here` | Chat M5 B, `67e93bb` medido y `116a85b` guardado; revisión y corrida pendientes |
+| M5 B, autoridad de audio importado | `codex/m5-b-imported-citation-authority-red`, `m5-b-imported-citation-authority-red/here`; `codex/m5-b-imported-citation-audio-green`, `m5-b-imported-citation-audio-green/here` | Chat M5 B, `67e93bb` medido y `116a85b` revisado. Corresponden a árboles distintos. Corrida en `116a85b` pendiente |
+| M5 B, revisión de audio | `m5-b-audio-resumed-exact-review/here`, `HEAD` separado en `116a85b` | `m5_wav_playback_exact_review_sol`, GPT-6.2 Sol, revisión estática terminada |
 | M5 B, fixture legado | `codex/m5-b-cross-group-fixtures`, `m5-b-cross-group-fixtures/here` | Mismo chat, `8d70d6f`, dos revisiones sintéticas con WAV legado |
 
 Evidencia local de M3 en
