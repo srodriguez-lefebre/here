@@ -402,7 +402,10 @@ def test_startup_reconcile_marks_abandoned_recording_interrupted_without_network
 
 @pytest.mark.parametrize("dependency", ["cited", "uncited"])
 def test_t4_r51_deletion_purges_entire_answer_and_managed_canary_after_restart(
-    memory, transport, monkeypatch, dependency,
+    memory,
+    transport,
+    monkeypatch,
+    dependency,
 ):
     from grounded_fixtures import make_grounded_corpus
     from test_intelligence_store import (
@@ -416,7 +419,11 @@ def test_t4_r51_deletion_purges_entire_answer_and_managed_canary_after_restart(
     case = MULTI_MEETING if dependency == "cited" else UNCITED_CONTEXT
     canary = make_grounded_corpus()["synthetic_redaction_canaries"]["deleted_source_phrase"]
     product, request, first, calls, _ = _base_answer(
-        memory, transport, monkeypatch, case, answer_text=canary,
+        memory,
+        transport,
+        monkeypatch,
+        case,
+        answer_text=canary,
     )
     assert first.answer.claims[0].text == canary
     assert product.ask(request, Event()).cached
@@ -442,9 +449,12 @@ def test_t4_r51_deletion_purges_entire_answer_and_managed_canary_after_restart(
     reopened.reconcile()
     with _database(reopened) as connection:
         assert _counts(connection) == {"answers": 0, "claims": 0, "claim_citations": 0}
-        assert connection.execute(
-            "SELECT 1 FROM segments_fts WHERE text LIKE ?", (f"%{canary}%",)
-        ).fetchall() == []
+        assert (
+            connection.execute(
+                "SELECT 1 FROM segments_fts WHERE text LIKE ?", (f"%{canary}%",)
+            ).fetchall()
+            == []
+        )
     assert not backup.exists()
     for path in reopened.data_dir.rglob("*"):
         if path.is_file():
