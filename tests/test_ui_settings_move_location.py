@@ -81,7 +81,9 @@ def move_picker(qtbot, monkeypatch, tmp_path):
         monkeypatch.setattr(QFileDialog, "getExistingDirectory", select)
         monkeypatch.setattr(QMessageBox, "warning", warn)
         button = next(
-            child for child in dialog.findChildren(QPushButton) if child.text() == "Mover biblioteca…"
+            child
+            for child in dialog.findChildren(QPushButton)
+            if child.text() == "Mover biblioteca…"
         )
         button.click()
         qtbot.waitUntil(lambda: not jobs.busy)
@@ -112,7 +114,7 @@ def test_unc_confirmation_after_settings_closed_does_not_prepare_move(move_picke
 
 
 @pytest.mark.parametrize("variable", ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"])
-def test_known_sync_root_warns_for_nested_path_case_insensitively(move_picker, monkeypatch, variable):
+def test_sync_root_warns_for_nested_path_case_insensitively(move_picker, monkeypatch, variable):
     monkeypatch.setenv(variable, r"C:\HereSynthetic\OneDrive")
 
     _, events, warnings = move_picker("c:/heresynthetic/ONEDRIVE/Documents/Library")
