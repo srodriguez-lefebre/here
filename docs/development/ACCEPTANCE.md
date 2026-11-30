@@ -1485,3 +1485,21 @@ están en `C:/Users/savar/.codex/evidence/here/m4-product-20261130/`.
 T5 y los cambios transversales posteriores de presentación quedan fuera
 de la suite de T4. La aceptación de producto de M4 sigue abierta. La
 certificación de proveedor R19 corresponde a la corrida registrada de M4 A.
+
+## Checkpoint de M4 B T5 · 2026-11-30
+
+**Nivel 2, focos sintéticos de Qt, CLI y presentación.** Sobre
+`e15b144b061ad2fa56c910fe229ac3fd1ef06daf`, el GREEN transversal pasó
+13 casos, sin fallos ni omisiones, en 21,04 s de reloj. El foco ampliado
+pasó 259 casos, omitió uno por falta de privilegio para enlaces
+simbólicos y registró cero fallos, en 87,63 s de reloj.
+`m4_t5_review_sol` y `m4_product_contract_review_sol` aprobaron el
+head exacto en revisión independiente.
+
+El primer RED transversal en `2d097ca` registró 13 fallos, incluidos
+cuatro con problemas de fixtures. Con los fixtures corregidos,
+`fd757d5` registró dos fallos causales y dos controles aprobados.
+Los recibos `t5-transverse-red-2d097ca.xml`,
+`t5-transverse-repaired-red-fd757d5.xml`, `t5-transverse-green-e15b144.xml`
+y `m4-product-focus-e15b144.xml` están en
+`C:/Users/savar/.codex/evidence/here/m4-product-20261130/`.

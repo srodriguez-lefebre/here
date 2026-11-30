@@ -1,5 +1,18 @@
 # What's new
 
+## Ask your meeting library and follow the evidence
+
+Use **Preguntar** in **Biblioteca** to ask about selected meetings or
+explicitly search the whole library. Choose **Extraer** in a meeting detail
+to find decisions, tasks and blockers. Both views start in local mode. Each
+citation opens its original transcript segment, with playback available
+when the segment has a timestamp and audio.
+
+Use `here ask` and `here extract` for the same workflows in the terminal.
+Provider mode is explicit and shares the request and selected transcript
+fragments. Saved answers can be reopened as historical after their source
+revisions change.
+
 ## 0.4.0 — Find a meeting and return to the original moment
 
 Open **Biblioteca** to find a saved meeting by title or transcript and filter

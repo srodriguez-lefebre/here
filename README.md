@@ -261,6 +261,57 @@ The group also offers `rename`, `participant`, `retry`, `import-session`,
 failures and 5 for a provider failure during explicit `retry`. Local browsing,
 search and playback work without a provider key.
 
+### Ask and extract with citations
+
+In **Biblioteca**, select one or more meetings and click **Preguntar**. Enter
+your question and click **Preguntar** in the new tab. To search across meetings
+without a selection, explicitly enable **Toda la biblioteca**. That option
+starts off, and reopening **Preguntar** from selected rows resets it to
+the selected meetings. For decisions, tasks and blockers from one meeting,
+open its detail and choose **Extraer**.
+
+Both views start in **Local**, which uses the saved transcripts without a
+network request or API key. Local extractions are labeled **Candidato
+detectado**. The views report how many fragments and meetings were consulted
+and flag truncation. Click a citation to open its source in **Biblioteca**.
+With timed evidence and available audio, the player prepares the seek and waits
+for you to press Play. Untimed citations show **Sin marca de tiempo**.
+
+Choose **Proveedor** explicitly to use OpenAI. The first time you proceed in an
+application session, the app asks you to confirm that it can share your query
+and transcript fragments. For a provider request, it sends the question or
+extraction request and the bounded evidence text and IDs selected for that
+request. Audio, file paths and playback metadata stay local. Provider mode
+requires `OPENAI_API_KEY`. If the provider fails or its response cannot be
+verified, the view offers **Cambiar a modo local** so you can retry explicitly.
+
+Use **Cancelar** while a request is running. If saving has already reached the
+commit decision, the view waits for the saved result or the storage error.
+In **Preguntar**, choose **Actualizar historial** to load historical answers.
+Open one to inspect its original citations and use **Regenerar** to run the
+request against the current library. An insufficient-evidence result is shown
+for that request and is never saved or reused.
+
+```powershell
+here ask "What did we decide about the rollout?" --meeting MEETING_ID --meeting OTHER_ID
+here ask "What rollout risks came up?" --all --mode local --json
+here extract MEETING_ID --json
+here extract MEETING_ID --mode provider --json
+```
+
+`here ask` requires one or more `--meeting` options or explicit `--all`.
+`here extract` takes one meeting ID. Both accept an unambiguous UUID prefix,
+default to `--mode local` and accept `--mode provider` and `--json`. The JSON
+result includes status, a cache-hit flag, coverage, claims, extractions and
+citation references with available navigation metadata. Both commands write
+answers to stdout in human-readable form by default.
+
+Exit codes are 0 for success, 2 for invalid input, 3 for a missing item or
+conflict, 4 for integrity or I/O failures and 5 for provider unavailability or
+verification failure. With `--mode provider`, both commands check arguments
+and scope, then require the credential before returning any result, even an
+otherwise eligible cache hit or an insufficient-evidence result.
+
 ## Audio Diagnostics
 
 Windows audio devices can be inspected without using an API key:

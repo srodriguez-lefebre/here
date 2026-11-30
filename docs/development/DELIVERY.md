@@ -1213,44 +1213,6 @@ Los rulings nuevos se escriben en español por el ruling 6.
     **Cost if wrong:** ajustar la proyección y sus pruebas, y revisar la
     atribución de los contadores persistidos.
 
-85. **2026-11-30 — Inventario persistente de fuentes en M4 B.** **Ruling:**
-    dentro de las tres tablas previstas, `answers` guarda el inventario
-    como JSON canónico, tipado y validado en una columna `TEXT`. Contiene
-    tuplas distintas `(meeting_id, revision_id, content_hash)`, incluidas
-    las fuentes de contexto sin cita visible. La respuesta y el inventario
-    se guardan de forma atómica. El repositorio recorre el inventario con
-    el iterador JSON de SQLite para la purga R51, incluidas las referencias
-    sin cita. Las primitivas JSON de SQLite 3.53.1 se confirmaron en
-    memoria con valores sintéticos. Se conserva la ubicación de
-    almacenamiento, la retención y los rulings 82, 83 y 84.
-    **Cost if wrong:** migrar la representación del inventario y repetir
-    las pruebas de purga e invalidación.
-
-86. **2026-11-30 — Ubicación de preferencias de Windows en M5 A.**
-    **Ruling:** por decisión explícita del usuario del 2026-11-30, se usa
-    un único archivo de preferencias por usuario en
-    `%LOCALAPPDATA%\here\settings.json`. Guarda la raíz activa de la
-    biblioteca y permanece en esa ubicación cuando la biblioteca se
-    traslada. Se conserva la migración atómica y verificada de la raíz de
-    datos. Las credenciales siguen en su fuente `.env` separada y el
-    traslado excluye su copia. Esta decisión resuelve el descubrimiento
-    del archivo de preferencias y conserva la precedencia de entorno y
-    los overrides vigentes. El alcance es la preparación de preferencias.
-    La implementación ejecutable de M5 A espera el cierre de M4.
-    **Cost if wrong:** adaptar la migración y la recuperación de la raíz
-    activa, y repetir las pruebas de arranque.
-
-87. **2026-11-30 — Continuidad de la fuente dotenv al mover la biblioteca.**
-    **Ruling:** por decisión explícita del usuario del 2026-11-30, mover
-    la biblioteca desde Ajustes conserva la fuente `.env` que Here
-    usaba antes del traslado. Un `HERE_ENV_FILE` explícito mantiene
-    su precedencia. El arranque conserva la precedencia y la búsqueda
-    de respaldo de dotenv vigentes. La nueva raíz de la biblioteca
-    queda fuera de esa resolución y el traslado excluye la copia de
-    credenciales.
-    **Cost if wrong:** recuperar la continuidad de la configuración
-    del proveedor y repetir las pruebas de migración y reinicio.
-
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -3081,51 +3043,6 @@ The exact level 1 suite and level 3 R19 result remain on record.
 Hosted Windows CI, packaging and guarded merge remain pending.
 [Acceptance runs and receipts](ACCEPTANCE.md#seguimiento-de-revisión-de-m4-a-y-red-de-m5-b--2026-11-30)
 
-## 2026-11-30 — M4 A grounded core merged
-
-PR #32 merged at 16:34:55 UTC as
-`a62619087e6e02d736c277b7f782772fbd4bfc07`. Independent reviewer
-`m4_grounded_group_review_sol` approved exact head
-`c4ce3b227dd16adf701c4a3b9f32bd25fff1a95e`. Copilot was omitted
-under ruling 64. Both hosted Windows gates passed on that head.
-Root ran
-`gh pr merge 32 --merge --admin --match-head-commit c4ce3b227dd16adf701c4a3b9f32bd25fff1a95e`.
-The reviewed head is the merge's second parent and shares its tree.
-[PR #32](https://github.com/srodriguez-lefebre/here/pull/32) ·
-[Windows CI 46461413383](https://github.com/srodriguez-lefebre/here/actions/runs/46461413383) ·
-[Windows package 46461413282](https://github.com/srodriguez-lefebre/here/actions/runs/46461413282)
-
-Level 1 comes from the integrated local suite recorded above. Hosted
-synthetic CI and packaging supply level 2. GitHub reports upload
-`15398324323` as `here-0.4.0-windows-x64` with SHA-256 digest
-`4713d34f417de23c8955102c20571df426b09a5f92d45cbde3aae50771e6e2ac`
-for the uploaded archive. The inner installer hash and clean-machine
-acceptance are separate checks. Level 3 remains scoped to the R19 smoke
-recorded in ACCEPTANCE.md. M4 B and the 0.5.0 version bump remain pending.
-[Verified upload](https://github.com/srodriguez-lefebre/here/actions/runs/46461413282/artifacts/15398324323)
-
-## 2026-11-30 — M4 B contract merged
-
-Docs-only PR #33 merged at 16:39:40 UTC as
-`298cc4b7ee88fc32573a26a87924dabbe40813cf`, the implementation base
-for M4 B. Independent reviewer `m4_product_contract_review_sol`
-approved exact head `cdeac7e2839217650e0d7c87c75371993bf307b7`.
-Copilot was omitted under ruling 64. The two hosted Windows gates
-passed on that head and supply synthetic level 2 evidence.
-Root ran
-`gh pr merge 33 --merge --admin --match-head-commit cdeac7e2839217650e0d7c87c75371993bf307b7`.
-Git confirms that the reviewed head is the second parent. Against
-the first parent, the merge changes only the M4 B specification and
-plan.
-[PR #33](https://github.com/srodriguez-lefebre/here/pull/33) ·
-[Windows CI 46462020369](https://github.com/srodriguez-lefebre/here/actions/runs/46462020369) ·
-[Windows package 46462020238](https://github.com/srodriguez-lefebre/here/actions/runs/46462020238)
-
-GitHub reports artifact `15399217130` as `here-0.4.0-windows-x64`
-with upload digest
-`sha256:b26144b25624a5b19f18d928d7935eb230ab04eff252cdc0eb99abdc626db9d0`.
-[Verified upload metadata](https://github.com/srodriguez-lefebre/here/actions/runs/46462020238/artifacts/15399217130)
-
 ## 2026-11-30 — M4 B T4 Windows validation
 
 The isolated T4 validation candidate `6e102aabb4bc2a0455b2060c33f405b2dc4eb2d2`
@@ -3146,3 +3063,22 @@ Receipts in `C:/Users/savar/.codex/evidence/here/m4-product-20261130/`:
 `t4-final-red-1148eb9.xml` and `t4-cancel-cutover-red-c188d5a.xml`.
 T5 and subsequent cross-group presentation changes are outside this
 T4 full suite. The recorded R19 provider certification applies to M4 A.
+
+## 2026-11-30 — M4 B T5 focused Windows validation
+
+Independent reviewers `m4_t5_review_sol` and
+`m4_product_contract_review_sol` approved integrated source
+`e15b144b061ad2fa56c910fe229ac3fd1ef06daf`. On that exact head, the
+transverse GREEN passed 13 cases without skips or failures in 21.04 s
+wall time. The broader product focus passed 259 cases, skipped one for
+symlink privilege and reported zero failures in 87.63 s wall time. Both
+are synthetic level 2 evidence.
+
+The initial transverse RED on `2d097ca` reported 13 failures, four
+involving fixture issues. The repaired RED on `fd757d5` recorded two
+causal failures and two passing controls.
+
+Receipts in `C:/Users/savar/.codex/evidence/here/m4-product-20261130/`:
+`t5-transverse-green-e15b144.xml`, `m4-product-focus-e15b144.xml`,
+`t5-transverse-red-2d097ca.xml` and
+`t5-transverse-repaired-red-fd757d5.xml`.

@@ -530,7 +530,7 @@ call or result with a verification failure. In local mode it yields abstention.
 Cancellation takes precedence around revalidation and discards late results.
 Group B owns answer persistence and the GUI and CLI entry points.
 
-## Answer storage and reuse (M4 B, T4)
+## Answer storage, reuse and presentation (M4 B)
 
 `ProductIntelligence` composes the grounded service, search and `AnswerStore`
 on the same memory root. The private `_Preparation` carries the typed request
@@ -574,6 +574,48 @@ cascades remove the claims and citations. The SQL covers current and historical
 answers, including uncited sources. A meeting present only in the request scope
 does not establish a dependency. Rollback and replay follow the existing
 catalog deletion protocol.
+
+### Qt and CLI adapters
+
+`ApplicationUiAdapter` builds `ProductIntelligence` on the injected memory
+service or the controller's memory service. This keeps question, extraction,
+history, citation and deletion operations on the same catalog root, including
+custom roots. The CLI similarly uses one memory service for scope resolution,
+intelligence and citation projection.
+
+`MainWindow` opens Preguntar from the library selection and Extraer from a
+single meeting detail. The views share the desktop's `BackgroundJobs` for
+service calls and citation preparation. A request carries its own identity,
+`ProductCancellation` token and progress queue. Qt processes queued
+completions only for the active request. Editing the query, changing scope
+or closing a view invalidates the old identity. The provider notice acceptance
+lives in the shared in-memory session preferences. When the writer has
+claimed commit, the view keeps waiting and reports the actual result or
+storage error.
+
+Saved results and history are loaded through guarded reads. Before Qt or CLI
+publishes a saved answer, a single fresh R50 view validates its entire source
+inventory, including uncited context, and resolves all citation metadata from
+that same catalog snapshot. The view closes before any provider I/O. On catalog
+change, the view refreshes saved results and invalidates the history list.
+For a pending result, publication must account for a catalog change while
+the worker is active and revalidate saved status and citation data before
+showing it. The existing bounded deletion ACK reaches the Qt thread through
+the desktop bridge. It invalidates affected intelligence callbacks and
+presentation alongside the library's playback cleanup before acknowledging.
+New work waits for the tracked deletion to settle. Citation activation sends
+the passive `Citation` through the existing library opener and preserves
+explicit playback.
+
+The CLI validates mode, arguments and scope before requiring a credential
+for provider mode, then executes through the same product service. Both
+commands use one explicit JSON projection and resolve citations through
+memory. The projection preserves nullable fields, measured zero and Unicode
+quote offsets. Its public fields describe the answer, coverage and citations.
+Backend paths, internal snapshots, sent IDs and usage stay in process.
+Human-readable answers go to stdout. Response content stays out of the logger,
+and user-visible catalog I/O errors use a generic message without backend
+paths or exception details.
 
 
 ## Existing Audio Transcription
