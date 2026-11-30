@@ -60,7 +60,7 @@ class RootAdmission:
     @staticmethod
     def _finish_work(registry: Path, lease: FileLease) -> None:
         # Keep close and unlink under the gate. A contender may have just listed
-        # this entry. If the gate is busy, leave a stale record for the next move.
+        # this entry. If the gate is busy, leave the unlocked record in place.
         with ExitStack() as cleanup:
             cleanup.callback(lease.close)
             with suppress(LeaseBusy, OSError, UnsafeSessionPath):
@@ -89,7 +89,6 @@ class RootAdmission:
                     # A surviving file is not a live job unless its OS lease is held.
                     lease = FileLease(entry, timeout=0, create=False)
                     lease.close()
-                    session_artifact_path(jobs, entry.name).unlink()
             yield
 
 
