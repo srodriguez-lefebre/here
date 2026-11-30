@@ -133,6 +133,32 @@ def test_unreadable_fixed_file_remains_intact(fixed_file):
     assert fixed_file.read_bytes() == original
 
 
+def test_explicit_root_preserves_unreadable_preferences_and_reports_safe_error(
+    fixed_file, tmp_path, monkeypatch
+):
+    override = tmp_path / "runtime-override"
+    monkeypatch.setenv("HERE_DATA_DIR", str(override))
+    missing = paths.configuration_paths()
+    assert missing.data_dir == override
+    assert not fixed_file.exists()
+
+    fixed_file.parent.mkdir(parents=True)
+    canary = "synthetic-private-preference-value"
+    original = b'{"truncated": "' + canary.encode("ascii")
+    fixed_file.write_bytes(original)
+    unreadable = paths.configuration_paths()
+
+    assert unreadable.data_dir == override
+    assert fixed_file.read_bytes() == original
+    assert not override.exists()
+    diagnostic = unreadable.preferences_error
+    assert isinstance(diagnostic, str)
+    assert "settings" in diagnostic.casefold()
+    assert canary not in diagnostic
+    assert str(fixed_file) not in diagnostic
+    assert missing.preferences_error is None
+
+
 def test_failed_replace_keeps_previous_preferences(fixed_file, monkeypatch):
     from here.config.preferences import PreferencesService
 
