@@ -72,9 +72,10 @@ class _Presentation:
 
 @dataclass
 class _Pending:
-    request: _Request
+    request: _Request | None
     cancellation: Event
     progress: SimpleQueue[Coverage]
+    answer_id: str | None = None
 
 
 def _label(text: str = "") -> QLabel:
@@ -148,6 +149,7 @@ class _GroundedView(QWidget):
         self._request_id: int | None = None
         self._pending: _Pending | None = None
         self._presented: _Request | None = None
+        self._answer_id: str | None = None
         self._sources: frozenset[str] = frozenset()
         self._regenerate: _Request | None = None
         self._view_generation = 0
@@ -266,14 +268,35 @@ class _GroundedView(QWidget):
         if result.request is not None:
             self._start(result.request, lambda _: result)
 
-    def _start(self, request: _Request, execute: Callable[[_Pending], ProductResult]) -> None:
+    def refresh_result(self) -> None:
+        """Revalidate the displayed saved answer after a library change."""
+        answer_id = self._answer_id
+        if self._pending is not None:
+            answer_id = self._pending.answer_id
+        if answer_id is not None:
+            self._load_answer(answer_id)
+
+    def _load_answer(self, answer_id: str) -> None:
+        load = getattr(self._controller, "get_answer", None)
+        if callable(load):
+            self._start(None, lambda _: load(answer_id), answer_id=answer_id)
+
+    def _start(
+        self,
+        request: _Request | None,
+        execute: Callable[[_Pending], ProductResult | None],
+        *,
+        answer_id: str | None = None,
+    ) -> None:
         self.invalidate()
         self._status.setText("Consultando evidencia…")
-        pending = _Pending(request, self._cancellation_factory(), SimpleQueue())
+        pending = _Pending(request, self._cancellation_factory(), SimpleQueue(), answer_id)
         controller = self._controller
 
-        def work() -> _Presentation:
+        def work() -> _Presentation | None:
             result = execute(pending)
+            if result is None:
+                return None
             return _prepare_presentation(controller, result, pending.cancellation)
 
         request_id = self._jobs.submit("intelligence", work)
@@ -313,7 +336,11 @@ class _GroundedView(QWidget):
 
     @Slot(int, str, object, object)
     def _finished(
-        self, request_id: int, _kind: str, presentation: _Presentation, error: Exception | None
+        self,
+        request_id: int,
+        _kind: str,
+        presentation: _Presentation | None,
+        error: Exception | None,
     ) -> None:
         pending = self._pending
         if request_id != self._request_id or pending is None:
@@ -325,6 +352,8 @@ class _GroundedView(QWidget):
             self._status.setText("Consulta cancelada.")
         elif error is not None:
             self._show_error(error)
+        elif presentation is None:
+            self._status.setText("La respuesta guardada ya no está disponible.")
         else:
             self._render(presentation, pending.request)
 
@@ -349,7 +378,7 @@ class _GroundedView(QWidget):
         if self._regenerate is not None:
             self._run(self._regenerate)
 
-    def _render(self, presentation: _Presentation, request: _Request) -> None:
+    def _render(self, presentation: _Presentation, request: _Request | None) -> None:
         result = presentation.result
         answer = result.answer
         if answer.status == "cancelled":
@@ -359,6 +388,7 @@ class _GroundedView(QWidget):
             self._status.setText("Evidencia insuficiente. " + _coverage_text(answer.coverage))
             return
 
+        self._answer_id = result.answer_id
         self._presented = getattr(result, "request", None) or request
         self._sources = frozenset(getattr(result, "source_meeting_ids", ())) | frozenset(
             citation.meeting_id for citation in presentation.targets
@@ -369,9 +399,10 @@ class _GroundedView(QWidget):
         if result.historical:
             text += " · Histórico"
             self._regenerate = self._presented
-            mode = "proveedor" if self._regenerate.mode == "provider" else "local"
-            self._regenerate_button.setText(f"Regenerar en modo {mode}")
-            self._regenerate_button.show()
+            if self._regenerate is not None:
+                mode = "proveedor" if self._regenerate.mode == "provider" else "local"
+                self._regenerate_button.setText(f"Regenerar en modo {mode}")
+                self._regenerate_button.show()
         self._status.setText(text)
 
         for item in (*answer.claims, *answer.extractions):
@@ -404,6 +435,7 @@ class _GroundedView(QWidget):
         self._request_id = None
         self._pending = None
         self._presented = None
+        self._answer_id = None
         self._sources = frozenset()
         self._regenerate = None
         self._set_busy(False)
@@ -419,7 +451,13 @@ class _GroundedView(QWidget):
     def pause_for_delete(self, meeting_id: str) -> None:
         if (
             (self._confirmation is not None and _request_mentions(self._confirmation, meeting_id))
-            or (self._pending is not None and _request_mentions(self._pending.request, meeting_id))
+            or (
+                self._pending is not None
+                and (
+                    self._pending.request is None
+                    or _request_mentions(self._pending.request, meeting_id)
+                )
+            )
             or (self._presented is not None and _request_mentions(self._presented, meeting_id))
             or meeting_id in self._sources
         ):
@@ -468,6 +506,84 @@ class IntelligenceView(_GroundedView):
         self._form.addWidget(self._question)
         self._describe_selection()
 
+        self._history_id: int | None = None
+        self._history_choices: QComboBox | None = None
+        self._history_status: QLabel | None = None
+        if callable(getattr(controller, "history", None)) and callable(
+            getattr(controller, "get_answer", None)
+        ):
+            self._add_history()
+
+    def _add_history(self) -> None:
+        row = QHBoxLayout()
+        refresh = QPushButton("Actualizar historial")
+        refresh.clicked.connect(self._refresh_history)
+        row.addWidget(refresh)
+        self._history_choices = QComboBox()
+        self._history_choices.setAccessibleName("Respuestas históricas")
+        self._history_choices.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self._history_choices.activated.connect(self._select_history)
+        row.addWidget(self._history_choices, 1)
+        self._form.addLayout(row)
+        self._history_status = _label()
+        self._form.addWidget(self._history_status)
+        self._clear_history()
+        self._jobs.finished.connect(self._history_finished)
+
+    def _clear_history(self) -> None:
+        self._history_id = None
+        if self._history_choices is not None and self._history_status is not None:
+            self._history_choices.hidePopup()
+            self._history_choices.clear()
+            self._history_choices.setEnabled(False)
+            self._history_status.clear()
+
+    @Slot()
+    def _refresh_history(self) -> None:
+        history = getattr(self._controller, "history", None)
+        if not callable(history) or self._history_status is None:
+            return
+        self._clear_history()
+        self.refresh_result()
+        self._history_status.setText("Cargando historial…")
+        self._history_id = self._jobs.submit("intelligence-history", history)
+        if self._history_id is None:
+            self._history_status.setText("No se pudo cargar el historial.")
+
+    @Slot(int, str, object, object)
+    def _history_finished(
+        self,
+        request_id: int,
+        _kind: str,
+        results: tuple[ProductResult, ...],
+        error: Exception | None,
+    ) -> None:
+        choices = self._history_choices
+        status = self._history_status
+        if request_id != self._history_id or choices is None or status is None:
+            return
+        self._history_id = None
+        if error is not None:
+            status.setText("No se pudo cargar el historial.")
+            return
+        choices.addItem("Elegí una respuesta histórica")
+        for result in results:
+            if result.answer_id is not None:
+                request = result.request
+                label = request.question if isinstance(request, QuestionRequest) else "Extracción"
+                choices.addItem(label, result.answer_id)
+        choices.setEnabled(choices.count() > 1)
+        status.setText("" if choices.isEnabled() else "No hay respuestas históricas.")
+
+    @Slot(int)
+    def _select_history(self, index: int) -> None:
+        if self._history_choices is not None:
+            answer_id = self._history_choices.itemData(index)
+            if isinstance(answer_id, str):
+                self._load_answer(answer_id)
+
     def set_meetings(self, meeting_ids: tuple[str, ...]) -> None:
         if meeting_ids != self._meeting_ids:
             self._meeting_ids = meeting_ids
@@ -494,9 +610,14 @@ class IntelligenceView(_GroundedView):
         )
 
     def pause_for_delete(self, meeting_id: str) -> None:
+        self._clear_history()
         super().pause_for_delete(meeting_id)
         self._meeting_ids = tuple(item for item in self._meeting_ids if item != meeting_id)
         self._describe_selection()
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        self._clear_history()
+        super().closeEvent(event)
 
 
 class ExtractionView(_GroundedView):
