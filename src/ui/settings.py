@@ -16,6 +16,7 @@ from here.config.paths import get_data_dir
 from here.memory.models import DeletionResult, MeetingPage, MeetingQuery
 from here.ui.bridge import BackgroundJobs
 from PySide6.QtCore import Qt, QTimer, Slot
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -63,6 +64,8 @@ class SettingsDialog(QDialog):
         self._device_names = device_names
         self._actions = library_actions
         self._request: int | None = None
+        self._meetings_request: int | None = None
+        self._cancel_event: Event | None = None
         self._closed = False
         self._preparing_choice = False
         self._restarting = False
@@ -91,8 +94,22 @@ class SettingsDialog(QDialog):
     @Slot()
     def _mark_closed(self) -> None:
         self._closed = True
-        if self._actions is not None:
+
+    @Slot()
+    def reject(self) -> None:
+        if self._cancel_event is not None:
+            # The activation result still owns the desktop handoff until the
+            # worker settles, including when this cancellation arrives late.
             self._cancel_move()
+            return
+        super().reject()
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 (Qt override)
+        if self._cancel_event is not None:
+            self._cancel_move()
+            event.ignore()
+            return
+        super().closeEvent(event)
 
     def _add_library_controls(self, layout: QVBoxLayout) -> None:
         self._next_meetings: str | None = None
@@ -102,7 +119,6 @@ class SettingsDialog(QDialog):
         self._move_button.clicked.connect(self._move_library)
         layout.addWidget(self._move_button)
         self._move_updates: deque[MigrationProgress] = deque(maxlen=1)
-        self._cancel_event: Event | None = None
         self._progress_timer = QTimer(self)
         self._progress_timer.setInterval(75)
         self._progress_timer.timeout.connect(self._show_move_progress)
@@ -152,7 +168,8 @@ class SettingsDialog(QDialog):
 
     @Slot()
     def _load_first_meetings(self) -> None:
-        self._load_meetings(None)
+        if self._cancel_event is None:
+            self._load_meetings(None)
 
     @Slot()
     def _load_next_meetings(self) -> None:
@@ -161,7 +178,7 @@ class SettingsDialog(QDialog):
 
     def _load_meetings(self, cursor: str | None) -> None:
         actions = self._actions
-        if actions is None or self._closed:
+        if actions is None or self._closed or self._meetings_request is not None:
             return
 
         def load() -> tuple[MeetingPage, dict[str, int], tuple[str, ...]]:
@@ -169,7 +186,7 @@ class SettingsDialog(QDialog):
             counts, pending = actions.deletion_state()
             return page, counts, pending
 
-        self._request = self._jobs.submit("settings-meetings", load)
+        self._meetings_request = self._jobs.submit("settings-meetings", load)
 
     @Slot()
     def _meeting_changed(self) -> None:
@@ -189,8 +206,7 @@ class SettingsDialog(QDialog):
                 meeting.id, meeting.title or "Reunión sin título", f"{when} · {meeting.id}"
             )
         for meeting_id in pending:
-            if meeting_id not in self._meeting_rows:
-                self._add_meeting(meeting_id, "Eliminación pendiente", meeting_id)
+            self._add_meeting(meeting_id, "Eliminación pendiente", meeting_id)
         self._update_actions()
 
     def _add_meeting(self, meeting_id: str, title: str, details: str) -> None:
@@ -274,6 +290,8 @@ class SettingsDialog(QDialog):
             )
         else:
             self._status.setText("No se pudo trasladar la biblioteca.")
+        if not self._closed and not self._restarting and not self._meeting_rows:
+            self._load_first_meetings()
 
     @Slot()
     def _confirm_delete(self) -> None:
@@ -289,8 +307,9 @@ class SettingsDialog(QDialog):
         label.setTextFormat(Qt.TextFormat.PlainText)
         label.setWordWrap(True)
         copies = self._retained_counts.get(meeting_id, 0)
+        details = self._meetings.currentData(Qt.ItemDataRole.ToolTipRole) or meeting_id
         label.setText(
-            f"¿Eliminar «{self._meetings.currentText()}»?\n\n"
+            f"¿Eliminar «{self._meetings.currentText()}»?\n{details}\n\n"
             f"Se eliminará de la biblioteca activa y de las {copies} copias administradas "
             "registradas cuya pertenencia se pueda verificar. Los datos ajenos a esta "
             "reunión y las rutas externas se conservan."
@@ -331,6 +350,9 @@ class SettingsDialog(QDialog):
             self._meetings.addItem("Elegí una reunión")
             self._load_first_meetings()
         elif result is not None and result.status == "pending":
+            if result.meeting_id is not None:
+                self._add_meeting(result.meeting_id, "Eliminación pendiente", result.meeting_id)
+                self._meeting_changed()
             self._status.setText("La eliminación sigue pendiente. Podés volver a intentarla aquí.")
         else:
             self._status.setText("No se pudo eliminar la reunión.")
@@ -353,19 +375,24 @@ class SettingsDialog(QDialog):
 
     @Slot(int, str, object, object)
     def _finished(self, request: int, kind: str, value: object, error: object) -> None:
-        if request != self._request or not self.isVisible():
+        if self._closed or not self.isVisible():
             return
-        self._request = None
         if kind == "settings-meetings":
+            if request != self._meetings_request:
+                return
+            self._meetings_request = None
             if error is None:
                 page, counts, pending = cast(
                     "tuple[MeetingPage, dict[str, int], tuple[str, ...]]", value
                 )
                 self._show_meetings(page, counts, pending)
-            else:
+            elif self._request is None and not self._preparing_choice:
                 self._status.setText("No se pudo cargar la lista de reuniones.")
             self._update_actions()
             return
+        if request != self._request:
+            return
+        self._request = None
         if kind == "settings-move":
             self._finish_move(cast("MigrationResult | None", value))
             if not self._closed:
