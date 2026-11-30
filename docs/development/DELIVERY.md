@@ -1334,6 +1334,19 @@ Los rulings nuevos se escriben en español por el ruling 6.
     **Cost if wrong:** corregir la verificación de pertenencia y repetir
     los controles de borrado, desinstalación y preservación de datos ajenos.
 
+94. **2026-11-30 — Fuente dotenv en el primer arranque instalado tras un traslado en desarrollo.**
+    **Ruling:** por decisión explícita del usuario, si al trasladar la
+    biblioteca en desarrollo la única fuente dotenv implícita era la del
+    repositorio, el primer arranque instalado o frozen usa el archivo
+    `.env` de usuario. Si ese archivo falta, la credencial queda ausente.
+    El arranque instalado lee el archivo del repositorio únicamente si
+    el usuario lo selecciona explícitamente. `HERE_ENV_FILE` conserva
+    su prioridad. Un traslado normal conserva la fuente implícita de
+    usuario que corresponda según R87.
+    **Cost if wrong:** corregir la selección de dotenv en el límite entre
+    desarrollo e instalación y repetir los controles de primer arranque
+    y de continuidad de la fuente de usuario.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
