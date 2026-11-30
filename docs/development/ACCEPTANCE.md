@@ -1739,3 +1739,35 @@ commit `863209d2640a3395abdea86aebdb92e42a7c71ac`, árbol
 
 Cada corrida conserva `receipt.json`, `pytest.xml` y `pytest.log`
 en el directorio de recibos de M5 A.
+
+### Borrado confirmado después de un traslado (R88)
+
+**Nivel 2, foco local sintético de un solo traslado.** El RED inicial
+`t1-r88-relocated-deletion-red-631bb28` registró dos fallos al probar el
+borrado de ambas copias verificadas y el reintento de la limpieza pendiente
+después de reiniciar. `t1-r88-review-red-88834e1` registró tres fallos
+causales y dos pases. Cubrió el rechazo ante preferencias ilegibles,
+la negativa de la barrera activa y la prueba de pertenencia más allá
+de un marcador mínimo. El RED `t1-r88-acceptance-boundary-red-ef2b873`
+registró dos fallos causales y cinco pases. Cubrió el retiro de la
+intención persistida cuando el reintento se rechaza y nunca hubo una
+barrera activa, y el bloqueo del borrado si cambia la raíz durante
+la confirmación de liberación.
+
+`t1-r88-acceptance-boundary-green-51d44ca` registró siete pases en
+32,65 s de pytest, salida 0. `m5_r88_core_review_sol` aprobó el núcleo
+en el commit exacto `51d44ca9c0b93e4e9b8d8b6a2843ae16996ea9cc`, árbol
+`0761b60071a9e528c53795b8ed7fb3d989018f73`.
+
+### Borrado después de varios traslados (R91)
+
+El RED `t1-r91-multihop-red-b7dea3c` registró dos fallos causales.
+La copia más antigua seguía visible tras el borrado confirmado y
+su indisponibilidad debía mantener la limpieza pendiente hasta un
+reintento verificable. `t1-r91-multihop-green-28e7e7b` registró
+46 pases en 48,79 s. La revisión independiente halló un P1 en ese
+candidato. La selección persistida podía reactivar la raíz anterior.
+La aprobación de R91 queda pendiente.
+
+Cada corrida conserva `receipt.json`, `pytest.xml` y `pytest.log`
+en el directorio de recibos de M5 A.
