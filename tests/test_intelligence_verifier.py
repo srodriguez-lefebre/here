@@ -159,3 +159,62 @@ def test_extraction_ids_must_be_from_the_sent_set():
         "due_text": "el viernes",
     }]}
     assert isinstance(_verify(payload, blocks, snapshot), Rejected)
+
+
+@pytest.mark.parametrize(
+    "source_text,expected_owner,expected_due",
+    [
+        pytest.param(
+            {"E1": "Please publish the minutes by November 30. Sam hosted the demo."},
+            None,
+            "November 30",
+            id="owner-from-unrelated-sentence",
+        ),
+        pytest.param(
+            {
+                "E1": "Sam will publish the minutes.",
+                "E2": "The office closes on November 30.",
+            },
+            "Sam",
+            None,
+            id="due-from-unrelated-block",
+        ),
+        pytest.param(
+            {"E1": "Sam will publish the minutes by November 30."},
+            "Sam",
+            "November 30",
+            id="owner-and-due-in-action-clause",
+        ),
+    ],
+)
+def test_extraction_metadata_requires_literal_support_for_the_action(
+    source_text, expected_owner, expected_due
+):
+    from here.intelligence.verifier import Verified
+
+    blocks, snapshot = evidence(source_text)
+    payload = {
+        "claims": [],
+        "extractions": [
+            {
+                "kind": "task",
+                "text": "publish the minutes",
+                "owner_text": "Sam",
+                "due_text": "November 30",
+                "evidence_ids": list(source_text),
+            },
+        ],
+    }
+
+    result = _verify(payload, blocks, snapshot)
+
+    assert isinstance(result, Verified)
+    (extraction,) = result.extractions
+    assert extraction.kind == "task"
+    assert extraction.text == "publish the minutes"
+    assert extraction.citations == tuple(
+        memory.Citation(block.meeting_id, block.revision_id, block.segment_id)
+        for block in blocks
+    )
+    assert extraction.owner_text == expected_owner
+    assert extraction.due_text == expected_due
