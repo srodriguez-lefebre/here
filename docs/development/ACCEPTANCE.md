@@ -1964,3 +1964,31 @@ omisiones. Los pases provisionales corresponden a los candidatos aislados
 indicados. Quedan pendientes el foco y la suite del head integrado,
 su revisión independiente y los gates de CI y paquete Windows. El
 canario integral con exportación portable corresponde a la integración A+B.
+
+
+### T2 · Seguimiento de revisión y focos integrados
+
+**Nivel 2, focos locales sintéticos.** Recibos en el mismo directorio de
+M5 A. Los tiempos de esta tabla son los del resumen de pytest en cada
+`pytest.log`. Los JUnit registraron cero errores de colección.
+
+| Corrida | Commit exacto / árbol | Resultado y alcance |
+| --- | --- | --- |
+| `t2-startup-drift-red-ac30651` | `ac3065167bbaf3f6026f7166fca831fcd272105e` / `bc5e07331ed5f8b3173a8d41fe63d7a47b1c2ade` | 2 fallos causales y 2 controles pasan, 4,52 s. Con el booleano desactualizado no se podía desactivar el valor Run activo. Un error al guardar JSON cambiaba la ruta original del valor Run simulado. |
+| `t2-capture-helper-red-fc3f924` | `fc3f924308b7ca3fa7eb54dd27d8f9c349772573` / `f3fcd377d73d9eb118be471842790eacf88120dd` | 4 fallos causales y 1 control pasa, 8,72 s. El fallo de `Thread.start` del dueño o consumidor dejaba vivo al helper. CLI y `record` emitían un error genérico en vez del diagnóstico de contención. Pasó el control GUI. |
+| `t2-helper-ipc-red-84def77` | `84def77d08548136e0648dd54e6b54712f37f5e1` / `5b2fea657e11b62067847e340efa5e41b878a1a2` | 2 fallos causales, 2,48 s. Ambos fallos de inicio de hilos IPC dejaban vivo al hijo simulado hasta la limpieza controlada del fixture. |
+| `t2-instance-exit-red-b2fa8c4` | `b2fa8c486628eb44d1720fec908aecdd0e4bc934` / `19cd4da39b6d9f5b0bb8924131015fecd77269e9` | 1 fallo causal, 7,44 s. La instancia que drenaba por Salir confirmaba una restauración que no iba a ejecutar. |
+| `t2-tray-instance-integrated-83cedc9` | `83cedc904abf4cb98a59b5a69bc2f5bb05ad1c78` / `80b22d36d6ac2279a13cb74721396f41b9a9fec5` | 59 pases, 49,14 s. Bandeja, instancia, ciclo de vida, controles de escritorio, entrypoint, primera ejecución y logging. Incluyó composición lenta y diagnóstico visible ante el rechazo de admisión. |
+| `t2-capture-startup-integrated-e8c7c86` | `e8c7c86069cf6a82b592e0d02c93aca419b7e142` / `986375fcbd8be21b4ca1adcab5fa29f04068f7ae` | 85 pases y 3 omisiones opt-in, 115,42 s. Captura y controlador, helper con hijo simulado, fallos de IPC y de hilos dueño/consumidor, contención y consultas, Ajustes con registro simulado y controles de distribución. Se omitieron dos smokes de wheel y uno de onedir. |
+| `t2-instance-exit-ipc-green-61571b9` | `61571b97cdd2d30fbc987f894b9ed120eb8201d4` / `4cd5f17815eb4215896cf0efe1685a4dbb0f15a9` | 4 pases, 4,95 s. El nuevo lanzamiento toma la instancia tras el drenaje sin recibir una confirmación falsa. El cuerpo de captura espera la salida efectiva del hijo y lo recoge cuando falla el inicio IPC. |
+
+Las revisiones independientes aprobaron las fuentes de captura
+(`m5_t2_capture_review` en `0ba7c2014467ba63137e0bd8c991bed639b7fa0c`),
+inicio (`m5_t2_startup_review_sol` en `348546576a08f09f5e861d369ae021875854920a`)
+e instancia (`m5_t2_single_review` en `fac93cfed780efdd18bdc4bff8c40e2ef21a8824`).
+La revisión del ensamblado dio GO estático en
+`7262be1a299f145c1e2660eeff47e17e8642751c` (`m5_t2_single_review`).
+El control de tipos de ese head detectó dos avisos en archivos del grupo y
+dos de distribución. La medición final de tipos, el foco y la suite exactos
+quedan pendientes. Los controles con distribución simulada se acreditan en
+su propio alcance. El paquete Windows hospedado conserva su gate separado.
