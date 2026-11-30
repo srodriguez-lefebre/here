@@ -273,7 +273,7 @@ def test_root_selection_changed_by_release_ack_blocks_stale_deletion(relocated_l
     replacement = tmp_path / "independent-settings-root"
     replacement.mkdir()
     fixed_file = paths.get_preferences_path()
-    acknowledged = []
+    edited_snapshots = []
 
     def switch(meeting_id):
         assert meeting_id == MEETING_ID
@@ -285,7 +285,7 @@ def test_root_selection_changed_by_release_ack_blocks_stale_deletion(relocated_l
                 preferences = json.loads(fixed_file.read_bytes())
                 preferences["data_dir"] = str(replacement)
                 write_json(fixed_file, preferences)
-                acknowledged.append(meeting_id)
+                edited_snapshots.append(fixed_file.read_bytes())
 
     active.before_delete.append(switch)
     try:
@@ -295,8 +295,10 @@ def test_root_selection_changed_by_release_ack_blocks_stale_deletion(relocated_l
     else:
         assert result.status != "completed"
 
-    assert acknowledged == [MEETING_ID]
-    assert paths.get_data_dir() == replacement
+    assert len(edited_snapshots) == 1
+    with pytest.raises(SettingsUnreadable):
+        paths.get_data_dir()
+    assert fixed_file.read_bytes() == edited_snapshots[0]
     assert not list(replacement.iterdir())
     for memory in (active, retained):
         assert memory.get_meeting(MEETING_ID).segments
