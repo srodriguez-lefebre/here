@@ -11,7 +11,7 @@ from test_application_migration import _migrate, library as library
 from test_memory_delete import _hidden, _rows
 
 from here.config import paths
-from here.config.preferences import PreferencesService, SettingsUnreadable
+from here.config.preferences import PreferencesConflict, PreferencesService, SettingsUnreadable
 from here.memory import service as memory_service
 from here.memory.database import LibraryError
 from here.memory.service import MemoryService
@@ -384,3 +384,72 @@ def test_r91_unavailable_oldest_copy_stays_pending_until_verified_retry(twice_re
         _assert_cleaned(memory, audio_paths)
     assert paths.get_data_dir() == active.data_dir
     _assert_controls(controls)
+
+@pytest.fixture
+def pending_oldest_copy(twice_relocated_library):
+    oldest, _, active, audio_paths, controls = twice_relocated_library
+    from here.application.migration import delete_relocated_meeting
+
+    with closing(FileLease(oldest.data_dir / ".memory.lock", timeout=0)):
+        assert delete_relocated_meeting(active, MEETING_ID).status == "pending"
+
+    assert PreferencesService().load().pending_relocated_deletions == (MEETING_ID,)
+    assert paths.configuration_paths().data_dir == active.data_dir
+    assert paths.get_data_dir() == active.data_dir
+    _hidden(active)
+    assert oldest.get_meeting(MEETING_ID).segments
+    assert all(path.is_file() for path in audio_paths[oldest.data_dir])
+    _assert_controls(controls)
+    return oldest.data_dir
+
+
+def _select_oldest_in_fixed_file(oldest):
+    fixed_file = paths.get_preferences_path()
+    serialized = json.loads(fixed_file.read_bytes())
+    serialized["data_dir"] = str(oldest)
+    write_json(fixed_file, serialized)
+    return fixed_file, fixed_file.read_bytes()
+
+
+@pytest.mark.parametrize(
+    "read_selection",
+    [lambda: paths.configuration_paths().data_dir, paths.get_data_dir],
+    ids=["configuration_paths", "get_data_dir"],
+)
+def test_r91_bootstrap_refuses_implicitly_reactivated_pending_source(
+    pending_oldest_copy, read_selection
+):
+    fixed_file, edited = _select_oldest_in_fixed_file(pending_oldest_copy)
+
+    with pytest.raises(SettingsUnreadable):
+        read_selection()
+
+    assert fixed_file.read_bytes() == edited
+
+
+def test_r91_preference_writer_refuses_to_reselect_pending_retained_source(pending_oldest_copy):
+    fixed_file = paths.get_preferences_path()
+    before = fixed_file.read_bytes()
+    original_selection = paths.get_data_dir()
+
+    with pytest.raises((PreferencesConflict, ValueError)):
+        PreferencesService().update(data_dir=pending_oldest_copy)
+
+    assert fixed_file.read_bytes() == before
+    assert paths.get_data_dir() == original_selection
+
+
+def test_r91_independent_explicit_root_survives_invalid_implicit_selection(
+    pending_oldest_copy, tmp_path, monkeypatch
+):
+    fixed_file, edited = _select_oldest_in_fixed_file(pending_oldest_copy)
+    independent = tmp_path / "operator-independent-root"
+    independent.mkdir()
+    monkeypatch.setenv("HERE_DATA_DIR", str(independent))
+
+    assert paths.get_data_dir() == independent
+    configuration = paths.configuration_paths()
+    assert configuration.data_dir == independent
+    assert configuration.preferences_error
+    assert fixed_file.read_bytes() == edited
+    assert not list(independent.iterdir())
