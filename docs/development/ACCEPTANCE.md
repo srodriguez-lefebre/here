@@ -1904,3 +1904,19 @@ Se ejecutó sobre `88255ce4ce2fb5e9e78b9808ca96b65d18839189`, árbol
 27 archivos de la corrida anterior e incorpora los dos controles de
 medición de uso. Cada corrida conserva `receipt.json`, `pytest.xml`
 y `pytest.log` en el directorio de recibos de M5 A.
+
+### Helper de registro de inicio de sesión en Windows
+
+**Nivel 2, foco local con `winreg` simulado.** El RED
+`m5-settings-20261130-01/t2-windows-startup-red-b3b21c0` registró dos
+fallos causales por ausencia del módulo en `b3b21c0`, en 0,65 s.
+El GREEN `m5-settings-20261130-01/t2-windows-startup-green-a4614fc`
+pasó 2/2 en 0,71 s en
+`a4614fc79fe0b995c95ff4c86752596b1d8d74f0`.
+`m4_product_contract_review_sol` dio GO estático sobre ese commit.
+
+El foco comprobó alta y baja idempotentes, la ruta del ejecutable
+entre comillas seguida de `--minimized`, la conservación de entradas
+ajenas y el rechazo de alta en desarrollo sin escrituras. El criterio 9
+sigue pendiente de integrar el helper con Ajustes y el arranque de la
+aplicación, y de verificar el paquete Windows.
