@@ -19,7 +19,7 @@ from test_memory_search import _Factory, _identity, _open_catalog, _publish
 from test_memory_search_guarded import _record
 
 from here.intelligence import models
-from here.config.settings import ProviderConfigurationError
+from here.config.settings import ProviderConfigurationError, Settings
 from here.intelligence.retrieval import Retriever
 from here.memory.search import SearchService
 
@@ -75,7 +75,7 @@ def provider_harness(monkeypatch):
     from here.intelligence import providers
     from here.intelligence.service import IntelligenceService
 
-    def build(snapshot, on_request, *, search=None):
+    def build(snapshot, on_request, *, search=None, model=MODEL):
         if search is None:
             search = SnapshotSearch(snapshot)
         requests = []
@@ -104,7 +104,7 @@ def provider_harness(monkeypatch):
         monkeypatch.setattr(providers, "build_client", build_client)
         # Explicit configuration keeps tests independent of the model ruling.
         monkeypatch.setattr(providers, "require_provider_key", lambda: "sk-synthetic-test")
-        provider = providers.OpenAIProvider(model=MODEL)
+        provider = providers.OpenAIProvider(model=model)
         service = IntelligenceService(Retriever(search), provider=provider)
         question = models.QuestionRequest(
             QUESTION,
@@ -157,6 +157,28 @@ def test_mock_transport_uses_strict_schema_bounds_and_revalidates_exact_snapshot
         assert block.meeting_id in wire
         assert block.revision_id in wire
         assert block.segment_id in wire
+
+
+def test_r7_settings_defaults():
+    assert Settings.model_fields["INTELLIGENCE_MODEL"].default == "gpt-6-luna"
+    assert Settings.model_fields["INTELLIGENCE_MODE"].default == "local"
+
+
+@pytest.mark.parametrize("model", ["gpt-6-luna", MODEL])
+def test_r7_reasoning_is_only_sent_for_luna(provider_harness, model):
+    _, snapshot = evidence()
+    service, question, cancel, _, requests, clients = provider_harness(
+        snapshot, lambda *_: CROSS_MEETING_RESPONSE, model=model,
+    )
+    with clients:
+        assert service.ask(question, cancel).model == model
+
+    body, = requests
+    assert body["model"] == model
+    if model == "gpt-6-luna":
+        assert body["reasoning"] == {"effort": "none"}
+    else:
+        assert "reasoning" not in body
 
 
 def test_no_evidence_abstains_without_transport(provider_harness):
