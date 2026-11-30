@@ -51,6 +51,9 @@ worktree `m5-release-prep/here`, commit `03c6688` sobre `ad110cc`.
 El protocolo provisional recibió revisión independiente estática.
 El 0.2.0 original se verificó contra sus SHA256SUMS. El upgrade requiere
 el candidato 1.0.0 exacto y la máquina limpia de nivel 3.
+El mismo chat prepara ahora el fixture sintético de aceptación y upgrade
+en `codex/m5-release-acceptance-fixture`, `m5-release-acceptance-fixture/here`,
+base `b5e95da`. A y B conservan sus chats y worktrees de producto separados.
 
 ### Reanudación tras el reinicio de la PC
 
@@ -89,6 +92,8 @@ casos sin omisiones ni errores (nivel 2), con review independiente aprobada.
 El orquestador integró el tramo y sus recibos en `codex/m5-settings`,
 head `c585ed9` también en remoto. La acción de diagnóstico en Qt y el
 canario integral todavía pertenecen al grupo M5 A.
+El ruling 90 de rotación y contención quedó registrado en `3af935d` en
+`codex/m5-settings-t1-integration`, listo para integrar al próximo cambio.
 
 La exportación de claims en `9665a79` pasó dos casos y otros diez controles
 de CLI, Qt, Markdown y reproducción (nivel 2). Su RED previo está en
