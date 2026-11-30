@@ -33,7 +33,9 @@ de los dos focos iniciales de M5 B.
   medidos y su escritor GREEN trabaja aparte en `m4-t2-local-green/here`.
   T3 preparó el RED estático `886e395`. Ruling 80 eligió `gpt-6-luna` para
   inteligencia en modo proveedor, con Responses Structured Outputs, y se
-  registró en `c53d30f`. El smoke real R19 espera implementación.
+  registró en `c53d30f`. El arnés R19 `run-provider-smoke.py` espera la
+  implementación. Tiene revisión estática y siete casos sintéticos del
+  lector aislado. La prueba real sigue pendiente.
   Recibos en `C:/Users/savar/.codex/evidence/here/m4-grounded-20261130-01/`.
 
 ## Pausa anterior — 2026-11-27, 14:43 Montevideo
@@ -122,7 +124,7 @@ suites sensibles. Migraciones, `pyproject.toml` y versiones van en serie.
 | M4 A, candidatos T1 | `codex/m4-t1-intelligence-green`, `m4-t1-intelligence-green/here`; `codex/m4-t1-memory-green`, `m4-t1-memory-green/here` | Chat M4 A, escritores separados. `2c3f2a7` y `8246910`, integración y corrida pendientes |
 | M4, ledger de contrato y modelo | `codex/m4-delivery-ledger`, `m4-delivery-ledger/here` | `c53d30f`, orquestador |
 | M4 A, fixtures | `codex/m4-grounded-fixture`, `m4-grounded-fixture/here`; `codex/m4-grounded-verifier-fixtures`, `m4-grounded-verifier-fixtures/here` | `dc5e0e3` y `38bdd2e`. El chat transfirió `tests/grounded_fixtures.py` para T1. Transferir el blob final de verificador una sola vez para T3 |
-| M4 B, preparación documental | `codex/m4-product-contract-prep`, `m4-product-contract-prep/here` | `m3_b_native_handoff_docs_sol`, `041c892`, revisión estática independiente. Sin producto |
+| M4 B, preparación documental | `codex/m4-product-contract-prep`, `m4-product-contract-prep/here` | `m4_answer_fixtures_sol`, `ad71d08` revisado. Handoff T1/T2 provisional, espera A exacto |
 | M5 B, core y adaptadores | `codex/m5-portability-adapter-integration`, `m5-portability-adapter-integration/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, GPT-6.2 Sol, checkpoint `5f6324f` |
 | M5 B, mapa de traslado | `codex/m5-b-post-m3-prep`, `m5-b-post-m3-prep/here` | Mismo chat, `c643b1e`, cruces R50 y claims |
 | M5 B, traslado sobre 0.4.0 | `codex/m5-b-post-m3-integration`, `m5-b-post-m3-integration/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, `ff6805d` sobre `7239ba6`, R50 integrado hasta `baf2000` |
