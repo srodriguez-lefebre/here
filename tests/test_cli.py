@@ -1233,3 +1233,82 @@ def test_intelligence_cli_redacts_catalog_io_error_paths(tmp_path, monkeypatch, 
     assert outcome.exit_code == 4, outcome.output + repr(outcome.exception)
     assert json.loads(outcome.stdout)["error_category"] == "io"
     assert "SYNTHETIC_PRIVATE_PATH_CANARY" not in outcome.output
+
+
+@pytest.mark.parametrize(
+    ("command", "answer_text"),
+    [("ask", "Síntesis sobre el montaje."), ("extract", "Revisar los planos.")],
+)
+def test_intelligence_cli_plain_output_uses_stdout_without_logging_content(
+    intelligence_cli, monkeypatch, command, answer_text
+):
+    from loguru import logger
+
+    memory, meeting_id, _, sent = intelligence_cli
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-test-key")
+    title = memory.show(meeting_id)["meeting"]["title"]
+    logged = []
+    sink = logger.add(logged.append, format="{message}", level="TRACE")
+    try:
+        result = runner.invoke(
+            cli_module.app,
+            [
+                *_intelligence_arguments(command, meeting_id, question="¿montaje?"),
+                "--mode",
+                "provider",
+            ],
+        )
+    finally:
+        logger.remove(sink)
+    assert result.exit_code == 0, result.output + repr(result.exception)
+    assert len(sent) == 1
+    assert answer_text in result.stdout
+    assert title in result.stdout
+    log_text = "".join(logged)
+    for protected in (answer_text, title, meeting_id, _INTELLIGENCE_QUOTE, "¿montaje?"):
+        assert protected not in log_text
+
+
+def test_intelligence_cli_rejects_result_if_uncited_source_is_deleted_before_presentation(
+    intelligence_cli, tmp_path, monkeypatch
+):
+    from here.intelligence.store import ProductIntelligence
+    from memory_fixtures import make_session
+
+    memory, meeting_id, _, sent = intelligence_cli
+    uncited_id = "33333333-3333-4333-8333-333333333333"
+    uncited_text = "El montaje depende del contexto de respaldo."
+    uncited = make_session(
+        tmp_path / "context",
+        meeting_id=uncited_id,
+        transcript_text=uncited_text,
+        segments=[{"text": uncited_text, "start": 0.0, "end": 1.0}],
+    )
+    assert memory.ingest_session(uncited.directory).status == "inserted"
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-test-key")
+    original_ask = ProductIntelligence.ask
+    observed = []
+
+    def ask_then_delete(product, request, cancellation, *, progress=None):
+        result = original_ask(product, request, cancellation, progress=progress)
+        assert result.answer_id and result.answer.status == "ok"
+        assert set(result.source_meeting_ids) == {meeting_id, uncited_id}
+        (claim,) = result.answer.claims
+        (citation,) = claim.citations
+        assert citation.meeting_id == meeting_id
+        outcome = memory.delete_meeting(uncited_id)
+        assert outcome.status in ("completed", "pending")
+        assert memory.show(uncited_id) is None
+        assert memory.resolve_citation(citation).meeting_id == meeting_id
+        observed.append(claim.text)
+        return result
+
+    monkeypatch.setattr(ProductIntelligence, "ask", ask_then_delete)
+    result = runner.invoke(
+        cli_module.app,
+        ["ask", "montaje", "--all", "--mode", "provider", "--json"],
+    )
+    assert len(sent) == 1
+    (claim_text,) = observed
+    assert claim_text not in result.output
+    assert _INTELLIGENCE_QUOTE not in result.output

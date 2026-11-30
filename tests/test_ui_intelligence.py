@@ -566,3 +566,52 @@ def test_catalog_change_during_ask_revalidates_before_showing_saved_result(ui_in
     ((answer_id, worker_thread),) = looked_up
     assert answer_id == "saved-answer"
     assert worker_thread != get_ident()
+
+
+@pytest.mark.usefixtures("owned_desktops")
+def test_reopening_questions_for_selected_rows_clears_whole_library_scope(
+    qapp, qtbot, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("HERE_DATA_DIR", str(tmp_path / "unused-default"))
+    monkeypatch.setenv("HERE_ENV_FILE", str(tmp_path / "absent.env"))
+    memory = MemoryService(tmp_path / "injected-catalog")
+    source = make_session(tmp_path / "source", meeting_id=MEETING_ID)
+    assert memory.ingest_session(source.directory).status == "inserted"
+    requests = []
+    original = ProductIntelligence.ask
+
+    def ask(product, request, cancellation, *, progress=None):
+        requests.append(request)
+        return original(product, request, cancellation, progress=progress)
+
+    monkeypatch.setattr(ProductIntelligence, "ask", ask)
+    controller = HereApplicationController(memory_service=memory)
+    adapter = ApplicationUiAdapter(controller, tmp_path / "sessions")
+    settings = QSettings(str(tmp_path / "desktop.ini"), QSettings.Format.IniFormat)
+    desktop = HereDesktop(qapp, adapter, settings=settings)
+    desktop.show()
+    window = desktop.main_window
+    library = window.library
+    window.tabs.setCurrentWidget(library)
+    table = library.findChild(QTableWidget)
+    assert table is not None
+    qtbot.waitUntil(lambda: table.rowCount() == 1 and not desktop.jobs.busy)
+    table.selectRow(0)
+    ask_button = _button(library, r"^Preguntar$")
+    qtbot.mouseClick(ask_button, Qt.MouseButton.LeftButton)
+    questions = window.tabs.currentWidget()
+    assert questions is not library
+    scope = _button(questions, r"toda la biblioteca")
+    qtbot.mouseClick(scope, Qt.MouseButton.LeftButton)
+    assert scope.isChecked()
+
+    window.tabs.setCurrentWidget(library)
+    table.selectRow(0)
+    qtbot.mouseClick(ask_button, Qt.MouseButton.LeftButton)
+    assert window.tabs.currentWidget() is questions
+    scope_was_cleared = not scope.isChecked()
+    assert re.search(r"reuniones seleccionadas\s*:\s*1", _text(questions), re.I)
+    _ask(qtbot, questions, "copper")
+    qtbot.waitUntil(lambda: len(requests) == 1 and not desktop.jobs.busy)
+    assert requests[0].meeting_ids == (MEETING_ID,) and not requests[0].whole_library
+    assert scope_was_cleared
