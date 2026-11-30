@@ -4,7 +4,7 @@ import sys
 from threading import Event
 
 import pytest
-from here.application import ApplicationEvent, ApplicationState, EventKind
+from here.application import ApplicationState
 from here.config.paths import ConfigurationPaths
 from here.config.preferences import Preferences, PreferencesService
 from here.ui import gui
@@ -191,21 +191,23 @@ def test_tray_exit_waits_for_capture_and_background_worker(
         release.set()
 
 
-def test_saving_tray_preference_updates_the_running_desktop(
-    desktop_factory, qtbot, tray_platform
-):
+def test_saving_tray_preference_updates_the_running_desktop(desktop_factory, qtbot, tray_platform):
     core, desktop, quit_calls = desktop_factory()
     desktop.show()
-    action = next(action for action in desktop.main_window.menuBar().actions() if
-                  action.text() == "Ajustes")
+    action = next(
+        action for action in desktop.main_window.menuBar().actions() if action.text() == "Ajustes"
+    )
     action.trigger()
     editor = desktop.main_window.findChild(PreferencesEditor)
     assert editor is not None
-    checkboxes = [item for item in editor.findChildren(QCheckBox) if "bandeja" in item.text().lower()]
+    checkboxes = [
+        item for item in editor.findChildren(QCheckBox) if "bandeja" in item.text().lower()
+    ]
     assert len(checkboxes) == 1, "Settings must expose the close-to-tray preference"
     checkbox = checkboxes[0]
-    save = next(button for button in editor.findChildren(QPushButton) if
-                button.text() == "Guardar ajustes")
+    save = next(
+        button for button in editor.findChildren(QPushButton) if button.text() == "Guardar ajustes"
+    )
     assert not checkbox.isChecked()
     assert not tray_platform
 
@@ -224,16 +226,18 @@ def test_saving_tray_preference_updates_the_running_desktop(
 
 @pytest.mark.parametrize(
     ("residence", "available", "first_run", "shown"),
-    [(True, True, False, False), (True, False, False, True),
-     (False, True, False, True), (True, True, True, True)],
+    [
+        (True, True, False, False),
+        (True, False, False, True),
+        (False, True, False, True),
+        (True, True, True, True),
+    ],
     ids=["resident", "unavailable", "opt-out", "first-run"],
 )
 def test_minimized_login_respects_startup_visibility(
     desktop_factory, monkeypatch, qapp, tray_platform, residence, available, first_run, shown
 ):
-    monkeypatch.setattr(
-        QSystemTrayIcon, "isSystemTrayAvailable", staticmethod(lambda: available)
-    )
+    monkeypatch.setattr(QSystemTrayIcon, "isSystemTrayAvailable", staticmethod(lambda: available))
     core, desktop, quit_calls = desktop_factory(residence=residence, first_run=first_run)
     monkeypatch.setattr(sys, "argv", ["here.exe", "--minimized"])
     monkeypatch.setattr(gui, "create_production_desktop", lambda: desktop)

@@ -24,7 +24,8 @@ def _startup_option(editor):
     options = [
         box
         for box in editor.findChildren(QCheckBox)
-        if box.isVisible() and ("windows" in box.text().casefold() or "sesión" in box.text().casefold())
+        if box.isVisible()
+        and ("windows" in box.text().casefold() or "sesión" in box.text().casefold())
     ]
     assert len(options) == 1, "Ajustes debe mostrar el inicio de sesión opcional"
     return options[0]
@@ -91,7 +92,9 @@ def test_development_settings_explain_startup_refusal(monkeypatch, tmp_path, qtb
     if option.isEnabled():
         option.setChecked(True)
         _save(editor)
-    explanation = " ".join([option.toolTip(), *(label.text() for label in editor.findChildren(QLabel))])
+    explanation = " ".join(
+        [option.toolTip(), *(label.text() for label in editor.findChildren(QLabel))]
+    )
     assert "empaquetad" in explanation.casefold()
     assert service.load() == original
 
@@ -125,7 +128,9 @@ def test_unwritable_settings_leave_existing_windows_command_in_place(monkeypatch
     registration = [prior_command]
     monkeypatch.setattr(StartupRegistration, "is_enabled", lambda _self: bool(registration))
     monkeypatch.setattr(StartupRegistration, "disable", lambda _self: registration.clear())
-    monkeypatch.setattr(StartupRegistration, "enable", lambda _self, path: registration.append(str(path)))
+    monkeypatch.setattr(
+        StartupRegistration, "enable", lambda _self, path: registration.append(str(path))
+    )
 
     def reject_settings_write(_self, **_changes):
         raise OSError("synthetic unwritable preferences")

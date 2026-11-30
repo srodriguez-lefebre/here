@@ -14,9 +14,6 @@ from threading import Event, Thread
 from types import SimpleNamespace
 
 import pytest
-from test_application_controller import FakeCapture, FakeLive, wait_for_state
-from typer.testing import CliRunner
-
 from here import cli, distribution, entrypoints, logging_setup
 from here.application import ApplicationState, HereApplicationController, StartRequest
 from here.application.composition import RootAdmission, RootAdmissionError
@@ -24,6 +21,8 @@ from here.memory.service import MemoryService
 from here.output.ownership import FileLease, LeaseBusy, retain_for_job
 from here.recording.isolated import WindowsRecordingHandle
 from here.ui.contract import ApplicationUiAdapter
+from test_application_controller import FakeCapture, FakeLive, wait_for_state
+from typer.testing import CliRunner
 
 _TIMEOUT = 8
 _HOLD_CAPTURE = """

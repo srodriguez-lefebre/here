@@ -11,7 +11,7 @@ from threading import Event, Lock
 from here.config.paths import get_preferences_path
 from here.output.ownership import FileLease, LeaseBusy
 from here.output.paths import validate_session_directory
-from PySide6.QtCore import QThread, QTimer, Qt, Signal, Slot
+from PySide6.QtCore import Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
 _STARTUP_TIMEOUT = 8.0

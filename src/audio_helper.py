@@ -74,9 +74,7 @@ class OwnedHelper:
                 from here.recording.process_owner import WindowsProcessOwner
 
                 self._process_owner = WindowsProcessOwner(self.process)
-            self.reader = threading.Thread(
-                target=self._reader, name="here-audio-ipc", daemon=True
-            )
+            self.reader = threading.Thread(target=self._reader, name="here-audio-ipc", daemon=True)
             self.writer = threading.Thread(
                 target=self._writer, name="here-audio-control", daemon=True
             )

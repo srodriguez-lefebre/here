@@ -6,7 +6,6 @@ from pathlib import Path
 from here.output.ownership import FileLease, LeaseBusy
 from here.output.paths import validate_session_directory
 
-
 CAPTURE_BUSY_MESSAGE = "Ya hay una grabación activa en esta biblioteca."
 
 
