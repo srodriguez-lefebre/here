@@ -818,3 +818,57 @@ def test_r83_prompt_or_schema_version_change_misses_without_changing_evidence(
         assert len(calls) == 2 and calls[0][1] == calls[1][1]
     else:
         assert calls == []
+
+
+@pytest.mark.parametrize("winner", ["cancel-before-claim", "commit-after-claim"])
+def test_t4_product_cancellation_arbitrates_after_insert_before_sqlite_commit(
+    memory,
+    transport,
+    monkeypatch,
+    winner,
+):
+    try:
+        from here.intelligence.store import ProductCancellation
+    except ImportError:
+        pytest.fail("T4 has no cancellation token with a durable commit cutover")
+
+    _ingest(memory, "one", MEETING_ID, ["Synthetic copper canary begins."])
+    product = _product(memory, provider=_provider())
+    calls = transport(lambda _, payload, __: _claim(payload["evidence"]))
+    cancellation = ProductCancellation()
+    original = MemoryRepository.transaction
+    decisions = []
+
+    @contextmanager
+    def transaction(self):
+        with original(self):
+            yield
+            assert self.connection.in_transaction
+            assert _counts(self.connection) == dict.fromkeys(TABLES, 1)
+            claim_commit = self._commit_guard
+            assert claim_commit is not None, "Writer did not register a precommit guard"
+
+            if winner == "cancel-before-claim":
+                decisions.append(cancellation.request_cancel())
+                assert cancellation.is_set()
+            else:
+
+                def attempt_cancel_after_claim():
+                    claim_commit()
+                    assert self.connection.in_transaction
+                    decisions.append(cancellation.request_cancel())
+                    assert not cancellation.is_set()
+
+                self._guard_commit(attempt_cancel_after_claim)
+
+    monkeypatch.setattr(MemoryRepository, "transaction", transaction)
+    request = QuestionRequest("copper", meeting_ids=(MEETING_ID,), mode="provider")
+    result = product.ask(request, cancellation)
+
+    accepted = winner == "cancel-before-claim"
+    assert decisions == [accepted]
+    assert not result.cached
+    assert result.answer.status == ("cancelled" if accepted else "ok")
+    with _database(memory) as connection:
+        assert _counts(connection) == dict.fromkeys(TABLES, int(not accepted))
+    assert len(calls) == 1
