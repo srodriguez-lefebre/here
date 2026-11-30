@@ -21,7 +21,10 @@ class FirstRunDialog(QDialog):
 
         layout = QVBoxLayout(self)
         layout.addWidget(
-            self._label("La biblioteca, las grabaciones y la recuperación son locales.")
+            self._label(
+                "La biblioteca y las grabaciones se guardan en este equipo. "
+                "Podés recuperar sesiones localmente."
+            )
         )
 
         paths = QFormLayout()
@@ -34,13 +37,16 @@ class FirstRunDialog(QDialog):
 
         layout.addWidget(
             self._label(
-                "Las acciones explícitas de transcripción o reintento envían audio a OpenAI. "
+                "Al iniciar una grabación, Here empieza a enviar audio a OpenAI para transcribir "
+                "en segundo plano. Las acciones explícitas de transcripción manual o reintento "
+                "también envían "
+                "audio. "
                 "Preguntar o extraer en modo proveedor envía texto. También podés usar "
                 "Preguntar y Extraer en modo local."
             )
         )
         status = "disponible" if credential_available else "ausente"
-        layout.addWidget(self._label(f"Credencial de OpenAI: {status}."))
+        layout.addWidget(self._label(f"Credencial de OpenAI {status}."))
         layout.addWidget(
             self._label("Para usar el proveedor, configurá OPENAI_API_KEY en el entorno o en .env.")
         )
