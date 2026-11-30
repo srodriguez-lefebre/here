@@ -11,6 +11,7 @@ from typing import cast
 
 from here.application.composition import RootAdmission
 from here.application.diagnostics_export import DiagnosticsExport
+from here.application.library_usage import LibraryUsage
 from here.application.migration import MigrationProgress, MigrationResult
 from here.config.paths import get_data_dir
 from here.memory.models import DeletionResult, MeetingPage, MeetingQuery
@@ -35,6 +36,7 @@ from PySide6.QtWidgets import (
 class LibrarySettingsActions:
     prepare_move: Callable[[], bool]
     move: Callable[[Path, Callable[[MigrationProgress], None], Event], MigrationResult]
+    usage: Callable[[], LibraryUsage]
     list_meetings: Callable[[MeetingQuery], MeetingPage]
     deletion_state: Callable[[], tuple[dict[str, int], tuple[str, ...]]]
     delete: Callable[[str], DeletionResult]
@@ -120,6 +122,13 @@ class SettingsDialog(QDialog):
         self._move_button = QPushButton("Mover biblioteca…", self)
         self._move_button.clicked.connect(self._move_library)
         layout.addWidget(self._move_button)
+        self._usage_button = QPushButton("Uso de disco", self)
+        self._usage_button.clicked.connect(self._measure_disk_usage)
+        layout.addWidget(self._usage_button)
+        self._usage_text = QLabel(self)
+        self._usage_text.setTextFormat(Qt.TextFormat.PlainText)
+        self._usage_text.setWordWrap(True)
+        layout.addWidget(self._usage_text)
         self._move_updates: deque[MigrationProgress] = deque(maxlen=1)
         self._progress_timer = QTimer(self)
         self._progress_timer.setInterval(75)
@@ -156,6 +165,24 @@ class SettingsDialog(QDialog):
     def _busy_changed(self, _busy: bool) -> None:
         self._update_actions()
 
+    @Slot()
+    def _measure_disk_usage(self) -> None:
+        actions = self._actions
+        if actions is None or self._jobs.busy:
+            return
+        self._usage_text.setText("Calculando uso de disco…")
+        self._request = self._jobs.submit("settings-usage", actions.usage)
+
+    def _show_disk_usage(self, usage: LibraryUsage | None) -> None:
+        if usage is None:
+            self._usage_text.setText("No se pudo verificar el uso de disco.")
+            return
+        self._usage_text.setText(
+            f"Biblioteca: {usage.library_bytes:,} bytes\n"
+            f"Audio administrado: {usage.managed_audio_bytes:,} bytes\n"
+            f"Backups: {usage.backup_bytes:,} bytes"
+        )
+
     def _update_actions(self) -> None:
         if self._actions is None:
             return
@@ -163,6 +190,7 @@ class SettingsDialog(QDialog):
             self._jobs.busy or self._preparing_choice or self._restarting or self._closed
         )
         self._move_button.setEnabled(available)
+        self._usage_button.setEnabled(available)
         self._meetings.setEnabled(available)
         self._more_meetings.setVisible(self._next_meetings is not None)
         self._more_meetings.setEnabled(available)
@@ -403,6 +431,9 @@ class SettingsDialog(QDialog):
         if kind == "settings-delete":
             self._finish_delete(cast("DeletionResult | None", value))
             self._update_actions()
+            return
+        if kind == "settings-usage":
+            self._show_disk_usage(cast("LibraryUsage | None", value))
             return
         if error is not None:
             self._export.setEnabled(True)

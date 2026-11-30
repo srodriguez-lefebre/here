@@ -28,6 +28,7 @@ from here.application import (
 )
 from here.application.composition import RootAdmission
 from here.application.diagnostics import AudioDiagnosticsService
+from here.application.library_usage import LibraryUsage, describe_library_usage
 from here.application.migration import (
     MigrateDataRoot,
     MigrationProgress,
@@ -290,6 +291,10 @@ class ApplicationUiAdapter:
         if not isinstance(memory, MemoryService):
             raise LibraryError("La biblioteca aún no está disponible. Reintentá más tarde.")
         return memory
+
+    def library_disk_usage(self) -> LibraryUsage:
+        with self._root_work():
+            return describe_library_usage(self._managed_memory())
 
     def relocation_deletion_state(self) -> tuple[dict[str, int], tuple[str, ...]]:
         with self._root_work():

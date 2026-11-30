@@ -116,6 +116,7 @@ class HereDesktop:
             library_actions = LibrarySettingsActions(
                 prepare_move=self._prepare_library_move,
                 move=self.controller.relocate_library,
+                usage=self.controller.library_disk_usage,
                 list_meetings=self.controller.list_meetings,
                 deletion_state=self.controller.relocation_deletion_state,
                 delete=self.controller.delete_selected_meeting,
