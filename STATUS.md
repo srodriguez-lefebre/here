@@ -21,17 +21,34 @@ Los contratos M5 A y B, el cierre de M4 y el nuevo STATUS se integraron en
 `codex/m5-settings-contract`, worktree `m5-settings-contract/here`, head
 `69ed682`, aprobado por `m4_product_contract_review_sol` y
 `m5_portability_claim_contract_review_sol`. El [PR #35](https://github.com/srodriguez-lefebre/here/pull/35)
-está abierto. CI `46480926424` y paquete `46480926409` corren en ese head.
-Copilot se omite por R64. Tras esos gates y el merge, despachar M5 A T1
-a su chat con el fixture `62a3742`, y el adaptador de claims de M5 B al
-chat de portabilidad con `750e7bb`, contrato `9f842f4` y fixture `e2f1058`.
-Conservar el solapamiento en archivos independientes. Los cruces en CLI,
-repositorio y servicio de memoria, contrato Qt y biblioteca Qt se integran
-con un solo escritor por archivo. El orden de gates no cambia.
+se mergeó a las 15:21:43 Montevideo en `b5e95da`. CI `46480926424` pasó
+1.902 casos y omitió 106. El paquete `46480926409` produjo el artefacto
+`15406074356`. Los dos checks aportan nivel 2 sobre `69ed682`.
+Copilot se omitió por R64. La anotación de merge está en `c15f023` y queda
+para integrar en M5 A desde la rama `codex/m5-contract-merge-ledger`.
 
-El chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc` (GPT-6.2 Sol) prepara
+M5 A T1 arrancó en `codex/m5-settings`, worktree `m5-settings-group/here`,
+base `b5e95da` y fixture `8b755be`. El chat `01a1af04-e779-7363-be61-c840651b0b18`
+(GPT-6.2 Sol) tiene el RED de preferencias y arranque y la primera ventana
+Windows local. El chat M5 B `01a1af04-b158-75a2-8933-98783880f3e8`
+(GPT-6.2 Sol) prepara el RED de claims en su rama de producto existente
+`codex/m5-b-post-m3-integration`, worktree `m5-b-post-m3-integration/here`.
+El merge de continuidad `5e45561` llevó `b5e95da` a `750e7bb`, y `993b2a5`
+agrega su fixture de claims. El diff y Ruff de los conflictos son limpios.
+`m5_portability_claim_contract_review_sol` aprobó estáticamente el integrado
+en `m5-b-handoff-review/here`. Quedan por correr los focos. CLI y los dos
+archivos Qt compartidos esperan un relevo explícito del orquestador.
+
+Para T1 de M5 A, `m4_a_architecture_docs_sol` escribe el RED de logs y
+diagnóstico en `codex/m5-settings-redaction-red`, `m5-settings-redaction-red/here`,
+base `8b755be`. Solo dos archivos nuevos de tests. La ejecución espera la
+ventana Windows. El orquestador conserva ambos módulos de implementación y
+coordina su posterior relevo al chat de M5 A.
+
+El chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc` (GPT-6.2 Sol) preparó
 el protocolo de máquina limpia y el plan M5 C en `codex/m5-release-prep`,
-worktree `m5-release-prep/here`, sobre `ad110cc`. Solo documentación.
+worktree `m5-release-prep/here`, commit `03c6688` sobre `ad110cc`.
+El protocolo provisional recibió revisión independiente estática.
 El 0.2.0 original se verificó contra sus SHA256SUMS. El upgrade requiere
 el candidato 1.0.0 exacto y la máquina limpia de nivel 3.
 
@@ -260,8 +277,8 @@ explícitamente al reanudar.
 | M3 B | `M3_LIBRARY` | [Merge #30](https://github.com/srodriguez-lefebre/here/pull/30), 0.4.0 |
 | M4 A | `M4_GROUNDED` | [Merge #32](https://github.com/srodriguez-lefebre/here/pull/32) `a626190`, CI y paquete exactos verdes |
 | M4 B | `M4_PRODUCT` | [Merge #34](https://github.com/srodriguez-lefebre/here/pull/34), `ad110cc`, 0.5.0 |
-| M5 A | `M5_SETTINGS` | Contrato post-M4, implementación espera su merge documental |
-| M5 B | `M5_PORTABILITY` | Core y adaptadores `750e7bb`, claims esperan el merge documental |
+| M5 A | `M5_SETTINGS` | Contrato #35 mergeado, T1 RED de preferencias en curso |
+| M5 B | `M5_PORTABILITY` | Core integrado en `993b2a5`, RED de claims en preparación |
 | M5 C | `M5_RELEASE` | Espera entregas previas y, a nivel 3, máquina Windows limpia |
 
 ## Ramas, chats y reanudación
