@@ -35,14 +35,16 @@ dependency.
 
 - M3 0.4.0 (`7239ba6`, PR #30) supplies R42/R50 suppression, the R51 deletion
   lifecycle and R52 composition, the Qt deletion ACK, and passive `Citation`
-  navigation. Use the same injected memory service, roots and jobs. Root assigns
-  leases on `src/ui/app.py` or `src/ui/library.py` if composition or ACK wiring
-  needs edits there.
-- At A handoff, verify the actual R79 snapshot/revalidation and `ask`/`extract`
-  APIs, result/claim shapes (including local evidence), source and revision hash
-  inventory, coverage, typed outcomes and cancellation/progress hooks. Confirm
-  writer-side source revalidation and ownership of cache/history invalidation and
-  deletion request matching. Resolve those interfaces before freezing T4/T5 tests.
+  navigation. Use the same injected memory service, roots and jobs.
+- The SPEC maps T1 `429c88b` and T2 `981fb04` as provisional interfaces. At A PR
+  opening, bind the internal publication seam and the reviewed T2/T3 contracts
+  before freezing T4/T5 tests. Land the documentary contract PR before starting B.
+- Carry the fixture from `9d74e39` (`tests/fixtures/answer_dependency_cases.py`).
+  Resolve its passage keys and canaries with `tests/grounded_fixtures.py`. Control
+  the sent set independently of ranking. `UNCITED_CONTEXT` distinguishes an
+  uncited source from a meeting only in the requested scope. `MULTI_MEETING`
+  covers shared-revision deduplication, and `BLUE_RETRY_REPLACEMENT` changes the
+  source hash while preserving cited text. Obtain IDs and hashes through memory.
 - T4 owns schema, storage and cleanup. T5 consumes the T4 store, cache, guarded
   publication and invalidation interfaces. Root serializes the migration, shared
   `service.py` integration with A and the 0.5.0 bump. M5 B claims/answers remain a
@@ -69,9 +71,14 @@ dependency.
 
 **Interfaces:** `AnswerStore.save(answer) -> AnswerRecord`, `find_cached(cache_key)`,
 `mark_historical(revision_id)`; `cache_key(request, revisions) -> str`; bind the
-private SQL purger to the existing `MemoryService` cleanup and use the deletion
-ACK/invalidation boundary for in-flight results. Confirm final store interfaces
-against A before implementation.
+private SQL purger to `MemoryService._derived_row_purgers` in `_finish_delete`,
+before FTS and core cleanup. Compose it for deletion and replay as well as ask
+and extract. Cache/history reads use `catalog_read_view`. Writer validation uses
+`_operation`, `_catalog_records`, `_suppressed_meeting_ids` and the existing
+repository transaction. Bind historical marking to effective activation at
+`_ingest_session` / `MemoryRepository.activate_revision`; account for the separate
+import activation path and state-only `finish_attempt`. Confirm final store
+interfaces and durable serialization against A before implementation.
 
 - [ ] Write failing migration tests: three tables, FKs, answer-to-claim/citation
   cascades, integrity checks and future-schema rejection.
@@ -110,6 +117,16 @@ meeting detail; planned `ApplicationUiAdapter` operations `ask`, `extract` and
 `LibraryView.open_target`, preserving user-initiated playback. CLI commands `ask`
 and `extract` with `--meeting`, `--all`, `--mode`, `--json` and exit codes
 0/2/3/4/5.
+
+**Existing seams:** `ApplicationUiAdapter._memory_backend/_query_backend` preserve
+the controller's memory and catalog root. `HereDesktop` in `src/ui/app.py` shares
+`BackgroundJobs` with `MainWindow` and connects `memory.before_delete` through
+`_DeleteAcknowledgement` in `bridge.py` to `LibraryView._pause_for_delete`.
+Preserve the bounded worker ACK and Qt-thread invalidation, and route passive
+citations through `LibraryView.open_target`. Lease `app.py` and `library.py` if
+wiring changes. In `src/cli.py`, reuse `emit`, `_meetings_failure`,
+`_resolve_meeting` and `_meeting_search` as applicable; confirm the JSON
+projection of `CitationTarget` and typed errors against the reviewed A contract.
 
 - [ ] Write failing Qt tests: scope never defaults to whole library; provider notice
   once per session; cancellation ends cancelled; synthesis label visible; citation

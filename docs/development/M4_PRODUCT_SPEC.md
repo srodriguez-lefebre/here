@@ -26,13 +26,34 @@ memory, including historical revisions. A missing or unvalidated WAV can leave
 verified segment text available. Seek uses original timing and playback stays
 user-initiated.
 
-R79 defines A's planned `EvidenceSnapshot` and `revalidate_evidence`. Bind the
-actual verified answer/extraction DTOs and exact evidence dependencies (including
-context), historical status and cache metadata, cancellation/publication boundary,
-and typed errors against A's reviewed head. Confirm how A transfers source identity
-and revision hashes without passing raw prompts or unused transcript text to B's
-store. A's active-revision revalidation and M3's historical navigation are separate
-contracts.
+**Provisional A handoff.** T1 candidate `429c88b` exposes
+`Retriever.retrieve(request, *, after_ordinal=None, revision_id=None) -> RetrievalResult`
+with `blocks`, `coverage` and `snapshot`. `Coverage` carries segment and meeting counts
+plus `truncated` and `degraded`. The R79 memory `EvidenceSnapshot` carries the query,
+exact source blocks, truncation/degradation and continuation fields. Every block
+has meeting, revision and segment IDs and the revision content hash.
+`Retriever.revalidate(snapshot)` delegates to `SearchService.revalidate_evidence`
+against active evidence. M3 resolves historical citations independently.
+
+T2 candidate `981fb04` is a static reference pending focused verification.
+`IntelligenceService.ask(QuestionRequest, cancellation: Event, *, progress=None)`
+and `extract(ExtractionRequest, cancellation: Event, *, progress=None)` both return
+`Answer`. Progress is an optional `Callable[[Coverage], None]`. The local match
+path retrieves once. The summary/extraction path pins the revision across batches,
+renumbers evidence IDs across the collected blocks and revalidates the combined
+snapshot. Both methods currently return the answer alone.
+
+Keep the public result types. At the internal service publication boundary, hand
+off the result with the exact snapshot in memory and the derived source identity
+and hash inventory. For batched work, include every consumed or sent block across
+the batches that produced the result. Use the snapshot for guarded publication;
+persist only the intended result, citations and inventory. At A PR opening,
+confirm the reviewed T2/T3 interfaces, the provider sent set and cancellation and
+error behavior, including `ProviderUnavailable`, `VerificationFailed` and stale source
+handling. T2 currently treats `InvalidInput(reason="corpus_changed")` during collection
+as abstention unless cancellation has been accepted. Confirm provider-reported usage,
+cache metadata and the production serialization format. The documentary contract PR must land before B
+starts. This provisional map supplies no execution evidence.
 
 ### Persistence
 
@@ -40,10 +61,17 @@ A migration adds `answers`, `claims` and `claim_citations` to the M2 catalog.
 `answers`: UUID, question, mode, provider, model, prompt and schema version, scope
 (selected meeting ids or whole-library flag), coverage, status
 (`completed`, `cancelled`, `failed`, `historical`), created_at, cache_key, usage
-fields nullable. `claims`: UUID, answer FK, kind (`fact`, `synthesis`,
+fields nullable. `claims`: UUID, answer FK, kind (`evidence`, `fact`, `synthesis`,
 `uncertainty`, `decision`, `task`, `blocker`), text, owner_text and due_text nullable,
 ordinal. `claim_citations`: claim FK, meeting FK, revision FK, segment FK, quote,
 offsets nullable. Use FKs for integrity and dependent claim/citation cleanup.
+
+Preserve local evidence, user-facing claim and extraction kinds, claim uncertainty
+and literal owner/due text. Map the execution status (`ok`, `insufficient_evidence`,
+`cancelled`) separately from the durable lifecycle. A published `ok` result begins
+as `completed`. A retry can mark it `historical`. Bind abstention representation
+and replay to the reviewed A result semantics before freezing the storage contract.
+
 Deleting a meeting removes the entire answer, including claims and citations for
 other meetings, through R51's private SQL purger. Register it on the same composed
 `MemoryService`. The purger identifies affected answer IDs before core relationships
@@ -55,13 +83,14 @@ the deletion pending and hidden for replay. Preserve the R52 roots and leases an
 the existing cleanup of DB/WAL and managed backups before durable completion.
 
 Save the answer and its durable evidence dependency inventory atomically. Record
-meeting ID, revision ID and revision content hash for every source used to produce
-the answer or supplied as context, including sources with no visible citation.
+distinct `(meeting_id, revision_id, content_hash)` tuples for every source used to
+produce the answer or supplied as context, including sources with no visible citation.
 Requested scope and visible citations do not substitute for this inventory. Keep
 the inventory within the three planned tables. An association field in `answers`
 is a candidate; bind the representation at the A/B handoff. The inventory stores
-source metadata. Keep transcript copies beyond the intended result, raw provider
-payloads, evidence-bearing prompts, headers and secrets out of storage and logs.
+source metadata. Keep the full snapshot in memory for revalidation. Keep transcript
+copies beyond the intended result, raw provider payloads, evidence-bearing prompts,
+headers and secrets out of storage and logs.
 Store usage and cost only when supplied by the provider.
 
 ### Cache and invalidation
@@ -73,9 +102,11 @@ revision for any source meeting in the inventory, affected answers become `histo
 the UI shows them as such and offers explicit regeneration. Before saving and
 publishing a fresh result, use A's active-source validation and guard the save
 against a revision switch or deletion between validation and write. Bind the
-writer-side validation with the memory owner. Use the existing serialized write
-boundary and common suppression parser, without nesting R50 inside a write or
-holding a view during a provider call.
+writer-side validation with the memory owner under `MemoryService._operation` and
+`MemoryRepository.transaction()`. Use the operation's loaded deletion records
+and shared alias resolution. Keep this validation and persistence in the same
+serialized write boundary. R50 uses a separate fresh read connection and lease;
+release it before provider calls or writes.
 
 Check cancellation at the durable publication boundary after writer-side source
 validation. If cancellation is accepted before commit wins, stop publication,
