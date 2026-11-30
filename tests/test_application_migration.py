@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from threading import Event
 
@@ -13,6 +14,7 @@ from memory_fixtures import MEETING_ID, OTHER_MEETING_ID, make_session
 
 from here.config import paths, settings
 from here.memory.service import MemoryService, OwnershipBusy
+from here.output.ownership import FileLease
 
 
 @pytest.fixture
@@ -42,10 +44,21 @@ def library(tmp_path, monkeypatch):
     return memory, fixed_file, project
 
 
-def _migrate(memory, target, **options):
+def _migrate(memory, fixed_file, target, **options):
     from here.application.migration import MigrateDataRoot
 
-    return MigrateDataRoot(memory).run(target, **options)
+    @contextmanager
+    def admission(source):
+        # Isolated admission driver for the core operation. Product entrypoints
+        # must supply their own cross-process admission and drain coordination.
+        assert source == memory.data_dir.resolve(strict=True)
+        lease = FileLease(fixed_file.parent / "synthetic-migration-admission.lock")
+        try:
+            yield
+        finally:
+            lease.close()
+
+    return MigrateDataRoot(memory, admission=admission).run(target, **options)
 
 
 def _retained(memory, fixed_file, original):
@@ -87,7 +100,7 @@ def test_verified_snapshot_activates_same_preferences_and_keeps_original_evidenc
         path.name: path.read_bytes() for path in (memory.data_dir / origin_path).iterdir()
     }
 
-    assert _migrate(memory, new_root).status == "completed"
+    assert _migrate(memory, fixed_file, new_root).status == "completed"
 
     alternate_cwd = tmp_path / "different-cwd"
     alternate_cwd.mkdir()
@@ -130,12 +143,28 @@ def test_verified_snapshot_activates_same_preferences_and_keeps_original_evidenc
     assert settings.require_provider_key() == "synthetic-prior"
 
 
+def test_missing_admission_blocks_before_destination_or_anchor_write(library, tmp_path):
+    from here.application.migration import MigrateDataRoot
+
+    memory, fixed_file, _ = library
+    original = fixed_file.read_bytes()
+    original_mtime = fixed_file.stat().st_mtime_ns
+    anchor_entries = set(fixed_file.parent.iterdir())
+    destination = tmp_path / "destination"
+
+    assert MigrateDataRoot(memory).run(destination).status == "blocked"
+    assert not destination.exists()
+    assert set(fixed_file.parent.iterdir()) == anchor_entries
+    assert fixed_file.stat().st_mtime_ns == original_mtime
+    _retained(memory, fixed_file, original)
+
+
 def test_override_blocks_before_touching_destination(library, tmp_path, monkeypatch):
     memory, fixed_file, _ = library
     original = fixed_file.read_bytes()
     destination = tmp_path / "destination"
     monkeypatch.setenv("HERE_DATA_DIR", str(memory.data_dir))
-    assert _migrate(memory, destination).status == "blocked"
+    assert _migrate(memory, fixed_file, destination).status == "blocked"
     assert not destination.exists()
     _retained(memory, fixed_file, original)
 
@@ -164,7 +193,7 @@ def test_unsafe_destination_is_rejected_before_staging(library, tmp_path, monkey
     else:
         target = installation
 
-    assert _migrate(memory, target).status == "blocked"
+    assert _migrate(memory, fixed_file, target).status == "blocked"
     assert list(installation.iterdir()) == [executable]
     if target != installation:
         assert not target.exists()
@@ -187,7 +216,7 @@ def test_settings_activation_failure_keeps_old_preferences_and_operable_root(
 
     with monkeypatch.context() as patch:
         patch.setattr(os, "replace", fail_activation)
-        assert _migrate(memory, tmp_path / "destination").status == "failed"
+        assert _migrate(memory, fixed_file, tmp_path / "destination").status == "failed"
 
     assert reached_activation
     _retained(memory, fixed_file, original)
@@ -205,7 +234,11 @@ def test_cancellation_before_activation_keeps_old_root(library, tmp_path):
         cancellation.set()
 
     report = _migrate(
-        memory, tmp_path / "destination", progress=cancel_on_progress, cancellation=cancellation
+        memory,
+        fixed_file,
+        tmp_path / "destination",
+        progress=cancel_on_progress,
+        cancellation=cancellation,
     )
     assert report.status == "cancelled"
     assert notifications
@@ -231,7 +264,7 @@ def test_drift_after_managed_audio_copy_blocks_activation(library, tmp_path, mon
     try:
         with monkeypatch.context() as patch:
             patch.setattr(shutil, "copy2", copy_then_change_source)
-            report = _migrate(memory, tmp_path / "destination")
+            report = _migrate(memory, fixed_file, tmp_path / "destination")
         assert drifted.is_set(), "the copy fault must run after the managed audio was copied"
         assert report.status in {"blocked", "failed"}
         assert source_audio.read_bytes() != original_audio
@@ -292,7 +325,7 @@ def test_live_capture_blocks_then_cooperative_release_allows_migration(library, 
             with pytest.raises(OwnershipBusy):
                 MemoryService.check_owner(memory.data_dir, OTHER_MEETING_ID)
 
-            assert _migrate(memory, destination).status == "blocked"
+            assert _migrate(memory, fixed_file, destination).status == "blocked"
             assert not destination.exists()
             assert owner.poll() is None
             with pytest.raises(OwnershipBusy):
@@ -303,5 +336,5 @@ def test_live_capture_blocks_then_cooperative_release_allows_migration(library, 
         assert owner.wait(timeout=10) == 0
 
     MemoryService.check_owner(memory.data_dir, OTHER_MEETING_ID)
-    assert _migrate(memory, destination).status == "completed"
+    assert _migrate(memory, fixed_file, destination).status == "completed"
     assert paths.get_data_dir() == destination
