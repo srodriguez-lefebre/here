@@ -75,3 +75,55 @@ def test_missing_catalog_audio_without_a_payload_contributes_zero(published_libr
     from here.application.library_usage import describe_library_usage
 
     assert describe_library_usage(memory).managed_audio_bytes == 0
+
+
+def test_measuring_usage_does_not_create_a_missing_catalog(published_library):
+    from here.application.library_usage import describe_library_usage
+    from here.memory.database import LibraryError
+
+    memory, _, _ = published_library
+    database = memory.data_dir / "library.sqlite3"
+    database.unlink()
+
+    try:
+        usage = describe_library_usage(memory)
+    except LibraryError:
+        pass
+    else:
+        assert usage.library_bytes == 0
+
+    assert not database.exists()
+
+
+def test_measuring_usage_preserves_the_catalog_journal_mode(published_library):
+    from here.application.library_usage import describe_library_usage
+
+    memory, _, _ = published_library
+    database = memory.data_dir / "library.sqlite3"
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute("PRAGMA journal_mode=DELETE").fetchone() == ("delete",)
+
+    assert describe_library_usage(memory).library_bytes == database.stat().st_size
+
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute("PRAGMA journal_mode").fetchone() == ("delete",)
+
+
+def test_pending_deletion_still_counts_verified_wav_bytes(published_library, monkeypatch):
+    from here.application.library_usage import describe_library_usage
+
+    memory, _, audio = published_library
+    original = audio.read_bytes()
+
+    def deny_file_phase(_operation, _record):
+        raise OSError("synthetic hardware denial before file cleanup")
+
+    monkeypatch.setattr(memory, "_purge_delete_files", deny_file_phase)
+    result = memory.delete_meeting(MEETING_ID)
+    assert (result.status, result.error_category) == ("pending", "io")
+    assert memory.show(MEETING_ID) is None
+    assert audio.read_bytes() == original
+
+    assert describe_library_usage(memory).managed_audio_bytes == len(original)
+    assert memory.show(MEETING_ID) is None
+    assert audio.read_bytes() == original
