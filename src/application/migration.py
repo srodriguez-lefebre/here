@@ -267,13 +267,13 @@ def _abandon_unaccepted_deletion(
 
 
 def _verify_active_deletion(
-    active_root: Path, retained: RetainedLibrary, meeting_id: str
+    active_root: Path, moves: tuple[RetainedLibrary, ...], meeting_id: str
 ) -> None:
     current = _selected_preferences(active_root)
     if (
-        current.retained_library != retained
+        current.retained_moves != moves
         or meeting_id not in current.pending_relocated_deletions
-        or _relocated_root(active_root) != retained.destination
+        or _relocated_root(active_root) != moves[-1].destination
     ):
         raise LibraryError("The verified move changed during deletion.")
 
@@ -290,18 +290,23 @@ def _delete_active_meeting(
     return operation.delete_meeting(meeting_id)
 
 
-def _retained_cleanup_pending(active: DeletionResult) -> DeletionResult:
+def _retained_cleanup_pending(
+    active: DeletionResult, unresolved_copies: int | None = None
+) -> DeletionResult:
+    warning = "Cleanup of the retained library copies remains pending."
+    if unresolved_copies is not None:
+        warning = f"Retained library copies still awaiting verified cleanup: {unresolved_copies}."
     return DeletionResult(
         "pending",
         active.meeting_id,
         "retained_cleanup_pending",
-        (*active.warnings, "Cleanup of the retained library copy remains pending."),
+        (*active.warnings, warning),
         "io",
     )
 
 
 def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> DeletionResult:
-    """Apply an explicitly confirmed Settings deletion to a registered predecessor."""
+    """Apply an explicitly confirmed Settings deletion across the verified move chain."""
     memory._identity(meeting_id)
     preferences_service = PreferencesService()
     admission = RootAdmission()
@@ -309,23 +314,36 @@ def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> Deletion
     _selected_preferences(active_root)
     with admission.work(active_root), ExitStack() as reservation:
         preferences = _selected_preferences(active_root)
-        retained = preferences.retained_library
-        if (
-            retained is None
-            or active_root != retained.destination.path
-            or meeting_id not in retained.meeting_fingerprints
+        moves = preferences.retained_moves
+        active_identity = _directory_identity(active_root) if moves and active_root.exists() else None
+        if any(
+            active_root == move.source.path
+            or active_identity == move.source.directory_identity
+            for move in moves
         ):
+            raise LibraryError("A superseded library cannot be used for deletion directly.")
+        # Each cutover records the complete roster it actually copied.
+        eligible = tuple(
+            move for move in reversed(moves) if meeting_id in move.meeting_fingerprints
+        )
+        active_generation = (
+            moves[-1].destination if moves and active_root == moves[-1].destination.path else None
+        )
+        if active_generation is not None and _relocated_root(active_root) != active_generation:
+            raise LibraryError("The active library no longer matches the verified move.")
+        if active_generation is None or not eligible:
             def check_selection(_meeting_id: str) -> None:
-                if _selected_preferences(active_root).retained_library != retained:
+                if _selected_preferences(active_root).retained_moves != moves or (
+                    active_generation is not None
+                    and _relocated_root(active_root) != active_generation
+                ):
                     raise LibraryError("The verified move changed before deletion.")
 
             return _delete_active_meeting(memory, meeting_id, check_selection)
-        if _relocated_root(active_root) != retained.destination:
-            raise LibraryError("The active library no longer matches the verified move.")
         lease_path = get_preferences_path().parent / f"relocated-delete-{meeting_id}.lock"
         reservation.callback(FileLease(lease_path).close)
         preferences = _selected_preferences(active_root)
-        if preferences.retained_library != retained:
+        if preferences.retained_moves != moves:
             raise LibraryError("The verified move changed before deletion.")
         preferences = preferences_service.record_relocated_deletion(
             preferences, meeting_id, pending=True
@@ -334,50 +352,87 @@ def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> Deletion
             active = _delete_active_meeting(
                 memory,
                 meeting_id,
-                lambda identity: _verify_active_deletion(active_root, retained, identity),
+                lambda identity: _verify_active_deletion(active_root, moves, identity),
             )
         except (OSError, ValueError, sqlite3.Error, LibraryError, LeaseBusy):
             _abandon_unaccepted_deletion(
-                preferences_service, preferences, retained.destination, meeting_id
+                preferences_service, preferences, active_generation, meeting_id
             )
             raise
         if active.status == "rejected":
             if _abandon_unaccepted_deletion(
-                preferences_service, preferences, retained.destination, meeting_id
+                preferences_service, preferences, active_generation, meeting_id
             ):
                 return active
             return _retained_cleanup_pending(active)
         if active.status != "completed":
             return active
 
+        return _delete_retained_copies(
+            admission, preferences_service, preferences, eligible, active_root, meeting_id, active
+        )
+
+
+def _delete_retained_copies(
+    admission: RootAdmission,
+    preferences_service: PreferencesService,
+    preferences: Preferences,
+    eligible: tuple[RetainedLibrary, ...],
+    active_root: Path,
+    meeting_id: str,
+    active: DeletionResult,
+) -> DeletionResult:
+    moves = preferences.retained_moves
+    remaining = len(eligible)
+    warnings = list(active.warnings)
+    for retained in eligible:
         try:
+            _verify_active_deletion(active_root, moves, meeting_id)
             source = retained.source.path
             with admission.relocation(source, source):
-                _verify_active_deletion(active_root, retained, meeting_id)
+                _verify_active_deletion(active_root, moves, meeting_id)
                 previous = _RetainedMemory(retained, meeting_id).delete_meeting(meeting_id)
-            if previous.status == "completed":
-                preferences_service.record_relocated_deletion(
-                    preferences, meeting_id, pending=False
-                )
-                return DeletionResult(
-                    "completed", meeting_id, warnings=active.warnings + previous.warnings
-                )
         except (OSError, ValueError, sqlite3.Error, LibraryError, LeaseBusy, _Blocked):
-            pass
+            continue
+        if previous.status == "completed":
+            remaining -= 1
+            warnings.extend(previous.warnings)
+    if remaining:
+        return _retained_cleanup_pending(active, remaining)
+    try:
+        _verify_active_deletion(active_root, moves, meeting_id)
+        preferences_service.record_relocated_deletion(preferences, meeting_id, pending=False)
+    except (OSError, ValueError, sqlite3.Error, LibraryError, LeaseBusy):
         return _retained_cleanup_pending(active)
+    return DeletionResult("completed", meeting_id, warnings=tuple(warnings))
 
 
-def _check_target(source: Path, target: Path, installed: Path | None) -> None:
+def _check_target(
+    source: Path, target: Path, installed: Path | None, moves: tuple[RetainedLibrary, ...]
+) -> None:
     if (
         target.is_relative_to(source)
         or source.is_relative_to(target)
         or (installed is not None and target.is_relative_to(installed))
     ):
         raise _Blocked("Choose a separate library location outside the installation.")
+    _check_retained_target(target, moves)
     if target.exists() and any(entry.name != ".env" for entry in target.iterdir()):
         raise _Blocked("The destination already contains files.")
     if not target.parent.is_dir():
         raise _Blocked("The destination parent is unavailable.")
+
+
+def _check_retained_target(target: Path, moves: tuple[RetainedLibrary, ...]) -> None:
+    identity = _directory_identity(target) if target.exists() else None
+    for move in moves:
+        predecessor = move.source
+        if (
+            target.is_relative_to(predecessor.path)
+            or predecessor.path.is_relative_to(target)
+            or identity == predecessor.directory_identity
+        ):
+            raise _Blocked("A superseded library cannot be used as a relocation target.")
 
 
 def _retain_owners(directory: Path, leases: ExitStack) -> None:
@@ -710,22 +765,25 @@ class MigrateDataRoot:
                 raise _Blocked("The active library selection prevents this move.")
             if configuration.preferences.pending_relocated_deletions:
                 raise _Blocked("A retained meeting deletion must settle before moving.")
+            moves = configuration.preferences.retained_moves
             target = _directory(destination.absolute())
             installed = (
                 Path(sys.executable).resolve().parent
                 if getattr(sys, "frozen", False)
                 else None
             )
-            _check_target(source, target, installed)
+            _check_target(source, target, installed, moves)
             admission = self._admission
             if admission is None:
                 raise _Blocked("Local library work could not be drained.")
 
             with admission(source, target), ExitStack() as owners:
-                _check_target(source, _directory(target), installed)
+                _check_target(source, _directory(target), installed, moves)
                 original_dotenv = _dotenv_identity(target)
                 previous_env = _implicit_env_file(source, configuration.preferences).absolute()
                 source_identity = _relocated_root(source)
+                if moves and source_identity != moves[-1].destination:
+                    raise _Blocked("The active library does not match its last verified move.")
                 database = managed_path(source, "library.sqlite3")
                 for suffix in ("-wal", "-shm", "-journal"):
                     session_artifact_path(source, database.name + suffix)
@@ -735,6 +793,7 @@ class MigrateDataRoot:
                 connection.row_factory = sqlite3.Row
                 library = LibraryConnection(connection, source)
                 suppression = owners.enter_context(catalog_read_view(library))
+                _check_open_root(library, source_identity)
                 sessions_roots = tuple(
                     sorted({source / "sessions", *self._memory._sessions_roots.values()})
                 )
@@ -768,7 +827,7 @@ class MigrateDataRoot:
                     notify(MigrationProgress("verify", len(files), len(files)))
                     result_files = {**files, database.name: file_hash(staged_database)}
                     _verify_files(stage, result_files)
-                    _check_target(source, _directory(target), installed)
+                    _check_target(source, _directory(target), installed, moves)
                     with ExitStack() as rollback:
                         _publish(target, stage, result_files, rollback)
                         notify(MigrationProgress("activate", len(files), len(files)))
@@ -780,6 +839,7 @@ class MigrateDataRoot:
                         ):
                             raise _Blocked("The active library changed during the move.")
                         _verify_published(target, result_files, original_dotenv)
+                        _check_retained_target(target, moves)
                         retained_library = RetainedLibrary(
                             source=source_identity,
                             destination=_relocated_root(target),

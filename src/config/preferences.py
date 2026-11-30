@@ -11,7 +11,7 @@ from here.output.paths import (
     session_artifact_path,
     validate_session_directory,
 )
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 DEFAULT_INTELLIGENCE_MODEL = "gpt-6-luna"
 
@@ -56,6 +56,7 @@ class Preferences(BaseModel):
     data_dir: Path | None = None
     implicit_env_file: Path | None = None
     retained_library: RetainedLibrary | None = None
+    retained_history: tuple[RetainedLibrary, ...] = ()
     pending_relocated_deletions: tuple[str, ...] = ()
     accent: str = Field(default="#6c63ff", pattern=r"^#[0-9a-fA-F]{6}$")
     close_to_tray: bool = False
@@ -71,6 +72,41 @@ class Preferences(BaseModel):
         if value is not None and (not value.is_absolute() or "\0" in str(value)):
             raise ValueError("Expected an absolute path")
         return value
+
+    @property
+    def retained_moves(self) -> tuple[RetainedLibrary, ...]:
+        if self.retained_library is None:
+            return ()
+        return (*self.retained_history, self.retained_library)
+
+    @model_validator(mode="after")
+    def _validate_retained_chain(self) -> "Preferences":
+        moves = self.retained_moves
+        if not moves:
+            if self.retained_history or self.pending_relocated_deletions:
+                raise ValueError("Missing current library move receipt.")
+            return self
+        if any(
+            previous.destination != following.source
+            for previous, following in zip(moves, moves[1:])
+        ):
+            raise ValueError("Library move receipts do not form a chain.")
+        roots = (moves[0].source, *(move.destination for move in moves))
+        if (
+            any(
+                not root.path.is_absolute() or ".." in root.path.parts or "\0" in str(root.path)
+                for root in roots
+            )
+            or len({root.path for root in roots}) != len(roots)
+            or len({root.directory_identity for root in roots}) != len(roots)
+        ):
+            raise ValueError("Library move receipts contain an invalid or repeated location.")
+        if any(
+            not any(identity in move.meeting_fingerprints for move in moves)
+            for identity in self.pending_relocated_deletions
+        ):
+            raise ValueError("Pending deletion has no library move receipt.")
+        return self
 
 
 class PreferencesService:
@@ -97,6 +133,7 @@ class PreferencesService:
         """Merge the requested fields with the latest snapshot under the writer lease."""
         if {
             "retained_library",
+            "retained_history",
             "pending_relocated_deletions",
         } & changes.keys():
             raise ValueError("Relocation state requires an authorized operation.")
@@ -151,19 +188,24 @@ class PreferencesService:
             if expected is not None and (
                 current.data_dir,
                 current.implicit_env_file,
-                current.retained_library,
+                current.retained_moves,
             ) != (
                 expected.data_dir,
                 expected.implicit_env_file,
-                expected.retained_library,
+                expected.retained_moves,
             ):
                 raise PreferencesConflict("Here library settings changed before activation.")
-            if "retained_library" in changes and current.pending_relocated_deletions:
-                raise PreferencesConflict("A retained meeting deletion is still pending.")
+            if "retained_library" in changes:
+                if current.pending_relocated_deletions:
+                    raise PreferencesConflict("A retained meeting deletion is still pending.")
+                if current.retained_moves and changes["retained_library"] is None:
+                    raise PreferencesConflict("The existing library move chain must be retained.")
+                changes["retained_history"] = current.retained_moves
             if deletion is not None:
                 meeting_id, pending = deletion
-                retained = current.retained_library
-                if retained is None or meeting_id not in retained.meeting_fingerprints:
+                if not any(
+                    meeting_id in move.meeting_fingerprints for move in current.retained_moves
+                ):
                     raise PreferencesConflict("The meeting has no retained relocation record.")
                 identities = set(current.pending_relocated_deletions)
                 if pending:
