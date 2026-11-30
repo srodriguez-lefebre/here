@@ -67,3 +67,41 @@ def test_memory_show_keeps_user_output_out_of_product_logs(tmp_path: Path, monke
     assert plain.exit_code == 0, plain.output
     assert title in plain.output
     assert passage in plain.output
+
+
+def test_trans_reports_safe_failure_with_product_logging_enabled(tmp_path: Path, monkeypatch):
+    from here import cli
+    from here.logging_setup import configure_logging
+
+    root = tmp_path / "catalog"
+    source = tmp_path / "private synthetic input.wav"
+    source.write_bytes(b"synthetic input")
+    destination = tmp_path / "transcriptions"
+    canary = REDACTION_CANARIES["transcript"]
+    attempts: list[tuple[Path, Path]] = []
+
+    def fail_transcription(audio_path: Path, output_dir: Path) -> None:
+        attempts.append((audio_path, output_dir))
+        raise RuntimeError(f"{canary} {audio_path}")
+
+    monkeypatch.setattr(cli, "_transcribe_audio_path", fail_transcription)
+    monkeypatch.setattr(logger, "_core", type(logger._core)())
+    try:
+        configure_logging(root)
+        logger.bind(stage="transcription", operation_id=OPERATION_ID).info("synthetic control")
+        result = CliRunner().invoke(
+            cli.app, ["trans", str(source), "--output-dir", str(destination)]
+        )
+        logger.complete()
+    finally:
+        logger.remove()
+
+    assert attempts == [(source, destination)]
+    assert result.exit_code == 1, result.output
+    log = (root / "logs" / "here.log").read_text(encoding="utf-8")
+    assert OPERATION_ID in log
+    for private in (canary, str(source)):
+        assert private not in result.output
+        assert private not in log
+        assert json.dumps(private)[1:-1] not in log
+    assert "Transcription failed." in result.stderr
