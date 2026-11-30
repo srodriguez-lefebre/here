@@ -4,7 +4,8 @@
 > review, then independent agent review. Root owns dispatch, file leases, integration
 > and merges under rulings 20/35/64. Steps use checkbox syntax. **Status as of
 > 2026-11-30:** the permitted core and adapters are integrated at `750e7bb`.
-> The claims and answers handoff is provisional pending M4 B merge and dispatch.
+> M4 B is merged. Claims RED tests and implementation await the M5 B
+> documentation contract merge under R14 and root's dispatch.
 
 **Goal:** Export selected meetings to a validated `.here.zip` and import such packages
 into any library root without losing identity, timing, citations or audio integrity,
@@ -25,9 +26,9 @@ M2 B merged in PR #25 at `b4b3d1beb9b05e33ae03ab8381e805aa6a23ffc8` from
 head `55d68e2c333ccea5d1b3cd6672f66ece8908f536`. Windows CI 43461764790 and
 package 43461764783 passed for that head. The dispatch brief supplies the B5
 handoff. The core now includes the M3 library, CLI and citation contracts
-from M3 B merge `7239ba64`. Claims depend on M4 B. Settings-root integration
-depends on M5 A.
-CLAUDE §11 and ruling 35 allow the independent core.
+from M3 B merge `7239ba64`. M4 B supplies the accepted claims source listed
+below. M5 A supplies final settings-root composition. CLAUDE §11 and ruling 35
+allow the independent core.
 
 Before root dispatches a source front, its brief must record the actual M2 B merge
 SHA, accepted SPEC/PLAN and document-PR head, B5 signatures/ownership and evidence,
@@ -43,7 +44,7 @@ implementation check. The static comparison uses reviewed M2 B source `ec57204`.
 | Portion | Allowed dependency boundary | Evidence still required |
 |---|---|---|
 | Archive/meeting core | After M2 B MERGE, accepted contract PR and root handoff/GO | Hostile ZIP checks, snapshot/version refusal, identity/hash round-trip and M2 crash reconciliation |
-| Claims and answers | M4 B actual accepted data/verification/publication contract | R42/R50 visibility, complete R85 closure, R89 question text, verified citations and durable import |
+| Claims and answers | Accepted M4 B source, merged M5 B docs contract under R14, and root dispatch | R42/R50 visibility, complete R85 closure, R89 question text, verified citations and durable import |
 | Search and seek after import | Actual M3 search and library/citation resolver handoff | Imported revisions searchable and exact linked audio seekable |
 | Qt/CLI and Markdown detail adapters | Actual M3 library, worker and meetings-command ownership | Existing UI/CLI progress, cancel, reports and exit-code tests |
 | Settings/root integration | M5 A actual root/settings handoff where used | Same configured MemoryService/root and safe root-change integration |
@@ -78,7 +79,8 @@ or changes the full-suite, privacy, p95/heartbeat or milestone acceptance gates.
   Bind the local group and `import-*` roles in both startup and deletion recovery,
   including catalog loss, and extend the managed purge inventory. Clean up only
   proven export temporaries before deletion completion. Keep the R51 derived-row
-  hook limited to SQL and bind claims after the M4 B handoff.
+  hook limited to SQL. Wire claims after the R14 documentation merge and
+  root's dispatch.
 
 - Serialize the real schema-2 revision IDs/numbers, active revision, segment timing
   and exact revision/audio links. Preserve null dates/timing, participant IDs,
@@ -119,20 +121,24 @@ or changes the full-suite, privacy, p95/heartbeat or milestone acceptance gates.
   persistent cache, dependency, migration or performance-threshold relaxation.
 - R51's private derived-row purgers run trusted SQL on the same connection at the
   start of the final delete transaction, before core/FTS cleanup. An error rolls
-  back the transaction and keeps deletion pending. M4 B owns claims/answer storage
-  and verification. Their export, verification and import adapters and integration
-  with deletion wait for M4 B's accepted contracts. M3 owns citation resolution,
-  UI and CLI seams. M5 A owns settings/root changes. All shared-file edits require
-  root's lease after their actual handoffs.
+  back the transaction and keeps deletion pending. M4 B owns claims and answer
+  storage and verification. M5 B uses the same R51 SQL within one configured
+  catalog. Under R88, M5 A owns coordination of the active root and retained
+  origin with proven ownership. M5 B's portable flow grants no cross-root
+  purge or replay authority. M3 owns citation resolution, UI and CLI seams.
+  All shared-file edits require root's lease.
 
 ## Claims and answers handoff
 
 This delta extends the coordination map at
 `c643b1e:docs/development/M5_B_POST_M3_PREP.md`. On `750e7bb`, export writes
 empty `answer_ids` and `omitted`, and import rejects inventories with answers.
-PR #34's reviewed reference `d852d967c1ea18a9f901751b55329181a2691b29` has
-a green package check and pending Windows CI. Compare it with the accepted
-merge before root assigns source leases or claims evidence.
+PR #34 merged at `ad110ccf8424bce9fceca25b518ab3388c738999` with the same tree
+as its reviewed head. The [SPEC](M5_PORTABILITY_SPEC.md#answers-and-claims-handoff)
+pins the accepted source and Windows runs. After the M5 B documentation
+contract merges under R14, root dispatches claims RED and implementation
+with exclusive file leases. At that point disjoint work may proceed alongside
+M5 A. Final validation of root composition requires the M5 A handoff.
 
 - **Export projection.** M4 B confirms store semantics. M5 B maps durable
   rows to the existing format-1 manifest and answer path in the already-open
