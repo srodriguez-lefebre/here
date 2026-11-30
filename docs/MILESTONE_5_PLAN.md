@@ -1,8 +1,9 @@
 # Hito 5 — Producto cotidiano
 
-Preparación provisional al 2026-11-30. El ruling 20 reemplaza la pausa del
-ruling 15. El código de M5 A espera el cierre de M4 y el merge del contrato de
-ajustes aprobado. El diseño acordado se detalla en las secciones 7, 8 y 9 de
+Base al 2026-11-30, con M4 cerrado en `ad110ccf8424bce9fceca25b518ab3388c738999`.
+El ruling 20 reemplaza la pausa del ruling 15. El código de M5 A empieza
+tras el merge del contrato de ajustes. El diseño acordado se detalla
+en las secciones 7, 8 y 9 de
 [`PRODUCT_DESIGN.md`](development/PRODUCT_DESIGN.md) (ruling 3).
 
 ## Propósito
@@ -30,17 +31,22 @@ Lo que ya existe y M5 consume tal cual:
 - M3 cerró en 0.4.0 con biblioteca, búsqueda FTS5, aceleración nativa de
   búsqueda con cursores públicos v2, reproductor con seek y QtMultimedia en
   el paquete Windows. [PR #30](https://github.com/srodriguez-lefebre/here/pull/30)
-- M4 A aportó el núcleo de inteligencia con citas verificadas. El contrato de
-  M4 B ya entró a `main`. Su implementación de persistencia, GUI y CLI está
-  en el PR #34 abierto, con revisión independiente aprobada para
-  `d852d967c1ea18a9f901751b55329181a2691b29`. La evidencia local incluye
-  1.886 pruebas aprobadas y 122 omitidas en `e15b144`, 104 pruebas del ajuste
-  de tipos en `0709cbe` y el smoke opt-in R19 de nivel 3 en `688a49c`. La
-  verificación alojada del paquete candidato 0.5.0 pasó en el head revisado.
-  El CI Windows alojado y el merge siguen pendientes en este checkpoint.
+- M4 cerró con el merge de #34 el 2026-11-30. M4 A entregó inteligencia
+  con citas verificadas y M4 B incorporó persistencia, GUI y CLI en
+  0.5.0. El árbol de `ad110ccf8424bce9fceca25b518ab3388c738999` coincide
+  con el de `d852d967c1ea18a9f901751b55329181a2691b29`, aprobado en revisión
+  independiente. El CI Windows `46476864478` pasó con 1.902 pruebas
+  aprobadas y 106 omitidas. El paquete Windows `46476864901` pasó y
+  publicó el artefacto `15405767152`. Se omitió Copilot por R64.
+  La evidencia local registra 1.886 aprobadas y 122 omitidas en `e15b144`
+  y 104 aprobadas del ajuste de tipos en `0709cbe`. El smoke opt-in R19
+  de nivel 3 quedó acreditado en `688a49c` para su alcance sintético.
   [PR #32](https://github.com/srodriguez-lefebre/here/pull/32)
   [PR #33](https://github.com/srodriguez-lefebre/here/pull/33)
   [PR #34](https://github.com/srodriguez-lefebre/here/pull/34)
+  [CI Windows](https://github.com/srodriguez-lefebre/here/actions/runs/46476864478)
+  [Paquete Windows](https://github.com/srodriguez-lefebre/here/actions/runs/46476864901)
+  [Artefacto 0.5.0](https://github.com/srodriguez-lefebre/here/actions/runs/46476864901/artifacts/15405767152)
 
 M5 agrega las siguientes capacidades.
 
@@ -92,14 +98,15 @@ Tres grupos, cada uno con su SPEC y PLAN en `development/`, revisables por separ
 
 | Grupo | Tareas del diseño | Documentos | Estado |
 |---|---|---|---|
-| A. Ajustes y runtime | 1 ajustes, rutas, primera ejecución, diagnóstico · 2 bandeja, instancia única, inicio opt-in, salida segura | `M5_SETTINGS_SPEC.md`, `M5_SETTINGS_PLAN.md` | contrato en preparación. Código pendiente de cierre de M4 y merge del contrato |
+| A. Ajustes y runtime | 1 ajustes, rutas, primera ejecución, diagnóstico · 2 bandeja, instancia única, inicio opt-in, salida segura | `M5_SETTINGS_SPEC.md`, `M5_SETTINGS_PLAN.md` | contrato documental sobre M4 cerrado. Código pendiente del merge del contrato |
 | B. Portabilidad y privacidad | 3 exportación e importación validadas, con y sin audio | `M5_PORTABILITY_SPEC.md`, `M5_PORTABILITY_PLAN.md` | adelanto autorizado con pruebas sintéticas parciales de nivel 2. Claims pendientes |
 | C. Distribución y aceptación | 4 build e instalador con actualización real · 5 pruebas Qt, inspección visual, accesibilidad y matriz Windows | `M5_RELEASE_SPEC.md`, `M5_RELEASE_PLAN.md` | plan escrito, sin ejecutar |
 
 M5 integra los grupos A, B y C en ese orden. El adelanto permitido de B tras
-M2 B cuenta con pruebas sintéticas parciales de portabilidad. La integración de claims
-espera la aceptación de M4 B, y B conserva su dependencia de los ajustes de
-raíz de A. C certifica el paquete con los grupos anteriores integrados.
+M2 B cuenta con pruebas sintéticas parciales de portabilidad. La integración
+de claims parte de M4 B aceptado. B conserva su dependencia de los ajustes
+de raíz de A y aporta evidencia de portabilidad y backups al canario de R88.
+C certifica el paquete con los grupos anteriores integrados.
 
 ## Decisiones acordadas
 

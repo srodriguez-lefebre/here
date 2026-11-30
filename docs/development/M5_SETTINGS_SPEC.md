@@ -1,17 +1,15 @@
 # M5 settings and Windows runtime specification
 
-Provisional preparation against `main` at
-`298cc4b7ee88fc32573a26a87924dabbe40813cf`. PR #32 delivered M4 A and PR #33
-merged the M4 B documentary contract. This draft also reconciles the reviewed
-M4 B candidate `d852d967c1ea18a9f901751b55329181a2691b29` from
-[PR #34](https://github.com/srodriguez-lefebre/here/pull/34), still open with
-hosted Windows CI and merge pending at this checkpoint. The hosted Windows
-package check passed for the exact reviewed candidate. CLAUDE §11 permits
-this documentation work in parallel.
-Implementation waits for M4 closeout, reconciliation against its merged source,
-and merge of the M5 A documentary adjustment under R14. R20 superseded the
-planning-only pause in R15. See [milestone criteria 1–9 and 13](../MILESTONE_5_PLAN.md)
-and [the product design](PRODUCT_DESIGN.md#7-hito-5--producto-cotidiano).
+Based on `main` at `ad110ccf8424bce9fceca25b518ab3388c738999`, the
+2026-11-30 merge of [PR #34](https://github.com/srodriguez-lefebre/here/pull/34)
+that closed M4. The merged tree is identical to the independently reviewed
+`d852d967c1ea18a9f901751b55329181a2691b29`. The
+[handoff evidence](../MILESTONE_5_PLAN.md#qué-dejan-m1-a-m4-y-qué-falta)
+records green Windows CI and packaging, and the separately scoped R19
+smoke. M5 A implementation starts after this documentary adjustment
+merges under R14. R20 superseded the planning-only pause in R15. See
+[milestone criteria 1–9 and 13](../MILESTONE_5_PLAN.md) and
+[the product design](PRODUCT_DESIGN.md#7-hito-5--producto-cotidiano).
 
 ## Intent and scope
 
@@ -21,7 +19,7 @@ first run, a verified root change, disk usage and integral deletion, local logs
 and opt-in diagnostics, and the Windows tray, instance, capture and startup
 controls. Preserve the existing capture, overlay, recovery, search, playback and
 grounded-intelligence contracts. M5 B owns the portable package and M5 C owns
-release certification and the milestone version. This preparation adds no
+release certification and the milestone version. This specification adds no
 implementation or acceptance evidence.
 
 ## Verified baseline
@@ -36,7 +34,7 @@ implementation or acceptance evidence.
 | Desktop lifecycle | `MainWindow.closeEvent` hides active work and sends idle close to `HereDesktop.request_exit()`. Hidden terminal work exits after the overlay indicator. Explicit `Salir` invokes stop-and-process where applicable, drains tracked background jobs and waits for `worker_complete` before quit. The bridge, delete ACK and playback shutdown already own their teardown. |
 | Windows packaging | `gui_main` and `cli_main` dispatch the trusted audio helper and `--smoke-check` before product bootstrap, then hold `ApplicationMutex` from `src/distribution.py` for Inno's lifetime exclusion. `record_main` dispatches the trusted helper and delegates to `record_app` directly. The installer lifetime guard permits concurrent launches. GUI instance IPC has a separate role. The PyInstaller onedir installer and portable bundle include QtMultimedia and validated WAV playback, Qt platform resources, audited inventory and native SQLite v2 acceleration from R75/R76. The canonical Python path remains available, including in the wheel. The frozen smoke and installer assert no install-created `here` Run value or Startup shortcut, and no hardware or provider activity in smoke. |
 
-## Reviewed M4 B candidate handoff
+## Merged M4 B handoff
 
 - **Composition and operation settings.** `ProductIntelligence` binds
   `SearchService` and `AnswerStore` to the same `MemoryService` catalog.
@@ -78,7 +76,7 @@ implementation or acceptance evidence.
   credentials and raw provider payloads. Preserve the redacted error path
   and keep questions, quotes and intentional result output out of logs and
   diagnostic ZIPs.
-- **Windows package candidate.** PR #34 sets project and wheel version
+- **Windows package baseline.** PR #34 sets project and wheel version
   `0.5.0`. `scripts/build_windows.ps1` installs that wheel into the
   pinned CPython 3.13.15 AMD64 build and passes the version to Inno Setup.
   `scripts/windows_notices.py` emits versioned notices and the portable ZIP.
@@ -87,8 +85,8 @@ implementation or acceptance evidence.
   QtMultimedia, SQLite v2 DLL provenance and stock fallback, trusted
   helper dispatch and the no-automatic-startup assertion. Earlier local
   suite, type and R19 provider evidence retain their individual source
-  pins. The candidate installer and portable bundle passed the hosted
-  package check on #34.
+  pins. The `0.5.0` installer and portable bundle passed the exact-head
+  hosted package check on #34.
 
 ## Preferences and first run
 
@@ -105,10 +103,12 @@ The versioned file contains `schema_version`, `data_dir`, `accent`,
 `close_to_tray=false`, `launch_at_login=false`, `intelligence_mode="local"`,
 `intelligence_model`, `log_level="INFO"` and `retention="manual"`. A missing model
 selection uses the R80 default. Store only non-secret preferences in this file.
-Configured non-secret preferences and legacy provider settings must resolve once
-for each explicit operation, including lookup, generation, repair and persistence
-where M4 B uses that operation. Existing explicit model overrides and the R80
-request shape remain supported.
+Resolve non-secret preferences and provider configuration once per explicit
+operation, including cache lookup, generation, repair and persistence. Keep
+the existing precedence for explicit process and dotenv configuration.
+Use non-secret preferences with the existing local default and the R80
+`gpt-6-luna` default and request shape. Provider use still requires the
+existing explicit selection and consent.
 
 R87 preserves the effective dotenv source in use before an explicit library
 move across restart and a change of CWD. For implicit lookup, this includes
@@ -132,16 +132,19 @@ the old `data_dir` or discard unrelated committed preference updates.
 Use the existing path validation/staging conventions for managed writes.
 `src/output/paths.py` supplies guards and staging, while an ordinary text write
 through it supplies no fsync guarantee. `PreferencesService` stays Qt-free.
-Invalid JSON, inaccessible settings and future schema versions surface
-`SettingsUnreadable`, retain the original bytes and use safe session defaults
-for preferences. The startup outcome for an unreadable root selection remains
-an explicit decision below. First run is driven by absence of the fixed file.
+Invalid JSON, inaccessible settings and future schema versions surface a
+clear `SettingsUnreadable` error and preserve the file byte-for-byte. Safe
+session defaults can cover presentation. Until a valid explicit override
+or an authorized root is available, withhold all root-dependent I/O,
+including catalog, recovery and root-bound log initialization. First run is
+driven by absence of the fixed file.
 A successful root move does not repeat first run. On first
 successful creation, import the valid legacy QSettings accent once in the Qt
 adapter and persist the non-secret value in JSON. A failed save can be retried
 without consuming the migration. A valid JSON accent takes precedence on restart
-and subsequent changes save it in JSON. Keep the legacy INI isolation seam
-pending the compatibility decision below. It remains distinct from R86.
+and subsequent changes save it in JSON. Keep the legacy INI selector for
+the existing QSettings compatibility and isolation seam, separate from the
+fixed JSON location.
 
 The first-run page describes the effective library and session paths, local
 recording and recovery, and the existing explicit operations that send audio
@@ -154,10 +157,12 @@ credential editor or automatic provider activity belongs to this group.
 ## Data-root migration, recovery and deletion
 
 `MigrateDataRoot` is an explicit application operation with progress and
-cancellation. Under the approved ownership protocol, it first blocks new
-conflicting operations and proves quiescence of capture, processing, recovery
-publication, import, export and deletion before the copy. A GUI busy snapshot
-alone cannot establish that across CLI processes. Resolve source/destination
+cancellation. First block new conflicting operations and prove quiescence
+of capture, processing, recovery publication, import, export and deletion
+through their existing owners across processes. If a conflicting owner
+cannot drain cooperatively or quiescence cannot be proved, report the
+move as blocked and leave the current root in use. Never terminate a
+process to obtain migration ownership. Resolve source and destination
 authority and aliases before accessing content. When a nonempty `HERE_DATA_DIR`
 prevents activation of the requested root, return a blocked result before
 copying anything or writing the fixed settings file. The current effective
@@ -181,18 +186,23 @@ accepted ownership rules. Preserve relative managed references and known
 external provenance. Explicit external session roots, CLI destinations and
 import origins remain configured and in place under their existing ownership
 rules. The migration inventory cannot follow an external tree merely because
-the catalog references it. Pending operations and unrecognized material need the
-explicit migration contract below. Revalidate the staged target and its hashes
+the catalog references it. Leave material outside the managed inventory in
+place and block the move if its exclusion prevents verification. Resolve
+pending work through its current owner or block until it settles.
+Revalidate the staged target and its hashes
 before atomically replacing the fixed R86 file with the verified `data_dir`.
 This write is the durable activation for launches without an explicit root
 override. Exclude the fixed settings file from the copy even when it lies
 inside the source root. The migrated library receives neither a settings
-copy nor credentials. A pre-cutover failure or cancellation keeps the original
-settings bytes and old root operational, with the partial destination
-ineligible for automatic selection. After the commit, a normal cold start
-discovers the verified destination through the same fixed file. Keep the old
-root intact at cutover and after a failed move, with no automatic cleanup.
-A later confirmed meeting deletion follows R88 below.
+copy nor credentials. A failure or cancellation before activation rolls back
+the move, keeping the original settings bytes and old root operational and
+leaving the partial destination ineligible for automatic selection.
+Invalidate and drain old-root work and dispose of its consumers before
+the new root becomes available. A cold start reads the verified destination
+from the same fixed file. Keep the old root intact after either outcome,
+with no automatic cleanup. There is no post-activation rollback that
+repoints Settings to the retained copy. A later confirmed meeting deletion
+follows R88 below.
 
 R42 suppression must survive before visibility resumes. Reuse the canonical
 R50 lock-before-BEGIN view, registry parser and alias resolution. Preserve
@@ -221,10 +231,9 @@ If ownership or cleanup of a registered copy cannot be confirmed, report
 that copy as pending and retry under the existing authorities. The meeting
 stays suppressed in the active library while cleanup is pending. Keep a
 superseded generation unavailable for reactivation while ownership,
-suppression or cleanup remains unverified. Report completion and certify the criterion 13
-canary only after cleanup is verified in both managed locations. R88
-authorizes this deletion scope. Post-cutover rollback remains a separate
-open decision.
+suppression or cleanup remains unverified. Report completion and certify
+the criterion 13 canary only after cleanup is verified in both managed
+locations, including the approved portability and backup inventory.
 
 ## Logs and diagnostic export
 
@@ -273,65 +282,37 @@ archive.
   value `here` containing the quoted frozen executable path and `--minimized`.
   Development builds refuse registration. Install and ordinary startup stay
   opt-in, the existing no-autorun smoke remains, and login never starts
-  recording or contacts the provider. Preserve QtMultimedia, R75/R76 native
-  provenance/fallback and packaged helper/smoke ordering when introducing
-  QtNetwork or tray support.
+  recording or contacts the provider. Preserve normal startup visibility
+  when first run needs attention, tray residence is off or a tray is
+  unavailable. Preserve QtMultimedia, R75/R76 native provenance/fallback
+  and packaged helper/smoke ordering when introducing QtNetwork or tray
+  support.
 
-## Decisions to resolve before dependent implementation
+## Implementation boundaries and ownership
 
-These decisions affect placement, retention, privacy, visible behavior or
-cross-process authority under CLAUDE §3. This draft leaves them open.
+The implementation brief records the non-secret R87 source reference and
+the coordination of writers and lock order across processes. Keep the
+reference independent of the active root and keep the fixed R86 file
+independent of the INI selector. Resolve the Windows per-user anchor using
+the existing per-user resolver and isolate tests with a temporary anchor.
+Preserve supplied root injection under R48 and the existing defaults under
+T2. Follow CLAUDE §3 if implementation requires a change outside the
+approved behavior.
 
-1. **Unreadable selection.** If there is no authoritative process override,
-   decide between pausing root-bound startup for explicit resolution and
-   opening a verified last-known library read-only with a visible error, if
-   such a root can be established. Preserve the original settings bytes and
-   prevent automatic writes to a guessed library. Confirm fixed-anchor
-   behavior when Windows supplies an empty per-user environment value, using
-   the existing per-user resolver as the baseline. Isolate frozen and automated
-   checks with a temporary per-user anchor independently of the test data
-   root or INI override.
-2. **Configuration handoff on root change.** Confirm how to represent the
-   non-secret reference needed for implicit R87 continuity through restart
-   and rollback within the accepted format. Resolve how process/dotenv and
-   JSON non-secret intelligence preferences interact and how the existing
-   INI override participates in one-time accent migration. Preserve current
-   override precedence, consent and operation pinning.
-3. **Inventory and post-activation rollback.** Define the managed relative
-   assets and recovery markers that must follow the snapshot. For unknown
-   entries, decide whether to refuse the move or leave them at the source
-   when completeness can still be proved. Resolve pending operations under
-   their existing owner or block the move until they finish. Decide whether
-   Settings can reactivate a retained source only before any new target
-   writes or can also offer a separately authorized, verified recovery after
-   new work or suppression at the target. Prevent accidental reactivation
-   of a superseded generation and exposure of content suppressed at the
-   active root.
-4. **Concurrency and startup behavior.** Agree on the cross-process fence,
-   enrollment of CLI/GUI and import/export owners, order relative to existing
-   leases, and handling of already-running or older binaries that cannot
-   honor the fence. Confirm how switching the loaded desktop to the new root
-   invalidates old workers/playback and whether in-process reopening or a
-   controlled restart is authorized. Confirm single-instance namespace and
-   minimized-login behavior with tray disabled, pending first run, or unavailable
-   tray support. Those choices must preserve default exit and visibility.
-
-## Recheck after M4 B merges
-
-Pin the merged M4 B commit and compare its source and packaging delta against
-`d852d967c1ea18a9f901751b55329181a2691b29`. Confirm the exact hosted CI and Windows
-package receipts, including QtMultimedia, SQLite v2 smoke and installer checks.
-Review any changed settings, composition, worker/ACK, guarded publication,
-storage or purge behavior before freezing the M5 A implementation brief.
-Confirm the M5 B ownership handoff for backups and portable temporaries used
-in the final deletion canary. M5 C owns final installer/update certification.
+M5 B supplies the verified inventory and evidence for portable temporaries
+and managed backups. Use that handoff together with the existing R51 purge
+and R88 ownership rules when verifying criterion 13. M5 C owns final
+installer and update certification.
 
 ## Acceptance
 
 Use synthetic data, Qt offscreen and separate temporary settings/roots, registry
 and subprocess fixtures. Verify legacy environment precedence, CWD/frozen
-isolation, unreadable-file preservation, one-time accent migration, keyless
-first run and explicit credential status. Verify the fixed R86 file at the
+isolation, unreadable-file preservation and a clear error. Assert zero
+root-dependent I/O without a valid override or authorized root, and check
+that an authorized override works without replacing the unreadable file.
+Verify one-time accent migration, keyless first run and explicit credential
+status. Verify the fixed R86 file at the
 same path before and after cutover from the default root, with no copy at the
 destination. Restart in a new process and CWD. With a conflicting
 `HERE_DATA_DIR`, assert the move is blocked before copying or saving and the
@@ -346,10 +327,11 @@ different CWD and verify that the prior source still supplies its values.
 Verify that a currently explicit `HERE_ENV_FILE` selects its own source,
 process variables override that file, and frozen mode never uses the
 repository fallback. Assert that files and settings gain no copied dotenv
-contents or credentials. Exercise rollback and reject redirect, collision,
-active-owner and installed-directory destinations. For the installed
-directory or a child, assert zero staging or copy writes and unchanged
-settings.
+contents or credentials. Exercise failure and cancellation before
+activation, and verify a blocked migration leaves other processes running.
+Reject redirect, collision, unresolved active-owner and installed-directory
+destinations. For the installed directory or a child, assert zero staging
+or copy writes and unchanged settings.
 
 Select a meeting for deletion through Settings and restart. The controlled
 transcript canary must be absent from the catalog and FTS, M4 B answers and
