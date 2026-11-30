@@ -50,10 +50,11 @@ def _migrate(memory, fixed_file, target, **options):
     from here.application.migration import MigrateDataRoot
 
     @contextmanager
-    def admission(source):
+    def admission(source, destination):
         # Isolated admission driver for the core operation. Product entrypoints
         # must supply their own cross-process admission and drain coordination.
         assert source == memory.data_dir.resolve(strict=True)
+        assert destination == target.resolve()
         lease = FileLease(fixed_file.parent / "synthetic-migration-admission.lock")
         try:
             yield
