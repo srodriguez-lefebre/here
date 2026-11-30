@@ -175,28 +175,31 @@ El hito se considera terminado cuando se cumplen conjuntamente:
 
 ### Estado de los criterios del grupo A al 2026-11-30
 
-El checkpoint de nivel 2 parcial en Windows registra 311 pases en el foco de
-T1 (`429c88b`) y 68 en el de T2 (`a06ce01`), con datos sintéticos. T3 tiene
-un RED histórico anterior a su implementación. Las filas de M4 siguen
-abiertas. [Corridas y fuentes exactas](development/ACCEPTANCE.md#checkpoint-local-de-m4-a--2026-11-30)
+T2 alcanzó nivel 1 en Windows sobre `a06ce01` con 1.772 pases y 121
+omisiones. Los focos de T1 (`429c88b`, 311 pases) y T2 (`a06ce01`, 68 pases)
+aportan evidencia sintética de nivel 2. El foco de T3 sobre `46d740b` dio
+104 pases y una omisión del smoke real. Ese candidato fue reemplazado tras
+la revisión transversal. La corrección de revalidación previa al envío (P1)
+pasó los 38 casos del foco y recibió aprobación estática independiente. La suite sobre la fuente final
+integrada sigue pendiente. [Corridas y fuentes exactas](development/ACCEPTANCE.md#checkpoint-local-de-m4-a--2026-11-30)
 
 | Criterio | Cobertura y trabajo pendiente |
 |---|---|
 | 1 | T2 consulta tres reuniones y devuelve citas de dos en modo local. Queda acreditar el criterio con el transporte simulado de T3. |
 | 2 | T1 cubre revalidación. T2 resuelve citas locales y comprueba título, fecha y tiempo medido o ausente. Quedan la resolución de citas del proveedor y la navegación pública en B. |
-| 3 | T2 cubre la abstención local. Queda verificar el recorrido proveedor. |
+| 3 | T2 cubre la abstención local. Queda verificar el recorrido proveedor sobre el candidato final. |
 | 4 | T1 cubre el corpus de 50 reuniones y 2.000 coincidencias, límites y cobertura de los bloques seleccionados. Quedan su correspondencia con el payload del proveedor y la cobertura visible en B. |
 | 5 | T1 cubre el alcance explícito y el rechazo de la selección vacía. El mensaje al usuario corresponde a B. |
-| 6 | El candidato incluye esquema estricto, verificador y una reparación como máximo. Quedan el GREEN de T3 por caso y la presentación del fallo y la opción local en B. |
-| 7 | El candidato separa instrucciones y datos. Queda verificar la inyección sintética con transporte simulado en T3. |
-| 8 | T2 cubre negación, hipótesis, dueño ausente y fecha literal en la extracción local conservadora. |
-| 9 | El candidato admite valores nulos y exige que el dueño y la fecha suministrados aparezcan literalmente en la evidencia citada. Queda la comprobación sintética de T3. |
-| 12 | T2 cubre la cancelación local. Quedan la verificación sintética de T3 antes de llamar y al recibir una respuesta, y el estado visible en B. |
+| 6 | El candidato incluye esquema estricto, verificador y una reparación como máximo. Quedan la verificación sobre el candidato final por caso y la presentación del fallo y la opción local en B. |
+| 7 | El candidato separa instrucciones y datos. Queda verificar la inyección sintética con transporte simulado sobre el candidato final. |
+| 8 | T2 cubre negación, hipótesis, dueño ausente y fecha literal. La corrección local conserva el plazo directo y deja nula la fecha de una cláusula relativa al objeto de la tarea. |
+| 9 | El verificador conserva la acción literal y deja nulos el dueño o la fecha si solo aparecen fuera de su cláusula. Rechaza valores suministrados que no figuran en la evidencia citada. Queda la comprobación sobre el candidato final. |
+| 12 | T2 cubre la cancelación local. La corrección de revalidación prioriza la cancelación. Quedan la verificación del recorrido proveedor sobre el candidato final y el estado visible en B. |
 
 Para el nivel 1 falta una suite local completa de Windows en verde sobre la
-fuente integrada. Para el nivel 2 del grupo faltan el GREEN de T3 y CI Windows
-sobre el head exacto. El nivel 3 requiere el smoke opt-in con proveedor real y
-texto sintético. El cierre del grupo requiere además la revisión independiente
+fuente integrada. Para completar el nivel 2 del grupo faltan la verificación
+sintética integrada y CI Windows sobre el head exacto. El nivel 3 requiere el
+smoke opt-in con proveedor real y texto sintético. El cierre del grupo requiere además la revisión independiente
 integrada y el merge. La persistencia y el acceso desde GUI y CLI corresponden a B.
 
 ## Lo que queda pendiente de decidir
