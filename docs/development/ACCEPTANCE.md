@@ -1878,3 +1878,29 @@ tomado el bloqueo R50. El hallazgo deja pendiente el cierre de T1.
 
 Los archivos `receipt.json`, `pytest.xml` y `pytest.log` se conservan
 en el directorio de recibos de M5 A.
+
+### Medición de uso sin abrir WAV y nuevo foco integrado de T1
+
+**Nivel 2, focos locales sintéticos.** El RED
+`t1-library-usage-no-audio-read-red-ca1aec3` registró un fallo causal
+en 4,46 s de pytest, salida 1. La medición abrió un WAV registrado
+mientras se mantenía el bloqueo R50. Pasó el control que excluye un
+WAV sin registro válido aunque exista una fila en el catálogo.
+
+`t1-library-usage-no-audio-read-green-5765da9` pasó 21 pruebas en
+39,43 s de pytest, salida 0. El foco comprobó el cómputo del WAV
+registrado sin abrirlo y la exclusión del WAV sin registro válido.
+`m5_r88_core_review_sol` y la revisión transversal del orquestador
+aprobaron la corrección en el commit exacto
+`5765da93efbc5f8d2bee3d5bf78ba66a9868d1b1`, árbol
+`393c235f5c4a53f108a2057d730df42d68812d8b`.
+
+El nuevo foco `t1-settings-integrated-gate-88255ce` pasó 241 de
+242 casos en 174,51 s de pytest, salida 0, con una omisión por falta
+de privilegios para crear enlaces simbólicos de directorio en Windows
+y dos advertencias preexistentes de pytest por el formato xUnit2.
+Se ejecutó sobre `88255ce4ce2fb5e9e78b9808ca96b65d18839189`, árbol
+`1512eacd7fc5058bd7e3e27988d6076d380a167d`. El alcance conserva los
+27 archivos de la corrida anterior e incorpora los dos controles de
+medición de uso. Cada corrida conserva `receipt.json`, `pytest.xml`
+y `pytest.log` en el directorio de recibos de M5 A.
