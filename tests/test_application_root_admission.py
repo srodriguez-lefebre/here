@@ -4,11 +4,13 @@ import os
 import subprocess
 import sys
 import time
+from contextlib import ExitStack, closing
 from pathlib import Path
 
 import pytest
 
-from here.output.ownership import LeaseBusy
+from here.config.paths import get_preferences_path
+from here.output.ownership import FileLease, LeaseBusy
 
 _HOLD_WORK = """
 import sys
@@ -138,5 +140,60 @@ def test_cross_process_job_blocks_relocation_until_cooperative_release(
         assert owner.wait(timeout=8) == 0
 
     with admission.relocation(source, target):
+        _assert_untouched(libraries)
+    _assert_untouched(libraries)
+
+
+@pytest.fixture
+def stale_job_record(libraries: tuple[Path, Path, Path]) -> Path:
+    from here.application.composition import RootAdmission
+
+    source, _, _ = libraries
+    admission = RootAdmission()
+    # Create the registry first, then discover the reserved path of a real job.
+    with admission.work(source):
+        pass
+    anchor = get_preferences_path().parent
+    baseline = set(anchor.rglob(".job.*.lock"))
+    with ExitStack() as work:
+        work.enter_context(admission.work(source))
+        (record,) = set(anchor.rglob(".job.*.lock")) - baseline
+        (gate,) = anchor.rglob("admission.lock")
+        # Prevent routine retirement while releasing the real lifetime lease.
+        with closing(FileLease(gate)):
+            work.close()
+    assert record.is_file()
+    return record
+
+
+def test_relocation_preserves_unknown_job_shaped_file(
+    libraries: tuple[Path, Path, Path], stale_job_record: Path
+) -> None:
+    from here.application.composition import RootAdmission
+
+    source, target, _ = libraries
+    sentinel = stale_job_record.with_name(".job.notes.lock")
+    content = b"synthetic file without a proven Here owner"
+    sentinel.write_bytes(content)
+
+    try:
+        with RootAdmission().relocation(source, target):
+            _assert_untouched(libraries)
+    except LeaseBusy:
+        pass
+
+    assert sentinel.exists()
+    assert sentinel.read_bytes() == content
+    _assert_untouched(libraries)
+
+
+def test_unlocked_reserved_job_record_does_not_permanently_block_relocation(
+    libraries: tuple[Path, Path, Path], stale_job_record: Path
+) -> None:
+    from here.application.composition import RootAdmission
+
+    source, target, _ = libraries
+    assert stale_job_record.is_file()
+    with RootAdmission().relocation(source, target):
         _assert_untouched(libraries)
     _assert_untouched(libraries)
