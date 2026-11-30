@@ -1359,6 +1359,18 @@ Los rulings nuevos se escriben en español por el ruling 6.
     **Cost if wrong:** corregir la prueba de pertenencia y repetir los
     controles de borrado y preservación de originales en cada raíz.
 
+96. **2026-11-30 — Referencias dotenv históricas sin prueba de procedencia.**
+    **Ruling:** por decisión explícita del usuario, si `settings.json`
+    conserva una referencia de desarrollo histórica que guarda solo la
+    ruta del `.env`, sin prueba de procedencia, el arranque instalado usa
+    el `.env` de usuario. `HERE_ENV_FILE` permite elegir explícitamente
+    la ruta anterior. El arranque conserva los datos de `settings.json`
+    sin inspeccionar la biblioteca antigua ni escribir una migración.
+    R87 y R94 siguen vigentes para fuentes con procedencia comprobada.
+    **Cost if wrong:** corregir la selección de fuente para referencias
+    históricas y repetir los controles de arranque y preservación de
+    preferencias.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
