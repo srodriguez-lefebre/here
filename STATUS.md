@@ -70,7 +70,25 @@ Los cuatro casos se recolectaron y fallaron por módulos todavía ausentes
 (12,86 s, nivel 2). El recibo está en `m5-settings-20261130-01/t1-redaction-red-96711d9`.
 `m4_grounded_checkpoint_docs_sol` implementa esos dos módulos en
 `codex/m5-settings-redaction-green`, `m5-settings-redaction-green/here`.
-La composición de esos módulos con las entradas normales sigue pendiente.
+El candidato inicial de preferencias `64748b4` pasó 33 casos de nivel 2.
+El intento anterior quedó registrado por su conflicto entre dos INI de
+prueba. La revisión pidió aislar el ancla de preferencias en el smoke
+y mostrar la configuración ilegible cuando un override permite continuar.
+El chat conserva los recibos de revisión y del RED de traslado `2e92108`
+en `m5-settings-20261130-01`.
+
+Los módulos de log y diagnóstico están en `bd6d4e7` y su conexión con las
+tres entradas normales en `94eea87`. El foco `t1-log-integration-green`
+pasó 8 casos (nivel 2). La revisión independiente pidió coordinar la
+rotación entre procesos, tolerar un directorio de logs inaccesible sin
+retomar el sink anterior y acotar archivos administrados preexistentes.
+El caso de salida de CLI quedó guardado en `335c22f`. Los RED y ajustes
+posteriores siguen en worktrees separados.
+
+La exportación de claims tiene candidato local `9665a79`, en
+`m5-claims-export-green/here`, para revisión y ejecución. Su RED previo
+sigue atribuido a `4aaf3b2`. El orquestador asigna los turnos Windows
+a los candidatos exactos y mantiene los archivos compartidos en serie.
 
 ## Reanudación — 2026-11-30
 
