@@ -414,7 +414,9 @@ The library copy excludes dotenv and
 credentials. The source configuration remains available after a successful move.
 
 Under R96, an installed launch uses the user `.env` if a historical
-development preference records only the dotenv path. An explicit
+development preference records only the dotenv path without verifiable
+provenance. Trustworthy relocation receipts can establish provenance for a
+path-only preference under R87 and R94. An explicit
 `HERE_ENV_FILE` can select that path. Startup preserves the settings bytes
 and resolves the source without inspecting the previous library or migrating
 the reference.
