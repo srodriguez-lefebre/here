@@ -201,3 +201,84 @@ def test_pre_cancelled_question_never_opens_catalog(catalog):
 
     assert answer.status == "cancelled"
     assert answer.claims == ()
+
+
+def test_summary_cancels_at_a_real_ordinal_boundary(tmp_path, monkeypatch):
+    library, repo = _open_catalog(tmp_path)
+    with closing(library):
+        meeting, _, _ = _publish(repo, 44, texts=tuple(f"Fragmento {i}." for i in range(9)))
+
+    snapshots = []
+    original = Retriever.retrieve
+
+    def observe(retriever, request, **continuation):
+        if snapshots:
+            pytest.fail("Cancellation allowed a second ordinal batch")
+        result = original(retriever, request, **continuation)
+        snapshots.append(result.snapshot)
+        return result
+
+    monkeypatch.setattr(Retriever, "retrieve", observe)
+    cancellation = Event()
+
+    def cancel_after_batch(coverage):
+        assert 0 < coverage.segments < 9
+        cancellation.set()
+
+    answer = _service(tmp_path).ask(
+        QuestionRequest(
+            "",
+            meeting_ids=(meeting,),
+            purpose="summary",
+            budget=Budget(per_meeting=9, total=9),
+        ),
+        cancellation,
+        progress=cancel_after_batch,
+    )
+
+    (first,) = snapshots
+    assert first.next_ordinal is not None
+    assert answer.status == "cancelled"
+    assert answer.claims == ()
+
+
+def test_summary_continues_past_an_entire_batch_of_oversized_segments(tmp_path, monkeypatch):
+    fitting = "🌱 A"
+    oversized = tuple(f"Fragmento demasiado largo {i}." for i in range(12))
+    library, repo = _open_catalog(tmp_path)
+    with closing(library):
+        meeting, revision, segments = _publish(repo, 45, texts=(*oversized, fitting, "B"))
+
+    snapshots = []
+    original = Retriever.retrieve
+
+    def observe(retriever, request, **continuation):
+        assert len(snapshots) < len(segments), "Ordinal continuation made no progress"
+        result = original(retriever, request, **continuation)
+        snapshots.append(result.snapshot)
+        return result
+
+    monkeypatch.setattr(Retriever, "retrieve", observe)
+    answer = _service(tmp_path).ask(
+        QuestionRequest(
+            "",
+            meeting_ids=(meeting,),
+            purpose="summary",
+            budget=Budget(per_meeting=9, total=9, evidence_chars=3),
+        ),
+        Event(),
+    )
+
+    assert not snapshots[0].blocks
+    assert snapshots[0].next_ordinal is not None
+    for previous, current in zip(snapshots, snapshots[1:]):
+        assert current.query.after_ordinal == previous.next_ordinal
+        assert current.query.revision_id == revision
+
+    assert answer.status == "ok"
+    assert answer.coverage.truncated
+    assert answer.coverage.segments == 1
+    (claim,) = answer.claims
+    assert claim.text == fitting
+    (citation,) = claim.citations
+    assert citation.segment_id == segments[-2]
