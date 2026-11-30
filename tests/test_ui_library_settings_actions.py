@@ -13,7 +13,7 @@ from here.application.migration import MigrateDataRoot
 from here.config.paths import configuration_paths, get_preferences_path
 from here.config.preferences import PreferencesService
 from here.memory.models import MeetingPatch
-from here.memory.service import MemoryService
+from here.memory.service import MemoryService, _deletion_registry
 from here.ui.gui import create_production_desktop
 from memory_fixtures import MEETING_ID, OTHER_MEETING_ID, make_session, write_json
 from PySide6.QtCore import Qt
@@ -255,11 +255,15 @@ def test_settings_delete_confirms_selected_meeting_and_all_verified_copies(libra
             root, "SELECT 1 FROM segments_fts WHERE meeting_id=?", (MEETING_ID,)
         )
         assert all(not path.exists() for path in selected_publications[root])
-        for pair in registered_origins[root]:
+        records, _ = _deletion_registry(root)
+        record = next(item for item in records if item.meeting_id == MEETING_ID)
+        assert record.phase == "complete"
+        assert set(registered_origins[root]).issubset(record.origins)
+        for _, fingerprint in registered_origins[root]:
             assert _catalog_rows(
                 root,
-                "SELECT 1 FROM deleted_origins WHERE origin_path=? AND origin_fingerprint=?",
-                pair,
+                "SELECT 1 FROM deleted_origins WHERE origin_fingerprint=?",
+                (fingerprint,),
             )
         native_origin = root / "sessions" / "selected"
         assert (native_origin / "audio.wav").read_bytes() == origin_wavs[root]
