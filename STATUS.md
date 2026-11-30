@@ -52,6 +52,26 @@ El protocolo provisional recibió revisión independiente estática.
 El 0.2.0 original se verificó contra sus SHA256SUMS. El upgrade requiere
 el candidato 1.0.0 exacto y la máquina limpia de nivel 3.
 
+### Reanudación tras el reinicio de la PC
+
+M5 A conserva el RED de preferencias `c487341`, con siete fallos causales
+y cuatro controles aprobados (nivel 2). El GREEN `64748b4` está en
+`codex/m5-settings-bootstrap-green`, worktree `m5-settings-bootstrap-green/here`.
+El chat de M5 A retomó con la ventana local para verificar ese candidato.
+También prepara el RED separado del traslado de biblioteca.
+
+El RED de exportación de claims `4aaf3b2` conserva sus dos fallos de
+aserción y cero errores (nivel 2). M5 B retomó el GREEN en
+`codex/m5-claims-export-green`, `m5-claims-export-green/here`. Espera
+su turno de Windows antes del foco local, sin repetir el RED.
+
+El RED de logs y diagnóstico `96711d9` se ejecutó tras reanudar.
+Los cuatro casos se recolectaron y fallaron por módulos todavía ausentes
+(12,86 s, nivel 2). El recibo está en `m5-settings-20261130-01/t1-redaction-red-96711d9`.
+`m4_grounded_checkpoint_docs_sol` implementa esos dos módulos en
+`codex/m5-settings-redaction-green`, `m5-settings-redaction-green/here`.
+La composición de esos módulos con las entradas normales sigue pendiente.
+
 ## Reanudación — 2026-11-30
 
 Se reanudó desde `15ab91c`, con `main` en `5792a08` y M3 cerrado en
