@@ -16,9 +16,10 @@ About, the real 0.2.0 upgrade path and the Windows acceptance matrix.
 ## Gates and inherited checks
 
 - Rebind to the actual merged A/B revisions after PR #35 and their implementation
-  gates. Verify the final Settings/data-root/dotenv/R88/R91 composition and the
-  R89 portable question, answer and citations on that root. Root serializes
-  schema, `pyproject.toml`, the version bump, lockfile and toolchain work.
+  gates. Verify the final Settings, data-root, dotenv and deletion composition
+  (R88/R91, R93) and the R89 portable question, answer and citations on that
+  root. Root serializes schema, `pyproject.toml`, the version bump, lockfile
+  and toolchain work.
 - Use the exact M4 B package only as the 0.5.0 comparison. Its hosted run
   `46476864901` at `d852d96` passed native SQLite v2 and fallback, Qt Multimedia
   inventory and automated installer lifecycle checks at level 2. Installed
@@ -44,7 +45,7 @@ About, the real 0.2.0 upgrade path and the Windows acceptance matrix.
 - Original 0.2.0 provenance, pre-upgrade state, integrity, legacy data
   preservation and valid migration backup evidence.
 - Separate execution and receipts for uninstall preservation, R88/R91
-  selected-meeting deletion and confirmed deletion of the entire managed root.
+  selected-meeting deletion and R93 whole-library deletion.
 
 ### Task 4 — Build, installer, probes and About
 
@@ -140,7 +141,7 @@ use. Include the original 0.2.0 identity below, the intended Windows 11 x64
 build, a disposable current-user account or isolated VM checkpoints, a working
 microphone and active playback endpoint, an evidence destination, and the
 planned short session. Explain that only disposable data is used and that
-upgrade, uninstall, selected-meeting deletion and managed-root deletion
+upgrade, uninstall, selected-meeting deletion and whole-library deletion
 have separate receipts. Keep the installed-product path free of a repository,
 Python, uv and development tools in `PATH`. A separate harness may use
 PowerShell 7 where needed.
@@ -242,12 +243,21 @@ checkpoints for the phases below to prevent AppId or data collisions.
    meeting suppressed in C if any registered copy awaits ownership
    verification or cleanup. Record completion only when C, B and A and every
    other registered copy have verified cleanup.
-7. **Confirmed deletion of the entire managed root.** Use another disposable
-   installation and data root and the explicit product action bound to the
-   accepted release contract. Verify that dismissal preserves data, then
-   confirm deletion and check only its authorized scope after restart.
-   Keep a separate receipt for this Task 5 check. File deletion from the
-   shell supplies no product acceptance evidence.
+7. **Borrar mis datos after A → B → C (R93).** Use a separate disposable
+   installation. Seed distinguishable synthetic library canaries for per-root
+   checks, synthetic credential controls and unrelated and external files,
+   including an export outside the managed roots. Move the library through
+   both successful cutovers and cold restart on C. Record the pre-action
+   inventory at active C and retained B and A using sanitized identifiers.
+   Dismiss the confirmation once and verify preservation, then explicitly
+   confirm **Borrar mis datos**. After restart, record the ownership and cleanup
+   outcome at each root. Verify that the library is cleared from C and all
+   verified managed copies, checking B and A individually against the
+   pre-action inventory. Where ownership cannot be verified, record the
+   limit and what was observed without claiming cleanup there. Verify that
+   credentials and unrelated and external controls survive. Keep a separate
+   Task 5 receipt for the confirmed action in the installed app.
+   File deletion from the shell supplies no product acceptance evidence.
 
 **Separate R19 synthetic-text Responses smoke.** Use the approved opt-in
 synthetic Responses harness (see `tests/test_intelligence_provider_smoke.py`)

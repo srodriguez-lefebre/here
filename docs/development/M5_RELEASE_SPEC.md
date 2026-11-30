@@ -114,9 +114,12 @@ three roots, an unrelated meeting, external controls and the R87 dotenv source
 are intact. Keep the result pending and the meeting suppressed in C while any
 registered copy awaits ownership verification or confirmed cleanup.
 
-Task 5's separate confirmed deletion of the entire managed root remains open
-and requires its own run and receipt. Rebind both product actions after A/B
-and before the clean-machine run.
+Under R93, confirmed **Borrar mis datos** deletes the active library and all
+its verified managed copies. Credentials and unrelated or external files
+survive. Use a separate disposable A → B → C run for Task 5 and record
+ownership and cleanup for each root. Unverified ownership gives no permission
+to delete. The clean-machine result remains open. Rebind both deletion
+actions after A/B and before the clean-machine run.
 
 ### Acceptance matrix and accessibility
 
@@ -163,8 +166,9 @@ sanitized light and dark screenshots of those screens on the clean machine.
   exercise the accepted M5 B composition.
 - Upgrade the real 0.2.0 installer and its synthetic data to 1.0.0, verify
   preservation, backup/migration evidence, startup, search and playback. A
-  separate uninstall observation preserves data and a separate confirmed
-  deletion test verifies its authorized scope.
+  separate uninstall observation verifies preservation. Separate deletion runs
+  verify selected-meeting cleanup (R88/R91) and the full library cleanup
+  authorized by **Borrar mis datos** (R93).
 - About shows exact version and provenance and a verified channel link or manual
   instructions. Accessibility and visual inspections have receipts.
 - The complete Windows CI and package workflows pass at the release head.
