@@ -796,6 +796,69 @@ class MemoryService:
                     count += 1
             return ReindexReport(len(meetings), count)
 
+    def _registered_publication(
+        self, repo: MemoryRepository, identity: str, root: Path, directory: Path
+    ) -> tuple[dict[str, str], Path, Path | None] | None:
+        """Validate publication membership using role metadata and control records."""
+        validate_session_directory(directory)
+        registration = session_artifact_path(directory, ".publication.json")
+        receipt = session_artifact_path(directory, "catalog.json")
+        if not registration.exists():
+            # No suffix/UUID-only authority, even for a familiar filename.
+            return None
+        plan = _delete_publication_plan(directory)
+        _validate_delete_roles(directory, plan["hashes"])
+        operation = repo.get_pending_operation(plan["operation_id"])
+        if operation is not None:
+            payload = json.loads(operation.payload_json)
+            if (
+                operation.kind != "publish_revision"
+                or operation.meeting_id != identity
+                or operation.destination_path
+                != directory.relative_to(self.data_dir).as_posix()
+                or payload.get("revision_id") != directory.name
+                or payload.get("hashes") != plan["hashes"]
+            ):
+                raise ValueError("Publication inventory disagrees with registered journal")
+        has_receipt = receipt.exists()
+        if has_receipt:
+            snapshot = _receipt_envelope(json.loads(receipt.read_text(encoding="utf-8")))
+            if (
+                snapshot.get("schema_version") not in {2, 3}
+                or snapshot["meeting"].get("id") != identity
+                or snapshot["revision"].get("meeting_id") != identity
+                or snapshot["revision"].get("id") != directory.name
+                or snapshot["hashes"] != plan["hashes"]
+            ):
+                raise ValueError("Publication receipt disagrees with cleanup inventory")
+            if snapshot["schema_version"] == 3:
+                proof = _Publication.read(snapshot.get("publication"))
+                if (
+                    snapshot.get("operation_id") != plan["operation_id"]
+                    or proof.revision_id != directory.name
+                ):
+                    raise ValueError("Publication cleanup provenance mismatch")
+            assets = {asset["id"]: AudioAsset(**asset) for asset in snapshot["audio_assets"]}
+            for asset in assets.values():
+                path = managed_path(self.data_dir, asset.relative_path)
+                if asset.meeting_id != identity or not path.is_relative_to(root):
+                    raise ValueError("Cleanup audio must belong to its meeting")
+                if path.suffix.lower() != ".wav":
+                    raise ValueError("Cleanup audio must have a WAV role")
+                _validate_delete_roles(path.parent, (path.name,))
+            for ordinal, values in enumerate(snapshot["revision_audio_assets"]):
+                link = RevisionAudioAsset(**values)
+                if (
+                    link.meeting_id != identity
+                    or link.revision_id != directory.name
+                    or link.asset_id not in assets
+                    or link.ordinal != ordinal
+                ):
+                    raise ValueError("Cleanup audio relationship mismatch")
+                _validate_delete_roles(directory, (link.source_file,))
+        hashes: dict[str, str] = plan["hashes"]
+        return hashes, registration, receipt if has_receipt else None
+
     def _delete_inventory(self, repo: MemoryRepository, identity: str) -> dict[str, Any]:
         """Read only A-registered publication/state roles; unknown children stay unowned."""
         root = managed_path(self.data_dir, f"meetings/{identity}", directory=True)
@@ -807,67 +870,15 @@ class MemoryService:
             for directory in sorted(revisions.iterdir()):
                 if not _is_uuid(directory.name):
                     continue
-                validate_session_directory(directory)
-                registration = session_artifact_path(directory, ".publication.json")
-                receipt = session_artifact_path(directory, "catalog.json")
-                if not registration.exists():
-                    # No suffix/UUID-only authority, even for a familiar filename.
+                publication = self._registered_publication(repo, identity, root, directory)
+                if publication is None:
                     continue
-                plan = _delete_publication_plan(directory)
-                _validate_delete_roles(directory, plan["hashes"])
-                operation = repo.get_pending_operation(plan["operation_id"])
-                if operation is not None:
-                    payload = json.loads(operation.payload_json)
-                    if (
-                        operation.kind != "publish_revision"
-                        or operation.meeting_id != identity
-                        or operation.destination_path
-                        != directory.relative_to(self.data_dir).as_posix()
-                        or payload.get("revision_id") != directory.name
-                        or payload.get("hashes") != plan["hashes"]
-                    ):
-                        raise ValueError("Publication inventory disagrees with registered journal")
-                if receipt.exists():
-                    snapshot = _receipt_envelope(json.loads(receipt.read_text(encoding="utf-8")))
-                    if (
-                        snapshot.get("schema_version") not in {2, 3}
-                        or snapshot["meeting"].get("id") != identity
-                        or snapshot["revision"].get("meeting_id") != identity
-                        or snapshot["revision"].get("id") != directory.name
-                        or snapshot["hashes"] != plan["hashes"]
-                    ):
-                        raise ValueError("Publication receipt disagrees with cleanup inventory")
-                    if snapshot["schema_version"] == 3:
-                        proof = _Publication.read(snapshot.get("publication"))
-                        if (
-                            snapshot.get("operation_id") != plan["operation_id"]
-                            or proof.revision_id != directory.name
-                        ):
-                            raise ValueError("Publication cleanup provenance mismatch")
-                    assets = {
-                        asset["id"]: AudioAsset(**asset) for asset in snapshot["audio_assets"]
-                    }
-                    for asset in assets.values():
-                        path = managed_path(self.data_dir, asset.relative_path)
-                        if asset.meeting_id != identity or not path.is_relative_to(root):
-                            raise ValueError("Cleanup audio must belong to its meeting")
-                        if path.suffix.lower() != ".wav":
-                            raise ValueError("Cleanup audio must have a WAV role")
-                        _validate_delete_roles(path.parent, (path.name,))
-                    for ordinal, values in enumerate(snapshot["revision_audio_assets"]):
-                        link = RevisionAudioAsset(**values)
-                        if (
-                            link.meeting_id != identity
-                            or link.revision_id != directory.name
-                            or link.asset_id not in assets
-                            or link.ordinal != ordinal
-                        ):
-                            raise ValueError("Cleanup audio relationship mismatch")
-                        _validate_delete_roles(directory, (link.source_file,))
+                hashes, registration, receipt = publication
+                if receipt is not None:
                     files[receipt.relative_to(self.data_dir).as_posix()] = file_hash(receipt)
                 directories.add(directory.relative_to(self.data_dir).as_posix())
                 files[registration.relative_to(self.data_dir).as_posix()] = file_hash(registration)
-                for name, digest in plan["hashes"].items():
+                for name, digest in hashes.items():
                     path = session_artifact_path(directory, name)
                     if path.exists() and file_hash(path) != digest:
                         raise ValueError("Registered cleanup artifact hash mismatch")

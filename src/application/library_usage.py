@@ -19,7 +19,7 @@ from here.memory.database import (
     storage_error,
 )
 from here.memory.repository import MemoryRepository
-from here.memory.service import MemoryService, catalog_read_view
+from here.memory.service import MemoryService, _is_uuid, catalog_read_view
 from here.output.paths import _is_redirect, session_artifact_path
 
 _DURABLE_CATALOG_FILES = (
@@ -57,7 +57,8 @@ def _managed_audio_size(memory: MemoryService, repo: MemoryRepository) -> int:
     total = 0
     for meeting_id, assets in groupby(rows, key=lambda row: row["meeting_id"]):
         memory._identity(meeting_id)
-        registered = memory._delete_inventory(repo, meeting_id)["files"]
+        root = memory.data_dir / "meetings" / meeting_id
+        by_revision: dict[str, dict[str, str]] = {}
         for _, relative, digest in assets:
             publication = PurePosixPath(relative)
             parts = publication.parts
@@ -65,8 +66,16 @@ def _managed_audio_size(memory: MemoryService, repo: MemoryRepository) -> int:
                 len(parts) != 5
                 or parts[:3] != ("meetings", meeting_id, "revisions")
                 or publication.suffix.lower() != ".wav"
-                or registered.get(relative) != digest
+                or publication.as_posix() != relative
+                or not _is_uuid(parts[3])
             ):
+                continue
+            revision_id = parts[3]
+            if revision_id not in by_revision:
+                directory = root / "revisions" / revision_id
+                registration = memory._registered_publication(repo, meeting_id, root, directory)
+                by_revision[revision_id] = registration[0] if registration is not None else {}
+            if by_revision[revision_id].get(publication.name) != digest:
                 continue
             path = managed_path(memory.data_dir, relative)
             if path not in counted:
