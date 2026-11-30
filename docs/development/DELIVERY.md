@@ -1347,6 +1347,18 @@ Los rulings nuevos se escriben en español por el ruling 6.
     desarrollo e instalación y repetir los controles de primer arranque
     y de continuidad de la fuente de usuario.
 
+95. **2026-11-30 — Material original al eliminar una reunión.**
+    **Ruling:** por decisión explícita del usuario, al confirmar «Eliminar
+    reunión» se borran también el audio y la transcripción originales de
+    la grabación creada por Here en `sessions`, cuando se verifica su
+    pertenencia. El alcance incluye la biblioteca activa y todas las copias
+    administradas verificadas. Si falta prueba de pertenencia de una copia
+    de la grabación propia, esa copia se informa como pendiente. El
+    material importado y el ajeno se conservan. Se aplican R42, R50, R51,
+    R52, R88 y R91. R93 rige la acción separada «Borrar mis datos».
+    **Cost if wrong:** corregir la prueba de pertenencia y repetir los
+    controles de borrado y preservación de originales en cada raíz.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
