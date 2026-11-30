@@ -1,113 +1,151 @@
 # M5 release and acceptance specification
 
-Status: written 2026-11-05, not in execution (ruling 15). Implementation starts only on
-an explicit user instruction after M5 group B merges. Governing design:
-`PRODUCT_DESIGN.md` §7 "Diagnósticos y distribución", §8 and §9, a taken decision
-(ruling 3); the delivered M1 pipeline in `M1_DISTRIBUTION_SPEC.md` and
-`WINDOWS_DISTRIBUTION.md`. Spanish plan and acceptance criteria:
-`../MILESTONE_5_PLAN.md`, criteria 14–20.
+Status: provisional documentation on the merged M4 base
+`ad110ccf8424bce9fceca25b518ab3388c738999` (0.5.0). M5 C implementation waits
+for accepted M5 A and B, the reconciled contract, and root dispatch under
+CLAUDE §11. The reviewed A/B contract in PR #35 at `69ed682` is a preparation
+input while its checks run. `PRODUCT_DESIGN.md` §7–9 governs the design under
+ruling 3. `../MILESTONE_5_PLAN.md` defines criteria 14–20.
 
 ## Intent
 
-Ship version 1.0.0 as an installable Windows 11 x64 application that contains
-everything M2 to M5 added, proves it on the clean machine the user makes available,
-upgrades the real 0.2.0 installation without losing the library, and closes the
-product acceptance matrix honestly, with the two-hour run recorded as omitted.
+Ship version 1.0.0 as an installable Windows 11 x64 application containing
+M2 through M5, prove it on the clean machine the user makes available, upgrade
+the real 0.2.0 installation while preserving its data, and complete the product
+acceptance matrix with the two-hour run recorded as omitted under R5.
+
+## Inherited evidence and dependencies
+
+- The original M1 installer is `here-0.2.0-windows-x64-setup.exe` from workflow
+  `37153737648`, artifact `11284653479`. Its retained SHA-256
+  `774a8e1a66e39a2dd3add489c3067c3c74aa6d856d992b4b0011110b4ca7e006`
+  matches the artifact's `SHA256SUMS.txt`. Its build provenance records
+  `source_commit=d3c4f921d1664c42152212609e7e7792a4c80bb7`.
+  [Original Windows artifact](https://github.com/srodriguez-lefebre/here/actions/runs/37153737648/artifacts/11284653479)
+- M4 B merged in #34 at `ad110cc`, with reviewed package source
+  `d852d967c1ea18a9f901751b55329181a2691b29`. Windows package run `46476864901`,
+  artifact `15405767152`, passed audited Qt Multimedia inventory, shipped
+  SQLite v2 with native and canonical fallback checks, and the automated
+  stable-AppId installer lifecycle on the hosted runner. This is level 2
+  for 0.5.0. Clean Windows 11 hardware and the real upgrade remain pending.
+  [0.5.0 Windows artifact](https://github.com/srodriguez-lefebre/here/actions/runs/46476864901/artifacts/15405767152)
+- A must supply the final composed Windows runtime, including the fixed
+  per-user settings file at `%LOCALAPPDATA%\here\settings.json` and active root (R86),
+  dotenv continuity with explicit `HERE_ENV_FILE` precedence (R87),
+  and confirmed deletion of a selected meeting across verified managed
+  copies (R88). B must supply integrated export and import on that same root
+  and R89 answer portability. A transported answer carries its original
+  question and citations with all required dependencies and stays outside
+  query-cache reuse on import. Bind C to the actual merged A/B behavior,
+  artifacts and source before release work.
+  [Reviewed A/B contract PR](https://github.com/srodriguez-lefebre/here/pull/35)
 
 ## Decisions
 
 ### Build pipeline
 
-Keep PyInstaller onedir (`packaging/windows.spec`), the per-user Inno Setup installer
-(`packaging/installer.iss`), `scripts/build_windows.ps1`, `scripts/smoke_windows.ps1`
-and `.github/workflows/windows-package.yml`. Changes:
+Keep PyInstaller onedir (`packaging/windows.spec`), per-user Inno Setup
+(`packaging/installer.iss`), `scripts/build_windows.ps1`,
+`scripts/smoke_windows.ps1` and `.github/workflows/windows-package.yml`.
 
-- Remove `PySide6.QtMultimedia` from `excludes` and `/multimedia/` from the plugin
-  filter in `windows.spec`, keeping only the backend and plugins M3's player uses;
-  justify every re-added binary in the inventory. If M3 already did this, verify.
-- Add an FTS5 and QtMultimedia probe to the packaged `--smoke-check` report
-  (`src/distribution.py`), without opening devices or sessions.
-- Read the version from `pyproject.toml` once and pass it to the build script, the
-  installer (`AppVersion`), the wheel glob and the smoke script; no hard-coded
-  `0.2.0` remains.
-- Keep the stable `AppId`, current-user install root, Start entries, no automatic
-  startup, `PrivilegesRequired=lowest`, and the refusal to replace a running
-  application (`AppMutex`, `CloseApplications=no`). The installer's running-app
-  message tells the user to exit through `Salir`, which stops and saves.
-- Keep the locked build group, notices tree, native inventory, build and compiler
-  provenance and `SHA256SUMS.txt`; extend the notices audit to any new dependency.
-- No Authenticode signing unless a certificate is configured; the About screen and
-  docs never claim it.
+- The frozen bundle already retains `PySide6.QtMultimedia` and the playback
+  plugin set. Keep the audit and justification for those binaries. Verify
+  actual QtMultimedia loadability in the packaged smoke and seek separately
+  on the installed clean-machine app.
+- The current frozen `--smoke-check` proves native search v2 on a disposable
+  database. Add the explicit FTS5 and QtMultimedia probes
+  (`checks.fts5_available`, `checks.multimedia_loadable`) while keeping native
+  v2 and its fallback coverage. The probes use isolated synthetic inputs and
+  leave devices, recordings, provider connections and user sessions unopened.
+- Derive build-time version from `pyproject.toml` for wheel selection,
+  installed version assertions, Inno AppVersion, notice and ZIP names, and
+  the workflow's installer path and artifact name. The 0.5.0 inputs still
+  contain version literals, and `installer.iss` still defaults to 0.4.0 while
+  the build passes 0.5.0. Historical baseline filenames retain their version.
+- Keep the stable AppId, current-user program root and Start entries,
+  `PrivilegesRequired=lowest`, `AppMutex`, `CloseApplications=no` and
+  `RestartApplications=no`. The installer keeps startup unchanged and
+  refuses to replace an active instance. The user exits through `Salir`.
+- Keep the locked wheel and build groups, verified Inno compiler, isolated
+  DLL lookup, audited notices, native inventory, native toolchain and build
+  provenance, and external `SHA256SUMS.txt`. The release authority serializes
+  version, lockfile, native toolchain and packaging edits after A/B, and
+  verifies the exact candidate. The application remains unsigned without a
+  publication certificate.
 
 ### About screen and update procedure
 
-`Acerca de` in the Qt window shows version, build provenance (commit, date, tool
-versions from the bundled `build-provenance.json`), and a link to the official channel
-read from `[project.urls]` in `pyproject.toml`. The build verifies the URL responds;
-if no release with binaries is published there, the screen states that and shows the
-manual install procedure from `WINDOWS_DISTRIBUTION.md`. No version check, download or
-execution happens from the application.
+`Acerca de` shows version and build provenance from the bundle, including source
+commit, build date and tool versions. Resolve the official channel from
+`[project.urls]` as part of release preparation. If the channel lacks a verified
+published installer, describe the manual install procedure in the UI. Application
+startup and About do not fetch, download or execute an update.
 
 ### Upgrade and data preservation
 
-Installing 1.0.0 over 0.2.0 keeps `%LOCALAPPDATA%\here` and any configured data
-root, runs the M2 migration with a managed backup at first start, and opens the
-library. Uninstall preserves data; a separate explicit "delete my data" action in the
-settings page is the only path that removes it. The N→N+1 test uses the real
-`here-0.2.0-windows-x64-setup.exe` from M1 CI as N; if that artifact has expired, N
-is rebuilt from commit `beeedac` with the same pipeline and its hash is recorded as a
-reconstruction.
+Install 1.0.0 over the original 0.2.0 stable-AppId installation under the same
+disposable Windows account. Preserve the default `%LOCALAPPDATA%\here` and any
+configured data root, including the real M1-format synthetic session artifacts.
+Record the observed pre-upgrade catalog state. Legacy files alone do not provide
+a SQLite database to back up. Show the supported legacy opening or import path
+on 1.0.0 and record actual migration and managed backup evidence when a prior
+catalog exists. The PLAN covers the separate backup control and how to record
+an evidence gap against criterion 17.
 
-### Acceptance matrix
+Uninstall and explicit data deletion are independent acceptance runs. Uninstall
+must retain user data. Confirmed deletion uses the product's explicit action on
+disposable data and verifies only its authorized scope. R88 concerns a selected
+meeting in verified managed copies. The separate C check for explicit
+deletion of only the managed root remains open. A selected-meeting R88
+receipt cannot close that check. Rebind the exact deletion surface after
+A/B and before the clean-machine run.
 
-`ACCEPTANCE.md` gains the M5 rows and the final product rows. Each row names its
-run. Rows certifiable with the available clean machine and credential (ruling 5):
-installed startup from Start, both default sources recorded, WAV playback with seek,
-local and provider intelligence smoke with synthetic audio and text, export and
-import, upgrade N→N+1, uninstall with data preservation, separate data deletion. Rows
-omitted by ruling 5: the two-hour capture with resource measurement, recorded as
-"omitted by user instruction", never as passed.
+### Acceptance matrix and accessibility
 
-### Qt tests, visual inspection and accessibility
+`ACCEPTANCE.md` names each run, its exact source/artifacts and the level actually
+observed. The local full suite supplies level 1. Focused synthetic probes and
+hosted automated checks supply level 2 at their exact heads. Clean Windows 11
+installation, short real-device capture and playback,
+upgrade and data lifecycle can supply level 3 with a clean-machine receipt.
+R19 is a separate opt-in real-provider run over synthetic evidence and certifies
+only that run's provider path. R5's two-hour capture and resource measurement
+remain omitted.
 
-Every new page (first run, settings, library, detail, ask, about) has offscreen Qt
-tests for keyboard traversal, accessible names and visible focus; contrast is checked
-against the theme tokens. A visual inspection on the clean machine records
-screenshots of each page in light and dark Windows themes as evidence files.
+Test keyboard traversal, accessible names, visible focus and token contrast for
+first run, settings, library, detail, ask and about using Qt offscreen. Capture
+sanitized light and dark screenshots of those screens on the clean machine.
 
 ## Acceptance
 
-- `./scripts/build_windows.ps1` from a fresh locked environment produces installer,
-  onedir ZIP, wheel, inventory, provenance and `SHA256SUMS.txt` for version 1.0.0 with
-  no hard-coded version left in scripts.
-- Packaged `--smoke-check` reports FTS5 available and QtMultimedia loadable, with no
-  device opened, no recording, no provider call and no session read.
-- Inventory lists the re-added multimedia binaries with justification; excluded
-  M1 plugins stay excluded.
-- `scripts/smoke_windows.ps1` passes on the clean machine: install, Start launch,
-  payload hashes, active-replacement refusal, idle close, reinstall, uninstall with
-  synthetic data preserved.
-- Upgrade test: 0.2.0 installed with a synthetic library → 1.0.0 installed → data
-  present, migration backup present, library opens, search and playback work.
-- Separate uninstall test preserves data; separate data-deletion test removes only
-  the managed root after explicit confirmation.
-- About screen shows version and provenance; link responds or limitation shown.
-- Recording both default sources, playback with seek and a local-mode question work
-  on the clean machine from the installed application.
-- Accessibility and visual inspection evidence recorded for every new page.
-- `ACCEPTANCE.md` M5 rows name their runs; the two-hour row reads "omitted by ruling 5".
-- Full Windows CI suite and the Windows package workflow pass at the release head.
+- The locked build produces the 1.0.0 installer, onedir ZIP, noneditable wheel,
+  inventory, provenance and `SHA256SUMS.txt` with version derived from the project.
+- Packaged `--smoke-check` proves FTS5 and QtMultimedia, with no devices opened,
+  recording, provider calls or reads of existing sessions. Audited multimedia
+  binaries have a justification and inherited native v2 and fallback checks pass.
+- The delivered stable-AppId installer passes the lifecycle smoke. Install,
+  launch from Start, compare payload hashes, refuse active replacement, close
+  idle, reinstall and uninstall while retaining synthetic data.
+- On clean Windows 11, the installed app records both default sources, supports
+  search and WAV seek, and answers a question in local mode. Export and import
+  exercise the accepted M5 B composition.
+- Upgrade the real 0.2.0 installer and its synthetic data to 1.0.0, verify
+  preservation, backup/migration evidence, startup, search and playback. A
+  separate uninstall observation preserves data and a separate confirmed
+  deletion test verifies its authorized scope.
+- About shows exact version and provenance and a verified channel link or manual
+  instructions. Accessibility and visual inspections have receipts.
+- The complete Windows CI and package workflows pass at the release head.
+  `ACCEPTANCE.md` names the source and run for every row and records R5 as omitted.
 
 ## Boundaries
 
-No auto-update, no silent download, no Authenticode without certificate, no public
-release upload unless the user performs it, no machine-wide install, no change to
-product behavior beyond packaging and the About screen.
+The release keeps manual updates, per-user installation and the existing privacy
+and data ownership rules. Public release publication belongs to the user. The
+clean machine is requested at the gate described in the PLAN. This preparation
+does not execute installation, capture, test, build, smoke or provider operations.
 
 ## Technical references
 
-- [PyInstaller spec files](https://pyinstaller.org/en/latest/spec-files.html) and
-  [hooks for PySide6](https://pyinstaller.org/en/stable/hooks.html).
-- [Inno Setup AppMutex](https://jrsoftware.org/ishelp/topic_setup_appmutex.htm) and
-  [current-user mode](https://jrsoftware.org/ishelp/topic_admininstallmode.htm).
-- [SQLite compile options](https://www.sqlite.org/compile.html): FTS5 presence probe.
+- [Windows delivery pipeline](WINDOWS_DISTRIBUTION.md)
+- [M1 distribution audit](M1_DISTRIBUTION_EVIDENCE.json)
+- [Acceptance evidence and limits](ACCEPTANCE.md)
