@@ -11,6 +11,7 @@ from threading import Event
 from uuid import UUID
 
 import pytest
+import soundfile as sf
 from fixtures.m5_settings_cases import DATA_ROOT_RELOCATION
 from memory_fixtures import MEETING_ID, OTHER_MEETING_ID, make_session, write_json
 from test_copilot_legacy_catalog_failure import OPAQUE_ID, _failed_session
@@ -288,9 +289,9 @@ def test_pending_native_publication_in_declared_external_root_blocks_activation(
     _retained(memory, fixed_file, original)
 
 
-def test_unregistered_retryable_native_session_blocks_activation(library, tmp_path):
-    memory, fixed_file, _ = library
-    original = fixed_file.read_bytes()
+@pytest.fixture
+def unregistered_retry(library):
+    memory, _, _ = library
     sessions = memory.data_dir / "sessions"
     source = _failed_session(sessions / "unregistered-retry", OTHER_MEETING_ID)
     recovery = RecoveryService(sessions, memory_service=memory)
@@ -311,7 +312,15 @@ def test_unregistered_retryable_native_session_blocks_activation(library, tmp_pa
         ).fetchone() is None
     before = {path.name: path.read_bytes() for path in source.directory.iterdir()}
     assert before["session.json"] and before["audio.wav"]
+    return source, recovery, candidate, before
 
+
+def test_unregistered_retryable_native_session_blocks_activation(
+    library, unregistered_retry, tmp_path
+):
+    memory, fixed_file, _ = library
+    original = fixed_file.read_bytes()
+    source, recovery, candidate, before = unregistered_retry
     destination = tmp_path / "destination"
     result = _migrate(memory, fixed_file, destination)
 
@@ -319,6 +328,38 @@ def test_unregistered_retryable_native_session_blocks_activation(library, tmp_pa
     assert result.status == "blocked"
     assert not destination.exists()
     _retained(memory, fixed_file, original)
+    assert candidate in recovery.discover()
+
+
+def test_temporary_native_recovery_audio_open_failure_blocks_activation(
+    library, unregistered_retry, tmp_path, monkeypatch
+):
+    class AudioOpenError(RuntimeError):
+        """Simulate an operational decoder error while opening valid local audio."""
+
+    memory, fixed_file, _ = library
+    original = fixed_file.read_bytes()
+    source, recovery, candidate, before = unregistered_retry
+    destination = tmp_path / "destination"
+    audio = source.directory / "audio.wav"
+    info = sf.info
+    attempts = []
+
+    def fail_open(path, *args, **kwargs):
+        if Path(path) == audio:
+            attempts.append(path)
+            raise AudioOpenError("Synthetic temporary audio sharing failure")
+        return info(path, *args, **kwargs)
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(sf, "info", fail_open)
+        result = _migrate(memory, fixed_file, destination)
+
+    assert attempts
+    assert result.status == "blocked"
+    assert not destination.exists()
+    _retained(memory, fixed_file, original)
+    assert {path.name: path.read_bytes() for path in source.directory.iterdir()} == before
     assert candidate in recovery.discover()
 
 
