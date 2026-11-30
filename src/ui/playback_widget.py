@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import ExitStack
+
 from here.memory.models import CitationTarget
 from here.ui.contract import ApplicationState
 from PySide6.QtCore import QEventLoop, Qt
@@ -98,6 +100,7 @@ class PlaybackWidget(QWidget):
         *,
         seek_from_segment: bool = True,
         revision_available: bool | None = None,
+        source_scope: ExitStack | None = None,
     ) -> None:
         self.clear()
         self._target = target
@@ -117,7 +120,11 @@ class PlaybackWidget(QWidget):
             self._error = "La reproducción de audio local no está disponible."
         else:
             self._segment_start = target.start_ms if seek_from_segment else None
-            self._controller.load(target, require_segment_timing=seek_from_segment)
+            self._controller.load(
+                target,
+                require_segment_timing=seek_from_segment,
+                source_scope=source_scope,
+            )
         self._update_controls()
 
     def clear(self) -> None:
@@ -129,6 +136,10 @@ class PlaybackWidget(QWidget):
         if self._controller is not None:
             self._controller.stop_and_unload()
         self._update_controls()
+
+    def closeEvent(self, event):  # noqa: N802
+        self.clear()
+        super().closeEvent(event)
 
     def _show_error(self, message: str) -> None:
         self._error = message

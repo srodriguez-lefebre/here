@@ -53,13 +53,13 @@ class RootAdmission:
         return registry
 
     @contextmanager
-    def work(self, root: Path) -> Iterator[None]:
+    def work(self, root: Path, *, gate_timeout: float = 0.25) -> Iterator[None]:
         """Enroll before root I/O and hold ownership through job cleanup."""
         registry = self._registry(root)
         jobs = registry / "jobs"
         with ExitStack() as lifetime:
             with ExitStack() as gate:
-                gate.callback(FileLease(registry / "admission.lock").close)
+                gate.callback(FileLease(registry / "admission.lock", timeout=gate_timeout).close)
                 validate_session_directory(jobs)
                 jobs.mkdir(exist_ok=True)
                 path = reserve_artifact_path(jobs / "job", ".lock")
@@ -69,15 +69,15 @@ class RootAdmission:
                     with suppress(OSError):
                         path.unlink()
                     raise
-                lifetime.callback(self._finish_work, registry, lease)
+                lifetime.callback(self._finish_work, registry, lease, gate_timeout)
             yield
 
     @contextmanager
-    def active_work(self, root: Path) -> Iterator[None]:
+    def active_work(self, root: Path, *, gate_timeout: float = 0.25) -> Iterator[None]:
         """Enroll and reject a stale selection before opening root-bound resources."""
         with ExitStack() as work:
             try:
-                work.enter_context(self.work(root))
+                work.enter_context(self.work(root, gate_timeout=gate_timeout))
                 current = fresh_data_dir()
             except LeaseBusy:
                 raise RootAdmissionError(
@@ -92,13 +92,13 @@ class RootAdmission:
             yield
 
     @staticmethod
-    def _finish_work(registry: Path, lease: FileLease) -> None:
+    def _finish_work(registry: Path, lease: FileLease, gate_timeout: float) -> None:
         # Keep close and unlink under the gate. A contender may have just listed
         # this entry. If the gate is busy, leave the unlocked record in place.
         with ExitStack() as cleanup:
             cleanup.callback(lease.close)
             with suppress(LeaseBusy, OSError, UnsafeSessionPath):
-                cleanup.callback(FileLease(registry / "admission.lock").close)
+                cleanup.callback(FileLease(registry / "admission.lock", timeout=gate_timeout).close)
                 lease.close()
                 path = session_artifact_path(lease.path.parent, lease.path.name)
                 path.unlink(missing_ok=True)

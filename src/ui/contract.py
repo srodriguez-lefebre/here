@@ -177,11 +177,11 @@ class ApplicationUiAdapter:
         self._product = ProductIntelligence(backend) if isinstance(backend, MemoryService) else None
 
     @contextmanager
-    def _root_work(self) -> Iterator[None]:
+    def _root_work(self, *, gate_timeout: float = 0.25) -> Iterator[None]:
         if self._active_root is None:
             yield
             return
-        with RootAdmission().active_work(self._active_root):
+        with RootAdmission().active_work(self._active_root, gate_timeout=gate_timeout):
             yield
 
     def _launch(self, operation: Callable[[], None], starting_state: ApplicationState) -> None:
