@@ -12,7 +12,7 @@ from here.memory.service import MemoryService
 from here.output.ownership import LeaseBusy
 from here.ui.gui import create_production_desktop
 from memory_fixtures import MEETING_ID, make_session
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QCoreApplication, QEvent, QUrl
 
 fake_media = playback_tests.playback
 pytestmark = pytest.mark.usefixtures("owned_desktops")
@@ -124,3 +124,49 @@ def test_loaded_wav_excludes_relocation_until_close_detail(playback_desktop, qtb
     with RootAdmission().relocation(source, target):
         pass
     assert blocked_while_loaded, "A still-loaded, idle WAV did not exclude relocation"
+
+
+def test_failed_wav_detach_refuses_ack_until_qt_destroys_player(
+    playback_desktop, monkeypatch, qtbot, tmp_path
+):
+    desktop, view, citation, wav_url, source, target, preferences, players, _ = (
+        playback_desktop
+    )
+    view.open_target(citation)
+    qtbot.waitUntil(lambda: any(player.source() == wav_url for player in players))
+    qtbot.waitUntil(lambda: not desktop.jobs.busy)
+    player = next(player for player in players if player.source() == wav_url)
+    playback_tests._ready(player)
+
+    destroyed = Event()
+    player.destroyed.connect(lambda *_: destroyed.set())
+    original = player.setSource
+
+    def fail_to_detach(url):
+        if url.isEmpty():
+            raise RuntimeError("synthetic Qt source detach failure")
+        return original(url)
+
+    monkeypatch.setattr(player, "setSource", fail_to_detach)
+    try:
+        # Call the real Qt acknowledgement receiver's invalidation callback
+        # synchronously to observe refusal before any deferred event can run.
+        with pytest.raises(RuntimeError, match="synthetic Qt source detach failure"):
+            desktop.main_window.pause_for_delete(1, citation.meeting_id)
+        assert not destroyed.is_set()
+        assert player.source() == wav_url
+        with pytest.raises(RuntimeError):
+            desktop.main_window.pause_for_delete(2, citation.meeting_id)
+        with pytest.raises(LeaseBusy), RootAdmission().relocation(source, target):
+            pytest.fail("Relocation entered while the failed Qt backend still owned the WAV")
+        assert not destroyed.is_set()
+    finally:
+        if not destroyed.is_set():
+            QCoreApplication.sendPostedEvents(player, QEvent.Type.DeferredDelete)
+
+    assert destroyed.is_set(), "Failed detach did not schedule Qt backend destruction"
+    with RootAdmission().relocation(source, target):
+        preferences.activate_library(
+            target, tmp_path / "absent.env", expected=preferences.load()
+        )
+    assert preferences.load().data_dir == target
