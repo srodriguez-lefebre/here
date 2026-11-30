@@ -64,7 +64,8 @@ dependency.
   R42/R50 exposure, cache and history, and R51 purge consume it.
 - A keeps its fresh R50 checks before initial transport, repair and return.
   T4 uses its own writer-side check and cancellation arbitration for durable
-  publication. A cache hit needs a guarded read and must avoid provider transport.
+  publication. A cache hit uses a guarded read, checks cancellation on leaving
+  that view and immediately before publication, and avoids provider transport.
 - Owner and due nulls survive persistence and presentation. The provider
   retains a supplied optional field only with same-clause support for the
   extraction action. Local due dates attached to the object of a task stay null.
@@ -125,6 +126,10 @@ or cache entry.
   the same ordered tuples with changed coverage. Both miss. As a positive control,
   repeat with the same ordered tuples and coverage and verify that the stored
   answer is marked cached without provider transport.
+- [ ] Write a deterministic cancellation test with an otherwise eligible hit.
+  Hold its R50 lookup at the guard, accept cancellation while it waits, then
+  release the guard. Assert the cancelled outcome with no successful result,
+  write or provider transport.
 - [ ] Write failing R82 tests for a local no-hit, an invalid guard that
   yields abstention and a valid empty provider result. Each returns the
   existing `insufficient_evidence` answer for that query and leaves no
@@ -182,8 +187,11 @@ errors and use the SPEC's single JSON projection before calling the emitter.
 - [ ] Implement the views on `BackgroundJobs` with request identities and the
   deletion ACK/invalidation path. Wire navigation to the M3 citation opener.
 - [ ] Write failing CLI tests: missing scope exits 2; `--mode provider` without key
-  exits 5 with a hint on both a cache miss and an otherwise eligible hit. Verify
-  the missing-key path exposes no cached answer and issues no provider request.
+  exits 5 with a hint on both a cache miss and an otherwise eligible hit. Check
+  that argument and scope validation precede the credential check. For each
+  command, exercise a valid scope with an empty corpus or no admissible evidence
+  and verify exit 5 before any abstention. Verify the missing-key paths expose
+  no result and issue no provider request.
   Assert identical result keys across both commands, with `Answer.status`
   and the boolean `cached` marker. Include a claim with original quote and
   offsets, a bare extraction citation, nullable owner and due fields, absent

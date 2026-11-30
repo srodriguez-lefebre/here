@@ -116,12 +116,16 @@ A PR and final A head remain pending.
    An early outcome returns its existing `Answer` directly. Typed errors keep
    their existing behavior.
 2. B checks cancellation, the explicit mode and the required provider
-   credential before serving a hit. Use the preparation for the guarded R83
-   cache lookup and release the R50 view before any transport or writer operation.
-   On a miss, execute that same preparation. Local execution consumes its
-   blocks. Provider execution uses its `GroundedRequest` for initial transport
-   and changes only the repair guidance on repair. A retains its fresh R50 checks,
-   then verifies the `ProviderResult` against the sent blocks and snapshot.
+   credential before the guarded R83 lookup. Use the preparation for that
+   lookup and release the R50 view before any transport or writer operation.
+   Check cancellation again on leaving the R50 view and immediately before
+   publishing a hit. If cancellation is accepted at either check, return the
+   cancelled outcome without publishing the cached answer, writing or
+   contacting the provider. On a miss, execute that same preparation. Local
+   execution consumes its blocks. Provider execution uses its `GroundedRequest`
+   for initial transport and changes only the repair guidance on repair. A
+   retains its fresh R50 checks, then verifies the `ProviderResult` against the
+   sent blocks and snapshot.
 3. Execution takes the preparation and the original cancellation `Event`.
    Its private result carries the checked `Answer`, the same preparation
    and nullable provider usage. B derives the durable revision inventory from
@@ -277,9 +281,10 @@ and `here extract ID [--mode local|provider] [--json]` under a new `ask`/`extrac
 pair in `src/cli.py`, calling the same `IntelligenceService`. Omitting both
 `--meeting` and `--all` is exit 2. Exit codes: 0 success, 2 invalid input, 3 not
 found or conflict, 4 integrity or IO, 5 provider unavailable or verification failed.
-For `--mode provider`, check for the credential before serving a cached answer.
-A missing credential yields exit 5 with a configuration hint even when the
-request has an otherwise eligible cache hit.
+For `--mode provider`, validate arguments and scope first, then check for the
+credential before returning any result. A missing credential yields exit 5
+with a configuration hint even when the request has an otherwise eligible
+cache hit or would abstain because no evidence was found.
 
 Use this single JSON projection for result output from both commands. The
 fields map to `src/intelligence/models.py:116–149` and
@@ -336,8 +341,9 @@ secrets out of CLI JSON.
   "Sin marca de tiempo" otherwise; provider error offers local mode.
 - Stale result from a superseded request or a closed view is dropped.
 - CLI: missing scope exits 2. `--mode provider` without key exits 5 with a
-  configuration hint on both a cache miss and an otherwise eligible hit. The
-  JSON schema is stable across both commands, with exit codes as listed.
+  configuration hint on a cache miss, an otherwise eligible hit and a valid
+  query that would abstain for lack of evidence. The JSON schema is stable
+  across both commands, with exit codes as listed.
 - Full Windows CI suite passes offscreen with a synthetic key and temporary roots.
 
 ## Boundaries
