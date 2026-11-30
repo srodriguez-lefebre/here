@@ -1251,6 +1251,37 @@ Los rulings nuevos se escriben en español por el ruling 6.
     **Cost if wrong:** recuperar la continuidad de la configuración
     del proveedor y repetir las pruebas de migración y reinicio.
 
+88. **2026-11-30 — Borrado de reuniones después de un traslado en M5 A.**
+    **Ruling:** decisión explícita del usuario del 2026-11-30: «Sí, borrar
+    en ambas ubicaciones administradas (recomendado). Here aplica el
+    borrado de esa reunión a la raíz activa y a la copia anterior cuya
+    pertenencia pueda verificar.» El origen queda intacto hasta que el
+    usuario selecciona una reunión y confirma su borrado en Ajustes. El
+    borrado reutiliza las autoridades existentes para probar que la copia
+    anterior pertenece al traslado. Quedan fuera las copias ajenas, el
+    borrado de una raíz entera y los archivos `.env`. Mientras quede sin
+    limpiar una copia administrada registrada, el borrado global queda
+    sin certificar y la generación anterior queda fuera de la
+    reactivación automática.
+    **Cost if wrong:** corregir la autoridad sobre la copia anterior y
+    repetir las pruebas de borrado, recuperación y traslado.
+
+89. **2026-11-30 — Pregunta original en respuestas portables de M5 B.**
+    **Ruling:** decisión explícita del usuario del 2026-11-30: «Incluir la
+    pregunta original. El texto viaja junto con la respuesta y sus citas
+    cuando todas las fuentes están incluidas.» Solo se exporta una
+    respuesta visible y elegible si el paquete incluye todas sus
+    dependencias R85, incluidas las que carecen de cita visible.
+    `omitted` contiene únicamente IDs de respuestas elegibles cuyas
+    dependencias están incompletas para la selección. Las respuestas
+    suprimidas quedan fuera del paquete y de `omitted`, incluido su ID.
+    La importación conserva la pregunta, la respuesta y sus citas como
+    registro consultable, sin habilitar reutilización de caché conforme
+    a R83 ni efectos automáticos. Se excluyen material crudo del
+    proveedor y secretos.
+    **Cost if wrong:** ajustar el formato y las pruebas de exportación e
+    importación, incluidas las de dependencias y supresión.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
