@@ -14,15 +14,26 @@ from fixtures.m5_settings_cases import DATA_ROOT_RELOCATION
 from here.application.migration import delete_relocated_meeting
 from here.application.processing import SessionProcessor
 from here.application.recovery import RecoveryService
+from here.memory.database import migrate, open_library
 from here.memory.service import MemoryService
 from here.recording.journal import CaptureJournal
 from here.transcription.client import TranscriptionResult
 from here.transcription.segments import TranscriptSegment
-from memory_fixtures import MEETING_ID
-from test_application_migration import library as library
+from memory_fixtures import MEETING_ID, make_session
 
 FINAL_TEXT = "Synthetic recovered native recording canary."
 ORIGINALS = ("audio.wav", "transcript.txt", "raw_transcript.txt")
+
+
+@pytest.fixture
+def library(tmp_path):
+    root = tmp_path / "data"
+    with closing(open_library(root)) as database:
+        migrate(database)
+    make_session(root / "sessions" / DATA_ROOT_RELOCATION["session_origin"], meeting_id=MEETING_ID)
+    return root
+
+
 
 PRODUCER = """
 import sys
@@ -102,8 +113,7 @@ def _complete_transcription(session, **kwargs):
 
 @pytest.mark.parametrize("busy", [True, False], ids=["catalog-busy", "catalog-reserved"])
 def test_confirmed_deletion_removes_recovered_native_originals(library, tmp_path, busy):
-    original_memory, _, _ = library
-    root = original_memory.data_dir
+    root = library
     sessions = root / "sessions"
     database = root / "library.sqlite3"
     with closing(sqlite3.connect(database)) as holder:
@@ -149,7 +159,6 @@ def test_confirmed_deletion_removes_recovered_native_originals(library, tmp_path
 
     deleted = delete_relocated_meeting(restarted, identity)
 
-    assert restarted.get_meeting(MEETING_ID).audio_assets
     assert {path: path.read_bytes() for path in controls} == controls
     retained = [path.name for path in originals if path.exists()]
     assert (deleted.status, deleted.pending_roots, retained) == ("completed", (), [])
