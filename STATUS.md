@@ -26,6 +26,33 @@ Los 241 casos aprobados y una omisión del foco integrado de T1 aportan
 nivel 2. La suite completa, la revisión del grupo y los gates de M5 A
 siguen pendientes.
 
+La verificación local de T2 registró 13 pases para instancia única en
+`f70768d` y 50 para exclusión de captura en `1b07038`, nivel 2. El fixture
+corregido de Ajustes produjo dos fallos causales en `aed3859`. También se
+midió un fallo de arranque lento en `542c89e` y otro de rechazo desde la
+bandeja en `5a50b6f`. El RED del smoke de paquete `d285b26` falló en los
+tres casos previstos. El candidato `faa7e90` agrega un intercambio local
+de Qt y construye el icono oculto. Su foco fuente aprobó 3/3 en 10,572 s
+de JUnit, nivel 2. La prueba sobre el ejecutable congelado requiere el
+workflow del head final. El foco integrado de instancia y bandeja en
+`83cedc9` aprobó 59/59. Los JUnit están en `m5-settings-20261130-01`.
+
+B publicó el fixture del criterio 5 en `3cbcb04`, revisado estáticamente.
+El chat publicó el SPEC y PLAN completos en `codex/m5-b-contract-for-main`,
+`m5-b-contract-for-main/here`, head `2485ff4` sobre `b5e95da`. El PR
+documental se reancla al merge de A e incorpora el ruling 92 de `d1f4cda`.
+La comprobación de integración sobre `0ade4d5`
+y `e8d4ed5` anticipa conflictos en `src/memory/service.py`,
+`src/ui/contract.py` y `src/ui/library.py`. B conserva su rama de producto.
+
+El grupo A integró las notas de uso y los planes revisados, y el ajuste
+de formato `1e1042c`. La comparación estática en `88255ce` encontró diez
+errores nuevos de mypy y dos notas frente a `b5e95da`. La corrección de
+migración y logging `43e6da9` pasó 9/9 en 11,145 s de JUnit tras el RED
+`6cbeda4`, nivel 2. El chat de A integró ese código y su ajuste de
+`src/ui/gui.py` en `dfcf7fc`. La comparación de tipos del grupo y el full
+se corren en serie en la ventana Windows, devuelta a A a las 20:01:54.
+
 El [PR #34](https://github.com/srodriguez-lefebre/here/pull/34) se mergeó
 a las 15:00:40 Montevideo en `ad110ccf8424bce9fceca25b518ab3388c738999`.
 La suite local de nivel 1 pasó 1.886 casos y omitió 122 sobre `e15b144`.
