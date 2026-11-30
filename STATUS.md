@@ -6,6 +6,30 @@ la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 
 ## M4 cerrado en 0.5.0 · M5 A en curso
 
+### Punto de reanudación del 30 de noviembre, revisión de M5 A
+
+La integración local de A está en `49d72ee`, rama `codex/m5-t2-integration`,
+worktree `m5-t2-integration/here`. Incluye el foco de runtime `6f104c1`,
+el contrato `629c884` y los rulings 92 a 95. El PR de grupo y sus gates
+siguen pendientes. Los cuatro chats usan GPT-6.2 Sol y el orquestador asigna
+una sola ventana Windows para los focos y el full.
+
+| Responsable | Rama y worktree | Trabajo abierto y evidencia |
+| --- | --- | --- |
+| Chat A `01a1af04-e779-7363-be61-c840651b0b18` | `codex/m5-t2-integration`, `m5-t2-integration/here`. Para ubicación, `codex/m5-settings-move-location-red` y `-green`, worktrees homónimos | Integra el grupo. El selector de traslado reprodujo seis fallos de aviso UNC/sincronización y pasó dos controles locales en `8105bfd`. Tiene `src/ui/settings.py` hasta el relevo a R95. |
+| Chat B `01a1af04-b158-75a2-8933-98783880f3e8` | `codex/m5-a-mode-preference-red` y `-green`, worktrees homónimos. Los fixtures de B viven en `codex/m5-privacy-canary-fixture` y `codex/m5-selected-delete-canary-fixture` | Corrige la preferencia de modo en Preguntar y Extraer. Los canarios de B `c7c5c22` y `accab21` tienen revisión estática; su corrida requiere A+B. |
+| Chat C `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc` | `codex/m5-a-cli-diagnostic-feedback` y `-red`, worktrees homónimos. Kit de release en `codex/m5-release-prep` | El RED `c72819a` reprodujo cinco diagnósticos de CLI ausentes y pasó cinco controles. Candidato `2328acc` en `src/cli.py`, pendiente de foco. |
+| Chat de borrado nativo `01a22ec0-e793-7043-ac0e-df2c72e3cfba` | `codex/m5-a-native-delete-red` y `-green`, worktrees homónimos | R95 incluye los originales de una grabación creada por Here en `sessions` dentro de todas las raíces verificadas. El test `20ed6de` distingue grabaciones propias y carpetas importadas. Si falta prueba de pertenencia en una copia, Ajustes debe identificarla como pendiente. |
+| Orquestador, autor RED `m5_env_red_sol` | `codex/m5-a-r94-red` y `-green`, worktrees homónimos | En `5e41e2f`, ocho casos reprodujeron la lectura del `.env` de desarrollo al pasar a frozen y pasaron tres controles. El caso histórico adicional `b5f7693` reprodujo el defecto y pasó un control. Sólo datos sintéticos. |
+
+Las corridas RED documentan defectos reproducidos. La revisión independiente
+de grupo `61571b9` pidió cinco correcciones. El nuevo foco, el full definitivo,
+la nueva revisión y CI/paquete Windows corresponden al head que las reúna.
+R94 regula dotenv al pasar de desarrollo a instalado. R95 regula la reunión
+seleccionada y conserva las carpetas importadas y los archivos ajenos. Los
+registros R93 a R95 están publicados en `codex/m5-library-erasure-r93`
+(`9029b48`). La prueba en máquina limpia sigue para el artefacto de M5 C.
+
 ### Reanudación del 30 de noviembre después de la pausa de las 19:35
 
 El orquestador retomó desde `9c3c587`. `main` está en `b5e95da` y el
@@ -52,6 +76,23 @@ migración y logging `43e6da9` pasó 9/9 en 11,145 s de JUnit tras el RED
 `6cbeda4`, nivel 2. El chat de A integró ese código y su ajuste de
 `src/ui/gui.py` en `dfcf7fc`. La comparación de tipos del grupo y el full
 se corren en serie en la ventana Windows, devuelta a A a las 20:01:54.
+
+El usuario confirmó el alcance de **«Borrar mis datos»**. R93 quedó
+registrado y revisado en `64c896e`, rama publicada `codex/m5-library-erasure-r93`,
+worktree `m5-library-erasure-r93/here`. Al confirmar se vaciarán la biblioteca
+activa y todas sus copias administradas verificadas, conservando credenciales
+y archivos ajenos. R88/R91 siguen rigiendo la reunión seleccionada y la
+desinstalación sigue conservando los datos. C actualizó su protocolo en
+`4876a37` y preparó el kit sintético `m5-release-synthetic-kit-0d1b022`
+con sesión 0.2.0, WAV de seek y dos estímulos de captura. La comprobación
+del kit y la revisión documental no certifican el producto instalado.
+
+B amplió el fixture en `c7c5c22` para seguir la misma credencial sintética
+en el JSON fijo, QSettings temporal, ZIP portable, logs y diagnóstico. Su
+revisión es estática. El nuevo fixture del borrado seleccionado corresponde
+al mismo chat, rama `codex/m5-selected-delete-canary-fixture`, worktree
+`m5-selected-delete-canary-fixture/here`. Ambos requieren el producto A+B
+para su corrida de nivel 2.
 
 El [PR #34](https://github.com/srodriguez-lefebre/here/pull/34) se mergeó
 a las 15:00:40 Montevideo en `ad110ccf8424bce9fceca25b518ab3388c738999`.
