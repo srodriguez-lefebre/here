@@ -2,6 +2,7 @@
 
 import json
 from contextlib import closing
+from pathlib import Path
 from shutil import copytree
 from threading import Event
 
@@ -23,7 +24,7 @@ from test_application_controller import FakeLive, wait_for_state
 from test_application_migration import _migrate
 from test_application_migration import library as library
 from test_memory_capture_ownership import _real_child_factory
-from test_memory_delete import _hidden
+from test_memory_delete import _hidden, _lose_database
 
 ORIGINALS = ("audio.wav", "transcript.txt", "raw_transcript.txt")
 FINAL_TEXT = "Synthetic R95 recording canary."
@@ -278,4 +279,44 @@ def test_r42_barrier_stays_minimal_and_native_cleanup_replays_after_crash(
     assert settings.relocation_deletion_state() == ({}, ())
     _assert_removed(root, relative)
     _assert_restarted(restarted, identity, relative)
+    assert {path: path.read_bytes() for path in controls} == controls
+
+
+@pytest.mark.parametrize("lose_catalog", [False, True], ids=["retry", "lost-catalog"])
+def test_partial_original_unlink_restarts_with_only_verified_authority(
+    recording, tmp_path, monkeypatch, lose_catalog
+):
+    memory, _, identity, relative, controls = recording
+    root = memory.data_dir
+    audio, transcript, raw = _originals(root, relative)
+    preserved = {path: path.read_bytes() for path in (transcript, raw)}
+    unlink = Path.unlink
+
+    def interrupt(path, *args, **kwargs):
+        if path == raw:
+            raise PermissionError("Synthetic native file is still open")
+        return unlink(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", interrupt)
+        pending = delete_relocated_meeting(memory, identity)
+
+    assert pending.status == "pending", pending
+    assert pending.pending_roots == (root,)
+    assert not audio.exists()
+    assert {path: path.read_bytes() for path in preserved} == preserved
+    if lose_catalog:
+        _lose_database(root, tmp_path)
+
+    restarted = _restart(root)
+    restarted.reconcile()
+    _assert_restarted(restarted, identity, relative)
+    result = delete_relocated_meeting(restarted, identity)
+    if lose_catalog:
+        assert result.status == "pending", result
+        assert result.pending_roots == (root,)
+        assert {path: path.read_bytes() for path in preserved} == preserved
+    else:
+        assert result.status == "completed", result
+        _assert_removed(root, relative)
     assert {path: path.read_bytes() for path in controls} == controls
