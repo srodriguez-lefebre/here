@@ -87,7 +87,7 @@ def test_first_run_wires_effective_paths_and_only_acceptance_persists(
     text = "\n".join(label.text() for label in dialog.findChildren(QLabel))
     assert str(root) in text
     assert str(sessions) in text
-    assert f"Credencial de OpenAI: {status}." in text
+    assert f"Credencial de OpenAI {status}." in text
     if credential is not None:
         assert credential not in text
     assert not prefs.exists(), "Opening the first-run dialog must leave preferences absent"
