@@ -1992,3 +1992,26 @@ El control de tipos de ese head detectó dos avisos en archivos del grupo y
 dos de distribución. La medición final de tipos, el foco y la suite exactos
 quedan pendientes. Los controles con distribución simulada se acreditan en
 su propio alcance. El paquete Windows hospedado conserva su gate separado.
+
+### T2 · Foco del candidato integrado c3417bc
+
+**Nivel 2, foco local sintético.** `t2-integrated-focus-c3417bc`
+pasó 121 casos en 70,53 s de pytest, con tres omisiones opt-in
+(dos smokes de wheel, CLI y GUI, y uno de onedir) y salida 0.
+La corrida usó el commit `c3417bcae52bdd3c5b614c48a2de9ec04750f7ca`,
+árbol `ec785338eea88007ef97be224779e64fed6b115c`, con el mismo
+lanzador, CPython 3.13.15 y Qt offscreen. El recibo lista los once módulos
+del foco, con controles de bandeja, instancia, inicio de sesión, captura
+y helper, ciclo de vida, rutas, admisión y distribución.
+
+`m5_t2_single_review` dio GO estático en ese commit. Ruff pasó lint y
+formato en los 18 archivos del foco de calidad, con una advertencia
+preexistente sobre la ubicación de `ruff.select`. Frente al resultado
+`t1-static-quality-88255ce`, `t2-mypy-c3417bc` redujo los errores
+preexistentes de 84 a 82, sin errores ni notas nuevos. Mypy salió con
+código 1 por los errores restantes de la base. Las comparaciones
+anteriores conservan sus propios resultados y commits.
+
+La suite completa espera los ajustes transversales y su candidato
+exacto. El gate hospedado de CI y paquete, y el canario de borrado
+integral con portabilidad de B, requieren sus propios recibos.
