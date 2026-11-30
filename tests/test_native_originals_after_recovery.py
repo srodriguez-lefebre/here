@@ -9,13 +9,16 @@ from contextlib import closing
 from pathlib import Path
 from shutil import copytree
 
+import numpy as np
 import pytest
 from fixtures.m5_settings_cases import DATA_ROOT_RELOCATION
+from here.application.capture_lock import CaptureLock
 from here.application.migration import delete_relocated_meeting
 from here.application.processing import SessionProcessor
 from here.application.recovery import RecoveryService
-from here.memory.database import migrate, open_library
-from here.memory.service import MemoryService
+from here.memory.database import Busy, migrate, open_library
+from here.memory.service import MemoryService, OwnershipBusy
+from here.output.ownership import FileLease, LeaseBusy
 from here.recording.journal import CaptureJournal
 from here.transcription.client import TranscriptionResult
 from here.transcription.segments import TranscriptSegment
@@ -143,6 +146,62 @@ def test_confirmed_deletion_removes_recovered_native_originals(library, tmp_path
 
     processor = SessionProcessor(transcribe=_complete_transcription, memory_service=memory)
     assert processor.retry(session_dir).session_dir == session_dir
+    _assert_confirmed_deletion(root, session_dir, identity, tmp_path)
+
+
+def test_confirmed_deletion_removes_closed_originals_after_catalog_contention(library, tmp_path):
+    root = library
+    sessions = root / "sessions"
+    memory = MemoryService(root, sessions_root=sessions)
+    capture_lock = CaptureLock(root).acquire()
+    try:
+        journal = CaptureJournal.create(sessions, owned=True)
+        identity = journal.document.capture_id
+        try:
+            with closing(sqlite3.connect(root / "library.sqlite3")) as holder:
+                holder.execute("BEGIN IMMEDIATE")
+                with pytest.raises(Busy) as contention:
+                    memory.begin_capture(identity)
+                assert not isinstance(contention.value, OwnershipBusy)
+                holder.rollback()
+                meeting = holder.execute("SELECT 1 FROM meetings WHERE id=?", (identity,))
+                events = holder.execute(
+                    "SELECT 1 FROM lifecycle_events WHERE meeting_id=?", (identity,)
+                )
+                assert meeting.fetchone() is None
+                assert events.fetchone() is None
+
+            writer = journal.open_writer(label="mic", sample_rate=8000, channels=1)
+            try:
+                writer.write(np.full((800, 1), 1234, dtype=np.int16))
+            finally:
+                writer.close()
+            journal.finish()
+            assert CaptureJournal.load(sessions, identity).document.state == "closed"
+            memory.set_status(identity, "processing")
+            with pytest.raises(OwnershipBusy):
+                MemoryService.check_owner(root, identity)
+            with pytest.raises(LeaseBusy):
+                FileLease(CaptureJournal.owner_path(sessions, identity), timeout=0, create=False)
+
+            processor = SessionProcessor(transcribe=_complete_transcription, memory_service=memory)
+            artifacts = processor.process(
+                journal.recording_session(), sessions, started_at=journal.document.started_at
+            )
+            assert artifacts.session_dir == journal.destination
+        finally:
+            try:
+                memory.finish_capture(identity)
+            finally:
+                journal.release_ownership()
+    finally:
+        capture_lock.release()
+
+    _assert_confirmed_deletion(root, artifacts.session_dir, identity, tmp_path)
+
+
+def _assert_confirmed_deletion(root, session_dir, identity, tmp_path):
+    sessions = root / "sessions"
     restarted = MemoryService(root, sessions_root=sessions)
     assert FINAL_TEXT in [segment.text for segment in restarted.get_meeting(identity).segments]
 
