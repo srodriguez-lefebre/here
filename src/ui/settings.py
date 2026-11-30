@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import ntpath
+import os
+import sys
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from threading import Event
 from typing import cast
 
@@ -25,6 +28,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QLabel,
     QListWidget,
+    QMessageBox,
     QProgressBar,
     QPushButton,
     QVBoxLayout,
@@ -47,6 +51,34 @@ def _require_active_root(data_dir: Path) -> None:
     # Resolve on the worker while its admission still excludes a library cutover.
     if get_data_dir().absolute() != data_dir.absolute():
         raise ValueError("The diagnostic library is no longer active")
+
+
+def _windows_location(value: str) -> PureWindowsPath:
+    path = PureWindowsPath(ntpath.normpath(value))
+    if path.drive.startswith("\\\\?\\") and len(path.drive) == 6 and path.drive.endswith(":"):
+        return PureWindowsPath(str(path)[4:])
+    return path
+
+
+def _move_location_warning(selected: str) -> str | None:
+    if sys.platform != "win32":
+        return None
+
+    destination = _windows_location(selected)
+    drive = destination.drive.lower()
+    if drive.startswith("\\\\?\\unc\\") or (
+        drive.startswith("\\\\") and not drive.startswith(("\\\\?\\", "\\\\.\\"))
+    ):
+        return "Elegiste una ubicación de red (UNC). ¿Querés continuar con el traslado?"
+
+    if destination.is_absolute():
+        for variable in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial"):
+            value = os.environ.get(variable)
+            if value:
+                root = _windows_location(value)
+                if root.is_absolute() and destination.is_relative_to(root):
+                    return "Elegiste una carpeta sincronizada por OneDrive. ¿Querés continuar?"
+    return None
 
 
 class SettingsDialog(QDialog):
@@ -263,6 +295,17 @@ class SettingsDialog(QDialog):
         )
         if self._closed or not selected:
             return
+        warning = _move_location_warning(selected)
+        if warning is not None:
+            decision = QMessageBox.warning(
+                self,
+                "Ubicación de la biblioteca",
+                warning,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if self._closed or decision != QMessageBox.StandardButton.Yes:
+                return
         if self._jobs.busy or not actions.prepare_move():
             self._status.setText("Esperá a que termine la operación en curso.")
             return
