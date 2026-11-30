@@ -127,17 +127,29 @@ checkpoints for the phases below to prevent AppId or data collisions.
    per-user path in a fresh profile, open `here` from Inicio and inspect first
    run, Settings and About with credentials unset and normal Windows display.
    Record stable-AppId and Start checks as booleans without user paths.
-2. **Short installed-device flow.** Record distinguishable short synthetic
-   signals on the real default microphone and system-loopback sources. Use a
-   prepared local playback signal and a distinct tone or synthetic speech fed
-   through the microphone. Verify both sources in the saved artifacts with
-   timings and signal checks. Record the actual capture and processing outcomes
-   separately. If credential-free processing leaves recoverable audio,
-   verify that state without substituting it for transcription success.
-   Use a deterministic synthetic session with transcript and timed passages
-   to exercise Library search, exact WAV seek and an explicit local-mode
-   question with a citation. Where capture and search use different fixtures,
-   identify each in the receipt. Keep the run short under R5.
+2. **Local product flow and installed capture.** Give each run its own ID
+   and fixture identity.
+   - **Credential-free Library and playback.** With credentials unset, use a
+     deterministic synthetic session with transcript and timed passages.
+     Open Library, search, seek to an exact WAV offset and ask an explicit
+     local-mode question with a literal citation.
+   - **Installed synthetic capture and transcription.** In a separate
+     disposable instance, select both default sources and start **Nueva
+     grabación** explicitly. The reviewed default path checks
+     `require_provider_key()` before capture and sends recorded audio for
+     live transcription. If the final candidate changes this guard, verify
+     the actual behavior once on that installed build and bind this run to it.
+     When the key is required, have the approved R19 opt-in mechanism supply
+     `OPENAI_API_KEY` only in the environment of the dedicated installed
+     process for this run. Keep the key in memory and out of files, command
+     arguments, application settings, logs and receipts. If the required key
+     is unavailable through the harness, record the run as skipped and keep
+     the capture criterion open.
+     Feed a short prepared playback signal to the system endpoint and a
+     distinct synthetic signal to the microphone. Verify both saved sources
+     by timing and signal checks. Record capture and transcription outcomes
+     separately, including recoverable audio if processing fails. Keep the
+     run short under R5.
 3. **Portability.** Export and import disposable meetings through the installed
    A/B composition into a fresh managed root. Use an audio-inclusive package
    for seek and hash comparison. Check source identity, revisions, timestamps
@@ -187,13 +199,15 @@ checkpoints for the phases below to prevent AppId or data collisions.
    after the deletion surface is bound to the accepted release contract.
    File deletion from the shell supplies no product acceptance evidence.
 
-**Separate R19 provider run.** Use the approved opt-in synthetic Responses
-harness (see `tests/test_intelligence_provider_smoke.py`) on the exact candidate
-source, or a separately bound installed harness if available. Keep this run out
-of the installer lifecycle and local-mode session. Read `HERE_PROVIDER_SMOKE_KEY`
-only through the R19 mechanism. Without it, record a skip. Retain the date, model,
-provider-reported usage, citation verification and source/artifact identity.
-Never record the key, dotenv, raw payload or private material.
+**Separate R19 synthetic-text Responses smoke.** Use the approved opt-in
+synthetic Responses harness (see `tests/test_intelligence_provider_smoke.py`)
+on the exact candidate source, or a separately bound installed harness if
+available. Give this smoke its own run ID apart from installed capture, the
+installer lifecycle and the credential-free local flow. Read
+`HERE_PROVIDER_SMOKE_KEY` only through the R19 mechanism. Without it, record
+a skip. Retain the date, model, provider-reported usage, citation verification
+and source/artifact identity. Keep the key, dotenv, raw payload and private
+material out of the evidence.
 
 **Photos and receipts.** Capture first run, Settings, Library, detail,
 Preguntar and About in light and dark. Crop personal desktop elements, paths,

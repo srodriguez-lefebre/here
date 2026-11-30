@@ -118,11 +118,21 @@ A/B and before the clean-machine run.
 `ACCEPTANCE.md` names each run, its exact source/artifacts and the level actually
 observed. The local full suite supplies level 1. Focused synthetic probes and
 hosted automated checks supply level 2 at their exact heads. Clean Windows 11
-installation, short real-device capture and playback,
-upgrade and data lifecycle can supply level 3 with a clean-machine receipt.
-R19 is a separate opt-in real-provider run over synthetic evidence and certifies
-only that run's provider path. R5's two-hour capture and resource measurement
-remain omitted.
+installation, short real-device capture and playback, upgrade and data lifecycle
+can supply level 3 with a clean-machine receipt for each observed result.
+
+Run first launch, Library search, WAV seek and an explicit local-mode question
+with credentials unset. The default recording path reviewed at `b5e95da` requires
+a provider key before opening capture and submits audio for live transcription
+after the explicit **Nueva grabación** action. Use the named installed capture
+run in the PLAN for both default sources and synthetic audio. If the candidate
+changes that guard, verify its actual behavior on the exact installed candidate.
+
+The installed capture run uses the approved R19 opt-in smoke mechanism when
+the credential is required and supplies it only in memory to the dedicated
+installed process. The separate R19 synthetic-text Responses smoke certifies
+its own provider path. Record both outcomes under their own run identities.
+R5's two-hour capture and resource measurement remain omitted.
 
 Test keyboard traversal, accessible names, visible focus and token contrast for
 first run, settings, library, detail, ask and about using Qt offscreen. Capture
