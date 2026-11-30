@@ -229,3 +229,118 @@ def test_production_gui_opens_without_key_or_provider(tmp_path, monkeypatch, qtb
     desktop.show()
     assert desktop.main_window.isVisible()
     desktop.bridge.close()
+
+def test_stored_root_is_selected_before_settings_composition(tmp_path, monkeypatch):
+    import json
+
+    from here.config import paths
+
+    monkeypatch.setattr(paths, "sys", SimpleNamespace(platform="win32", frozen=True))
+    monkeypatch.delenv("HERE_DATA_DIR")
+    anchor = tmp_path / "local-app-data" / "here" / "settings.json"
+    anchor.parent.mkdir()
+    library = tmp_path / "stored library"
+    anchor.write_text(json.dumps({"schema_version": 1, "data_dir": str(library)}))
+    ini = tmp_path / "isolated.ini"
+    monkeypatch.setenv("HERE_SETTINGS_FILE", str(ini))
+    monkeypatch.chdir(tmp_path / "local-app-data")
+
+    assert paths.get_data_dir() == library
+    assert settings.Settings().TRANSCRIPTIONS_DIR == library / "sessions"
+    assert not library.exists()
+    assert not ini.exists()
+
+    explicit = tmp_path / "runtime override"
+    monkeypatch.setenv("HERE_DATA_DIR", str(explicit))
+    assert paths.get_data_dir() == explicit
+    assert settings.Settings().TRANSCRIPTIONS_DIR == explicit / "sessions"
+
+
+@pytest.mark.parametrize("payload", [b'{"schema_version":', b'{"schema_version":999}'])
+def test_invalid_fixed_settings_blocks_implicit_root(tmp_path, monkeypatch, payload):
+    from here.config import paths
+
+    monkeypatch.setattr(paths, "sys", SimpleNamespace(platform="win32", frozen=True))
+    monkeypatch.delenv("HERE_DATA_DIR")
+    anchor = tmp_path / "local-app-data" / "here" / "settings.json"
+    anchor.parent.mkdir()
+    anchor.write_bytes(payload)
+    before = set(anchor.parent.iterdir())
+
+    with pytest.raises(Exception) as raised:
+        paths.get_data_dir()
+
+    from here.config.preferences import SettingsUnreadable
+
+    assert isinstance(raised.value, SettingsUnreadable)
+    assert anchor.read_bytes() == payload
+    assert set(anchor.parent.iterdir()) == before
+
+    explicit = tmp_path / "runtime override"
+    monkeypatch.setenv("HERE_DATA_DIR", str(explicit))
+    assert paths.get_data_dir() == explicit
+    assert anchor.read_bytes() == payload
+    assert not explicit.exists()
+
+
+@pytest.mark.parametrize(
+    ("frozen", "prior_directory"),
+    [(True, "old-library"), (False, "development-project")],
+)
+def test_relocated_library_uses_prior_implicit_dotenv(
+    tmp_path, monkeypatch, frozen, prior_directory
+):
+    import json
+
+    from here.config import paths
+
+    monkeypatch.setattr(paths, "sys", SimpleNamespace(platform="win32", frozen=frozen))
+    monkeypatch.delenv("HERE_DATA_DIR")
+    monkeypatch.delenv("HERE_ENV_FILE")
+    monkeypatch.delenv("OPENAI_API_KEY")
+    anchor = tmp_path / "local-app-data" / "here" / "settings.json"
+    anchor.parent.mkdir()
+    (anchor.parent / ".env").write_text("OPENAI_API_KEY=synthetic-default\n")
+    prior_source = tmp_path / prior_directory / ".env"
+    prior_source.parent.mkdir()
+    prior_source.write_text("OPENAI_API_KEY=synthetic-prior\n")
+    monkeypatch.setattr(paths, "PROJECT_ROOT", tmp_path / "development-project")
+    library = tmp_path / "relocated"
+    library.mkdir()
+    destination_dotenv = library / ".env"
+    destination_dotenv.write_text("OPENAI_API_KEY=synthetic-destination\n")
+    anchor.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "data_dir": str(library),
+                "implicit_env_file": str(prior_source),
+            }
+        )
+    )
+    other_cwd = tmp_path / "new-cwd"
+    other_cwd.mkdir()
+    monkeypatch.chdir(other_cwd)
+
+    assert paths.get_env_file() == prior_source
+    assert settings.Settings().OPENAI_API_KEY.get_secret_value() == "synthetic-prior"
+
+    explicit = tmp_path / "operator.env"
+    explicit.write_text("OPENAI_API_KEY=synthetic-operator\n")
+    monkeypatch.setenv("HERE_ENV_FILE", str(explicit))
+    assert paths.get_env_file() == explicit
+    assert settings.Settings().OPENAI_API_KEY.get_secret_value() == "synthetic-operator"
+
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-process")
+    assert settings.Settings().OPENAI_API_KEY.get_secret_value() == "synthetic-process"
+    monkeypatch.delenv("OPENAI_API_KEY")
+    monkeypatch.setenv("HERE_ENV_FILE", "")
+    assert paths.get_env_file() == paths.Path("")
+    assert settings.Settings().OPENAI_API_KEY is None
+    monkeypatch.setenv("HERE_ENV_FILE", str(tmp_path / "missing-operator.env"))
+    assert settings.Settings().OPENAI_API_KEY is None
+    monkeypatch.delenv("HERE_ENV_FILE")
+
+    assert paths.get_env_file() == prior_source
+    assert destination_dotenv.read_text() == "OPENAI_API_KEY=synthetic-destination\n"
+    assert "synthetic-prior" not in anchor.read_text()
