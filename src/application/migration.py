@@ -563,14 +563,20 @@ def _check_unregistered_recovery(
             continue
         try:
             metadata = read_session_metadata(directory)
-            recoverable = (
-                metadata is not None
-                and metadata.status != "completed"
-                and metadata.meeting_id not in suppressed
-                and validate_recovery_audio(directory, metadata)
-            )
         except (FileNotFoundError, ValueError, RuntimeError):
-            # Discovery does not offer retry for malformed manifests or invalid media.
+            # An unrecognized manifest does not establish a recoverable session.
+            continue
+        if (
+            metadata is None
+            or metadata.status == "completed"
+            or metadata.meeting_id in suppressed
+        ):
+            continue
+        try:
+            recoverable = validate_recovery_audio(directory, metadata)
+        except (OSError, RuntimeError):
+            raise _Blocked("Native session audio could not be verified before moving.") from None
+        except ValueError:
             continue
         if recoverable:
             raise _Blocked("An unregistered native session still needs local recovery.")
