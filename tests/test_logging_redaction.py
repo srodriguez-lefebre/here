@@ -1,5 +1,6 @@
 """RED coverage for the M5 product log boundary using only synthetic inputs."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -122,3 +123,40 @@ def test_log_rotation_keeps_three_files_with_the_size_limit(
         content = path.read_text(encoding="utf-8")
         assert _operation_id(0) not in content
         assert RAW_MESSAGE not in content
+
+
+def test_exception_flag_without_active_exception_keeps_safe_operation(
+    tmp_path: Path, isolated_logger, capsys
+):
+    from here.logging_setup import configure_logging
+
+    class PrivateMetric(int):
+        pass
+
+    configure_logging(tmp_path)
+    operation_id = _operation_id(91)
+    private = REDACTION_CANARIES["credential"]
+    isolated_logger.bind(
+        stage="capture",
+        operation_id=operation_id,
+        segment_count=True,
+        elapsed_seconds=PrivateMetric(4),
+        **SAFE_AGGREGATE_METRICS,
+    ).opt(exception=True).error(RAW_MESSAGE + " " + private)
+    isolated_logger.complete()
+
+    log = (tmp_path / "logs" / "here.log").read_text(encoding="utf-8")
+    (record,) = [json.loads(line) for line in log.splitlines()]
+    assert record["operation_id"] == operation_id
+    assert record["stage"] == "capture"
+    assert record.get("error_type") in (None, "Exception")
+    assert type(record["meeting_count"]) is int
+    assert type(record["duration_seconds"]) is float
+    for field, expected in SAFE_AGGREGATE_METRICS.items():
+        assert record[field] == expected
+    assert {"segment_count", "elapsed_seconds"}.isdisjoint(record)
+    output = capsys.readouterr()
+    for sensitive in (private, RAW_MESSAGE):
+        assert sensitive not in log
+        assert sensitive not in output.out
+        assert sensitive not in output.err
