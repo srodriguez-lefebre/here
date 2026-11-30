@@ -1,10 +1,9 @@
 # Hito 5 — Producto cotidiano
 
-Estado: plan preparado el 2026-11-05. **No está en ejecución (ruling 15).** Arranca
-solo con una instrucción explícita del usuario, después de cerrar M4. El diseño
-detallado está en [`development/PRODUCT_DESIGN.md`](development/PRODUCT_DESIGN.md),
-secciones 7, 8 y 9, que es decisión tomada (ruling 3). Este plan no lo repite: fija
-alcance, orden, criterios verificables y lo que queda fuera.
+Preparación provisional al 2026-11-30. El ruling 20 reemplaza la pausa del
+ruling 15. El código de M5 A espera el cierre de M4 y el merge del contrato de
+ajustes aprobado. El diseño acordado se detalla en las secciones 7, 8 y 9 de
+[`PRODUCT_DESIGN.md`](development/PRODUCT_DESIGN.md) (ruling 3).
 
 ## Propósito
 
@@ -25,12 +24,20 @@ Lo que ya existe y M5 consume tal cual:
   el instalador (`src/distribution.py`), entrada `--smoke-check`, pipeline PyInstaller
   onedir + Inno Setup por usuario (`packaging/`, `scripts/`,
   `.github/workflows/windows-package.yml`) con avisos, inventario y checksums.
-- De M2, según su plan: catálogo SQLite con revisiones inmutables, operaciones
-  recuperables en `pending_operations`, borrado íntegro y backups administrados.
-- De M3, según el diseño: biblioteca, búsqueda FTS5 y reproductor con seek.
-- De M4, según el diseño: respuestas y extracciones persistidas con citas verificadas.
+- M2 cerró en 0.3.0 con catálogo SQLite, revisiones inmutables, operaciones
+  recuperables, borrado íntegro y backups administrados.
+  [PR #25](https://github.com/srodriguez-lefebre/here/pull/25)
+- M3 cerró en 0.4.0 con biblioteca, búsqueda FTS5, aceleración nativa de
+  búsqueda con cursores públicos v2, reproductor con seek y QtMultimedia en
+  el paquete Windows. [PR #30](https://github.com/srodriguez-lefebre/here/pull/30)
+- M4 A aportó el núcleo de inteligencia con citas verificadas. El contrato
+  de M4 B ya entró a `main`. Las revisiones y pruebas de su implementación
+  siguen en curso. Al cierre se incorporará aquí el enlace al merge que
+  entrega persistencia, GUI y CLI.
+  [PR #32](https://github.com/srodriguez-lefebre/here/pull/32)
+  [PR #33](https://github.com/srodriguez-lefebre/here/pull/33)
 
-Lo que falta y M5 construye:
+M5 agrega las siguientes capacidades.
 
 - Ajustes no secretos versionados en archivo, escritos de forma atómica; hoy solo
   existe el color en `QSettings` y el resto son variables de entorno.
@@ -38,9 +45,8 @@ Lo que falta y M5 construye:
 - Logs rotativos y redactados; hoy la GUI no configura ningún sink de `loguru`.
 - Bandeja opcional, instancia única, lock de captura entre CLI y GUI, inicio opt-in.
 - Exportación e importación portables con validación hostil.
-- Build que incluya los plugins multimedia que M3 necesita (el `windows.spec` de M1
-  los excluye a propósito), pantalla Acerca de, prueba de actualización N→N+1 y la
-  matriz final de aceptación en Windows.
+- Verificación del paquete final con QtMultimedia y FTS5, pantalla Acerca de,
+  prueba de actualización N→N+1 y matriz final de aceptación en Windows.
 
 ## Alcance
 
@@ -81,12 +87,14 @@ Tres grupos, cada uno con su SPEC y PLAN en `development/`, revisables por separ
 
 | Grupo | Tareas del diseño | Documentos | Estado |
 |---|---|---|---|
-| A. Ajustes y runtime | 1 ajustes, rutas, primera ejecución, diagnóstico · 2 bandeja, instancia única, inicio opt-in, salida segura | `M5_SETTINGS_SPEC.md`, `M5_SETTINGS_PLAN.md` | plan escrito, sin ejecutar |
-| B. Portabilidad y privacidad | 3 exportación e importación validadas, con y sin audio | `M5_PORTABILITY_SPEC.md`, `M5_PORTABILITY_PLAN.md` | plan escrito, sin ejecutar |
+| A. Ajustes y runtime | 1 ajustes, rutas, primera ejecución, diagnóstico · 2 bandeja, instancia única, inicio opt-in, salida segura | `M5_SETTINGS_SPEC.md`, `M5_SETTINGS_PLAN.md` | contrato en preparación. Código pendiente de cierre de M4 y merge del contrato |
+| B. Portabilidad y privacidad | 3 exportación e importación validadas, con y sin audio | `M5_PORTABILITY_SPEC.md`, `M5_PORTABILITY_PLAN.md` | adelanto autorizado con pruebas sintéticas parciales de nivel 2. Claims pendientes |
 | C. Distribución y aceptación | 4 build e instalador con actualización real · 5 pruebas Qt, inspección visual, accesibilidad y matriz Windows | `M5_RELEASE_SPEC.md`, `M5_RELEASE_PLAN.md` | plan escrito, sin ejecutar |
 
-Orden: A, después B, después C. C es el último porque certifica el paquete con todo
-lo anterior adentro; B depende de los ajustes de raíz de datos de A.
+M5 integra los grupos A, B y C en ese orden. El adelanto permitido de B tras
+M2 B cuenta con pruebas sintéticas parciales de portabilidad. La integración de claims
+espera la aceptación de M4 B, y B conserva su dependencia de los ajustes de
+raíz de A. C certifica el paquete con los grupos anteriores integrados.
 
 ## Decisiones acordadas
 
@@ -121,10 +129,13 @@ El hito se considera terminado cuando se cumplen conjuntamente:
 1. La aplicación abre sin `OPENAI_API_KEY`, con la biblioteca navegable y la
    recuperación local disponibles; la primera ejecución muestra dónde se guardan los
    datos, qué operaciones usan red y cómo configurar la credencial, sin revelar su valor.
-2. Los ajustes no secretos se leen desde un único archivo versionado bajo la raíz de
-   datos, se escriben con temporal + flush + replace, y un archivo corrupto o de
+2. Los ajustes no secretos se leen desde un único archivo versionado por usuario en
+   `%LOCALAPPDATA%\here\settings.json`, fijo al trasladar la biblioteca (ruling 86),
+   se escriben con temporal + flush + replace, y un archivo corrupto o de
    versión futura produce un error legible sin perder la copia anterior.
-3. Un `.env` existente sigue funcionando; ninguna credencial aparece en el archivo de
+3. Un `.env` existente sigue funcionando. Mover la biblioteca desde Ajustes
+   conserva la fuente `.env` que se usaba antes, con precedencia para un
+   `HERE_ENV_FILE` explícito (ruling 87). Ninguna credencial aparece en el archivo de
    ajustes, en `QSettings`, en exportaciones, en diagnósticos ni en logs, verificado
    con un valor canario.
 4. Cambiar la raíz de datos detiene trabajos, copia y verifica hashes, cambia la
