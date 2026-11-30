@@ -7,7 +7,9 @@ transcription, persistence, or concrete controller implementations.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
+from threading import Event
 from typing import Protocol, runtime_checkable
 
 from here.application import (
@@ -26,6 +28,8 @@ from here.application import (
 from here.application.diagnostics import AudioDiagnosticsService
 from here.application.recovery import RecoveryService
 from here.config.settings import require_provider_key, settings_operation
+from here.intelligence.models import Coverage, ExtractionRequest, QuestionRequest
+from here.intelligence.store import ProductCancellation, ProductIntelligence, ProductResult
 from here.memory.database import LibraryError, open_library
 from here.memory.models import (
     Citation,
@@ -150,6 +154,11 @@ class ApplicationUiAdapter:
         self._recovery = recovery_service
         self._memory = memory_service
         self._search = search_service
+        try:
+            backend = self._memory_backend()
+        except LibraryError:
+            backend = None
+        self._product = ProductIntelligence(backend) if isinstance(backend, MemoryService) else None
 
     def _memory_backend(self) -> _MemoryBackend:
         # The controller's accepted R48 getter preserves injected/custom data roots.
@@ -160,6 +169,46 @@ class ApplicationUiAdapter:
         if isinstance(self._controller, _MemoryOwner):
             return self._controller.memory_service
         raise LibraryError("La biblioteca aún no está disponible. Reintentá más tarde.")
+
+    @property
+    def intelligence_available(self) -> bool:
+        return self._product is not None
+
+    def _intelligence_backend(self) -> ProductIntelligence:
+        if self._product is None:
+            raise LibraryError("La biblioteca aún no está disponible. Reintentá más tarde.")
+        return self._product
+
+    def ask(
+        self,
+        request: QuestionRequest,
+        cancellation: Event,
+        *,
+        progress: Callable[[Coverage], None] | None = None,
+    ) -> ProductResult:
+        return self._intelligence_backend().ask(request, cancellation, progress=progress)
+
+    def extract(
+        self,
+        request: ExtractionRequest,
+        cancellation: Event,
+        *,
+        progress: Callable[[Coverage], None] | None = None,
+    ) -> ProductResult:
+        return self._intelligence_backend().extract(request, cancellation, progress=progress)
+
+    @staticmethod
+    def cancel_request(cancellation: Event) -> bool:
+        if isinstance(cancellation, ProductCancellation):
+            return cancellation.request_cancel()
+        cancellation.set()
+        return True
+
+    def get_answer(self, answer_id: str) -> ProductResult | None:
+        return self._intelligence_backend().get_answer(answer_id)
+
+    def history(self) -> tuple[ProductResult, ...]:
+        return self._intelligence_backend().history()
 
     def _query_backend(self) -> _QueryBackend:
         if self._search is not None:

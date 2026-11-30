@@ -268,6 +268,9 @@ class _GroundedView(QWidget):
         if result.request is not None:
             self._start(result.request, lambda _: result)
 
+    def catalog_changed(self) -> None:
+        self.refresh_result()
+
     def refresh_result(self) -> None:
         """Revalidate the displayed saved answer after a library change."""
         answer_id = self._answer_id
@@ -513,6 +516,10 @@ class IntelligenceView(_GroundedView):
             getattr(controller, "get_answer", None)
         ):
             self._add_history()
+
+    def catalog_changed(self) -> None:
+        self._clear_history()
+        super().catalog_changed()
 
     def _add_history(self) -> None:
         row = QHBoxLayout()
