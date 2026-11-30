@@ -145,15 +145,20 @@ checkpoints for the phases below to prevent AppId or data collisions.
    synthetic saved question/answer and inspect the imported record without
    counting it as a cache hit. Record the package hash and sanitized integrity
    results. Keep the export outside any deletion scope.
-4. **Real N→N+1 upgrade.** Begin with the verified original
-   `here-0.2.0-windows-x64-setup.exe` from workflow `37153737648`, artifact
-   `11284653479`, source_commit `d3c4f921d1664c42152212609e7e7792a4c80bb7`.
-   Its SHA-256 is
-   `774a8e1a66e39a2dd3add489c3067c3c74aa6d856d992b4b0011110b4ca7e006`.
-   Compare with the original `SHA256SUMS.txt` before executing. Install N
-   under its stable AppId, start it from Inicio, seed a compatible synthetic
-   M1 session and a preservation canary in the default data root, then record
-   pre-upgrade file hashes and any actual catalog/schema. Exit through `Salir`.
+4. **Real N→N+1 upgrade.** Use the receipted original
+   `here-0.2.0-windows-x64-setup.exe` from run `37153737648`, artifact
+   `11284653479`, source_commit `81f749a7398ef4b2c10eaed4ec106563b1380bb4`.
+   The downloaded archive matches GitHub's artifact digest
+   `db78554b5205ff2f147d4ad87726f7ea889c089a04a072ddd2599d38fe3770f2`.
+   Compare the setup under test with that archive's `SHA256SUMS.txt` and
+   the verified setup SHA-256
+   `7474cb69e2584dc6c04cb7c1926e89a8835754f7c107240339f0808952df4943`.
+   The previously retained `d3c4f921` setup matches the later package from
+   run `42102224714`, artifact `13450512413`.
+   Install N under its stable AppId and start it from Inicio. Seed a compatible
+   synthetic M1 session and a preservation canary in the default data root,
+   then record pre-upgrade file hashes and any actual catalog/schema.
+   Exit through `Salir`.
    Install the exact 1.0.0 candidate over N under the same account, without
    uninstalling N or switching data roots. Start from Inicio. Compare retained
    files, prove the supported legacy opening/import path, and verify search,

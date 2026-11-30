@@ -16,12 +16,25 @@ acceptance matrix with the two-hour run recorded as omitted under R5.
 
 ## Inherited evidence and dependencies
 
-- The original M1 installer is `here-0.2.0-windows-x64-setup.exe` from workflow
-  `37153737648`, artifact `11284653479`. Its retained SHA-256
+- The selected original M1 package is Windows run `37153737648`, artifact
+  `11284653479`. Its downloaded archive SHA-256
+  `db78554b5205ff2f147d4ad87726f7ea889c089a04a072ddd2599d38fe3770f2`
+  matches GitHub's artifact digest. The extracted `here-0.2.0-windows-x64-setup.exe`
+  SHA-256 `7474cb69e2584dc6c04cb7c1926e89a8835754f7c107240339f0808952df4943`
+  matches this archive's `SHA256SUMS.txt`. The embedded build provenance
+  and job checkout log both name `81f749a7398ef4b2c10eaed4ec106563b1380bb4`
+  (PR head `4097ef7`). The installer still awaits the clean Windows run.
+  [Original M1 Windows artifact](https://github.com/srodriguez-lefebre/here/actions/runs/37153737648/artifacts/11284653479)
+- The later 0.2.0 Windows run `42102224714`, artifact `13450512413`, has a
+  verified archive SHA-256 matching GitHub's digest
+  `ac09b665a0f3a25cba39f1e4d55197dc07822c975c3a8ea89a10181a7a73faf1`.
+  Its setup SHA-256
   `774a8e1a66e39a2dd3add489c3067c3c74aa6d856d992b4b0011110b4ca7e006`
-  matches the artifact's `SHA256SUMS.txt`. Its build provenance records
-  `source_commit=d3c4f921d1664c42152212609e7e7792a4c80bb7`.
-  [Original Windows artifact](https://github.com/srodriguez-lefebre/here/actions/runs/37153737648/artifacts/11284653479)
+  matches its own manifest and the earlier local setup. The local checksum
+  manifest and build provenance also match the hosted files by SHA-256.
+  The embedded provenance and job checkout both name
+  `d3c4f921d1664c42152212609e7e7792a4c80bb7` (PR head `2f25a0d`).
+  [Later 0.2.0 Windows artifact](https://github.com/srodriguez-lefebre/here/actions/runs/42102224714/artifacts/13450512413)
 - M4 B merged in #34 at `ad110cc`, with reviewed package source
   `d852d967c1ea18a9f901751b55329181a2691b29`. Windows package run `46476864901`,
   artifact `15405767152`, passed audited Qt Multimedia inventory, shipped
