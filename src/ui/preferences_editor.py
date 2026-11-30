@@ -20,6 +20,7 @@ class PreferencesEditor(QWidget):
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
         self._service = PreferencesService()
+        self._baseline: dict[str, object] = {}
         layout = QFormLayout(self)
 
         self._mode = QComboBox(self)
@@ -45,6 +46,7 @@ class PreferencesEditor(QWidget):
         try:
             current = self._service.load()
         except SettingsUnreadable:
+            self._baseline.clear()
             self.setEnabled(False)
             self._status.setText(_UNREADABLE)
             return
@@ -61,20 +63,34 @@ class PreferencesEditor(QWidget):
         if current.log_level not in _LOG_LEVELS:
             self._log_level.addItem(current.log_level, current.log_level)
         self._log_level.setCurrentIndex(self._log_level.findData(current.log_level))
+        self._baseline = self._displayed_values()
+
+    def _displayed_values(self) -> dict[str, object]:
+        return {
+            "intelligence_mode": self._mode.currentData(),
+            "intelligence_model": self._model.text(),
+            "log_level": self._log_level.currentData(),
+        }
 
     @Slot()
     def _save(self) -> None:
-        model = self._model.text()
-        if not model.strip():
+        if not self._baseline:
+            return
+        changes = {
+            field: value
+            for field, value in self._displayed_values().items()
+            if value != self._baseline[field]
+        }
+        if not changes:
+            self.refresh()
+            return
+        if "intelligence_model" in changes and not self._model.text().strip():
             self._status.setText("Ingresá un modelo del proveedor.")
             return
         try:
-            updated = self._service.update(
-                intelligence_mode=self._mode.currentData(),
-                intelligence_model=model,
-                log_level=self._log_level.currentData(),
-            )
+            updated = self._service.update(**changes)
         except SettingsUnreadable:
+            self._baseline.clear()
             self.setEnabled(False)
             self._status.setText(_UNREADABLE)
         except (LeaseBusy, OSError, ValueError):
