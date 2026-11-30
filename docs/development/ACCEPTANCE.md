@@ -1807,3 +1807,29 @@ de ejecución.
 
 Cada corrida medida conserva `receipt.json`, `pytest.xml` y
 `pytest.log` en el directorio de recibos de M5 A.
+
+### Acciones de biblioteca, reproducción y edición de preferencias en Qt
+
+**Nivel 2, focos locales sintéticos.** Las corridas conservan
+`receipt.json`, `pytest.xml` y `pytest.log` en el directorio de
+recibos de M5 A.
+
+| Corrida | Resultado |
+| --- | --- |
+| `t1-qt-library-actions-red-96e244a` | Dos fallos en 10,71 s al probar el traslado y el borrado confirmado. |
+| `t1-qt-library-actions-candidate-fd29e9f` | Dos pases y tres fallos en 26,20 s. Dos fallos se debieron a una colisión entre solicitudes de diagnóstico. El tercero usó un fixture que exigía borrar material nativo heredado en el origen fuera del alcance de R91. |
+| `t1-qt-library-actions-review-red-9ed31d8` | Dos fallos causales en 11,05 s. Cubrieron el retiro de la ventana anterior aunque se cierre Ajustes después de confirmar el traslado y la identificación de reuniones con el mismo título al confirmar el borrado. |
+| `t1-qt-library-actions-review-green-838d576` | Seis pases en 17,70 s. `m5_qt_settings_reviewer_sol` aprobó el commit `838d57677d7baf63b3173218be456f2a4214c08e`. |
+| `t1-qt-playback-admission-red-09994c0` | Dos fallos causales en 5,34 s. Cubrieron el bloqueo del traslado mientras hay un WAV cargado y el rechazo de un WAV de la raíz anterior tras el cambio de biblioteca. |
+| `t1-qt-playback-admission-green-f57c5bb` | 74 pases en 25,28 s. `m5_root_admission_reviewer_sol` aprobó estáticamente el commit `f57c5bbc8f802c3e77708efbe9b1283588de440f`. |
+| `t1-qt-preferences-editor-red-cc9832d` | Un fallo por ausencia del editor en 3,77 s. |
+| `t1-qt-editor-disjoint-review-red-f394858` | Un fallo causal en 4,30 s. Un editor abierto podía sobrescribir cambios ajenos hechos en otro editor. La fuente corregida se revisó en `1c37a87`. |
+| `t1-qt-settings-r91-integrated-e01b2eb` | 23 pases y un fallo en 34,45 s por una columna incorrecta en el fixture de R91. |
+
+El foco final `t1-qt-settings-candidate-bf7ddf7` pasó 26 pruebas en
+29,37 s de pytest, salida 0, sobre
+`bf7ddf7cec1b21e268c004380fd15074f77e67c1`, árbol
+`3952605fd6a30494d9e975befca342c87ae8d23d`. Incluyó el alcance corregido
+de R91 para el material heredado, la desvinculación diferida de Qt tras
+el traslado y la conservación de cambios en campos distintos al guardar
+desde dos editores. La verificación en disco tiene evidencia separada.
