@@ -288,7 +288,7 @@ def test_invalid_fixed_settings_blocks_implicit_root(tmp_path, monkeypatch, payl
     ("frozen", "prior_directory"),
     [(True, "old-library"), (False, "development-project")],
 )
-def test_relocated_library_uses_prior_implicit_dotenv(
+def test_relocated_library_resolves_legacy_implicit_dotenv(
     tmp_path, monkeypatch, frozen, prior_directory
 ):
     import json
@@ -323,8 +323,10 @@ def test_relocated_library_uses_prior_implicit_dotenv(
     other_cwd.mkdir()
     monkeypatch.chdir(other_cwd)
 
-    assert paths.get_env_file() == prior_source
-    assert settings.Settings().OPENAI_API_KEY.get_secret_value() == "synthetic-prior"
+    implicit = anchor.parent / ".env" if frozen else prior_source
+    implicit_key = "synthetic-default" if frozen else "synthetic-prior"
+    assert paths.get_env_file() == implicit
+    assert settings.Settings().OPENAI_API_KEY.get_secret_value() == implicit_key
 
     explicit = tmp_path / "operator.env"
     explicit.write_text("OPENAI_API_KEY=synthetic-operator\n")
@@ -342,6 +344,6 @@ def test_relocated_library_uses_prior_implicit_dotenv(
     assert settings.Settings().OPENAI_API_KEY is None
     monkeypatch.delenv("HERE_ENV_FILE")
 
-    assert paths.get_env_file() == prior_source
+    assert paths.get_env_file() == implicit
     assert destination_dotenv.read_text() == "OPENAI_API_KEY=synthetic-destination\n"
     assert "synthetic-prior" not in anchor.read_text()
