@@ -1200,6 +1200,19 @@ Los rulings nuevos se escriben en español por el ruling 6.
     **Cost if wrong:** ajustar la identidad o la comprobación de caché
     y repetir las pruebas de reutilización, invalidación y purga.
 
+84. **2026-11-30 — Uso informado por el proveedor en M4 B.** **Ruling:** los
+    campos de uso existentes guardan los contadores oficiales del SDK
+    correspondientes al único intento que produjo la respuesta aceptada,
+    incluida la reparación cuando produjo esa respuesta. Los contadores
+    describen ese intento. La operación completa y su facturación quedan
+    fuera de su alcance. Cada valor ausente queda nulo y se conserva el
+    cero informado. El costo queda nulo salvo que el proveedor informe
+    el costo real. Se excluyen las estimaciones de costo y los payloads
+    crudos. Se conservan la experiencia, retención y reglas de los rulings
+    82 y 83. El contrato técnico está detallado en `fed104f`.
+    **Cost if wrong:** ajustar la proyección y sus pruebas, y revisar la
+    atribución de los contadores persistidos.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -3002,3 +3015,14 @@ The exact local suite supplies level 1 and the synthetic focus
 supplies partial level 2. Hosted Windows CI, packaging on the exact
 head and the guarded merge remain pending.
 [Acceptance runs and receipt](ACCEPTANCE.md#seguimiento-de-revisión-de-m4-a-y-red-de-m5-b--2026-11-30)
+
+## 2026-11-30 — M5 B mixed playback focused compatibility passed
+
+Level 2 for two ordinary synthetic compatibility cases on exact source
+`750e7bb1ff75dd368fb967c4a3ee1afef721c58a`. The focus covers reuse of
+imported WAV and playback of a native WAV created after text-only
+import. The receipt exited 0. JUnit recorded two passes in 3.592
+seconds with zero failures, errors or skips. The tree matches Git and
+the result agrees with stdout. The receipt supplies paths without hashes.
+The other acceptance rows and claim verification remain pending.
+[Acceptance runs and receipts](ACCEPTANCE.md#seguimiento-de-revisión-de-m4-a-y-red-de-m5-b--2026-11-30)

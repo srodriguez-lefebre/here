@@ -1439,3 +1439,13 @@ positivo en 5,84 s. La cita de la revisión nativa posterior a una
 importación de solo texto resolvió a `missing` donde se esperaba
 `current`. Claims y aceptación de producto siguen abiertos. Recibo,
 JUnit y logs en `C:/Users/savar/.codex/evidence/here/m5-b-windows-foci-20261130/`.
+
+**M5 B, nivel 2 acotado.** El foco sintético
+`m5-b-mixed-playback-green-750e7bb` en
+`750e7bb1ff75dd368fb967c4a3ee1afef721c58a` pasó los dos casos ordinarios:
+reutilizar el WAV importado y reproducir el WAV de la revisión nativa
+posterior a una importación de solo texto. JUnit registró dos pases, sin
+fallos, errores ni omisiones, en 3,592 s. El árbol coincide con Git y los
+resultados coinciden con stdout. El recibo identifica los artefactos por
+ruta y carece de hashes de referencia. Las demás filas y la verificación
+de claims siguen pendientes.
