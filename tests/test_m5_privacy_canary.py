@@ -1,4 +1,8 @@
-"""Synthetic acceptance canary for the composed M5 A and M5 B privacy boundary."""
+"""Synthetic acceptance canary for the composed M5 A and M5 B privacy boundary.
+
+Direct product components exercise the real operations. Reanchor to the integrated
+A+B tree to validate its entrypoint and admission wiring.
+"""
 
 from __future__ import annotations
 
@@ -19,7 +23,13 @@ import httpx
 import pytest
 import soundfile
 from fixtures.m5_settings_cases import DIAGNOSTICS_DEVICE_NAME, REDACTION_CANARIES
-from here.application import ApplicationState, StartRequest, create_default_controller
+from here.application import (
+    ApplicationEvent,
+    ApplicationState,
+    EventKind,
+    StartRequest,
+    create_default_controller,
+)
 from here.application.diagnostics_export import DiagnosticsExport
 from here.cli import app
 from here.intelligence.models import QuestionRequest
@@ -69,7 +79,8 @@ class _PcmInput:
     def read(self, frames: int, *, exception_on_overflow: bool) -> bytes:
         assert not exception_on_overflow
         self._reads += 1
-        if self._reads == 4:
+        if self._reads == 5:
+            # The reader writes and delivers each prior block before asking for more.
             self.captured.set()
         return struct.pack("<h", self._sample) * frames
 
@@ -196,6 +207,7 @@ def _assert_diagnostics(root: Path, destination: Path) -> None:
                 }
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="programmatic capture requires Windows")
 def test_m5_privacy_canary_record_search_ask_export_delete(
     privacy_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -243,14 +255,23 @@ def test_m5_privacy_canary_record_search_ask_export_delete(
         controller = create_default_controller()
         # No test-authored log events. The capture/transcription must produce them.
         assert not (privacy_root / "logs" / "here.log").exists()
-        controller.start(StartRequest(output_dir=privacy_root / "sessions"))
+        recording = Event()
+
+        def on_application_event(event: ApplicationEvent) -> None:
+            if event.kind is EventKind.STATE_CHANGED and event.state is ApplicationState.RECORDING:
+                recording.set()
+
+        unsubscribe = controller.subscribe(on_application_event)
         try:
+            controller.start(StartRequest(output_dir=privacy_root / "sessions"))
+            assert recording.wait(10), "The controller must enter RECORDING"
             for source in inputs:
-                assert source.captured.wait(10), "Each native reader must deliver PCM"
+                assert source.captured.wait(10), "Each native reader must deliver four PCM blocks"
             assert controller.snapshot.state is ApplicationState.RECORDING
             controller.stop()
             snapshot = controller.wait_until_terminal(30)
         finally:
+            unsubscribe()
             if controller.snapshot.has_active_work:
                 controller.cancel()
                 controller.wait_until_terminal(30)
