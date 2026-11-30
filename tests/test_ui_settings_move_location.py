@@ -20,11 +20,13 @@ def move_picker(qtbot, monkeypatch, tmp_path):
     for name in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial"):
         monkeypatch.delenv(name, raising=False)
 
+    # Keep the parent alive while the test inspects its child dialog.
+    parent = QWidget()
+
     def open_picker(selected, *, decision=QMessageBox.StandardButton.Cancel, close=False):
         events = []
         warnings = []
         jobs = BackgroundJobs()
-        parent = QWidget()
         initial_meetings_loaded = False
 
         def drain(_):
@@ -110,9 +112,7 @@ def test_unc_confirmation_after_settings_closed_does_not_prepare_move(move_picke
 
 
 @pytest.mark.parametrize("variable", ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"])
-def test_known_sync_root_warns_for_nested_path_case_insensitively(
-    move_picker, monkeypatch, variable
-):
+def test_known_sync_root_warns_for_nested_path_case_insensitively(move_picker, monkeypatch, variable):
     monkeypatch.setenv(variable, r"C:\HereSynthetic\OneDrive")
 
     _, events, warnings = move_picker("c:/heresynthetic/ONEDRIVE/Documents/Library")
