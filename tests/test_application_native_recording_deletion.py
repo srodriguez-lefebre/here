@@ -17,6 +17,7 @@ from here.memory.service import MemoryService
 from here.recording.isolated import WindowsRecordingHandle
 from here.transcription.client import TranscriptionResult
 from here.transcription.segments import TranscriptSegment
+from here.ui.contract import ApplicationUiAdapter
 from memory_fixtures import MEETING_ID
 from test_application_controller import FakeLive, wait_for_state
 from test_application_migration import _migrate
@@ -266,9 +267,15 @@ def test_r42_barrier_stays_minimal_and_native_cleanup_replays_after_crash(
     _hidden(restarted, identity)
     assert all(path.read_bytes() for path in _originals(root, relative))
 
+    settings = ApplicationUiAdapter(
+        HereApplicationController(memory_service=restarted), root / "sessions"
+    )
+    assert settings.relocation_deletion_state() == ({}, (identity,))
+
     resumed = delete_relocated_meeting(restarted, identity)
     assert resumed.status == "completed", resumed
     assert resumed.pending_roots == ()
+    assert settings.relocation_deletion_state() == ({}, ())
     _assert_removed(root, relative)
     _assert_restarted(restarted, identity, relative)
     assert {path: path.read_bytes() for path in controls} == controls

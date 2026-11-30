@@ -44,7 +44,6 @@ from here.memory.database import LibraryError, open_library
 from here.memory.models import (
     Citation,
     CitationTarget,
-    DeletionResult,
     MeetingDetail,
     MeetingPage,
     MeetingPatch,
@@ -53,6 +52,7 @@ from here.memory.models import (
     ReindexReport,
     SearchPage,
     SearchQuery,
+    SettingsDeletionResult,
 )
 from here.memory.search import SearchService
 from here.memory.service import MemoryService
@@ -298,17 +298,20 @@ class ApplicationUiAdapter:
 
     def relocation_deletion_state(self) -> tuple[dict[str, int], tuple[str, ...]]:
         with self._root_work():
+            memory = self._managed_memory()
+            pending = set(memory.pending_native_deletions())
             preferences = PreferencesService().load()
             moves = preferences.retained_moves
-            if not moves or moves[-1].destination.path != self._managed_memory().data_dir:
-                return {}, ()
+            if not moves or moves[-1].destination.path != memory.data_dir:
+                return {}, tuple(sorted(pending))
             counts: dict[str, int] = {}
             for move in moves:
                 for meeting_id in move.meeting_fingerprints:
                     counts[meeting_id] = counts.get(meeting_id, 0) + 1
-            return counts, preferences.pending_relocated_deletions
+            pending.update(preferences.pending_relocated_deletions)
+            return counts, tuple(sorted(pending))
 
-    def delete_selected_meeting(self, meeting_id: str) -> DeletionResult:
+    def delete_selected_meeting(self, meeting_id: str) -> SettingsDeletionResult:
         return delete_relocated_meeting(self._managed_memory(), meeting_id)
 
     def relocate_library(
