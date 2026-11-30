@@ -156,11 +156,18 @@ class OpenAIProvider:
             with build_client() as client:
                 responses = client.with_options(max_retries=0, timeout=_TIMEOUT_SECONDS).responses
                 _check_cancelled(cancellation)
-                response = responses.parse(
+                response = responses.create(
                     model=model,
                     instructions=_instructions(request.repair_reasons),
                     input=payload,
-                    text_format=ProviderResult,
+                    text={
+                        "format": {
+                            "type": "json_schema",
+                            "name": ProviderResult.__name__,
+                            "schema": ProviderResult.model_json_schema(),
+                            "strict": True,
+                        }
+                    },
                     max_output_tokens=request.output_tokens,
                     reasoning={"effort": "none"} if model == "gpt-6-luna" else omit,
                     store=False,
@@ -175,9 +182,9 @@ class OpenAIProvider:
 
         if any(
             part.type == "refusal"
-            for item in response.output
+            for item in response.output or []
             if item.type == "message"
-            for part in item.content
+            for part in item.content or []
         ):
             raise ProviderUnavailable("The intelligence provider declined the request")
         if response.status == "incomplete":
@@ -187,7 +194,15 @@ class OpenAIProvider:
         if response.status != "completed":
             raise ProviderUnavailable("The intelligence provider did not complete the request")
 
-        result = response.output_parsed
-        if result is None:
-            raise VerificationFailed("The intelligence provider returned invalid output")
-        return result
+        # Inspect refusal and status before decoding potentially truncated JSON.
+        final_text = "".join(
+            part.text
+            for item in response.output or []
+            if item.type == "message" and item.phase in (None, "final_answer")
+            for part in item.content or []
+            if part.type == "output_text"
+        )
+        try:
+            return ProviderResult.model_validate_json(final_text)
+        except ValidationError:
+            raise VerificationFailed("The intelligence provider returned invalid output") from None

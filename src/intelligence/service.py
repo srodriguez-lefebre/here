@@ -7,6 +7,7 @@ from concurrent.futures import CancelledError
 from dataclasses import replace
 from threading import Event
 
+from here.config.settings import settings_operation
 from here.intelligence.local import ABSTENTION, detect_candidates, evidence_answer
 from here.intelligence.models import (
     Answer,
@@ -21,6 +22,7 @@ from here.intelligence.retrieval import RetrievalResult, Retriever
 from here.intelligence.verifier import Rejected, Verified, matches_snapshot, verify
 from here.memory.database import LibraryError
 from here.memory.service import InvalidInput
+from pydantic import ValidationError
 
 _Request = QuestionRequest | ExtractionRequest
 _Progress = Callable[[Coverage], None]
@@ -105,6 +107,28 @@ class IntelligenceService:
             raise VerificationFailed(_STALE_EVIDENCE)
 
         provider = self._provider if self._provider is not None else OpenAIProvider()
+        run = self._verify_provider
+        if isinstance(provider, OpenAIProvider):
+            run = settings_operation(run)
+        try:
+            return run(provider, request, retrieval, cancellation, cancelled, insufficient)
+        except (ProviderUnavailable, ValidationError):
+            if cancellation.is_set():
+                return cancelled
+            raise ProviderUnavailable("Provider unavailable. Use local mode.") from None
+
+    def _verify_provider(
+        self,
+        provider: IntelligenceProvider,
+        request: _Request,
+        retrieval: RetrievalResult,
+        cancellation: Event,
+        cancelled: Answer,
+        insufficient: Answer,
+    ) -> Answer:
+        if cancellation.is_set():
+            return cancelled
+        model = provider.model
         if isinstance(request, ExtractionRequest):
             question = "Extract the requested items from this meeting."
             kinds = request.kinds
@@ -126,10 +150,6 @@ class IntelligenceService:
                 result = provider.generate(grounded, cancellation)
             except CancelledError:
                 return cancelled
-            except ProviderUnavailable:
-                if cancellation.is_set():
-                    return cancelled
-                raise ProviderUnavailable("Provider unavailable. Use local mode.") from None
             except VerificationFailed:
                 checked = Rejected(("invalid_result",))
             else:
@@ -159,9 +179,6 @@ class IntelligenceService:
             return cancelled
         if not current:
             raise VerificationFailed(_STALE_EVIDENCE)
-        model = provider.model
-        if cancellation.is_set():
-            return cancelled
         if not checked.claims and not checked.extractions:
             return replace(insufficient, coverage=retrieval.coverage, model=model)
         return Answer(
