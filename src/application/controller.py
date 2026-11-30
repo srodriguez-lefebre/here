@@ -444,7 +444,7 @@ class HereApplicationController:
         # Start the observer first so a live worker always has a completion owner.
         launched = threading.Event()
 
-        def finish() -> None:
+        def finish(*, notify: bool = True) -> None:
             with self._lock:
                 if release_audio:
                     audio_reservation.release()
@@ -452,7 +452,8 @@ class HereApplicationController:
                 event = ApplicationEvent(
                     kind=EventKind.WORKER_COMPLETED, state=self._snapshot.state
                 )
-            self._emit(event)
+            if notify:
+                self._emit(event)
 
         def completed() -> None:
             launched.wait()
@@ -469,7 +470,9 @@ class HereApplicationController:
             try:
                 self._fail("worker_start", exc)
             finally:
-                finish()
+                # The starting adapter still owns its launch lock here.
+                # Its exception path observes worker_complete and closes admission.
+                finish(notify=False)
             raise
         finally:
             launched.set()
