@@ -7,13 +7,23 @@ la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 ## Reanudación — 2026-11-30
 
 Se reanudó desde `15ab91c`, con `main` en `5792a08` y M3 cerrado en
-0.4.0. El chat M4 A tiene la ventana Windows para `t2-full-resumed-02`
-sobre `a06ce01`. La corrida anterior sigue registrada como interrumpida.
-T2 conserva su foco 68/68 de nivel 2 y la suite nueva sigue en curso.
-El mismo chat integró T3 en su worktree y obtuvo revisión estática aprobada
-en `46d740b`. Quedan el foco con transporte simulado y la suite integrada.
-El checkpoint de evidencia de T1, T2 y RED T3 quedó en `1508aa8` y la
-documentación de arquitectura y del hito quedó en `815738d`.
+0.4.0. T2 `t2-full-resumed-02` pasó en Windows sobre `a06ce01` con
+1.772 pases, 121 omisiones y cero fallos. T2 tiene nivel 1 y conserva
+su foco de nivel 2. La corrida anterior sigue registrada como interrumpida.
+El chat M4 A obtuvo 104 pases y una omisión del smoke R19 en el foco de T3
+sobre `46d740b`, nivel 2 parcial para ese candidato. El full de T3 se
+interrumpió por supersesión del candidato tras la revisión transversal.
+Los recibos están en `m4-grounded-20261130-01` bajo la carpeta de evidencia.
+
+La revisión transversal pidió corregir el control de vigencia antes de
+enviar evidencia al proveedor, los campos de extracción respaldados por
+un evento distinto y las fechas locales que solo describen el objeto de
+una tarea. Se preparan RED en worktrees separados. El chat M4 A conserva
+la ventana de Windows y coordina las corridas en serie con el orquestador.
+El RED del control de envíos dio cuatro fallos causales en `cb0131b`.
+Los dos RED de extracción se reunieron en `550d219` para su próxima corrida.
+El ledger del checkpoint local quedó en `2925ce3` y la documentación de
+arquitectura y del hito quedó en `815738d`, pendiente de integrar.
 
 `m5_wav_playback_exact_review_sol` revisó `116a85b` en su propio worktree.
 La revisión estática no encontró bloqueantes en el diff y señaló la
@@ -176,12 +186,15 @@ suites sensibles. Migraciones, `pyproject.toml` y versiones van en serie.
 | M4 A, grupo | `codex/m4-grounded`, `m4-grounded-group/here` | Chat `01a1af04-e779-7363-be61-c840651b0b18`, GPT-6.2 Sol, T1 `429c88b` sobre `5792a08`, responsable de T1–T3 |
 | M4 A, RED T1 | `codex/m4-grounded-models-red`, `m4-grounded-models-red/here`; `codex/m4-grounded-retrieval-red`, `m4-grounded-retrieval-red/here` | Chat M4 A, escritores separados. `dc94be6` y `86d8c89` |
 | M4 A, candidatos T1 originales | `codex/m4-t1-intelligence-green`, `m4-t1-intelligence-green/here`; `codex/m4-t1-memory-green`, `m4-t1-memory-green/here` | Chat M4 A, `2c3f2a7` y `8246910` ya trasladados al grupo |
-| M4 A, T2 candidato | `codex/m4-t2-integration`, `m4-t2-integration/here` | Chat M4 A, foco 68/68 y review en `a06ce01`; full `t2-full-resumed-02` en curso |
+| M4 A, T2 candidato | `codex/m4-t2-integration`, `m4-t2-integration/here` | Chat M4 A, foco 68/68 y review en `a06ce01`; full `t2-full-resumed-02` verde |
 | M4 A, T2 roles | `codex/m4-t2-local-red`, `m4-t2-local-red/here`; `codex/m4-t2-local-green`, `m4-t2-local-green/here` | Chat M4 A, `aebcef4` y `07390c2` |
-| M4 A, T3 integración y SDK | `codex/m4-t3-integration`, `m4-t3-integration/here`; `codex/m4-t3-sdk-green`, `m4-t3-sdk-green/here` | Chat M4 A, integración `46d740b` con revisión estática; ejecución pendiente |
+| M4 A, T3 integración y SDK | `codex/m4-t3-integration`, `m4-t3-integration/here`; `codex/m4-t3-sdk-green`, `m4-t3-sdk-green/here` | Chat M4 A, foco 104 pases en `46d740b`; full interrumpido por hallazgo transversal |
 | M4 A, T3 otros roles | `codex/m4-t3-provider-red`, `m4-t3-provider-red/here`; `codex/m4-t3-verifier-green`, `m4-t3-verifier-green/here` | Chat M4 A, `b6f68b5` y `3c550d0` |
-| M4, ledger de contrato, modelo y evidencia | `codex/m4-delivery-ledger`, `m4-delivery-ledger/here` | Orquestador, docs `m4_grounded_checkpoint_docs_sol`, `1508aa8` |
+| M4, ledger de contrato, modelo y evidencia | `codex/m4-delivery-ledger`, `m4-delivery-ledger/here` | Orquestador, docs `m4_grounded_checkpoint_docs_sol`, `2925ce3` |
 | M4 A, arquitectura y documento del hito | `codex/m4-a-architecture-closeout`, `m4-a-architecture-closeout/here` | Docs `m4_a_architecture_docs_sol`, `815738d`, para integrar al grupo |
+| M4 A, revisión transversal | `m4-grounded-group-exact-review/here`, `HEAD` separado en `46d740b` | `m4_grounded_group_review_sol`, cambios pedidos |
+| M4 A, RED de extracción | `codex/m4-local-due-review-red`, `m4-local-due-review-red/here`; `codex/m4-extraction-field-review-red`, `m4-extraction-field-review-red/here` | `m4_local_due_red_sol` y `m4_provider_field_red_sol`, `48b4dd1` y `46bb61f` |
+| M4 A, verificación RED de extracción | `codex/m4-extraction-review-red-integration`, `m4-extraction-review-red-integration/here` | Chat M4 A, `550d219`, corrida pendiente |
 | M4 A, fixtures | `codex/m4-grounded-fixture`, `m4-grounded-fixture/here`; `codex/m4-grounded-verifier-fixtures`, `m4-grounded-verifier-fixtures/here` | `dc5e0e3` y `38bdd2e`. El chat transfirió `tests/grounded_fixtures.py` para T1. Transferir el blob final de verificador una sola vez para T3 |
 | M4 B, preparación documental | `codex/m4-product-contract-prep`, `m4-product-contract-prep/here` | `m4_answer_fixtures_sol`, `ad71d08` revisado. Handoff T1/T2 provisional, espera A exacto |
 | M4 B, contrato T3 y futuro grupo | `codex/m4-product-contract-t3-prep`, `86e3/here` | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc`, GPT-6.2 Sol. Preparación documental `d85da11` sobre `ad71d08` |
