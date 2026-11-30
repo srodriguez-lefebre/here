@@ -13,17 +13,18 @@ LOCAL_EVIDENCE_LABEL = "Evidencia local"
 LOCAL_CANDIDATE_LABEL = "Candidato detectado"
 ABSTENTION = "No encontré evidencia suficiente en las reuniones seleccionadas"
 
-_CLAUSE = re.compile(r"[^.!?;\r\n]+[.!?]?")
-_DISQUALIFIER = re.compile(
-    r"\b(?:no|nunca|jamás|not|never|without|"
-    r"si|if|unless|quizás?|tal vez|maybe|perhaps|"
+_SENTENCE = re.compile(r"[^.!?\r\n]+[.!?]?")
+_CLAUSE = re.compile(r"[^;]+")
+_UNCERTAIN_SENTENCE = re.compile(
+    r"\b(?:si|if|unless|whether|quizás?|tal vez|maybe|perhaps|"
     r"podr[ií]a\w*|debería\w*|would|could|might|"
-    r"supongamos|imaginemos|suppose)\b|n['’]t\b|[¿?«»“”\"]",
+    r"supongamos|imaginemos|suppose)\b|[¿?«»“”\"]|(?<!\w)['‘]",
     re.IGNORECASE,
 )
+_NEGATION = re.compile(r"\b(?:no|nunca|jamás|not|never|without)\b|n['’]t\b", re.IGNORECASE)
 _PATTERNS: dict[ExtractionKind, re.Pattern[str]] = {
     "decision": re.compile(
-        r"\b(?:acordamos|decidimos|se aprobó|we agreed|we decided|it was approved)\s+\w",
+        r"^(?:acordamos|decidimos|se aprobó|we agreed|we decided|it was approved)\s+\w",
         re.IGNORECASE,
     ),
     "task": re.compile(r"\b(?:hay que|tiene que|debe|must|will do)\s+\w", re.IGNORECASE),
@@ -35,7 +36,7 @@ _PATTERNS: dict[ExtractionKind, re.Pattern[str]] = {
 }
 _OWNER = re.compile(
     r"^(?P<name>[^\W\d_]+(?:[ \t]+[^\W\d_]+){0,3})"
-    r"[ \t]+(?i:debe|tiene que|must|will do)\b",
+    r"[ \t]+(?i:debe|tiene que|must|will do)\s+(?!(?i:be|ser)\b)\w",
 )
 _NON_NAME = frozenset(
     "alguien el ella ellos ellas la las lo los se yo nos nosotros nosotras "
@@ -44,7 +45,7 @@ _NON_NAME = frozenset(
 _DUE = re.compile(
     r"\b(?:el (?:lunes|martes|miércoles|jueves|viernes|sábado|domingo)|"
     r"(?:by|on) (?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)|"
-    r"mañana|tomorrow)\b",
+    r"mañana|tomorrow)\b(?=[.!?]?\s*$)",
     re.IGNORECASE,
 )
 
@@ -85,8 +86,8 @@ def _owner_text(text: str) -> str | None:
 
 
 def _due_text(text: str) -> str | None:
-    dates = {match.group() for match in _DUE.finditer(text)}
-    return dates.pop() if len(dates) == 1 else None
+    match = _DUE.search(text)
+    return match.group() if match else None
 
 
 def detect_candidates(
@@ -96,16 +97,19 @@ def detect_candidates(
     patterns = tuple((kind, _PATTERNS[kind]) for kind in dict.fromkeys(kinds))
     sources: dict[tuple[ExtractionKind, str], dict[Citation, None]] = {}
     for block in blocks:
-        for clause in _CLAUSE.finditer(block.text):
-            raw = clause.group()
-            excerpt = raw.strip()
-            if not excerpt or _DISQUALIFIER.search(excerpt):
+        for sentence in _SENTENCE.finditer(block.text):
+            if _UNCERTAIN_SENTENCE.search(sentence.group()):
                 continue
-            start = clause.start() + len(raw) - len(raw.lstrip())
-            for kind, pattern in patterns:
-                if pattern.search(excerpt):
-                    citation = _cite(block, start, start + len(excerpt))
-                    sources.setdefault((kind, excerpt), {})[citation] = None
+            for clause in _CLAUSE.finditer(block.text, sentence.start(), sentence.end()):
+                raw = clause.group()
+                excerpt = raw.strip()
+                if not excerpt or _NEGATION.search(excerpt):
+                    continue
+                start = clause.start() + len(raw) - len(raw.lstrip())
+                for kind, pattern in patterns:
+                    if pattern.search(excerpt):
+                        citation = _cite(block, start, start + len(excerpt))
+                        sources.setdefault((kind, excerpt), {})[citation] = None
 
     return [
         Extraction(
