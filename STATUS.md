@@ -4,7 +4,29 @@ Actualizado el 2026-11-30. Leé `CLAUDE.md`, este archivo,
 `docs/MASTER_PLAN.md` y el SPEC y PLAN del grupo activo. Los rulings y
 la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 
-## Reanudación — 2026-11-30
+## Pausa solicitada — 2026-11-30, 11:52 Montevideo
+
+La ventana Windows quedó devuelta, con cero procesos propios y cero
+subagentes activos en el chat M4 A. La suite T2 `t2-full` se interrumpió
+por pedido del usuario sobre `a06ce01`, al 19%, después de 3m05s. Conserva
+logs y `t2-full-interrupted.json`. Al reanudar, ejecutar el full T2 sin
+otras pruebas o builds pesados. Nivel 2 se limita al foco T2 68/68,
+con revisión independiente aprobada, y a la evidencia registrada de T1.
+
+El candidato T3 conserva el adaptador SDK en `5ed87f4` y el verificador
+en `3c550d0`, todavía separados. El RED del transporte simulado quedó en
+`072fbda` con 17 fallos, 13 errores esperados y una omisión opt-in.
+Integrar el verificador, completar la orquestación de `service.py` y
+ejecutar foco, suite, revisión independiente y smoke R19 antes del PR.
+El modelo quedó decidido por ruling 80. El smoke real sigue pendiente.
+
+En M5 B, `116a85b` preserva la corrección de compatibilidad tras
+`945d54e`. Falta revisión y ejecución del candidato exacto. La validación
+R50 pasó 5/5 sobre `baf2000`, nivel 2. El filtro automático interrumpió
+el chat de M5 B durante esa revisión. Claims esperan M4 B. `main` queda
+en `5792a08`, con M3 0.4.0 cerrado. No hay PR de implementación abierto.
+
+## Trabajo realizado — 2026-11-30
 
 El usuario reactivó los hitos desde el checkpoint remoto `32fd6d4`.
 `main` se verificó en `5792a080544688e7d7da59056128748c28f276b7`.
@@ -19,9 +41,9 @@ de los dos focos iniciales de M5 B.
   El filtro automático interrumpió el turno del chat después de escribirse
   los recibos. Cero procesos propios residuales. La ventana Windows pasó
   a M4 A. El filtro volvió a interrumpir el turno durante la corrección
-  de compatibilidad de audio. Se conservan el candidato `945d54e` y un
-  cambio parcial local en `src/memory/service.py`. La revisión señaló
-  una regresión para historial mixto; el candidato queda sin aprobar.
+  de compatibilidad de audio. El autor conservó el candidato `945d54e`
+  y la corrección `116a85b` en su worktree. La revisión exacta de la
+  corrección queda pendiente.
 - **M4 B, datos preparados.** `9d74e39` en `codex/m4-product-fixtures`,
   worktree `m4-product-fixtures/here`, aporta datos de contexto sin cita,
   dependencia de múltiples reuniones, cambio de revisión y canarios. La
@@ -35,7 +57,7 @@ de los dos focos iniciales de M5 B.
   La corrida completa conserva su resultado original.
   T2 tuvo 22 fallos RED iniciales y cinco fallos RED suplementarios. Su
   foco final `t2-final-focus` pasó 68/68 sobre `a06ce01`, nivel 2, con
-  revisión independiente aprobada. Suite completa en curso sobre ese SHA.
+  revisión independiente aprobada. Suite completa interrumpida por la pausa.
   El RED simulado de T3 registró 17 fallos, 13 errores esperados y una
   omisión opt-in sobre la base T2. T3 tiene escritores separados y
   `service.py` asignado tras el traspaso de T2. Ruling 80 eligió `gpt-6-luna` para
@@ -109,7 +131,7 @@ explícitamente al reanudar.
 | M2 B | `M2_LIFECYCLE` | [Merge #25](https://github.com/srodriguez-lefebre/here/pull/25), 0.3.0 |
 | M3 A | `M3_SEARCH` | [Merge #28](https://github.com/srodriguez-lefebre/here/pull/28), contrato #29 |
 | M3 B | `M3_LIBRARY` | [Merge #30](https://github.com/srodriguez-lefebre/here/pull/30), 0.4.0 |
-| M4 A | `M4_GROUNDED` | Contrato [merge #31](https://github.com/srodriguez-lefebre/here/pull/31), T1 en integración |
+| M4 A | `M4_GROUNDED` | Contrato [merge #31](https://github.com/srodriguez-lefebre/here/pull/31); T2 y T3 pausados |
 | M4 B | `M4_PRODUCT` | Espera contrato y ventana de solapamiento de M4 A |
 | M5 A | `M5_SETTINGS` | Espera cierre M4 |
 | M5 B | `M5_PORTABILITY` | Adelanto permitido de nivel 2, claims esperan M4 B |
@@ -129,7 +151,10 @@ suites sensibles. Migraciones, `pyproject.toml` y versiones van en serie.
 | M4 A, grupo | `codex/m4-grounded`, `m4-grounded-group/here` | Chat `01a1af04-e779-7363-be61-c840651b0b18`, GPT-6.2 Sol, T1 `429c88b` sobre `5792a08`, responsable de T1–T3 |
 | M4 A, RED T1 | `codex/m4-grounded-models-red`, `m4-grounded-models-red/here`; `codex/m4-grounded-retrieval-red`, `m4-grounded-retrieval-red/here` | Chat M4 A, escritores separados. `dc94be6` y `86d8c89` |
 | M4 A, candidatos T1 originales | `codex/m4-t1-intelligence-green`, `m4-t1-intelligence-green/here`; `codex/m4-t1-memory-green`, `m4-t1-memory-green/here` | Chat M4 A, `2c3f2a7` y `8246910` ya trasladados al grupo |
-| M4 A, T2 candidato | `codex/m4-t2-integration`, `m4-t2-integration/here` | Chat M4 A, foco 68/68 y review en `a06ce01`; suite completa en curso |
+| M4 A, T2 candidato | `codex/m4-t2-integration`, `m4-t2-integration/here` | Chat M4 A, foco 68/68 y review en `a06ce01`; full interrumpido |
+| M4 A, T2 roles | `codex/m4-t2-local-red`, `m4-t2-local-red/here`; `codex/m4-t2-local-green`, `m4-t2-local-green/here` | Chat M4 A, `aebcef4` y `07390c2` |
+| M4 A, T3 integración y SDK | `codex/m4-t3-integration`, `m4-t3-integration/here`; `codex/m4-t3-sdk-green`, `m4-t3-sdk-green/here` | Chat M4 A, `5ed87f4`; falta integración de servicio y verificador |
+| M4 A, T3 otros roles | `codex/m4-t3-provider-red`, `m4-t3-provider-red/here`; `codex/m4-t3-verifier-green`, `m4-t3-verifier-green/here` | Chat M4 A, `b6f68b5` y `3c550d0` |
 | M4, ledger de contrato y modelo | `codex/m4-delivery-ledger`, `m4-delivery-ledger/here` | `c53d30f`, orquestador |
 | M4 A, fixtures | `codex/m4-grounded-fixture`, `m4-grounded-fixture/here`; `codex/m4-grounded-verifier-fixtures`, `m4-grounded-verifier-fixtures/here` | `dc5e0e3` y `38bdd2e`. El chat transfirió `tests/grounded_fixtures.py` para T1. Transferir el blob final de verificador una sola vez para T3 |
 | M4 B, preparación documental | `codex/m4-product-contract-prep`, `m4-product-contract-prep/here` | `m4_answer_fixtures_sol`, `ad71d08` revisado. Handoff T1/T2 provisional, espera A exacto |
@@ -138,7 +163,7 @@ suites sensibles. Migraciones, `pyproject.toml` y versiones van en serie.
 | M5 B, traslado sobre 0.4.0 | `codex/m5-b-post-m3-integration`, `m5-b-post-m3-integration/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, `ff6805d` sobre `7239ba6`, R50 integrado hasta `baf2000` |
 | M5 B, RED de cruces | `codex/m5-b-m3-cross-group-red`, `m5-b-m3-cross-group-red/here`; `codex/m5-b-read-preflight-red`, `m5-b-read-preflight-red/here` | Chat M5 B, RED medidos `15b5048` y `35c1fa0` sobre `ff6805d` |
 | M5 B, GREEN de R50 | `codex/m5-b-read-preflight-green`, `m5-b-read-preflight-green/here` | Chat M5 B, `baf2000`, revisión aprobada y 5/5 nivel 2 |
-| M5 B, autoridad de audio importado | `codex/m5-b-imported-citation-authority-red`, `m5-b-imported-citation-authority-red/here`; `codex/m5-b-imported-citation-audio-green`, `m5-b-imported-citation-audio-green/here` | Chat M5 B, `67e93bb` medido y `945d54e` con cambio parcial local; filtro interrumpió la corrección antes de la nueva revisión |
+| M5 B, autoridad de audio importado | `codex/m5-b-imported-citation-authority-red`, `m5-b-imported-citation-authority-red/here`; `codex/m5-b-imported-citation-audio-green`, `m5-b-imported-citation-audio-green/here` | Chat M5 B, `67e93bb` medido y `116a85b` guardado; revisión y corrida pendientes |
 | M5 B, fixture legado | `codex/m5-b-cross-group-fixtures`, `m5-b-cross-group-fixtures/here` | Mismo chat, `8d70d6f`, dos revisiones sintéticas con WAV legado |
 
 Evidencia local de M3 en
