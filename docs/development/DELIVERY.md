@@ -3456,3 +3456,8 @@ The GREEN is scoped level 2 evidence for source selection across the
 development-to-frozen boundary, including legacy references with and without
 verifiable provenance. Installer, real provider and hardware checks remain
 outside this evidence. The full group suite remains pending.
+
+Independent reviewer `m5_settings_group_review_sol` gave GO on
+`558dae06fd58723b89f77ee80840a7567c42a3a1`, tree
+`565e27348210897e9c6ac2492f7c3447345e95de`, after inspecting the source
+and JUnit receipts. The review reused the recorded runs.
