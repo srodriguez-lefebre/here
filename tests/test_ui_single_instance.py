@@ -53,6 +53,41 @@ class Desktop:
 
 def compose():
     event("composed")
+    if mode == "exit-draining":
+        from here.ui.app import HereDesktop
+        from here.ui.contract import ApplicationUiAdapter
+        from here.ui.fake_controller import FakeApplicationController
+        from PySide6.QtCore import QSettings
+
+        app = QApplication.instance()
+        desktop = HereDesktop(
+            app,
+            ApplicationUiAdapter(FakeApplicationController(), root),
+            settings=QSettings(str(sandbox / "desktop.ini"), QSettings.Format.IniFormat),
+        )
+        timer = QTimer(app)
+
+        def await_exit():
+            if not (sandbox / "begin-exit").exists() or desktop.jobs.busy:
+                return
+            timer.stop()
+
+            def drain():
+                deadline = time.monotonic() + 20
+                while not (sandbox / "finish-exit").exists():
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("Desktop exit drain barrier")
+                    time.sleep(0.01)
+
+            desktop.jobs.submit("synthetic-exit-drain", drain)
+            desktop.request_exit()
+            assert desktop.jobs.busy
+            event("draining")
+
+        timer.timeout.connect(await_exit)
+        timer.start(20)
+        return desktop
+
     if mode == "slow-compose":
         deadline = time.monotonic() + 20
         while not (sandbox / "release-compose").exists():
@@ -96,11 +131,12 @@ if mode == "query":
     entrypoints.cli_main()
     raise SystemExit(0)
 
-if mode == "gui":
+if mode in {"gui", "exit-contender"}:
     # Synchronize outside Qt. Both processes have imported the same production entrypoint.
     event("ready")
     deadline = time.monotonic() + 20
-    while not (sandbox / "go").exists():
+    gate = "go" if mode == "gui" else "allow-contender"
+    while not (sandbox / gate).exists():
         if time.monotonic() >= deadline:
             raise TimeoutError("GUI launch barrier")
         time.sleep(0.01)
@@ -255,6 +291,35 @@ def test_secondary_exits_with_restore_queued_during_primary_composition(launches
     assert launches.event("primary", "shown")
     launches.stop()
     assert primary.wait(timeout=DEADLINE_SECONDS) == 0
+
+
+def test_gui_launch_during_explicit_exit_takes_over_after_drain(launches: Launches):
+    primary = launches.start("primary", "exit-draining")
+    successor = launches.start("successor", "exit-contender")
+    launches.wait_for(lambda: launches.event("successor", "ready"), "successor launch barrier")
+    (launches.sandbox / "begin-exit").touch()
+    launches.wait_for(lambda: launches.event("primary", "draining"), "explicit exit with work")
+    assert primary.poll() is None
+
+    try:
+        (launches.sandbox / "allow-contender").touch()
+        with pytest.raises(subprocess.TimeoutExpired):
+            # A successful early exit falsely acknowledges a restore that will be dropped.
+            successor.wait(timeout=1)
+        assert not launches.event("successor", "bootstrapped")
+        assert primary.poll() is None
+    finally:
+        (launches.sandbox / "finish-exit").touch()
+
+    assert primary.wait(timeout=DEADLINE_SECONDS) == 0
+    launches.wait_for(
+        lambda: launches.event("successor", "shown") or successor.poll() is not None,
+        "usable successor after primary exit",
+    )
+    assert launches.event("successor", "shown")
+    assert successor.poll() is None
+    launches.stop()
+    assert successor.wait(timeout=DEADLINE_SECONDS) == 0
 
 
 @pytest.mark.parametrize(("mode", "expected"), [("helper", 27), ("smoke", 28), ("query", 0)])
