@@ -44,6 +44,7 @@ from here.memory.models import (
     Citation,
     CitationTarget,
     DeletionResult,
+    EvidenceSnapshot,
     IngestSource,
     Meeting,
     MeetingDetail,
@@ -662,7 +663,9 @@ class MemoryService:
             self._register_sessions_root(sessions_root)
         self._owners: dict[str, _FileLock] = {}
         self.before_delete: list[Callable[[str], None]] = []
-        self._derived_row_purgers: list[Callable[[MemoryRepository, str], None]] = []
+        self._derived_row_purgers: list[Callable[[MemoryRepository, str], None]] = [
+            MemoryRepository.purge_derived_answers,
+        ]
         self._publication_context: ContextVar[tuple[str, str] | None] = ContextVar(
             "here_memory_publication", default=None
         )
@@ -724,6 +727,28 @@ class MemoryService:
             yield _CatalogRepository(library, records)
         finally:
             library.close()
+
+    @staticmethod
+    def _revalidate_answer_evidence(
+        repo: MemoryRepository,
+        snapshot: EvidenceSnapshot,
+        suppression: SuppressionSnapshot | None = None,
+    ) -> bool:
+        """Apply the exact evidence predicates within an already guarded operation."""
+        from here.memory.search import SearchService
+
+        view = (
+            suppression
+            if suppression is not None
+            else _suppression_snapshot(repo.library, _catalog_records(repo))
+        )
+
+        class OperationSearch(SearchService):
+            @contextmanager
+            def _snapshot(self) -> Iterator[tuple[LibraryConnection, SuppressionSnapshot]]:
+                yield repo.library, view
+
+        return OperationSearch(lambda: repo.library).revalidate_evidence(snapshot)
 
     def _fts(self, repo: MemoryRepository) -> bool:
         if not fts_available(repo.connection):
