@@ -1420,8 +1420,18 @@ Los recibos están en `C:/Users/savar/.codex/evidence/here/m4-grounded-20261130-
 La revisión independiente de `m4_grounded_group_review_sol` aprobó esa
 fuente exacta y dio por resueltos los tres hallazgos. La suite completa
 local acredita nivel 1 para esa fuente integrada. El foco sintético sigue
-siendo evidencia parcial de nivel 2. Quedan pendientes el smoke real R19,
-CI y el paquete de Windows sobre el head exacto, y el merge.
+siendo evidencia parcial de nivel 2. Quedan pendientes CI y el paquete
+de Windows sobre el head exacto, y el merge.
+
+**Nivel 3 · Smoke real R19.** El 2026-11-30 (UTC), el único smoke opt-in
+en `81846b4c085678a7cf18407779b701980536cc04` pasó la preparación, la
+ejecución y el cierre, con código de salida 0. Usó solo texto sintético.
+La certificación se limita a la salida estructurada de Responses con
+`gpt-6-luna` y evidencia literal verificada. El proveedor informó 542
+tokens de entrada, 60 de salida y 602 en total. El recibo
+`t3-r19-provider-smoke-81846b4.json` está en el directorio indicado arriba.
+Su SHA-256 es
+`D132B906D73C12C147CCBC6C75A4E72A9319F3E4408F7A01B3256A90C79E7761`.
 
 **M5 B, RED sintético.** En `37e1fa7ba8f090aa3b8ed1126184a71dc79e60af`,
 `m5-b-mixed-playback-red-37e1fa7` registró un fallo causal y un control
