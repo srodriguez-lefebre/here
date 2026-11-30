@@ -2,15 +2,17 @@
 
 import sys
 from collections.abc import Iterator
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 import pytest
 from loguru import logger
 
-from here import cli, distribution, entrypoints
+from here import cli, distribution, entrypoints, logging_setup
 from here.application.composition import RootAdmission
 from here.audio_helper import INTERNAL_FLAG
+from here.config.paths import get_data_dir, get_preferences_path
+from here.config.preferences import PreferencesService
 from here.output.ownership import LeaseBusy
 
 
@@ -138,3 +140,105 @@ def test_internal_dispatch_remains_available_during_relocation(
         assert exit_info.value.code == 23
         assert calls == [dispatch]
         assert not source.exists()
+
+
+@pytest.fixture
+def malformed_preferences() -> tuple[Path, bytes]:
+    path = get_preferences_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    content = b'{"schema_version": 1, "canary": "private-settings-canary"'
+    path.write_bytes(content)
+    return path, content
+
+
+@pytest.mark.parametrize(
+    ("entrypoint", "callback"),
+    [(entrypoints.cli_main, "app"), (entrypoints.record_main, "record_app")],
+    ids=["cli", "record"],
+)
+def test_unreadable_preferences_refuse_normal_entry_with_safe_diagnostic(
+    roots, malformed_preferences, tmp_path, monkeypatch, capsys, entrypoint, callback
+) -> None:
+    source, _ = roots
+    path, content = malformed_preferences
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("HERE_DATA_DIR")
+    monkeypatch.setattr(cli, callback, lambda: pytest.fail("refused entry invoked its callback"))
+    monkeypatch.setattr(
+        logging_setup, "configure_logging", lambda *_: pytest.fail("refused entry configured logs")
+    )
+
+    with pytest.raises(SystemExit) as exit_info:
+        entrypoint()
+
+    assert isinstance(exit_info.value.code, int) and exit_info.value.code != 0
+    output = capsys.readouterr()
+    assert not output.out
+    assert "settings" in output.err.lower()
+    assert "read" in output.err.lower()
+    assert "Traceback" not in output.err
+    assert "private-settings-canary" not in output.err
+    assert str(path) not in output.err
+    assert path.read_bytes() == content
+    assert not (path.parent / "logs").exists()
+    assert not source.exists()
+
+
+@pytest.mark.parametrize(
+    ("entrypoint", "callback"),
+    [(entrypoints.cli_main, "app"), (entrypoints.record_main, "record_app")],
+    ids=["cli", "record"],
+)
+def test_stored_root_changed_before_admission_refuses_stale_job(
+    roots, tmp_path, monkeypatch, capsys, entrypoint, callback
+) -> None:
+    source, target = roots
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("HERE_DATA_DIR")
+    preferences = PreferencesService()
+    preferences.update(data_dir=source)
+    work = RootAdmission.work
+
+    @contextmanager
+    def admit_after_cutover(owner: RootAdmission, root: Path) -> Iterator[None]:
+        assert root == source
+        with RootAdmission().relocation(source, target):
+            preferences.update(data_dir=target)
+        with work(owner, root):
+            yield
+
+    monkeypatch.setattr(RootAdmission, "work", admit_after_cutover)
+    monkeypatch.setattr(cli, callback, lambda: pytest.fail("stale entry invoked its callback"))
+    monkeypatch.setattr(
+        logging_setup, "configure_logging", lambda *_: pytest.fail("stale entry configured logs")
+    )
+    with pytest.raises(SystemExit) as exit_info:
+        entrypoint()
+
+    assert isinstance(exit_info.value.code, int) and exit_info.value.code != 0
+    assert "retry" in capsys.readouterr().err.lower()
+    assert preferences.load().data_dir == target
+    assert not source.exists()
+    assert not target.exists()
+
+
+def test_explicit_root_override_remains_usable_with_unreadable_preferences(
+    roots, malformed_preferences, tmp_path, monkeypatch
+) -> None:
+    source, target = roots
+    path, content = malformed_preferences
+    monkeypatch.chdir(tmp_path)
+    completed = []
+
+    def job() -> None:
+        assert get_data_dir() == source
+        with pytest.raises(LeaseBusy), RootAdmission().relocation(source, target):
+            pytest.fail("explicit-root job was not enrolled")
+        completed.append(True)
+
+    monkeypatch.setattr(cli, "app", job)
+    entrypoints.cli_main()
+
+    assert completed == [True]
+    assert path.read_bytes() == content
+    assert not (path.parent / "logs").exists()
