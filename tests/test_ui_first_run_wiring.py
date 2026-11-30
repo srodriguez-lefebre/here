@@ -101,13 +101,75 @@ def test_first_run_wires_effective_paths_and_only_acceptance_persists(
     qtbot.waitUntil(lambda: not desktop.jobs.busy)
 
 
-def test_rejecting_first_run_leaves_fixed_preferences_absent(isolated_desktop, qtbot):
+@pytest.mark.parametrize("dismissal", ["window-close", "escape"])
+def test_dismissing_first_run_persists_fixed_preferences(isolated_desktop, qtbot, dismissal):
+    root, _, legacy = isolated_desktop
+    legacy_accent = "#31a09b"
+    legacy.setValue("visual/accent", legacy_accent)
+    legacy.sync()
+    prefs = get_preferences_path()
+
+    desktop = _show_desktop()
+    dialog = _first_run_dialog(qtbot)
+    assert not prefs.exists()
+    if dismissal == "window-close":
+        dialog.close()
+    else:
+        qtbot.keyClick(dialog, Qt.Key.Key_Escape)
+    qtbot.waitUntil(lambda: not _visible_first_runs() and not desktop.jobs.busy)
+
+    assert prefs.is_file()
+    assert not (root / "settings.json").exists()
+    assert PreferencesService().load().accent == legacy_accent
+    desktop.main_window.hide()
+    desktop.bridge.close()
+
+    restarted = _show_desktop()
+    qtbot.waitUntil(lambda: not restarted.jobs.busy)
+    assert not _visible_first_runs()
+    assert restarted.preferences.accent.name() == legacy_accent
+
+
+def test_exiting_during_first_run_leaves_fixed_preferences_absent(
+    isolated_desktop, monkeypatch, qtbot
+):
+    prefs = get_preferences_path()
+    desktop = _show_desktop()
+    _first_run_dialog(qtbot)
+    assert not prefs.exists()
+    monkeypatch.setattr(QApplication, "quit", lambda _application: None)
+
+    desktop.request_exit()
+
+    qtbot.waitUntil(lambda: not _visible_first_runs() and not desktop.jobs.busy)
+    assert not prefs.exists()
+
+
+def test_failed_first_run_save_keeps_preferences_absent_and_allows_retry(
+    isolated_desktop, monkeypatch, qtbot
+):
     prefs = get_preferences_path()
     desktop = _show_desktop()
     dialog = _first_run_dialog(qtbot)
-    dialog.reject()
-    qtbot.waitUntil(lambda: not _visible_first_runs() and not desktop.jobs.busy)
+    warnings = []
+
+    def dismiss_warning(_parent, title, message):
+        warnings.append((title, message))
+        return QMessageBox.StandardButton.Ok
+
+    monkeypatch.setattr(QMessageBox, "warning", dismiss_warning)
+    blocked_lock = prefs.with_name("settings.lock")
+    blocked_lock.mkdir(parents=True)
+    button = next(b for b in dialog.findChildren(QPushButton) if b.text() == "Continuar")
+    qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(lambda: bool(warnings))
+
     assert not prefs.exists()
+    assert _visible_first_runs() == [dialog]
+    blocked_lock.rmdir()
+    _accept(qtbot, dialog)
+    assert prefs.is_file()
+    qtbot.waitUntil(lambda: not desktop.jobs.busy)
 
 
 def test_first_run_imports_legacy_accent_once_and_restart_uses_json(
