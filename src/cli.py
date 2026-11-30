@@ -846,19 +846,13 @@ def _run_recording(
         except Exception:
             logger.exception("Failed to clean up the active recording")
         raise typer.Exit(code=130) from None
-    except RuntimeError as exc:
-        try:
-            finish_recording()
-        except Exception:
-            logger.exception("Failed to clean up the active recording")
-        logger.error(str(exc))
-        raise typer.Exit(code=1) from exc
     except Exception as exc:
         try:
             finish_recording()
         except Exception:
-            logger.exception("Failed to clean up the active recording")
-        logger.exception("Unexpected error while recording or transcribing audio")
+            logger.bind(stage="capture").exception("Failed to clean up the active recording")
+        logger.bind(stage="capture").exception("Recording failed")
+        typer.echo("Recording failed.", err=True)
         raise typer.Exit(code=1) from exc
 
 
@@ -976,11 +970,9 @@ def trans(
     """Transcribe an existing audio file."""
     try:
         _transcribe_audio_path(audio_file, _resolve_target_dir(output_dir))
-    except RuntimeError as exc:
-        logger.error(str(exc))
-        raise typer.Exit(code=1) from exc
     except Exception as exc:
-        logger.exception("Unexpected error while transcribing audio")
+        logger.bind(stage="transcription").exception("Transcription failed")
+        typer.echo("Transcription failed.", err=True)
         raise typer.Exit(code=1) from exc
 
 
