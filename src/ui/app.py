@@ -17,6 +17,7 @@ from here.ui.first_run import FirstRunDialog
 from here.ui.main_window import MainWindow
 from here.ui.overlay import LiveLogoOverlay
 from here.ui.preferences import VisualPreferences
+from here.ui.settings import SettingsDialog
 from PySide6.QtCore import QSettings, QTimer, Slot
 from PySide6.QtWidgets import QApplication, QMessageBox
 
@@ -42,6 +43,7 @@ class HereDesktop:
         self._was_active = controller.snapshot.has_active_work
         self._refresh_pending = False
         self._first_run: FirstRunDialog | None = None
+        self._settings_dialog: SettingsDialog | None = None
         self.preferences = VisualPreferences(settings)
         self.bridge = ApplicationEventBridge(controller)
         self.main_window = MainWindow(controller, self.preferences, self.jobs)
@@ -86,6 +88,8 @@ class HereDesktop:
     def configure_startup(
         self, paths: ConfigurationPaths, sessions_dir: Path, *, credential_available: bool
     ) -> None:
+        settings_action = self.main_window.menuBar().addAction("Ajustes")
+        settings_action.triggered.connect(lambda: self._show_settings(paths.data_dir))
         self.preferences.configure_persistence(
             paths.preferences, readable=paths.preferences_error is None
         )
@@ -103,6 +107,25 @@ class HereDesktop:
             dialog.accepted.connect(self._complete_first_run)
             dialog.rejected.connect(self._complete_first_run_after_close)
             self._first_run = dialog
+
+    def _show_settings(self, data_dir: Path) -> None:
+        if self._exit_intent or self._settings_dialog is not None:
+            return
+        dialog = SettingsDialog(
+            data_dir,
+            self.jobs,
+            device_names=lambda: tuple(
+                source.device_name for source in self.controller.snapshot.opened_sources
+            ),
+            parent=self.main_window,
+        )
+        dialog.finished.connect(self._settings_closed)
+        self._settings_dialog = dialog
+        dialog.open()
+
+    @Slot()
+    def _settings_closed(self) -> None:
+        self._settings_dialog = None
 
     def _complete_first_run_after_close(self) -> None:
         # Wait for Qt's close event to finish so a failed save can reopen the dialog.
@@ -209,6 +232,8 @@ class HereDesktop:
             return
         self._exit_intent = True
         self._dismiss_first_run()
+        if self._settings_dialog is not None:
+            self._settings_dialog.reject()
         self._epoch += 1
         self.main_window.shutdown_intelligence()
         self.main_window.library.shutdown()
