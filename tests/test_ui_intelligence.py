@@ -1,0 +1,404 @@
+"""M4 B UI contract tests over the real Qt view and job scheduler."""
+
+from __future__ import annotations
+
+import importlib
+import re
+from dataclasses import replace
+from threading import Event, get_ident
+from types import SimpleNamespace
+
+import pytest
+from here.intelligence.models import (
+    Answer,
+    Claim,
+    Coverage,
+    Extraction,
+    ProviderUnavailable,
+)
+from here.memory.models import Citation, CitationTarget
+from here.ui.bridge import BackgroundJobs, _DeleteAcknowledgement
+from here.ui.preferences import VisualPreferences
+from memory_fixtures import MEETING_ID, OTHER_MEETING_ID
+from PySide6.QtCore import QSettings, Qt, QTimer
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QApplication,
+    QComboBox,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPlainTextEdit,
+    QTextEdit,
+)
+
+_CITATION = Citation(MEETING_ID, "synthetic-revision", "synthetic-segment")
+_ORIGINAL = "Síntesis sintética de aceptación."
+_STALE = "CANARIO de una respuesta que ya no se puede mostrar."
+_COVERAGE = Coverage(segments=1, meetings=1)
+
+
+def _feature(name):
+    module_name = "here.ui.intelligence"
+    try:
+        module = importlib.import_module(module_name)
+    except ModuleNotFoundError as exc:
+        if exc.name != module_name:
+            raise
+        pytest.fail(f"M4 UI missing: {module_name}.{name}")
+    assert hasattr(module, name), f"M4 UI missing: {module_name}.{name}"
+    return getattr(module, name)
+
+
+def _answer(text=_ORIGINAL, *, mode="local", historical=False):
+    answer = Answer(
+        mode=mode,
+        coverage=_COVERAGE,
+        claims=(Claim(kind="synthesis", text=text, citations=(_CITATION,)),),
+    )
+    return SimpleNamespace(answer=answer, cached=False, historical=historical, answer_id="ans")
+
+
+class _Adapter:
+    def __init__(self):
+        self.asked = []
+        self.extracted = []
+        self.ask_handler = lambda request, cancellation: _answer(mode=request.mode)
+        self.target = CitationTarget(
+            _CITATION.meeting_id,
+            _CITATION.revision_id,
+            _CITATION.segment_id,
+            title="Planificación de Ágata",
+            started_at="2026-01-01T12:00:00+00:00",
+            start_ms=0,
+            end_ms=950,
+            timing_source="provider",
+        )
+
+    def ask(self, request, cancellation, *, progress=None):
+        self.asked.append((request, get_ident()))
+        if progress is not None:
+            progress(_COVERAGE)
+        return self.ask_handler(request, cancellation)
+
+    def extract(self, request, cancellation, *, progress=None):
+        self.extracted.append((request, get_ident()))
+        if progress is not None:
+            progress(_COVERAGE)
+        answer = Answer(
+            mode=request.mode,
+            coverage=_COVERAGE,
+            extractions=(Extraction("task", "Confirmar montaje.", (_CITATION,)),),
+        )
+        return SimpleNamespace(answer=answer, cached=False, historical=False, answer_id="extract")
+
+    def resolve_citation(self, citation):
+        assert citation == _CITATION
+        return self.target
+
+    def cancel_request(self, cancellation):
+        cancellation.set()
+
+
+@pytest.fixture
+def ui_intelligence(qtbot, tmp_path):
+    adapter = _Adapter()
+    jobs = BackgroundJobs()
+    opened = []
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    preferences = VisualPreferences(settings)
+    views = []
+
+    def create(*, meeting_ids=(MEETING_ID,), extract=False):
+        if extract:
+            view = _feature("ExtractionView")(
+                adapter, jobs, opened.append, meeting_id=MEETING_ID, preferences=preferences
+            )
+        else:
+            view = _feature("IntelligenceView")(
+                adapter, jobs, opened.append, meeting_ids=meeting_ids, preferences=preferences
+            )
+        views.append(view)
+        qtbot.addWidget(view)
+        view.show()
+        return view
+
+    yield create, adapter, jobs, opened
+    for view in views:
+        view.close()
+    qtbot.waitUntil(lambda: not jobs.busy, timeout=4000)
+    jobs.close()
+
+
+def _text(view):
+    return "\n".join(
+        widget.toPlainText() if hasattr(widget, "toPlainText") else widget.text()
+        for widget_type in (QLabel, QAbstractButton, QPlainTextEdit, QTextEdit)
+        for widget in view.findChildren(widget_type)
+        if widget.isVisibleTo(view)
+    )
+
+
+def _button(view, pattern):
+    for button in view.findChildren(QAbstractButton):
+        if button.isVisibleTo(view) and re.search(pattern, button.text(), re.I):
+            return button
+    raise AssertionError(f"No visible button matches {pattern!r}. Visible text: {_text(view)}")
+
+
+def _set_question(view, value="¿Qué acordamos?"):
+    for widget_type in (QLineEdit, QPlainTextEdit, QTextEdit):
+        for widget in view.findChildren(widget_type):
+            if widget.isVisibleTo(view) and not widget.isReadOnly():
+                if isinstance(widget, QLineEdit):
+                    widget.setText(value)
+                else:
+                    widget.setPlainText(value)
+                return
+    raise AssertionError("No visible question input")
+
+
+def _mode(view):
+    for combo in view.findChildren(QComboBox):
+        if any(re.search(r"local", combo.itemText(index), re.I) for index in range(combo.count())):
+            return combo
+    raise AssertionError("No mode selector offering local mode")
+
+
+def _select_mode(view, pattern):
+    combo = _mode(view)
+    for index in range(combo.count()):
+        if re.search(pattern, combo.itemText(index), re.I):
+            combo.setCurrentIndex(index)
+            return
+    raise AssertionError(f"Mode selector does not offer {pattern!r}")
+
+
+def _ask(qtbot, view, question="¿Qué acordamos?"):
+    _set_question(view, question)
+    qtbot.mouseClick(_button(view, r"^\s*preguntar\b"), Qt.MouseButton.LeftButton)
+
+
+@pytest.fixture
+def provider_dialogs():
+    seen = []
+    timer = QTimer()
+
+    def accept():
+        dialog = QApplication.activeModalWidget()
+        if isinstance(dialog, QMessageBox):
+            seen.append(dialog.text())
+            continue_button = next(
+                (
+                    button
+                    for button in dialog.buttons()
+                    if dialog.buttonRole(button)
+                    in (QMessageBox.ButtonRole.AcceptRole, QMessageBox.ButtonRole.YesRole)
+                ),
+                None,
+            )
+            if continue_button is None:
+                dialog.accept()
+            else:
+                continue_button.click()
+
+    timer.timeout.connect(accept)
+    timer.start(10)
+    yield seen
+    timer.stop()
+
+
+def test_ask_requires_explicit_scope_and_starts_in_local_mode(ui_intelligence, qtbot):
+    create, adapter, jobs, _ = ui_intelligence
+    view = create(meeting_ids=())
+    assert "local" in _mode(view).currentText().casefold()
+    scope = _button(view, r"toda la biblioteca")
+    assert scope.isCheckable() and not scope.isChecked()
+    _ask(qtbot, view)
+    assert not jobs.busy
+    assert adapter.asked == []
+
+    qt_thread = get_ident()
+    qtbot.mouseClick(scope, Qt.MouseButton.LeftButton)
+    _ask(qtbot, view)
+    qtbot.waitUntil(lambda: _ORIGINAL in _text(view))
+    (request, worker_thread), = adapter.asked
+    assert request.whole_library and request.meeting_ids == ()
+    assert request.mode == "local" and worker_thread != qt_thread
+
+
+@pytest.mark.parametrize("measured", [True, False], ids=["measured-zero", "absent"])
+def test_synthesis_citation_keeps_passive_identity_and_real_timing(ui_intelligence, qtbot, measured):
+    create, adapter, _, opened = ui_intelligence
+    if not measured:
+        adapter.target = replace(adapter.target, start_ms=None, end_ms=None, timing_source="absent")
+    view = create()
+    _ask(qtbot, view)
+    qtbot.waitUntil(lambda: _ORIGINAL in _text(view))
+    qtbot.waitUntil(lambda: "Planificación de Ágata" in _text(view))
+    qtbot.waitUntil(
+        lambda: bool(re.search(r"0+:00\b" if measured else r"Sin marca de tiempo", _text(view), re.I))
+    )
+    assert "síntesis" in _text(view).casefold()
+    assert "fragmento" in _text(view).casefold()
+    assert opened == []
+    qtbot.mouseClick(_button(view, r"Planificación de Ágata"), Qt.MouseButton.LeftButton)
+    assert opened == [_CITATION]
+
+
+def test_extract_defaults_to_three_kinds_on_the_selected_meeting(ui_intelligence, qtbot):
+    create, adapter, _, _ = ui_intelligence
+    view = create(extract=True)
+    qt_thread = get_ident()
+    qtbot.mouseClick(_button(view, r"^\s*extraer\b"), Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(lambda: "Confirmar montaje." in _text(view))
+    (request, worker_thread), = adapter.extracted
+    assert request.meeting_id == MEETING_ID
+    assert set(request.kinds) == {"task", "decision", "blocker"}
+    assert request.mode == "local" and worker_thread != qt_thread
+    assert "candidato detectado" in _text(view).casefold()
+
+
+def test_provider_disclosure_is_once_across_views_in_the_same_session(
+    ui_intelligence, qtbot, provider_dialogs
+):
+    create, adapter, jobs, _ = ui_intelligence
+    first = create()
+    _select_mode(first, r"proveedor|provider")
+    first_notice = _text(first)
+    _ask(qtbot, first)
+    qtbot.waitUntil(lambda: not jobs.busy and len(adapter.asked) == 1)
+    disclosure = r"(envi|compart).*(fragment|evidencia)|(fragment|evidencia).*(envi|compart)"
+    if provider_dialogs:
+        assert len(provider_dialogs) == 1
+        assert re.search(disclosure, provider_dialogs[0], re.I | re.S)
+    else:
+        assert re.search(disclosure, first_notice + "\n" + _text(first), re.I)
+    first.close()
+
+    another = create()
+    _select_mode(another, r"proveedor|provider")
+    _ask(qtbot, another)
+    qtbot.waitUntil(lambda: not jobs.busy and len(adapter.asked) == 2)
+    assert [request.mode for request, _ in adapter.asked] == ["provider", "provider"]
+    assert len(provider_dialogs) <= 1
+    assert not re.search(disclosure, _text(another), re.I)
+
+
+def test_provider_failure_offers_a_switch_to_local(ui_intelligence, qtbot, provider_dialogs):
+    create, adapter, jobs, _ = ui_intelligence
+    view = create()
+
+    def unavailable(request, cancellation):
+        if request.mode == "provider":
+            raise ProviderUnavailable("Synthetic unavailable provider")
+        return _answer()
+
+    adapter.ask_handler = unavailable
+    _select_mode(view, r"proveedor|provider")
+    _ask(qtbot, view)
+    qtbot.waitUntil(lambda: not jobs.busy)
+    switch = _button(view, r"(usar|cambiar|modo).*local")
+    qtbot.mouseClick(switch, Qt.MouseButton.LeftButton)
+    assert "local" in _mode(view).currentText().casefold()
+    if len(adapter.asked) == 1:
+        _ask(qtbot, view)
+    qtbot.waitUntil(lambda: _ORIGINAL in _text(view))
+    assert [request.mode for request, _ in adapter.asked] == ["provider", "local"]
+
+
+def test_cancel_accepts_while_worker_runs_and_shows_cancelled(ui_intelligence, qtbot):
+    create, adapter, jobs, _ = ui_intelligence
+    view = create()
+    started, accepted = Event(), Event()
+
+    def await_cancel(request, cancellation):
+        started.set()
+        if cancellation.wait(2):
+            accepted.set()
+        return SimpleNamespace(
+            answer=Answer(mode=request.mode, status="cancelled"),
+            cached=False,
+            historical=False,
+            answer_id=None,
+        )
+
+    adapter.ask_handler = await_cancel
+    _ask(qtbot, view)
+    qtbot.waitUntil(started.is_set)
+    qtbot.mouseClick(_button(view, r"^\s*cancelar\b"), Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(lambda: not jobs.busy)
+    assert accepted.is_set()
+    assert re.search(r"cancelad[ao]", _text(view), re.I)
+
+
+@pytest.mark.parametrize("invalidation", ["close", "delete"])
+def test_ask_drops_late_text_after_view_or_source_invalidation(
+    ui_intelligence, qtbot, invalidation
+):
+    create, adapter, jobs, _ = ui_intelligence
+    view = create(meeting_ids=(MEETING_ID, OTHER_MEETING_ID))
+    started, release = Event(), Event()
+
+    _ask(qtbot, view)
+    qtbot.waitUntil(lambda: _ORIGINAL in _text(view))
+    qtbot.waitUntil(lambda: not jobs.busy)
+
+    def delayed(request, cancellation):
+        started.set()
+        if not release.wait(3):
+            raise TimeoutError("Test did not release the worker")
+        return _answer(_STALE)
+
+    adapter.ask_handler = delayed
+    try:
+        _ask(qtbot, view, "¿Qué falta por decidir?")
+        qtbot.waitUntil(started.is_set)
+        if invalidation == "close":
+            view.close()
+        else:
+            callbacks = []
+            errors = []
+            acknowledged = Event()
+            ack = _DeleteAcknowledgement(
+                jobs, callbacks, lambda _, meeting_id: view.pause_for_delete(meeting_id), view
+            )
+
+            def delete():
+                try:
+                    callbacks[0](MEETING_ID)
+                except Exception as exc:
+                    errors.append(exc)
+                finally:
+                    acknowledged.set()
+
+            try:
+                jobs.submit("delete-intelligence-test", delete)
+                qtbot.waitUntil(acknowledged.is_set)
+                assert errors == []
+                assert _ORIGINAL not in _text(view)
+            finally:
+                ack.close()
+    finally:
+        release.set()
+    qtbot.waitUntil(lambda: not jobs.busy)
+    if invalidation == "close":
+        view.show()
+    assert _STALE not in _text(view)
+
+
+def test_historical_result_requires_explicit_regeneration(ui_intelligence, qtbot):
+    create, adapter, jobs, _ = ui_intelligence
+    adapter.ask_handler = lambda request, cancellation: _answer(historical=True)
+    view = create()
+    _ask(qtbot, view)
+    qtbot.waitUntil(lambda: not jobs.busy)
+    assert "históric" in _text(view).casefold()
+    assert len(adapter.asked) == 1
+
+    adapter.ask_handler = lambda request, cancellation: _answer("Documento regenerado.")
+    qtbot.mouseClick(_button(view, r"regenerar"), Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(lambda: "Documento regenerado." in _text(view))
+    assert [request.question for request, _ in adapter.asked] == [
+        "¿Qué acordamos?", "¿Qué acordamos?"
+    ]
