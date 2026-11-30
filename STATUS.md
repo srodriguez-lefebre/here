@@ -81,15 +81,25 @@ y conservó los 117 diagnósticos de base sin nuevos. Se verificó localmente
 la instalación editable 0.5.0. El smoke R19 del candidato `688a49c` pasó
 con texto sintético y `gpt-6-luna`, nivel 3 para ese recorrido.
 El [PR #34](https://github.com/srodriguez-lefebre/here/pull/34) está abierto
-en `d852d96` con revisión independiente. CI `46476864478` y paquete Windows
-`46476864901` siguen en curso. Copilot se omite por ruling 64.
+en `d852d96` con revisión independiente. El paquete Windows `46476864901`
+pasó en ese head (nivel 2), con el artefacto `15405767152`. CI `46476864478`
+sigue en curso. Copilot se omite por ruling 64.
 Los recibos están en `m4-product-20261130` bajo la carpeta de evidencia.
 M5 A prepara solo el ajuste del PLAN. Por ruling 86, el usuario eligió
 mantener `%LOCALAPPDATA%\here\settings.json` fijo al mover la biblioteca.
 Por ruling 87, el traslado conserva la fuente `.env` anterior, con
-prioridad para `HERE_ENV_FILE` explícito. La preparación documental
-independientemente revisada quedó en `87d9f7d`, los fixtures en `62a3742`
-y el ajuste provisional del plan de M5 en `d5427c0`.
+prioridad para `HERE_ENV_FILE` explícito. Por ruling 88, un borrado confirmado
+desde Ajustes alcanza la reunión en la raíz activa y el origen retenido cuya
+pertenencia Here pueda probar. Por ruling 89, una respuesta exportable lleva
+la pregunta original, la respuesta y las citas si viajan todas sus fuentes.
+La respuesta importada queda consultable y fuera de la caché local. Los dos
+rulings nuevos quedaron escritos en `4e69184` en la rama del registro de M4.
+
+Los cambios de M5 A siguen en revisión documental en su chat y worktree
+asignados, con el traslado y R88 en `cb1eae3`. Los fixtures están en `62a3742`.
+El borrador de claims de M5 B `59968a4` recibió revisión independiente y el
+chat de M5 B corrige su SPEC/PLAN con R89. Ambos contratos esperan el merge
+de #34 y los PR documentales correspondientes para iniciar producto.
 
 ## Pausa solicitada — 2026-11-30, 11:52 Montevideo
 
@@ -254,6 +264,7 @@ suites sensibles. Migraciones, `pyproject.toml` y versiones van en serie.
 | M4 B, preparación documental | `codex/m4-product-contract-prep`, `m4-product-contract-prep/here` | `m4_answer_fixtures_sol`, `ad71d08` revisado. Handoff T1/T2 provisional, espera A exacto |
 | M4 B, contrato T3 | `codex/m4-product-contract-t3-prep`, `86e3/here` | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc`, GPT-6.2 Sol. #33 `cdeac7e`, revisión `m4_product_contract_review_sol`, merge `298cc4b` |
 | M4 B, grupo | `codex/m4-product`, `m4-product-group/here` | Handoff del chat M4 B a root. Suite `e15b144`, tipos `0709cbe`, R19 `688a49c`, PR #34 `d852d96` |
+| M4 B, registro de cierre | `codex/m4-product-merge-ledger`, `m4-product-merge-ledger/here` | `m4_grounded_checkpoint_docs_sol`, R88/R89 en `4e69184`; espera CI exacto y merge |
 | M4 B, roles RED y GREEN | `codex/m4-product-t4-red`, `m4-product-t4-red/here`; `codex/m4-product-t4-green`, `m4-product-t4-green/here`; `codex/m4-product-t5-red`, `m4-product-t5-red/here` | Chat M4 B, RED T4 `a6d23eb`, RED T5 `c3a8132`, GREEN T4 transferido |
 | M4 B, verificación T4 | `codex/m4-product-t4-validation`, `m4-product-t4-validation/here` | Chat M4 B, `6e102aa`, foco 118/1, full 1.852/122 y revisión independiente |
 | M4 B, implementación T5 | `codex/m4-product-t5-qt-green`, `m4-product-t5-qt-green/here`; `codex/m4-product-t5-cli-green`, `m4-product-t5-cli-green/here` | `m4_t5_qt_green_sol` en Qt y chat M4 B en CLI, foco tras correcciones |
