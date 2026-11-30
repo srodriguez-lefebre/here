@@ -8,6 +8,7 @@ from typing import cast
 
 from here.application.composition import RootAdmission
 from here.application.diagnostics_export import DiagnosticsExport
+from here.config.paths import get_data_dir
 from here.ui.bridge import BackgroundJobs
 from PySide6.QtCore import Qt, Slot
 from PySide6.QtWidgets import (
@@ -19,6 +20,12 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+
+def _require_active_root(data_dir: Path) -> None:
+    # Resolve on the worker while its admission still excludes a library cutover.
+    if get_data_dir().absolute() != data_dir.absolute():
+        raise ValueError("The diagnostic library is no longer active")
 
 
 class SettingsDialog(QDialog):
@@ -67,6 +74,7 @@ class SettingsDialog(QDialog):
 
         def prepare() -> tuple[DiagnosticsExport, list[str]]:
             with RootAdmission().work(data_dir):
+                _require_active_root(data_dir)
                 return export, export.describe()
 
         self._status.setText("Preparando vista previa…")
@@ -128,6 +136,7 @@ class SettingsDialog(QDialog):
 
         def write() -> Path:
             with RootAdmission().work(data_dir):
+                _require_active_root(data_dir)
                 return export.write(destination)
 
         self._status.setText("Guardando diagnóstico…")
