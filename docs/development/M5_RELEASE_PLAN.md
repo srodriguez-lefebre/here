@@ -17,7 +17,7 @@ About, the real 0.2.0 upgrade path and the Windows acceptance matrix.
 
 - Rebind to the actual merged A/B revisions after PR #35 and their implementation
   gates. Verify the final Settings, data-root, dotenv and deletion composition
-  (R88/R91, R93) and the R89 portable question, answer and citations on that
+  (R88/R91/R95, R93) and the R89 portable question, answer and citations on that
   root. Root serializes schema, `pyproject.toml`, the version bump, lockfile
   and toolchain work.
 - Use the exact M4 B package only as the 0.5.0 comparison. Its hosted run
@@ -44,7 +44,7 @@ About, the real 0.2.0 upgrade path and the Windows acceptance matrix.
   the audited native-search and canonical fallback proofs.
 - Original 0.2.0 provenance, pre-upgrade state, integrity, legacy data
   preservation and valid migration backup evidence.
-- Separate execution and receipts for uninstall preservation, R88/R91
+- Separate execution and receipts for uninstall preservation, R88/R91/R95
   selected-meeting deletion and R93 whole-library deletion.
 
 ### Task 4 — Build, installer, probes and About
@@ -225,24 +225,33 @@ checkpoints for the phases below to prevent AppId or data collisions.
    entry, and verify removal of program files and registration and retention
    of `%LOCALAPPDATA%\here` and configured synthetic data by hashes. Keep a
    preservation receipt before running any destructive test.
-6. **Selected-meeting deletion after A → B → C (R88/R91).** Use a separate
-   disposable installation. Seed a selected-meeting canary, an unrelated
-   meeting and external controls, including an export outside the managed
-   roots. Move the library through both successful cutovers and cold restart
-   on C. Record the active and retained locations as C, B and A using
-   sanitized identifiers. Verify that dismissing the Settings confirmation
-   preserves the data, then explicitly confirm deletion of the selected
-   meeting. Here verifies ownership of each retained root and the selected
-   material before acting on that copy. After restart, record the ownership
-   and cleanup outcome for each root. In each verified location, check
-   canary absence in the catalog, search index, dependent answers and caches,
-   and managed export temporaries and backups in the accepted ownership
-   inventory.
-   Verify that the roots, unrelated meeting, external controls and original
-   R87 dotenv source survive. Keep the global result pending and the selected
-   meeting suppressed in C if any registered copy awaits ownership
-   verification or cleanup. Record completion only when C, B and A and every
-   other registered copy have verified cleanup.
+6. **Selected-meeting deletion after A → B → C (R88/R91/R95).** Use a
+   separate disposable installation. Use a synthetic meeting created by Here
+   with original audio and a transcript in `sessions`. Seed a known canary
+   for that meeting in the in-scope surfaces checked below. Include original
+   imported material, an unrelated meeting and external controls, including
+   an export outside the managed roots. Move the library through both
+   successful cutovers and cold restart on C. Before deletion, inventory the
+   selected meeting's original audio and transcript separately for active C
+   and retained B and A. Use sanitized root and copy identifiers. Record
+   the available proof that Here manages each root and that each inventoried
+   original belongs to the selected Here-created recording. Record the
+   canary's presence at each root in each in-scope surface where it was
+   seeded. Verify that dismissing the Settings confirmation preserves the
+   data, then explicitly confirm **Eliminar reunión**.
+   After restart, record the ownership and cleanup outcome per copy. Where
+   both the root and the material are verified, check that the original audio
+   and transcript are gone. In each verified location, check canary absence in
+   the catalog, search index, dependent answers and caches, and managed
+   export temporaries and backups in the accepted ownership inventory.
+   Verify that original imported material, the roots, unrelated meeting,
+   external controls and original R87 dotenv source survive. Where proof
+   is missing, verify preservation of the unverified original and record
+   the copy as pending with its sanitized identifier and reason. Keep the
+   global result pending and the selected meeting suppressed in C while any
+   registered copy awaits ownership verification or cleanup. Record
+   completion only when C, B and A and every other registered copy have
+   verified cleanup.
 7. **Borrar mis datos after A → B → C (R93).** Use a separate disposable
    installation. Seed distinguishable synthetic library canaries for per-root
    checks, synthetic credential controls and unrelated and external files,

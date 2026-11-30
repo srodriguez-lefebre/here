@@ -46,7 +46,7 @@ acceptance matrix with the two-hour run recorded as omitted under R5.
   per-user settings file at `%LOCALAPPDATA%\here\settings.json` and active root (R86),
   dotenv continuity with explicit `HERE_ENV_FILE` precedence (R87),
   and confirmed deletion of a selected meeting across verified managed
-  copies (R88/R91). B must supply integrated export and import on that same root
+  copies (R88/R91/R95). B must supply integrated export and import on that same root
   and R89 answer portability. A transported answer carries its original
   question and citations with all required dependencies and stays outside
   query-cache reuse on import. Bind C to the actual merged A/B behavior,
@@ -106,13 +106,16 @@ catalog exists. The PLAN covers the separate backup control and how to record
 an evidence gap against criterion 17.
 
 Uninstall must retain user data and has its own acceptance receipt. For selected
-meeting deletion under R88/R91, move a synthetic library A → B → C and cold
-restart on C. Confirm deletion in Settings. Verify the selected meeting and
-its managed derivatives are cleared from active C and from retained B and A
-after Here verifies ownership of each root and the meeting material. Verify the
-three roots, an unrelated meeting, external controls and the R87 dotenv source
-are intact. Keep the result pending and the meeting suppressed in C while any
-registered copy awaits ownership verification or confirmed cleanup.
+meeting deletion under R88/R91/R95, move a synthetic library A → B → C and cold
+restart on C. Confirm **Eliminar reunión** in Settings. Verify cleanup of the
+selected meeting and its managed derivatives in active C and retained B and A.
+R95 includes the original audio and transcript that Here created in
+`sessions` wherever both the managed root and the material's ownership are
+verified. Verify preservation of original imported material, the three roots,
+an unrelated meeting, external controls and the R87 dotenv source. Identify
+each copy awaiting ownership proof or verified cleanup in the sanitized
+receipt. Keep the result pending and the selected meeting suppressed in C
+while any registered copy remains pending.
 
 Under R93, confirmed **Borrar mis datos** deletes the active library and all
 its verified managed copies. Credentials and unrelated or external files
@@ -167,7 +170,7 @@ sanitized light and dark screenshots of those screens on the clean machine.
 - Upgrade the real 0.2.0 installer and its synthetic data to 1.0.0, verify
   preservation, backup/migration evidence, startup, search and playback. A
   separate uninstall observation verifies preservation. Separate deletion runs
-  verify selected-meeting cleanup (R88/R91) and the full library cleanup
+  verify selected-meeting cleanup (R88/R91/R95) and the full library cleanup
   authorized by **Borrar mis datos** (R93).
 - About shows exact version and provenance and a verified channel link or manual
   instructions. Accessibility and visual inspections have receipts.
