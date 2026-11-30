@@ -1185,6 +1185,21 @@ Los rulings nuevos se escriben en español por el ruling 6.
     **Cost if wrong:** definir la retención y visibilidad históricas de las
     abstenciones y adaptar persistencia, invalidación y pruebas de M4 B.
 
+83. **2026-11-30 — Equivalencia de caché en M4 B.** **Ruling:** a partir de
+    la revisión de `m4_product_contract_review_sol` sobre `6c45607`, un
+    acierto de caché exige que coincidan la identidad derivada de la
+    solicitud y la configuración, la secuencia ordenada de bloques
+    `(meeting_id, revision_id, segment_id, content_hash)` recuperados
+    bajo la vista protegida actual y la cobertura que se muestra en la
+    respuesta. La clave o el predicado de acierto puede comprobar esta
+    equivalencia. Dos reuniones activas distintas pueden compartir el
+    mismo hash de transcripción, por lo que los hashes por sí solos
+    son insuficientes. Las tuplas de origen distintas se conservan de
+    forma persistente para invalidación y purga. Se mantienen el alcance
+    y la retención vigentes, incluidas las abstenciones de ruling 82.
+    **Cost if wrong:** ajustar la identidad o la comprobación de caché
+    y repetir las pruebas de reutilización, invalidación y purga.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
