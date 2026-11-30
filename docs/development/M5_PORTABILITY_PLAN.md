@@ -3,9 +3,11 @@
 > **For agentic workers:** read `CLAUDE.md` first. Task-by-task, red/green tests, self
 > review, then independent agent review. Root owns dispatch, file leases, integration
 > and merges under rulings 20/35/64. Steps use checkbox syntax. **Status as of
-> 2026-11-30:** M4 B (#34, `ad110cc`) and the R14 documentation contract
-> (#35, `b5e95da`) are merged. Root integrated claims export, positive
-> claims import and R89 history presentation through `c40967e`. See the
+> 2026-11-30:** PR #34 (`ad110cc`) supplied M4 B. PR #35 (`b5e95da`)
+> fulfilled the initial R14 documentation requirement before root dispatched
+> the claims work. Root integrated claims export, positive claims import and
+> R89 history presentation through `c40967e` on the historical
+> `codex/m5-b-post-m3-integration` branch. See the
 > checkpoint below for focused evidence and remaining gates.
 
 **Goal:** Export selected meetings to a validated `.here.zip` and import such packages

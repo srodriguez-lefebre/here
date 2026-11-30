@@ -1,10 +1,11 @@
 # M5 portability specification
 
-Status as of 2026-11-30. The permitted M5 B core and adapters are integrated at
-`750e7bb1ff75dd368fb967c4a3ee1afef721c58a` on the accepted M3 B foundation.
-M4 B PR #34 merged and supplies the source dependency for the answers handoff.
-R14 gates the claims RED tests and implementation on the merge of the M5 B
-documentation contract, followed by root's dispatch. M5 A supplies the final
+Status as of 2026-11-30. The permitted M5 B core and adapters reached checkpoint
+`750e7bb1ff75dd368fb967c4a3ee1afef721c58a` on the historical
+`codex/m5-b-post-m3-integration` branch, on the accepted M3 B foundation.
+PR #34 supplied M4 B for the answers handoff. PR #35 merged at `b5e95da` on
+2026-11-30, fulfilling the initial R14 documentation requirement before root
+dispatched the claims RED tests and implementation. M5 A supplies the final
 settings-root integration. The governing design is `PRODUCT_DESIGN.md` §7
 ("Exportación/importación portable", ruling 3). Criteria 10–12 in
 `../MILESTONE_5_PLAN.md` define milestone acceptance.
