@@ -1647,3 +1647,32 @@ pendiente.
 
 Cada corrida conserva `receipt.json`, `pytest.xml` y `pytest.log` bajo
 `C:/Users/savar/.codex/evidence/here/m5-settings-20261130-01/`.
+
+### Núcleo de traslado y exclusión de operaciones por raíz
+
+**Nivel 2, focos locales sintéticos.** La activación de la biblioteca
+verificó el reemplazo de las preferencias fijas (R86), la conservación de
+la fuente dotenv (R87) y el rechazo ante cambios concurrentes de raíz o
+fuente. El foco integrado cubrió también la conservación del origen, el
+rechazo de destinos inseguros y el fallo o cancelación antes de activar.
+
+| Corrida | Resultado |
+| --- | --- |
+| `t1-activation-red-d18020f` | Tres fallos causales y un control aprobado. |
+| `t1-activation-green-89c919a` | 11 pases. |
+| `t1-relocation-review-red-and-baseline-89c919a` | Tres fallos causales, 14 pases y una omisión por privilegios de enlaces simbólicos. |
+| `t1-relocation-integrated-green-a81ffb0` | 31 pases y una omisión. La revisión estática pidió corregir el fallo de cierre posterior a la activación y preservar los datos opacos del origen. |
+| `t1-relocation-unwind-red-c39b1c4` | Dos fallos causales y un control aprobado. |
+| `t1-relocation-unwind-green-8aa8329` | Siete pases en 9,50 s de pytest. Verificó que el destino sigue activo ante un fallo al liberar el bloqueo de preferencias después del corte y que el traslado conserva la identidad de reintento y los bytes nativos opacos. |
+| `t1-root-admission-red-046e398` | Cuatro fallos por ausencia de la API de exclusión. Los controles cubren operaciones compartidas y exclusión del origen y del destino, incluso entre procesos. |
+
+`m5_relocation_reviewer_sol` aprobó el núcleo verificado en el commit
+exacto `8aa8329d8f2b9a4b2582927121c6caf0df18f128`, árbol
+`d0968d32c7b30692c10a0f0f21db6ce13fa859f8`. La ejecución del GREEN de
+exclusión y su revisión quedan pendientes. También quedan pendientes la
+integración en los puntos de entrada de producción, el borrado R88 y la
+evidencia del criterio 13 y de portabilidad M5 B.
+
+Los archivos `receipt.json`, `pytest.xml` y `pytest.log` de cada
+corrida están bajo
+`C:/Users/savar/.codex/evidence/here/m5-settings-20261130-01/`.
