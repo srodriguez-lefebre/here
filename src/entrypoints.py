@@ -3,21 +3,21 @@
 import sys
 from collections.abc import Callable
 from contextlib import ExitStack
+from pathlib import Path
 
 from here.audio_helper import dispatch_internal_helper
 
 
-def _configure_product_logging() -> None:
+def _configure_product_logging() -> Path:
+    from here.application.composition import RootAdmission, fresh_data_dir
     from here.config.paths import configuration_paths
-    from here.config.preferences import SettingsUnreadable
     from here.logging_setup import configure_logging
 
-    try:
+    root = fresh_data_dir()
+    with RootAdmission().active_work(root):
         paths = configuration_paths()
-    except SettingsUnreadable:
-        # Let the selected application entry point report its startup error.
-        return
-    configure_logging(paths.data_dir, paths.preferences.log_level)
+        configure_logging(paths.data_dir, paths.preferences.log_level)
+    return root
 
 
 def _run_console_job(callback: Callable[[], None]) -> None:
@@ -61,11 +61,20 @@ def gui_main() -> int:
     result = dispatch_smoke_check()
     if result is not None:
         return result
-    from here.ui.gui import main
+    from here.application.composition import RootAdmissionError
+    from here.config.preferences import SettingsUnreadable
+    from here.ui import gui
 
     with ApplicationMutex():
-        _configure_product_logging()
-        return main()
+        try:
+            root = _configure_product_logging()
+        except (RootAdmissionError, SettingsUnreadable) as error:
+            return gui.show_startup_error(error)
+        token = gui._logged_startup_root.set(root)
+        try:
+            return gui.main()
+        finally:
+            gui._logged_startup_root.reset(token)
 
 
 def cli_main() -> None:

@@ -5,7 +5,9 @@ from hashlib import sha256
 from pathlib import Path
 
 from here.application.controller import HereApplicationController
-from here.config.paths import get_preferences_path
+from here.config.paths import _operation_paths, get_data_dir, get_preferences_path
+from here.config.preferences import SettingsUnreadable
+from here.memory.database import LibraryError
 from here.memory.service import MemoryService
 from here.output.ownership import FileLease, LeaseBusy
 from here.output.paths import (
@@ -14,6 +16,19 @@ from here.output.paths import (
     session_artifact_path,
     validate_session_directory,
 )
+
+
+class RootAdmissionError(LibraryError):
+    """The active library cannot accept work from this caller."""
+
+
+def fresh_data_dir() -> Path:
+    """Read the effective root directly, even inside a captured settings operation."""
+    token = _operation_paths.set(None)
+    try:
+        return get_data_dir().absolute()
+    finally:
+        _operation_paths.reset(token)
 
 
 class RootAdmission:
@@ -55,6 +70,25 @@ class RootAdmission:
                         path.unlink()
                     raise
                 lifetime.callback(self._finish_work, registry, lease)
+            yield
+
+    @contextmanager
+    def active_work(self, root: Path) -> Iterator[None]:
+        """Enroll and reject a stale selection before opening root-bound resources."""
+        with ExitStack() as work:
+            try:
+                work.enter_context(self.work(root))
+                current = fresh_data_dir()
+            except LeaseBusy:
+                raise RootAdmissionError(
+                    "La biblioteca está ocupada. Volvé a intentar cuando termine la operación."
+                ) from None
+            except (OSError, SettingsUnreadable, UnsafeSessionPath):
+                raise RootAdmissionError("No se puede verificar la biblioteca activa.") from None
+            if current != root.absolute():
+                raise RootAdmissionError(
+                    "La ubicación de la biblioteca cambió. Volvé a abrir Here."
+                )
             yield
 
     @staticmethod

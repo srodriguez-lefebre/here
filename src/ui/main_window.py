@@ -119,7 +119,7 @@ class MainWindow(QMainWindow):
 
         self._retry_button = QPushButton("Reintentar procesamiento")
         self._retry_button.setObjectName("retryButton")
-        self._retry_button.clicked.connect(self._controller.retry_processing)
+        self._retry_button.clicked.connect(lambda: self._invoke(self._controller.retry_processing))
 
         self._exit_button = QPushButton("Salir")
         self._exit_button.setObjectName("exitButton")

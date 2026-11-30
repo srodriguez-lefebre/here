@@ -7,9 +7,10 @@ transcription, persistence, or concrete controller implementations.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
-from threading import Event
+from threading import Event, Lock
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from here.application import (
@@ -25,6 +26,7 @@ from here.application import (
     StartRequest,
     Unsubscribe,
 )
+from here.application.composition import RootAdmission
 from here.application.diagnostics import AudioDiagnosticsService
 from here.application.recovery import RecoveryService
 from here.config.settings import require_provider_key, settings_operation
@@ -144,9 +146,12 @@ class ApplicationUiAdapter:
         recovery_service=None,
         memory_service: _MemoryBackend | None = None,
         search_service: _QueryBackend | None = None,
+        active_root: Path | None = None,
     ) -> None:
         self._controller = controller
         self._output_dir = output_dir
+        self._active_root = active_root
+        self._launch_lock = Lock()
         self._diagnostics = diagnostics_service or AudioDiagnosticsService()
         if recovery_service is None:
             recovery_memory = memory_service
@@ -162,6 +167,44 @@ class ApplicationUiAdapter:
         except LibraryError:
             backend = None
         self._product = ProductIntelligence(backend) if isinstance(backend, MemoryService) else None
+
+    @contextmanager
+    def _root_work(self) -> Iterator[None]:
+        if self._active_root is None:
+            yield
+            return
+        with RootAdmission().active_work(self._active_root):
+            yield
+
+    def _launch(self, operation: Callable[[], None], starting_state: ApplicationState) -> None:
+        if self._active_root is None:
+            operation()
+            return
+
+        with self._launch_lock:
+            lifetime = ExitStack()
+            started = Event()
+
+            def release_after_completion(event: ApplicationEvent) -> None:
+                if event.kind is EventKind.STATE_CHANGED and event.state is starting_state:
+                    started.set()
+                elif event.kind is EventKind.WORKER_COMPLETED and started.is_set():
+                    with self._launch_lock:
+                        # A previous observer may still be distributing its event.
+                        # The current controller snapshot must confirm teardown.
+                        if self.snapshot.worker_complete:
+                            lifetime.close()
+
+            try:
+                lifetime.enter_context(self._root_work())
+                lifetime.callback(self.subscribe(release_after_completion))
+                operation()
+            except BaseException:
+                # A thread-start failure after publication can leave a live
+                # worker. In that case only completion can release its lease.
+                if not started.is_set() or self.snapshot.worker_complete:
+                    lifetime.close()
+                raise
 
     def _memory_backend(self) -> _MemoryBackend:
         # The controller's accepted R48 getter preserves injected/custom data roots.
@@ -189,7 +232,8 @@ class ApplicationUiAdapter:
         *,
         progress: Callable[[Coverage], None] | None = None,
     ) -> ProductResult:
-        return self._intelligence_backend().ask(request, cancellation, progress=progress)
+        with self._root_work():
+            return self._intelligence_backend().ask(request, cancellation, progress=progress)
 
     def extract(
         self,
@@ -198,7 +242,8 @@ class ApplicationUiAdapter:
         *,
         progress: Callable[[Coverage], None] | None = None,
     ) -> ProductResult:
-        return self._intelligence_backend().extract(request, cancellation, progress=progress)
+        with self._root_work():
+            return self._intelligence_backend().extract(request, cancellation, progress=progress)
 
     @staticmethod
     def cancel_request(cancellation: Event) -> bool:
@@ -208,13 +253,16 @@ class ApplicationUiAdapter:
         return True
 
     def present_intelligence(self, result: ProductResult) -> ProductPresentation | None:
-        return self._intelligence_backend().present(result)
+        with self._root_work():
+            return self._intelligence_backend().present(result)
 
     def get_answer(self, answer_id: str) -> ProductResult | None:
-        return self._intelligence_backend().get_answer(answer_id)
+        with self._root_work():
+            return self._intelligence_backend().get_answer(answer_id)
 
     def history(self) -> tuple[ProductResult, ...]:
-        return self._intelligence_backend().history()
+        with self._root_work():
+            return self._intelligence_backend().history()
 
     def _query_backend(self) -> _QueryBackend:
         if self._search is not None:
@@ -226,22 +274,28 @@ class ApplicationUiAdapter:
         return SearchService(lambda: open_library(memory.data_dir), reindexer=reindexer)
 
     def list_meetings(self, query: MeetingQuery) -> MeetingPage:
-        return self._query_backend().list_meetings(query)
+        with self._root_work():
+            return self._query_backend().list_meetings(query)
 
     def search(self, query: SearchQuery) -> SearchPage | MeetingPage:
-        return self._query_backend().search(query)
+        with self._root_work():
+            return self._query_backend().search(query)
 
     def resolve_citation(self, citation: Citation) -> CitationTarget:
-        return self._memory_backend().resolve_citation(citation)
+        with self._root_work():
+            return self._memory_backend().resolve_citation(citation)
 
     def get_meeting(self, meeting_id: str) -> MeetingDetail:
-        return self._memory_backend().get_meeting(meeting_id)
+        with self._root_work():
+            return self._memory_backend().get_meeting(meeting_id)
 
     def list_participants(self, meeting_id: str | None = None) -> tuple[Participant, ...]:
-        return self._memory_backend().list_participants(meeting_id)
+        with self._root_work():
+            return self._memory_backend().list_participants(meeting_id)
 
     def update_meeting(self, meeting_id: str, patch: MeetingPatch, expected_version: int):
-        return self._memory_backend().update_meeting(meeting_id, patch, expected_version)
+        with self._root_work():
+            return self._memory_backend().update_meeting(meeting_id, patch, expected_version)
 
     @property
     def snapshot(self) -> ApplicationSnapshot:
@@ -259,9 +313,8 @@ class ApplicationUiAdapter:
         return self._controller.subscribe(listener)
 
     def start_recording(self) -> None:
-        self._controller.start(
-            StartRequest(output_dir=self._output_dir, source_mode=SourceMode.BOTH)
-        )
+        request = StartRequest(output_dir=self._output_dir, source_mode=SourceMode.BOTH)
+        self._launch(lambda: self._controller.start(request), ApplicationState.PREPARING)
 
     def stop_and_process(self) -> None:
         self._controller.stop()
@@ -279,13 +332,20 @@ class ApplicationUiAdapter:
         self._controller.cancel()
 
     def retry_processing(self) -> None:
-        self._controller.retry(self.snapshot.session_dir)
+        self._launch(
+            lambda: self._controller.retry(self.snapshot.session_dir),
+            ApplicationState.PROCESSING,
+        )
 
     def discover_recovery(self):
-        return self._recovery.discover()
+        with self._root_work():
+            return self._recovery.discover()
+
+    def retry_candidate(self, candidate):
+        self._launch(lambda: self._retry_candidate(candidate), ApplicationState.PROCESSING)
 
     @settings_operation
-    def retry_candidate(self, candidate):
+    def _retry_candidate(self, candidate):
         if self.snapshot.has_active_work or not self.snapshot.worker_complete:
             raise RuntimeError("Espere a que termine la sesión actual.")
         if not candidate.can_retry:
@@ -294,11 +354,12 @@ class ApplicationUiAdapter:
         self._controller.retry(self._recovery.materialize(candidate))
 
     def diagnose(self, source):
-        if self.snapshot.has_active_work or not self.snapshot.worker_complete:
-            raise RuntimeError("Espere a que termine la sesión actual.")
-        if source == "devices":
-            return self._diagnostics.devices()
-        return self._diagnostics.test_signal(source)
+        with self._root_work():
+            if self.snapshot.has_active_work or not self.snapshot.worker_complete:
+                raise RuntimeError("Espere a que termine la sesión actual.")
+            if source == "devices":
+                return self._diagnostics.devices()
+            return self._diagnostics.test_signal(source)
 
 
 __all__ = [

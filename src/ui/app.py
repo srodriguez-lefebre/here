@@ -263,12 +263,13 @@ def create_desktop(
     *,
     output_dir: Path,
     settings: QSettings | None = None,
+    active_root: Path | None = None,
 ) -> HereDesktop:
     """Compose a real application controller with the visual adapter."""
 
     return HereDesktop(
         application,
-        ApplicationUiAdapter(controller, output_dir),
+        ApplicationUiAdapter(controller, output_dir, active_root=active_root),
         settings=settings,
     )
 
