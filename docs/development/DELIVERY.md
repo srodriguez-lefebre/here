@@ -2869,3 +2869,21 @@ compatibility regression. The automated cybersecurity filter interrupted
 the chat while the compatibility correction was under way. The branch
 and partial local edit are retained. Audio verification and the M5 B
 claims handoff remain open.
+
+## 2026-11-30 — M4 A local evidence through T2 and T3 RED
+
+Partial level 2. Independent static review approved T1 at
+`429c88be3c34741873505a1a9f3dbd4c31189458` and T2 at
+`a06ce017d9c584559b78e0bf1e935581424c7ad8`. The exact Windows foci
+passed 311 and 68 cases respectively. The T1 full run failed. Its
+four deadline cases passed targeted replay at the original thresholds.
+The initial exact T2 full run was interrupted, and its replacement
+`t2-full-resumed-02` was awaiting an exit receipt and JUnit at this
+checkpoint. T3 has a causal RED on
+`072fbda4aec4750687689320b92eff153fc3acf2`, with the R19 smoke skipped.
+[Acceptance runs and receipts](ACCEPTANCE.md#checkpoint-local-de-m4-a--2026-11-30)
+
+Group implementation at level 1 awaits a green full suite on the
+integrated source. T3 synthetic verification, integrated review,
+exact-head Windows CI and guarded merge remain pending. Level 3 awaits
+the real provider smoke. Ruling 5 leaves the two-hour run omitted.
