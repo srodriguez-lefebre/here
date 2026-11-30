@@ -6,21 +6,23 @@ from importlib.metadata import version
 from pathlib import Path
 from zipfile import ZipFile
 
-from fixtures.m5_settings_cases import DIAGNOSTICS_DEVICE_NAME, REDACTION_CANARIES
+from fixtures.m5_settings_cases import (
+    DIAGNOSTICS_DEVICE_NAME,
+    REDACTION_CANARIES,
+    SAFE_AGGREGATE_METRICS,
+)
+from loguru import logger
 
 
 def test_diagnostic_preview_matches_explicit_zip_and_excludes_private_data(
     tmp_path: Path, monkeypatch
 ):
     from here.application.diagnostics_export import DiagnosticsExport
-    from here.logging_setup import redact
+    from here.logging_setup import configure_logging
 
     root = tmp_path / "Biblioteca sintética"
     logs = root / "logs"
     logs.mkdir(parents=True)
-    safe_log_marker = "diagnostic-operation-finished"
-    safe_error = redact(RuntimeError(REDACTION_CANARIES["question"]))
-    (logs / "here.log").write_text(f"{safe_log_marker}\n{safe_error}\n", encoding="utf-8")
 
     dotenv = root / ".env"
     dotenv.write_text(f"OPENAI_API_KEY={REDACTION_CANARIES['credential']}\n", encoding="utf-8")
@@ -41,6 +43,21 @@ def test_diagnostic_preview_matches_explicit_zip_and_excludes_private_data(
     unrelated = "synthetic-unrelated-log-directory-file"
     (logs / "notes.txt").write_text(unrelated, encoding="utf-8")
 
+    operation_id = "a6032990-452a-460b-af95-ca77a1294d5b"
+    raw_message = "synthetic private free-form message from diagnostics"
+    monkeypatch.setattr(logger, "_core", type(logger._core)())
+    try:
+        configure_logging(root)
+        logger.bind(
+            stage="diagnostics_export", operation_id=operation_id, **SAFE_AGGREGATE_METRICS
+        ).info(raw_message)
+        logger.complete()
+    finally:
+        logger.remove()
+
+    historical_message = "synthetic private message from a pre-redaction log"
+    (logs / "here.2026-11-29_10-00-00_000000.log").write_text(historical_message, encoding="utf-8")
+
     destination = tmp_path / "diagnostics.zip"
     export = DiagnosticsExport(root, device_names=(DIAGNOSTICS_DEVICE_NAME,))
     preview = export.describe()
@@ -56,10 +73,14 @@ def test_diagnostic_preview_matches_explicit_zip_and_excludes_private_data(
         assert {"here.log"}.issubset(names)
         assert {".env", "notes.txt", "transcript.txt"}.isdisjoint(names)
         log_text = archive.read(members[names.index("here.log")]).decode("utf-8")
-        assert safe_log_marker in log_text
+        assert operation_id in log_text
+        assert "diagnostics_export" in log_text
+        all_text = "\n".join(archive.read(name).decode("utf-8") for name in members)
         metadata = "\n".join(
             archive.read(name).decode("utf-8") for name in members if Path(name).name != "here.log"
         )
+    assert raw_message not in all_text
+    assert historical_message not in all_text
     for canary in REDACTION_CANARIES.values():
         assert canary not in log_text
     # Accept ordinary UTF-8 text or JSON escaping without fixing member filenames.

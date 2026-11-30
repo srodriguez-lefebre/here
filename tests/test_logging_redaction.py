@@ -7,12 +7,18 @@ from fixtures.m5_settings_cases import REDACTION_CANARIES, SAFE_AGGREGATE_METRIC
 from loguru import logger
 
 MIB = 1024 * 1024
+PRIVATE_PATH = "synthetic/private/session.wav"
+RAW_MESSAGE = "synthetic unstructured log text for the private transcript"
+
+
+def _operation_id(index: int) -> str:
+    return f"82c0264a-7c26-4458-a31d-{index:012x}"
 
 
 def _sensitive_error() -> RuntimeError:
     try:
         try:
-            raise OSError(REDACTION_CANARIES["credential"], "synthetic/private/session.wav")
+            raise OSError(REDACTION_CANARIES["credential"], PRIVATE_PATH)
         except OSError:
             raise ValueError(REDACTION_CANARIES["transcript"])
     except ValueError as cause:
@@ -28,8 +34,8 @@ def test_redact_excludes_nested_exception_messages_and_paths():
     redacted = redact(_sensitive_error())
 
     assert isinstance(redacted, str)
-    assert redacted.strip()
-    for secret in (*REDACTION_CANARIES.values(), "synthetic/private/session.wav"):
+    assert "RuntimeError" in redacted
+    for secret in (*REDACTION_CANARIES.values(), PRIVATE_PATH):
         assert secret not in redacted
 
 
@@ -51,50 +57,68 @@ def test_log_configuration_filters_errors_and_reuses_sink_across_roots(
 
     first = tmp_path / "first"
     second = tmp_path / "second"
+    capture, failed, search, debug, suppressed_info = map(_operation_id, range(1, 6))
     configure_logging(first)
     configure_logging(first)
-    isolated_logger.debug("suppressed-debug-marker")
-    isolated_logger.bind(**REDACTION_CANARIES, **SAFE_AGGREGATE_METRICS).info(
-        "first-root-info-marker"
-    )
+    isolated_logger.bind(stage="capture", operation_id=debug).debug(RAW_MESSAGE)
+    isolated_logger.bind(
+        stage="capture",
+        operation_id=capture,
+        **SAFE_AGGREGATE_METRICS,
+        **REDACTION_CANARIES,
+    ).info(REDACTION_CANARIES["title"])
     try:
         raise _sensitive_error()
     except RuntimeError:
-        isolated_logger.exception("nested-error-marker")
+        isolated_logger.bind(stage="capture", operation_id=failed).exception(RAW_MESSAGE)
 
     configure_logging(second, level="WARNING")
     configure_logging(second, level="WARNING")
-    isolated_logger.info("suppressed-info-marker")
-    isolated_logger.warning("second-root-warning-marker")
+    isolated_logger.bind(stage="search", operation_id=suppressed_info).info(RAW_MESSAGE)
+    isolated_logger.bind(stage="search", operation_id=search).warning(
+        REDACTION_CANARIES["credential"]
+    )
     isolated_logger.complete()
 
     old_log = (first / "logs" / "here.log").read_text(encoding="utf-8")
     new_log = (second / "logs" / "here.log").read_text(encoding="utf-8")
-    assert old_log.count("first-root-info-marker") == 1
-    assert old_log.count("nested-error-marker") == 1
-    assert new_log.count("second-root-warning-marker") == 1
-    assert "second-root-warning-marker" not in old_log
-    assert "first-root-info-marker" not in new_log
-    assert "suppressed-debug-marker" not in old_log
-    assert "suppressed-info-marker" not in new_log
-    for secret in (*REDACTION_CANARIES.values(), "synthetic/private/session.wav"):
+    assert old_log.count(capture) == old_log.count(failed) == 1
+    assert "capture" in old_log
+    assert "RuntimeError" in old_log
+    assert new_log.count(search) == 1
+    assert "search" in new_log
+    assert search not in old_log
+    assert capture not in new_log and failed not in new_log
+    assert debug not in old_log
+    assert suppressed_info not in new_log
+    for secret in (*REDACTION_CANARIES.values(), PRIVATE_PATH, RAW_MESSAGE):
         assert secret not in old_log
         assert secret not in new_log
 
 
-def test_log_rotation_keeps_three_files_of_at_most_ten_mib(tmp_path: Path, isolated_logger):
-    from here.logging_setup import configure_logging
+def test_log_rotation_keeps_three_files_with_the_size_limit(
+    tmp_path: Path, isolated_logger, monkeypatch
+):
+    from here import logging_setup
 
-    configure_logging(tmp_path)
-    # Ordinary synthetic messages cross more than three rotations without sleep.
-    chunk = "a" * MIB
-    for index in range(36):
-        isolated_logger.info("rotation-marker-{:02d} {}", index, chunk)
+    assert logging_setup.MAX_LOG_BYTES == 10 * MIB
+    limit = 512
+    monkeypatch.setattr(logging_setup, "MAX_LOG_BYTES", limit)
+    logging_setup.configure_logging(tmp_path)
+    for index in range(80):
+        isolated_logger.bind(
+            stage="capture",
+            operation_id=_operation_id(index),
+            **SAFE_AGGREGATE_METRICS,
+        ).info(RAW_MESSAGE)
     isolated_logger.complete()
 
     files = sorted(path for path in (tmp_path / "logs").iterdir() if path.is_file())
     assert len(files) == 3
-    assert all(0 < path.stat().st_size <= 10 * MIB for path in files)
+    assert all(0 < path.stat().st_size <= limit for path in files)
     active_log = (tmp_path / "logs" / "here.log").read_text(encoding="utf-8")
-    assert "rotation-marker-35" in active_log
-    assert all("rotation-marker-00" not in path.read_text(encoding="utf-8") for path in files)
+    assert _operation_id(79) in active_log
+    for path in files:
+        content = path.read_text(encoding="utf-8")
+        assert _operation_id(0) not in content
+        assert RAW_MESSAGE not in content
