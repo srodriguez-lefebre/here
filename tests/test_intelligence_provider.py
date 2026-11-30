@@ -507,3 +507,93 @@ def test_provider_extracts_literal_fields_from_only_the_selected_meeting(
     assert meeting_id in wire
     assert unused_meeting_id not in wire
     assert "UNSELECTED_SENTINEL" not in wire
+
+
+@pytest.mark.parametrize(
+    ("change_at", "cancel_on_change", "expected_sends", "expected_reads"),
+    [
+        pytest.param("progress", False, 0, 2, id="stale-before-first-send"),
+        pytest.param("rejected_reply", False, 1, 3, id="stale-before-repair"),
+        pytest.param("rejected_reply", True, 1, 2, id="cancelled-with-stale-evidence"),
+        pytest.param(None, False, 2, 4, id="unchanged-repair-and-publication"),
+    ],
+)
+def test_real_r50_checks_evidence_before_each_provider_send(
+    tmp_path, provider_harness, change_at, cancel_on_change, expected_sends, expected_reads,
+):
+    root = tmp_path / "library"
+    source = "The meeting confirmed assembly. SYNTHETIC_PROTECTED_SOURCE"
+    library, repo = _open_catalog(root)
+    with closing(library):
+        meeting_id, revision_id, (segment_id,) = _publish(repo, 1, texts=(source,))
+        excluded_id, _, _ = _publish(repo, 2, texts=("UNSELECTED_ASSEMBLY_SENTINEL",))
+
+    factory = _Factory(root)
+    search = SearchService(factory)
+    snapshot = Retriever(search).retrieve(
+        models.QuestionRequest(QUESTION, meeting_ids=(meeting_id,), mode="provider")
+    ).snapshot
+    assert tuple(block.segment_id for block in snapshot.blocks) == (segment_id,)
+    assert all(connection.closed for connection in factory.connections)
+    factory.connections.clear()
+
+    accepted = {
+        "claims": [{
+            "kind": "fact",
+            "text": "Assembly was confirmed.",
+            "evidence_ids": ["E1"],
+            "quotes": ["The meeting confirmed assembly."],
+            "uncertainty": False,
+        }],
+        "extractions": [],
+    }
+    views_at_send = []
+
+    def reply(search, cancellation, request_no):
+        assert all(connection.closed for connection in factory.connections)
+        views_at_send.append(len(factory.connections))
+        if request_no == 1 and change_at != "progress":
+            if change_at == "rejected_reply":
+                _record(root, meeting_id, phase="pending")
+                if cancel_on_change:
+                    cancellation.set()
+            return REJECTED_RESPONSES["unknown_evidence_id"]
+        return accepted
+
+    def progress(coverage):
+        assert coverage == models.Coverage(segments=1, meetings=1)
+        assert all(connection.closed for connection in factory.connections)
+        if change_at == "progress":
+            _record(root, meeting_id, phase="pending")
+
+    service, question, cancel, _, requests, clients = provider_harness(
+        snapshot, reply, search=search,
+    )
+    with clients:
+        if cancel_on_change or change_at is None:
+            answer = service.ask(question, cancel, progress=progress)
+            if cancel_on_change:
+                assert answer.status == "cancelled"
+                assert not answer.claims
+            else:
+                claim, = answer.claims
+                citation, = claim.citations
+                assert (citation.meeting_id, citation.revision_id, citation.segment_id) == (
+                    meeting_id, revision_id, segment_id,
+                )
+        else:
+            with pytest.raises(models.VerificationFailed) as failure:
+                service.ask(question, cancel, progress=progress)
+            for protected in (source, meeting_id, revision_id, segment_id):
+                assert protected not in str(failure.value)
+
+    assert len(requests) == expected_sends
+    assert views_at_send == list(range(2, 2 + expected_sends))
+    assert len(factory.connections) == expected_reads
+    assert all(connection.closed for connection in factory.connections)
+    for body in requests:
+        wire = json.dumps(body, ensure_ascii=False)
+        for protected in (source, meeting_id, revision_id, segment_id):
+            assert protected in wire
+        assert excluded_id not in wire
+        assert "UNSELECTED_ASSEMBLY_SENTINEL" not in wire
