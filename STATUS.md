@@ -58,9 +58,14 @@ persistencia ni caché. El ruling 83 exige que un acierto de caché coincida
 con los bloques admitidos, su orden y la cobertura. El caso sintético de
 hashes iguales e identidades distintas quedó en `0ce18f0`.
 M4 B arrancó en `codex/m4-product` sobre `298cc4b`, con fixtures ya
-transferidos en `7701250`. T4 tiene la migración y la ventana Windows.
-T5 prepara sus RED en archivos separados. M5 A prepara solo el ajuste
-del PLAN en `codex/m5-settings-contract-prep` mientras M4 B avanza.
+transferidos en `7701250`. El foco base pasó 30 casos y omitió uno.
+Nivel 2 RED en Windows: T4 registró 11 fallos esperados sobre `a6d23eb`,
+CLI T5 11 sobre `764a77f` y Qt T5 10 sobre `f6cbf36`. T4 tiene la
+migración y la ventana Windows. El GREEN T4 se escribe en otro worktree.
+Los recibos están en `m4-product-20261130` bajo la carpeta de evidencia.
+M5 A prepara solo el ajuste del PLAN. Por ruling 86, el usuario eligió
+mantener `%LOCALAPPDATA%\here\settings.json` fijo al mover la biblioteca.
+Sus fixtures sintéticos quedaron en `62a3742`.
 
 ## Pausa solicitada — 2026-11-30, 11:52 Montevideo
 
@@ -220,13 +225,15 @@ suites sensibles. Migraciones, `pyproject.toml` y versiones van en serie.
 | M4 A, verificación RED de extracción | `codex/m4-extraction-review-red-integration`, `m4-extraction-review-red-integration/here` | Chat M4 A, `550d219`, cuatro fallos causales y tres controles verdes |
 | M4 A, GREEN de extracción | `codex/m4-local-due-review-green`, `m4-local-due-review-green/here`; `codex/m4-extraction-field-review-green`, `m4-extraction-field-review-green/here` | `m4_local_due_green_sol` y `m4_provider_field_green_sol`, `c2b5ff8` y `e11467a` |
 | M4 A, candidato para el PR | `codex/m4-a-pr-assembly`, `m4-a-pr-assembly/here` | Orquestador, fuente `81846b4`, head revisado y publicado `c4ce3b2` |
-| M4, anotaciones de merges | `codex/m4-hosted-merge-ledger`, `m4-hosted-merge-ledger/here` | `m4_grounded_checkpoint_docs_sol`, #32/#33 y R85 asentados en `d3ec05e` |
+| M4, anotaciones de merges | `codex/m4-hosted-merge-ledger`, `m4-hosted-merge-ledger/here` | `m4_grounded_checkpoint_docs_sol`, #32/#33 y R85/R86 hasta `5269ac9` |
 | M4 A, fixtures | `codex/m4-grounded-fixture`, `m4-grounded-fixture/here`; `codex/m4-grounded-verifier-fixtures`, `m4-grounded-verifier-fixtures/here` | `dc5e0e3` y `38bdd2e`. El chat transfirió `tests/grounded_fixtures.py` para T1. Transferir el blob final de verificador una sola vez para T3 |
 | M4 B, preparación documental | `codex/m4-product-contract-prep`, `m4-product-contract-prep/here` | `m4_answer_fixtures_sol`, `ad71d08` revisado. Handoff T1/T2 provisional, espera A exacto |
 | M4 B, contrato T3 | `codex/m4-product-contract-t3-prep`, `86e3/here` | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc`, GPT-6.2 Sol. #33 `cdeac7e`, revisión `m4_product_contract_review_sol`, merge `298cc4b` |
-| M4 B, grupo | `codex/m4-product`, `m4-product-group/here` | Mismo chat, T4/T5, `7701250` sobre `298cc4b`, ventana Windows asignada |
+| M4 B, grupo | `codex/m4-product`, `m4-product-group/here` | Mismo chat, base `7701250` sobre `298cc4b`, RED integrados hasta `f6cbf36`, ventana Windows |
+| M4 B, roles RED y GREEN | `codex/m4-product-t4-red`, `m4-product-t4-red/here`; `codex/m4-product-t4-green`, `m4-product-t4-green/here`; `codex/m4-product-t5-red`, `m4-product-t5-red/here` | Chat M4 B, RED T4 `a6d23eb`, RED T5 `c3a8132`, GREEN T4 en curso |
 | M4 B, fixture de equivalencia de caché | `codex/m4-product-cache-fixture`, `m4-product-cache-fixture/here` | `m4_cache_fixture_sol`, `0ce18f0` sobre `9d74e39`, verificación estática |
 | M5 A, preparación del contrato | `codex/m5-settings-contract-prep`, `m5-settings-contract-prep/here` | Chat `01a1af04-e779-7363-be61-c840651b0b18`, GPT-6.2 Sol, base `298cc4b` |
+| M5 A, fixtures de ajustes | `codex/m5-settings-fixtures`, `m5-settings-fixtures/here` | `m4_cache_fixture_sol`, `62a3742`, datos sintéticos y verificación estática |
 | M5 B, core y adaptadores | `codex/m5-portability-adapter-integration`, `m5-portability-adapter-integration/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, GPT-6.2 Sol, checkpoint `5f6324f` |
 | M5 B, mapa de traslado | `codex/m5-b-post-m3-prep`, `m5-b-post-m3-prep/here` | Mismo chat, `c643b1e`, cruces R50 y claims |
 | M5 B, traslado sobre 0.4.0 | `codex/m5-b-post-m3-integration`, `m5-b-post-m3-integration/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, R50 `baf2000` y reproducción `750e7bb` integrados |
