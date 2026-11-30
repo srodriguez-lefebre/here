@@ -41,6 +41,7 @@ _T = TypeVar("_T")
 _LOCAL_PROMPT_VERSION = "local-evidence-1"
 _LOCAL_SCHEMA_VERSION = "local-answer-1"
 _EXTRACTION_PROMPT = "Extract the requested items from this meeting."
+_NATIVE_GENERATE = OpenAIProvider.generate
 
 
 @dataclass(frozen=True, slots=True)
@@ -221,6 +222,7 @@ class IntelligenceService:
         cancelled = _Execution(_cancelled(request), prepared)
         provider, grounded = prepared.provider, prepared.grounded
         assert provider is not None and grounded is not None
+        generate = provider.generate
         kinds = request.kinds if isinstance(request, ExtractionRequest) else None
         checked: Verified | Rejected
         for attempt in range(2):
@@ -231,13 +233,13 @@ class IntelligenceService:
                 if (
                     prepared.capture_usage
                     and isinstance(provider, OpenAIProvider)
-                    and type(provider).generate is OpenAIProvider.generate
+                    and getattr(generate, "__func__", None) is _NATIVE_GENERATE
                 ):
                     result, usage = provider._generate_with_usage(
                         grounded, cancellation, model=prepared.model
                     )
                 else:
-                    result = provider.generate(grounded, cancellation)
+                    result = generate(grounded, cancellation)
             except CancelledError:
                 return cancelled
             except VerificationFailed:

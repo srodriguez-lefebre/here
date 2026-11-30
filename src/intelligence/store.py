@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
-from threading import Event
+from threading import Event, Lock
 from uuid import uuid4
 
 from here.intelligence.models import (
@@ -53,6 +53,32 @@ class ProductResult:
     historical: bool = False
     source_meeting_ids: tuple[str, ...] = ()
     request: QuestionRequest | ExtractionRequest | None = None
+
+
+class ProductCancellation(Event):
+    """One request's cancellation and durable commit decision."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._decision = Lock()
+        self._commit_claimed = False
+
+    def request_cancel(self) -> bool:
+        with self._decision:
+            if self._commit_claimed:
+                return False
+            super().set()
+            return True
+
+    def set(self) -> None:
+        self.request_cancel()
+
+    def _claim_commit(self) -> bool:
+        with self._decision:
+            if self.is_set():
+                return False
+            self._commit_claimed = True
+            return True
 
 
 class _PublicationCancelled(Exception):
@@ -278,8 +304,13 @@ class AnswerStore:
         )
         answer_id = str(uuid4())
 
-        def check_cancellation() -> None:
-            if cancellation.is_set():
+        def claim_commit() -> None:
+            accepted = (
+                cancellation._claim_commit()
+                if isinstance(cancellation, ProductCancellation)
+                else not cancellation.is_set()
+            )
+            if not accepted:
                 raise _PublicationCancelled
 
         try:
@@ -290,11 +321,12 @@ class AnswerStore:
                     )
                 except LibraryError:
                     current = False
-                check_cancellation()
+                if cancellation.is_set():
+                    raise _PublicationCancelled
                 if not current:
                     return _stale(request)
                 self._insert(repo, execution, answer_id, key, inventory)
-                repo._guard_commit(check_cancellation)
+                repo._guard_commit(claim_commit)
         except _PublicationCancelled:
             return ProductResult(_cancelled(request))
         except LibraryError:
