@@ -92,6 +92,8 @@ class Preferences(BaseModel):
         ):
             raise ValueError("Library move receipts do not form a chain.")
         roots = (moves[0].source, *(move.destination for move in moves))
+        if self.data_dir != moves[-1].destination.path:
+            raise ValueError("The library selection does not match the latest verified move.")
         if (
             any(
                 not root.path.is_absolute() or ".." in root.path.parts or "\0" in str(root.path)
