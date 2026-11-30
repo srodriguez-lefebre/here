@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 from threading import Event
-from typing import Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from here.application import (
     ApplicationController,
@@ -45,6 +45,9 @@ from here.memory.models import (
 )
 from here.memory.search import SearchService
 from here.memory.service import MemoryService
+
+if TYPE_CHECKING:
+    from here.intelligence.store import ProductPresentation
 
 
 class _MemoryBackend(Protocol):
@@ -203,6 +206,9 @@ class ApplicationUiAdapter:
             return cancellation.request_cancel()
         cancellation.set()
         return True
+
+    def present_intelligence(self, result: ProductResult) -> ProductPresentation | None:
+        return self._intelligence_backend().present(result)
 
     def get_answer(self, answer_id: str) -> ProductResult | None:
         return self._intelligence_backend().get_answer(answer_id)

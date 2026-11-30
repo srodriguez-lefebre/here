@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from queue import Empty, SimpleQueue
 from threading import Event
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from here.intelligence.models import (
     Claim,
@@ -38,6 +38,9 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+if TYPE_CHECKING:
+    from here.intelligence.store import ProductPresentation
 
 _Request = QuestionRequest | ExtractionRequest
 _Progress = Callable[[Coverage], None]
@@ -75,7 +78,7 @@ class _Pending:
     request: _Request | None
     cancellation: Event
     progress: SimpleQueue[Coverage]
-    answer_id: str | None = None
+    refresh_before_render: bool = False
 
 
 def _label(text: str = "") -> QLabel:
@@ -115,7 +118,10 @@ def _request_mentions(request: _Request, meeting_id: str) -> bool:
 
 def _prepare_presentation(
     controller: _Controller, result: ProductResult, cancellation: Event
-) -> _Presentation:
+) -> _Presentation | ProductPresentation | None:
+    present = getattr(controller, "present_intelligence", None)
+    if callable(present):
+        return present(result)
     targets: dict[Citation, CitationTarget] = {}
     if result.answer.status == "ok":
         for item in (*result.answer.claims, *result.answer.extractions):
@@ -273,37 +279,42 @@ class _GroundedView(QWidget):
 
     def refresh_result(self) -> None:
         """Revalidate the displayed saved answer after a library change."""
-        answer_id = self._answer_id
         if self._pending is not None:
-            answer_id = self._pending.answer_id
-        if answer_id is not None:
-            self._load_answer(answer_id)
+            self._pending.refresh_before_render = True
+        elif self._answer_id is not None:
+            self._load_answer(self._answer_id)
 
     def _load_answer(self, answer_id: str) -> None:
         load = getattr(self._controller, "get_answer", None)
         if callable(load):
-            self._start(None, lambda _: load(answer_id), answer_id=answer_id)
+            self._start(None, lambda _: load(answer_id))
 
     def _start(
         self,
         request: _Request | None,
         execute: Callable[[_Pending], ProductResult | None],
-        *,
-        answer_id: str | None = None,
     ) -> None:
         self.invalidate()
         self._status.setText("Consultando evidencia…")
-        pending = _Pending(request, self._cancellation_factory(), SimpleQueue(), answer_id)
+        pending = _Pending(request, self._cancellation_factory(), SimpleQueue())
+        self._submit_pending(pending, execute)
+
+    def _submit_pending(
+        self, pending: _Pending, execute: Callable[[_Pending], ProductResult | None]
+    ) -> None:
         controller = self._controller
 
-        def work() -> _Presentation | None:
+        def work() -> _Presentation | ProductPresentation | None:
             result = execute(pending)
-            if result is None:
+            if result is None or pending.cancellation.is_set():
                 return None
             return _prepare_presentation(controller, result, pending.cancellation)
 
         request_id = self._jobs.submit("intelligence", work)
         if request_id is None:
+            self._request_id = None
+            self._pending = None
+            self._set_busy(False)
             self._status.setText("La consulta no se pudo iniciar.")
             return
         self._request_id = request_id
@@ -342,11 +353,19 @@ class _GroundedView(QWidget):
         self,
         request_id: int,
         _kind: str,
-        presentation: _Presentation | None,
+        presentation: _Presentation | ProductPresentation | None,
         error: Exception | None,
     ) -> None:
         pending = self._pending
         if request_id != self._request_id or pending is None:
+            return
+        if (
+            error is None
+            and presentation is not None
+            and not pending.cancellation.is_set()
+            and pending.refresh_before_render
+            and self._refresh_pending_result(pending, presentation.result)
+        ):
             return
         self._request_id = None
         self._pending = None
@@ -359,6 +378,22 @@ class _GroundedView(QWidget):
             self._status.setText("La respuesta guardada ya no está disponible.")
         else:
             self._render(presentation, pending.request)
+
+    def _refresh_pending_result(self, pending: _Pending, result: ProductResult) -> bool:
+        answer_id = result.answer_id
+        load = getattr(self._controller, "get_answer", None)
+        if result.answer.status != "ok" or answer_id is None or not callable(load):
+            return False
+
+        def reload(_: _Pending) -> ProductResult | None:
+            refreshed = load(answer_id)
+            if refreshed is not None and result.cached and not refreshed.historical:
+                return replace(refreshed, cached=True)
+            return refreshed
+
+        pending.refresh_before_render = False
+        self._submit_pending(pending, reload)
+        return True
 
     def _show_error(self, error: Exception) -> None:
         if isinstance(error, (ProviderUnavailable, VerificationFailed)):
@@ -381,7 +416,9 @@ class _GroundedView(QWidget):
         if self._regenerate is not None:
             self._run(self._regenerate)
 
-    def _render(self, presentation: _Presentation, request: _Request | None) -> None:
+    def _render(
+        self, presentation: _Presentation | ProductPresentation, request: _Request | None
+    ) -> None:
         result = presentation.result
         answer = result.answer
         if answer.status == "cancelled":
@@ -430,6 +467,7 @@ class _GroundedView(QWidget):
                 button.clicked.connect(lambda checked=False, ref=citation: self._open_citation(ref))
                 layout.addWidget(button)
             self._cards.insertWidget(self._cards.count() - 1, card)
+            card.show()
 
     def invalidate(self) -> None:
         """Clear results and invalidate callbacks for the previous presentation."""
@@ -592,8 +630,11 @@ class IntelligenceView(_GroundedView):
                 self._load_answer(answer_id)
 
     def set_meetings(self, meeting_ids: tuple[str, ...]) -> None:
-        if meeting_ids != self._meeting_ids:
-            self._meeting_ids = meeting_ids
+        changed = meeting_ids != self._meeting_ids
+        self._meeting_ids = meeting_ids
+        if self._whole_library.isChecked():
+            self._whole_library.setChecked(False)
+        elif changed:
             self._scope_changed()
 
     @Slot()
