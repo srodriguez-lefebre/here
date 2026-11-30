@@ -238,7 +238,7 @@ def test_stored_root_is_selected_before_settings_composition(tmp_path, monkeypat
     monkeypatch.setattr(paths, "sys", SimpleNamespace(platform="win32", frozen=True))
     monkeypatch.delenv("HERE_DATA_DIR")
     anchor = tmp_path / "local-app-data" / "here" / "settings.json"
-    anchor.parent.mkdir()
+    anchor.parent.mkdir(parents=True)
     library = tmp_path / "stored library"
     anchor.write_text(json.dumps({"schema_version": 1, "data_dir": str(library)}))
     ini = tmp_path / "isolated.ini"
@@ -263,7 +263,7 @@ def test_invalid_fixed_settings_blocks_implicit_root(tmp_path, monkeypatch, payl
     monkeypatch.setattr(paths, "sys", SimpleNamespace(platform="win32", frozen=True))
     monkeypatch.delenv("HERE_DATA_DIR")
     anchor = tmp_path / "local-app-data" / "here" / "settings.json"
-    anchor.parent.mkdir()
+    anchor.parent.mkdir(parents=True)
     anchor.write_bytes(payload)
     before = set(anchor.parent.iterdir())
 
@@ -299,7 +299,7 @@ def test_relocated_library_uses_prior_implicit_dotenv(
     monkeypatch.delenv("HERE_ENV_FILE")
     monkeypatch.delenv("OPENAI_API_KEY")
     anchor = tmp_path / "local-app-data" / "here" / "settings.json"
-    anchor.parent.mkdir()
+    anchor.parent.mkdir(parents=True)
     (anchor.parent / ".env").write_text("OPENAI_API_KEY=synthetic-default\n")
     prior_source = tmp_path / prior_directory / ".env"
     prior_source.parent.mkdir()
