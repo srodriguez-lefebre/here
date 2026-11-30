@@ -8,6 +8,7 @@ import os
 import re
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from uuid import UUID
 
 from here.memory.artifacts import SESSION_ARTIFACT_NAMES, file_hash, managed_path
 from here.output.paths import (
@@ -74,6 +75,89 @@ class NativeCustody:
         if not isinstance(value, dict) or value.keys() != {"relative", "identity"}:
             raise ValueError("Invalid recording custody")
         return cls(_relative(value["relative"]), _identity(value["identity"]))
+
+
+_RETRY_STATE_ROLES = {"session.json", "chunks.json", "events.json", "errors.json"}
+
+
+@dataclass(frozen=True)
+class NativeRetry:
+    custody: NativeCustody
+    hashes: dict[str, str]
+
+    def preserved_roles(self, staged_hashes: dict[str, str]) -> tuple[str, ...]:
+        """Keep only inventoried survivors; a failed writer removes its segment document."""
+        return tuple(
+            name
+            for name in self.hashes
+            if name not in staged_hashes and name not in _RETRY_STATE_ROLES | {"segments.json"}
+        )
+
+    def accepts(self, hashes: dict[str, str]) -> bool:
+        if not all(map(_role, hashes)):
+            return False
+        old = {
+            name: digest for name, digest in self.hashes.items() if name not in _RETRY_STATE_ROLES
+        }
+        latest = {name: digest for name, digest in hashes.items() if name not in _RETRY_STATE_ROLES}
+        if "segments.json" not in latest:
+            old.pop("segments.json", None)
+        return old == latest
+
+
+@dataclass(frozen=True)
+class NativeRetrySeal:
+    custody: NativeCustody
+    revision: str
+    origin: str
+    status: str
+    previous: str
+    hashes: dict[str, str]
+
+    def document(self) -> dict[str, object]:
+        return {
+            "custody": self.custody.document(),
+            "revision": self.revision,
+            "origin": self.origin,
+            "status": self.status,
+            "previous": self.previous,
+            "hashes": self.hashes,
+        }
+
+    @classmethod
+    def read(cls, document: object) -> NativeRetrySeal:
+        if not isinstance(document, dict) or document.keys() != {
+            "custody",
+            "revision",
+            "origin",
+            "status",
+            "previous",
+            "hashes",
+        }:
+            raise ValueError("Invalid native retry seal")
+        custody = NativeCustody.read(document["custody"])
+        revision, origin, status = document["revision"], document["origin"], document["status"]
+        previous, hashes = document["previous"], document["hashes"]
+        if (
+            not isinstance(revision, str)
+            or str(UUID(revision)) != revision
+            or not isinstance(origin, str)
+            or not Path(origin).is_absolute()
+            or os.path.normcase(os.path.normpath(origin)) != origin
+            or status not in {"failed", "cancelled"}
+            or not isinstance(previous, str)
+            or re.fullmatch(r"[0-9a-f]{64}", previous) is None
+            or not isinstance(hashes, dict)
+            or "session.json" not in hashes
+            or any(
+                not _role(name)
+                or not isinstance(value, str)
+                or re.fullmatch(r"[0-9a-f]{64}", value) is None
+                for name, value in hashes.items()
+            )
+        ):
+            raise ValueError("Invalid native retry seal fields")
+        return cls(custody, revision, origin, status, previous, hashes)
 
 
 @dataclass(frozen=True)

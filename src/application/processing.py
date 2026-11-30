@@ -27,6 +27,7 @@ from here.memory.artifacts import (
     write_durable_json,
 )
 from here.memory.database import LibraryError
+from here.memory.native_originals import NativeRetry
 from here.memory.service import Conflict, IngestResult, MemoryService, OwnershipBusy
 from here.output.metadata import (
     CaptureSourceMetadata,
@@ -371,6 +372,7 @@ def _catalog_producer(
             self._retry_revision = None
             self._publication_id = None
             self._source_kind = "session"
+            self._native_retry = None
 
     return publish
 
@@ -401,6 +403,7 @@ class SessionProcessor:
         self._source_kind = "session"
         self._catalog_result: tuple[Path, str, IngestResult] | None = None
         self._defer_capture_publication = False
+        self._native_retry: NativeRetry | None = None
 
     @contextmanager
     def _capture_failure_publication(self) -> Iterator[None]:
@@ -428,6 +431,11 @@ class SessionProcessor:
             status_only = pending.intent == "status"
         if publication_id is None:
             raise ValueError("Final output has no publication operation")
+        hashes = publication_hashes(directory, metadata, staged_metadata=staged_metadata)
+        if status_only and revision_of is not None and metadata.meeting_id is not None:
+            hashes = self._seal_native_retry(
+                staged_metadata, metadata, publication_id, revision_of, hashes
+            )
         self._write_publication_intent(
             directory,
             metadata.meeting_id,
@@ -435,8 +443,60 @@ class SessionProcessor:
             publication_id,
             source_kind,
             status_only=status_only,
-            hashes=publication_hashes(directory, metadata, staged_metadata=staged_metadata),
+            hashes=hashes,
         )
+
+    def _prepare_native_retry(self, directory: Path) -> None:
+        if self._retry_meeting_id is None or self._retry_revision is None:
+            return
+        from here.application.migration import native_retry_custody
+
+        memory = self._memory_service()
+        try:
+            self._native_retry = memory._prepare_native_retry(
+                directory,
+                self._retry_meeting_id,
+                self._retry_revision,
+                native_retry_custody(memory, self._retry_meeting_id),
+            )
+        except (LibraryError, OSError, ValueError):
+            # Compatibility retry remains available, but current bytes lack purge authority.
+            self._native_retry = None
+
+    def _seal_native_retry(
+        self,
+        staged: Path,
+        metadata: SessionMetadata,
+        publication_id: str,
+        revision: str,
+        hashes: dict[str, str],
+    ) -> dict[str, str]:
+        baseline = self._native_retry
+        if baseline is None or metadata.meeting_id is None:
+            return hashes
+        try:
+            retained = baseline.preserved_roles(hashes)
+            candidate = {
+                **hashes,
+                **{
+                    name: file_hash(session_artifact_path(staged.parent, name)) for name in retained
+                },
+            }
+        except (OSError, ValueError):
+            return hashes
+        if not baseline.accepts(candidate):
+            return hashes
+        if retained:
+            metadata.output_files.extend(retained)
+            write_artifact_text(staged, metadata.model_dump_json(indent=2))
+            hashes = publication_hashes(staged.parent, metadata, staged_metadata=staged)
+        try:
+            self._memory_service()._record_native_retry_seal(
+                baseline, publication_id, metadata.meeting_id, revision, metadata.status, hashes
+            )
+        except (LibraryError, OSError, ValueError):
+            logger.warning("Capture retry original custody could not be sealed")
+        return hashes
 
     def _remember_catalog_result(self, directory: Path, result: IngestResult) -> None:
         try:
@@ -584,6 +644,7 @@ class SessionProcessor:
             publication_id = self._publication_id or str(uuid4())
             source_kind = self._source_kind
             hashes = None
+            pending = None
             if marker.exists():
                 pending = read_pending_intent(session_dir, metadata.meeting_id)
                 validate_pending_evidence(session_dir, metadata, pending)
@@ -609,7 +670,10 @@ class SessionProcessor:
                 if revision_of is None:
                     raise ValueError("A state-only retry requires an expected active revision")
                 result = self._memory_service().finish_attempt(
-                    metadata.meeting_id, metadata.status, revision_of=revision_of
+                    metadata.meeting_id,
+                    metadata.status,
+                    revision_of=revision_of,
+                    native_result=(session_dir, pending) if pending is not None else None,
                 )
             else:
                 memory = self._memory_service()
@@ -1555,6 +1619,7 @@ class SessionProcessor:
             if selection is not None:
                 self._verify_retry_selection(session_dir, selection)
             self._replay_pending(session_dir)
+            self._prepare_native_retry(session_dir)
             self._materialize(RecordingSession(raw_sources), session_dir, output_name=audio_file)
             recovered_source = _validated_recovery_source(audio_path)
         source = RecordingSession(
@@ -1577,6 +1642,7 @@ class SessionProcessor:
             if selection is not None:
                 self._verify_retry_selection(session_dir, selection)
             self._replay_pending(session_dir)
+            self._prepare_native_retry(session_dir)
         self.publish_pending(
             source,
             session_dir,

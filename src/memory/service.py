@@ -23,6 +23,7 @@ from here.memory.artifacts import (
     file_hash,
     managed_path,
     normalized_origin,
+    publication_hashes,
     read_artifacts,
     read_meeting_snapshot,
     read_meeting_state,
@@ -61,7 +62,13 @@ from here.memory.models import (
     SuppressionSnapshot,
     TranscriptRevision,
 )
-from here.memory.native_originals import NativeCustody, NativeDeletion, inventory_fingerprint
+from here.memory.native_originals import (
+    NativeCustody,
+    NativeDeletion,
+    NativeRetry,
+    NativeRetrySeal,
+    inventory_fingerprint,
+)
 from here.memory.repository import MemoryRepository
 from here.output.metadata import SessionMetadata
 from here.output.ownership import FileLease, LeaseBusy
@@ -961,42 +968,234 @@ class MemoryService:
             if operation.phase != "complete":
                 continue
             _, proof, revision = self._publication_proof(repo, operation, payload, value)
-            if revision is None or proof.source_kind != "session":
+            if (
+                revision is None
+                or proof.source_kind != "session"
+                or Path(proof.origin_path).name != Path(origin).name
+            ):
                 continue
-            local = repo.get_ingest_source(origin, proof.origin_fingerprint)
             original = repo.get_ingest_source(proof.origin_path, proof.origin_fingerprint)
-            if any(
-                item is None or item.meeting_id != identity or item.revision_id != revision.id
-                for item in (local, original)
+            if (
+                original is None
+                or original.meeting_id != identity
+                or original.revision_id != revision.id
             ):
                 continue
             candidates.append((revision.revision_number, operation, proof, payload))
-        if not candidates:
-            raise ValueError("Original recording has no committed publication for this location")
-        _, operation, proof, payload = max(candidates, key=lambda candidate: candidate[0])
-        relative = f"meetings/{identity}/revisions/{proof.revision_id}"
-        if operation.destination_path != relative or not isinstance(payload.get("hashes"), dict):
-            raise ValueError("Original recording has an invalid publication inventory")
-        hashes = dict(payload["hashes"])
-        if verify_publication_files:
-            root = managed_path(self.data_dir, f"meetings/{identity}", directory=True)
-            directory = managed_path(self.data_dir, relative, directory=True)
-            registration = self._registered_publication(repo, identity, root, directory)
-            if (
-                registration is None
-                or registration[0] != hashes
-                or _delete_publication_plan(directory)["operation_id"] != operation.id
+        for _, operation, proof, payload in sorted(
+            candidates, key=lambda candidate: candidate[0], reverse=True
+        ):
+            relative = f"meetings/{identity}/revisions/{proof.revision_id}"
+            if operation.destination_path != relative or not isinstance(
+                payload.get("hashes"), dict
             ):
-                raise ValueError("Original recording publication has no matching registration")
-        for link in repo.get_revision_audio_assets(proof.revision_id):
-            asset = repo.get_audio_asset(link.asset_id)
-            if asset is None or asset.meeting_id != identity:
-                raise ValueError("Original recording has an invalid audio registration")
-            if hashes.setdefault(link.source_file, asset.sha256) != asset.sha256:
-                raise ValueError("Original recording audio differs from its catalog registration")
-        if inventory_fingerprint(hashes) != proof.origin_fingerprint:
-            raise ValueError("Original recording inventory differs from its committed publication")
+                raise ValueError("Original recording has an invalid publication inventory")
+            hashes = dict(payload["hashes"])
+            for link in repo.get_revision_audio_assets(proof.revision_id):
+                asset = repo.get_audio_asset(link.asset_id)
+                if asset is None or asset.meeting_id != identity:
+                    raise ValueError("Original recording has an invalid audio registration")
+                if hashes.setdefault(link.source_file, asset.sha256) != asset.sha256:
+                    raise ValueError(
+                        "Original recording audio differs from its catalog registration"
+                    )
+            if inventory_fingerprint(hashes) != proof.origin_fingerprint:
+                raise ValueError(
+                    "Original recording inventory differs from its committed publication"
+                )
+            latest = self._latest_native_retry(
+                repo, identity, proof.revision_id, custody, origin, hashes
+            )
+            local = repo.get_ingest_source(origin, inventory_fingerprint(latest))
+            if (
+                local is None
+                or local.meeting_id != identity
+                or local.revision_id != proof.revision_id
+            ):
+                continue
+            if verify_publication_files:
+                root = managed_path(self.data_dir, f"meetings/{identity}", directory=True)
+                directory = managed_path(self.data_dir, relative, directory=True)
+                registration = self._registered_publication(repo, identity, root, directory)
+                if (
+                    registration is None
+                    or registration[0] != payload["hashes"]
+                    or _delete_publication_plan(directory)["operation_id"] != operation.id
+                ):
+                    raise ValueError("Original recording publication has no matching registration")
+            return latest
+        raise ValueError("Original recording has no committed publication for this location")
+
+    @staticmethod
+    def _latest_native_retry(
+        repo: MemoryRepository,
+        meeting_id: str,
+        revision: str,
+        custody: NativeCustody,
+        origin: str,
+        hashes: dict[str, str],
+    ) -> dict[str, str]:
+        descendants: dict[str, list[NativeRetrySeal]] = {}
+        for row in repo.library.execute(
+            "SELECT payload_json FROM pending_operations "
+            "WHERE meeting_id=? AND kind='native_status' AND phase='complete'",
+            (meeting_id,),
+        ):
+            seal = NativeRetrySeal.read(json.loads(row[0]))
+            if seal.revision != revision or seal.custody.relative != custody.relative:
+                continue
+            if seal.origin == origin and seal.custody != custody:
+                raise ValueError("Native retry origin custody changed")
+            if Path(seal.origin).name != Path(origin).name:
+                continue
+            fingerprint = inventory_fingerprint(seal.hashes)
+            authored = repo.get_ingest_source(seal.origin, fingerprint)
+            if (
+                authored is not None
+                and authored.meeting_id == meeting_id
+                and authored.revision_id == revision
+            ):
+                descendants.setdefault(seal.previous, []).append(seal)
+
+        fingerprint = inventory_fingerprint(hashes)
+        seen = set()
+        while candidates := descendants.get(fingerprint):
+            if fingerprint in seen or len(candidates) != 1:
+                raise ValueError("Native retry publication lineage is ambiguous")
+            seal = candidates[0]
+            if not NativeRetry(custody, hashes).accepts(seal.hashes):
+                raise ValueError("Native retry publication changed immutable artifact roles")
+            seen.add(fingerprint)
+            hashes = seal.hashes
+            fingerprint = inventory_fingerprint(hashes)
         return hashes
+
+    def _prepare_native_retry(
+        self,
+        directory: Path,
+        meeting_id: str,
+        revision: str,
+        relocated: NativeCustody | None,
+    ) -> NativeRetry | None:
+        if (
+            meeting_id not in self._owners
+            or directory.absolute().parent != self.data_dir / "sessions"
+        ):
+            return None
+        with self._operation() as repo:
+            meeting = self._meeting(repo, meeting_id)
+            if meeting.active_revision_id != revision:
+                return None
+            scope = self._original_scope(repo, meeting_id, relocated)
+            if scope is None or scope.custody is None:
+                return None
+            custody = scope.custody
+            if custody.directory(self.data_dir) != directory.absolute():
+                return None
+            hashes = self._original_hashes(repo, meeting_id, custody)
+            NativeDeletion.measure(self.data_dir, custody, hashes)
+            return NativeRetry(custody, hashes)
+
+    def _record_native_retry_seal(
+        self,
+        baseline: NativeRetry,
+        publication_id: str,
+        meeting_id: str,
+        revision: str,
+        status: str,
+        hashes: dict[str, str],
+    ) -> None:
+        if meeting_id not in self._owners or not _is_uuid(publication_id):
+            raise ValueError("Native retry has no active producer lease")
+        directory = baseline.custody.directory(self.data_dir)
+        if _directory_identity(directory) != baseline.custody.identity or not baseline.accepts(
+            hashes
+        ):
+            raise ValueError(
+                "Native retry changed its original custody or protected artifact roles"
+            )
+        previous = inventory_fingerprint(baseline.hashes)
+        if previous == inventory_fingerprint(hashes):
+            return
+        seal = NativeRetrySeal(
+            baseline.custody, revision, normalized_origin(directory), status, previous, hashes
+        )
+        with self._operation() as repo:
+            meeting = self._meeting(repo, meeting_id)
+            if meeting.active_revision_id != revision:
+                raise Conflict("Native retry parent changed before sealing")
+            if self._original_hashes(repo, meeting_id, baseline.custody) != baseline.hashes:
+                raise Conflict("Native retry original inventory changed before sealing")
+            with repo.transaction():
+                repo.library.execute(
+                    "DELETE FROM pending_operations "
+                    "WHERE meeting_id=? AND kind='native_status_seal'",
+                    (meeting_id,),
+                )
+                repo.insert_pending_operation(
+                    PendingOperation(
+                        publication_id,
+                        "native_status_seal",
+                        "complete",
+                        meeting_id,
+                        payload_json=json.dumps(seal.document()),
+                    )
+                )
+
+    def _commit_native_retry(
+        self,
+        repo: MemoryRepository,
+        meeting_id: str,
+        revision: str,
+        status: str,
+        directory: Path,
+        pending: PendingIntent,
+    ) -> None:
+        if pending.publication_id is None or pending.hashes is None or pending.intent != "status":
+            return
+        if meeting_id not in self._owners:
+            recovery = self._recovery_publication_context.get()
+            if recovery is None or recovery.repo is not repo or recovery.directory != directory:
+                return
+        operation = repo.get_pending_operation(pending.publication_id)
+        if (
+            operation is None
+            or operation.kind not in {"native_status_seal", "native_status"}
+            or operation.phase != "complete"
+            or operation.meeting_id != meeting_id
+        ):
+            return
+        seal = NativeRetrySeal.read(json.loads(operation.payload_json))
+        if (
+            seal.revision != revision
+            or seal.status != status
+            or seal.custody.directory(self.data_dir) != directory
+            or seal.origin != normalized_origin(directory)
+            or _directory_identity(directory) != seal.custody.identity
+            or seal.hashes != dict(pending.hashes)
+        ):
+            raise Conflict("Native retry differs from its producer seal")
+        metadata = read_session_metadata(directory)
+        if (
+            metadata is None
+            or metadata.meeting_id != meeting_id
+            or metadata.status != status
+            or publication_hashes(directory, metadata) != seal.hashes
+        ):
+            raise Conflict("Native retry postimage differs from its producer seal")
+        fingerprint = inventory_fingerprint(seal.hashes)
+        existing = repo.get_ingest_source(seal.origin, fingerprint)
+        if existing is None:
+            repo.insert_ingest_source(
+                IngestSource(str(uuid4()), seal.origin, fingerprint, meeting_id, revision)
+            )
+        elif existing.meeting_id != meeting_id or existing.revision_id != revision:
+            raise Conflict("Native retry origin has conflicting publication lineage")
+        if operation.kind == "native_status_seal":
+            repo.library.execute(
+                "UPDATE pending_operations SET kind='native_status' WHERE id=?",
+                (operation.id,),
+            )
 
     def _native_deletion_marker(self, identity: str) -> Path:
         directory = managed_path(self.data_dir, ".native-deletions", directory=True)
@@ -3209,7 +3408,12 @@ class MemoryService:
             probe.close()
 
     def finish_attempt(
-        self, meeting_id: str | None, status: str, *, revision_of: str
+        self,
+        meeting_id: str | None,
+        status: str,
+        *,
+        revision_of: str,
+        native_result: tuple[Path, PendingIntent] | None = None,
     ) -> IngestResult:
         """A failed/cancelled retry changes state, never the completed evidence."""
         if status not in {"failed", "cancelled"}:
@@ -3233,6 +3437,11 @@ class MemoryService:
                 if meeting is None or meeting.active_revision_id != revision_of:
                     return IngestResult(
                         "rejected", meeting_id, ("Revision conflict: stale outcome",)
+                    )
+                if native_result is not None:
+                    directory, pending = native_result
+                    self._commit_native_retry(
+                        repo, meeting_id, revision_of, status, directory.absolute(), pending
                     )
                 self._change_status(repo, meeting_id, MeetingStatus(status))
                 operation = self._state_operation(repo, meeting_id)

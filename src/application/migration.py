@@ -154,6 +154,23 @@ def _move_custody(
     return NativeCustody(relative, destination_identity if destination else source_identity)
 
 
+def native_retry_custody(memory: MemoryService, identity: str) -> NativeCustody | None:
+    """Supply the current configured generation's verified native receipt to its producer."""
+    configuration = configuration_paths()
+    moves = configuration.preferences.retained_moves
+    if (
+        configuration.preferences_error is not None
+        or not moves
+        or configuration.data_dir != memory.data_dir
+        or moves[-1].destination.path != memory.data_dir
+        or _relocated_root(memory.data_dir) != moves[-1].destination
+    ):
+        return None
+    return _move_custody(
+        moves[-1], identity, destination=True, predecessor=moves[-2] if len(moves) > 1 else None
+    )
+
+
 def _check_open_root(library: LibraryConnection, expected: RelocatedRoot) -> None:
     main = next(row[2] for row in library.execute("PRAGMA database_list") if row[1] == "main")
     if (
