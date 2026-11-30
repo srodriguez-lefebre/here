@@ -1689,3 +1689,29 @@ y conservan `receipt.json`, `pytest.xml` y `pytest.log` en el directorio
 de recibos de M5 A. Quedan pendientes la integración en los puntos de
 entrada de CLI, Qt y portabilidad (M5 B) y el control que rechaza
 operaciones con una generación anterior.
+
+### Foco del grupo y primer arranque en Qt
+
+**Nivel 2, focos locales sintéticos.** `t1-settings-baseline-7f39c7e`
+pasó 137 pruebas en 62,82 s de pytest, con una omisión por falta de
+privilegios para crear enlaces simbólicos de directorio y salida 0.
+Corresponde al commit `7f39c7ebd75386414e372df0cb29d063a1509acd`,
+árbol `40421a51c085f4a1dd6a3da9b5d63ee0b04ac12d`. El alcance
+figura en `test-files.txt`. La suite completa, la integración
+del primer arranque en Qt y R88 quedan fuera de esa corrida.
+
+| Corrida | Resultado |
+| --- | --- |
+| `t1-qt-first-run-wiring-red-fbff35a` | Cinco fallos causales de integración y cuatro controles de widgets aprobados. |
+| `t1-qt-first-save-review-red-4a6e972` | Un fallo por conservar el color de acento anterior y nueve pases. |
+| `t1-qt-dismissal-red-e6c9762` | Intento histórico con un fallo, 11 pases y dos errores de desmontaje del arnés. |
+| `t1-qt-dismissal-causal-red-4fb7818` | Con el arnés corregido, dos fallos causales al cerrar el diálogo o pulsar Escape y 11 pases. |
+| `t1-qt-first-run-wiring-green-faaaeae` | 15 pases en 5,53 s de pytest, salida 0. Cerrar el diálogo o pulsar Escape guarda preferencias. El cierre de la aplicación y un fallo de escritura conservan la ausencia del archivo en los casos probados. |
+| `t1-r88-relocated-deletion-red-631bb28` | Tras un traslado real de una biblioteca sintética, dos fallos esperados por la ausencia de la integración de borrado en ambas raíces. El GREEN de R88 queda pendiente. |
+
+`m5_qt_wiring_reviewer_sol` aprobó la integración de primer arranque
+en el commit exacto `faaaeae5099b7a8cbb3cde0060bc2b0a383f180c`,
+árbol `2be22d7dc6b808b7b0cf9f8b45b8e7be46e60dad`. El foco de grupo
+conserva `exit.txt`, `tree.txt`, `test-files.txt`, `pytest.xml`
+y `pytest.log`. Las demás corridas conservan `receipt.json`,
+`pytest.xml` y `pytest.log` bajo el mismo directorio de recibos de M5 A.
