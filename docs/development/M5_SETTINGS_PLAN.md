@@ -1,116 +1,298 @@
-# M5 settings and runtime implementation plan
+# M5 settings and Windows runtime implementation plan
 
-> **For agentic workers:** read `CLAUDE.md` first. Task-by-task, red/green tests, self
-> review, then independent agent review. The author merges after Copilot review, CI and independent subagent review (rulings 16 and 17). Steps use checkbox
-> syntax. **Status: not in execution (ruling 15).** Start only on an explicit user
-> instruction after M4 closes.
+> **For agentic workers** — Use superpowers:subagent-driven-development or
+> superpowers:executing-plans once authorized. Read `CLAUDE.md` and the updated
+> `STATUS.md`. Use separate worktrees and authors for causal RED, GREEN,
+> independent review and evidence. Steps use checkboxes for tracking.
 
-**Goal:** Versioned non-secret settings, honest first run, redacted logs and
-diagnostics, safe data-root migration, and opt-in Windows integration (tray, single
-instance, capture lock, startup) without any resident default or network traffic.
-**Architecture:** A Qt-free settings service under `src/config/`; a capture lock in the
-application layer; Qt adapters for first run, settings page, tray and single instance;
-`loguru` sinks configured once in the entrypoints.
-**Tech Stack:** Python 3.13, Pydantic, PySide6 (QtWidgets, QtNetwork), `loguru`,
-`msvcrt`, `winreg`, pytest, pytest-qt; no new runtime dependency.
-**Spec:** `docs/development/M5_SETTINGS_SPEC.md`.
-**Plan (Spanish):** `docs/MILESTONE_5_PLAN.md`.
+**Status.** Pinned to `main` at `ad110ccf8424bce9fceca25b518ab3388c738999`,
+the 2026-11-30 merge of [PR #34](https://github.com/srodriguez-lefebre/here/pull/34)
+that closed M4. Its tree is identical to the independently reviewed
+`d852d967c1ea18a9f901751b55329181a2691b29`. Windows CI and the `0.5.0`
+package gates passed. See the [handoff evidence](../MILESTONE_5_PLAN.md#qué-dejan-m1-a-m4-y-qué-falta).
+Begin implementation after the M5 A documentation adjustment merges under
+R14. R20 replaced R15's historical implementation pause. Root owns the
+shared-file handoff and runtime lease.
+
+**Goal.** Versioned non-secret preferences, keyless first run, verified root
+cutover with rollback before activation, redacted diagnostics and opt-in
+Windows runtime integration.
+
+**Architecture.** Read R86's fixed per-user settings before choosing the
+library root and composing application services. Share one catalog owner and
+the actual sessions root across the
+controller, processor, recovery, search, playback, and the accepted M4 B
+intelligence boundary. Keep settings, migration and leases Qt-free. Use Qt for
+presentation, lifecycle and GUI instance restore, preserving the packaged entry
+dispatch and installer exclusion.
+
+**Tech stack.** CPython 3.13.15 managed by `uv`, Pydantic Settings, PySide6,
+Loguru, existing Windows file locks and `winreg`, pytest and pytest-qt.
+Existing dependencies suffice for this plan.
+
+**Spec.** [M5 settings and runtime](M5_SETTINGS_SPEC.md).
+**Milestone.** [Criteria 1–9 and 13](../MILESTONE_5_PLAN.md).
 
 ## Global constraints
 
-- Everything works with `OPENAI_API_KEY` unset; no code path copies a credential.
-- `src/config/`, `src/application/` and `src/memory/` never import Qt or Typer.
-- Tray, startup and residency are opt-in and default off; M1 close semantics are the
-  default and stay tested.
-- Deletion from settings calls M2's `delete_meeting`; no second deletion path.
-- Tests use temporary roots, synthetic `.env` files, fake registry roots (a test hive
-  under `HKCU\Software\here-test`) and never the real user data or `.env`.
-- Touched files leave ruff clean and formatted; no new mypy errors in them.
+- Read `%LOCALAPPDATA%\here\settings.json` at the fixed R86 location before
+  composing anything root-bound. A nonempty `HERE_DATA_DIR` retains its
+  runtime priority. Otherwise use a valid stored `data_dir` or its platform
+  default. An unreadable file stays byte-identical and reports a clear error.
+  Start root-dependent I/O only with a valid explicit override or authorized
+  root in that case. Preserve the split between the catalog root and
+  explicit session output overrides, the provider-operation snapshot, R80 local
+  defaults and explicit provider consent. Retain existing process and dotenv
+  precedence within the operation snapshot. Under R87, preserve the prior
+  effective implicit dotenv source, including the development repository
+  fallback, independently of the chosen library. Keep currently explicit
+  `HERE_ENV_FILE`, process-variable precedence and frozen behavior.
+  Keep the existing `HERE_SETTINGS_FILE` INI seam. Use R86's placement for
+  criterion 2. If the process override prevents the requested activation,
+  stop before copying or updating preferences. Keep explicit external
+  roots and destinations with their existing owners and retain the
+  managed source after activation. Reject writable roots at or inside the
+  installed application directory before staging, copying or activating.
+  Handle UNC and synchronized-location warnings separately. Drain conflicting
+  work cooperatively or report the move blocked. Keep rollback within the
+  pre-activation phase. The retained copy stays available only for purposes
+  authorized by the existing ownership rules and R88.
+- Keep the accepted R42/R50/R51/R52 owners and suppression, M3 SQLite v2
+  generation and Python fallback, and the M3 playback/delete acknowledgement.
+  A root change cannot invent ownership, run a second purge, or change a cache
+  or cursor contract. Preserve exact provider and cache semantics confirmed in
+  M4 B.
+- Use temporary roots and only synthetic dotenv values, with absence asserted
+  where appropriate, plus a test registry backend or isolated hive. No
+  production HKCU changes, user libraries, real provider calls or hardware
+  access in automatic checks. R19 is the separately authorized opt-in smoke,
+  with its own scope and evidence. No new dependency, SQLite schema
+  migration or version bump is part of this group at this handoff.
+- Changes to shared source wait for the explicit ownership handoff.
+  When T1 and T2 both list a file, finish T1 review and assert the clean T1
+  commit before handing the file to T2. Root is the sole integrator across
+  M5 A/B/C and allocates serial Windows execution. Negotiate any additional
+  shared file before a writer claims it.
+- Preserve normal wheel/frozen imports, `--smoke-check`, package inventory and
+  native fallback. Distinguish synthetic offscreen evidence, packaged evidence
+  and any clean-machine or hardware certification. Keep R5's two-hour
+  recording omission explicit.
 
-## Review focus
+## Merged M4 B handoff
 
-- Credential leakage into settings, `QSettings`, logs, diagnostics or exports.
-- `MigrateDataRoot` fault injection after partial copy and while work is active.
-- Second-instance race: two launches within the same second.
-- Capture lock held by a CLI process when the GUI starts recording, and vice versa.
-- Startup registry value with spaces in the executable path; dev build refusal.
-- Log redaction of exception messages that embed transcript or file paths.
+| Boundary | Required regression coverage at the M5 A handoff |
+| --- | --- |
+| Configuration and composition | `ProductIntelligence` in `src/intelligence/store.py`, `ApplicationUiAdapter` in `src/ui/contract.py`, and CLI ask/extract must consume the composed `MemoryService` and current session-root context where applicable. Preserve local default, explicit provider mode and credential check, operation-scoped settings, the prepared evidence snapshot, and fresh R50 cache, pre-egress and publication checks. |
+| Store and deletion | Carry the M4 B SQLite schema and canonical R85 inventory across the R86 cutover, including uncited admitted sources. Keep R83's ordered evidence/coverage cache digest intact. Use the existing R51 purger and revision invalidation. Test historical visibility, pending suppression and eventual deletion with active, historical and cached results in both R88-managed locations. Preserve R82 and R84 semantics. |
+| UI and CLI lifecycle | Use `src/ui/{app,contract,intelligence,main_window}.py` as the baseline for `BackgroundJobs`, scope cancellation, the pre-commit arbiter in `ProductCancellation`, guarded presentation and delete ACK. Drain old-root work before switching. Keep the provider notice acknowledgement in memory. Preserve CLI result JSON and error/privacy boundaries without feeding result output into diagnostics. |
+| Package | Use the merged `0.5.0` version path in `pyproject.toml`, `uv.lock`, `scripts/{build_windows.ps1,windows_notices.py}` and `.github/workflows/windows-package.yml` as the M4 B comparison baseline. Carry forward the green exact-head hosted package receipt for the setup and portable artifacts. T2 preserves QtMultimedia/native v2 smoke, trusted helper dispatch and the installer no-autorun contract. |
 
-### Task 1: Settings, first run, migration, logs and diagnostics
+## Review focus and ownership
 
-**Files:** `src/config/preferences.py` (new), `src/config/settings.py`,
-`src/config/paths.py`, `src/application/migration.py` (new),
-`src/application/diagnostics_export.py` (new), `src/logging_setup.py` (new),
-`src/entrypoints.py`, `src/cli.py`, `src/ui/preferences.py`, `src/ui/first_run.py`
-(new), `src/ui/settings.py` (new), `src/ui/main_window.py`, `pyproject.toml` if a
-new package is added; tests in `tests/test_config_preferences.py`,
-`tests/test_application_migration.py`, `tests/test_logging_redaction.py`,
-`tests/test_diagnostics_export.py`, `tests/test_ui_first_run.py`,
-`tests/test_ui_settings.py`.
+| Boundary | Expected review and test owner |
+| --- | --- |
+| Cold start and concurrent fixed-file writes around cutover, dotenv continuity, explicit env/INI overrides, invalid/future JSON, and changed CWD/frozen states | T1 checks the fixed R86 anchor, an ordinary settings writer racing activation, R87 prior dotenv source and the next process's verified roots without first-run repetition. |
+| Source churn between preflight and cutover, parallel starts/writers in another process, stale locks, pending deletion and distinct session roots | T1 tests failure and rollback against the approved cross-process fence. T2 proves the device-lease boundary and reruns the cross-task contention case. R42/R50/R51/R52 retain their own code and ownership. |
+| Settings and redacted payloads leaking through exception causes, structured fields, captured stdout or diagnostics, including M4 B result/usage edges | T1 configures the sink and artifact writer, exercises nested exceptions and all required synthetic canary surfaces, and validates the exact ZIP inventory. |
+| Tray-enabled or hidden process exiting before worker/playback closure, an IPC race at launch, and a failed/no-tray or minimized login | T2 exercises the accepted lifecycle, per-user instance namespace and startup placement/quoting, and coordinates a package regression check with the installer owner. |
+| Multiple capture entrypoints, cross-root aliases, cancellation, child timeouts, dead owner, and harmless concurrent queries | T2 exercises the GUI, CLI and standalone `record` production paths using shared application ownership. T1 verifies location and tests root-migration exclusion independently of device ownership. |
 
-**Interfaces:** `PreferencesService.load() -> Preferences`,
-`PreferencesService.save(Preferences) -> None` (atomic), `SettingsUnreadable`;
-`MigrateDataRoot.run(new_root: Path, progress, cancellation) -> MigrationReport`;
-`redact(exc: BaseException) -> str`; `configure_logging(data_dir, level)`;
-`DiagnosticsExport.describe() -> list[str]` and `.write(destination) -> Path`.
-`VisualPreferences` takes its accent from `PreferencesService`.
+| File owner | Files and transfer |
+| --- | --- |
+| T1 exclusive | `src/config/{paths,settings,preferences}.py`, `src/application/{composition,migration,diagnostics_export}.py`, `src/logging_setup.py`, `src/ui/{preferences,first_run,settings,contract}.py`. New paths are proposals. Audit application/UI error emission with each file's owner. |
+| T1 then T2, serial | `src/entrypoints.py`, `src/cli.py`, `src/ui/{app,gui,main_window}.py`. T1 owns bootstrap, non-secret configuration and log initialization. T2 owns instance, tray, login and safe exit wiring after T1 hands over the exact commit. |
+| T2 exclusive after baseline | `src/ui/tray.py`, `src/application/{controller,capture_lock}.py`, `src/windows_startup.py`, representative existing `src/recording/service.py` only if the actual shared native capture seam requires an end-to-end change. These additions are prospective. |
+| Shared dependencies and package | Use `src/output/{paths,ownership}.py`, `src/memory/{service,database,search}.py`, recording journals and the reviewed M4 B store/worker boundaries without changing their ownership. Confirm package integration with Root before edits to `packaging/windows.spec`, `src/distribution.py`, scripts, CI, `pyproject.toml` or locks. M5 B owns portability writers and store-specific derivative cleanup. |
 
-- [ ] Write failing tests for atomic round-trip, corrupt file, future version, default
-  `data_dir` null, and one-time `QSettings` accent migration.
-- [ ] Implement `PreferencesService` with `src/output/paths.py` write helpers; wire
-  `VisualPreferences`.
-- [ ] Write failing canary tests: credential in `.env` and environment never lands in
-  settings, `QSettings`, diagnostics or logs after a synthetic full run.
-- [ ] Implement `configure_logging` with rotation 10 MiB × 3 and `redact`; audit and
-  route every `str(exc)` log call in `src/cli.py`, `src/application/`, `src/ui/`.
-- [ ] Write failing migration tests: refuse while active, verify hashes, fault after
-  partial copy leaves the old root current, warning for network/synced/program paths.
-- [ ] Implement `MigrateDataRoot` on a background worker; settings switch only after
-  verification.
-- [ ] Write failing Qt tests: first-run page only without settings file, credential
-  status without value, settings page shows disk usage and calls `delete_meeting`.
-- [ ] Implement first-run and settings pages; diagnostics export with content listing.
-- [ ] Run focused tests and the full offscreen suite; self-review; commit as
-  "settings: versioned preferences, first run, migration, redacted logs".
+## Task 1 — Preferences, first run, migration, logs and diagnostics
 
-### Task 2: Tray, single instance, capture lock, startup and safe exit
+**Proposed interfaces.** `PreferencesService.load() -> Preferences`,
+`PreferencesService.save(Preferences) -> None`, typed `SettingsUnreadable`,
+`MigrateDataRoot.run(new_root: Path, progress, cancellation) -> MigrationReport`,
+`redact(exc: BaseException) -> str`, `configure_logging(data_dir, level)`,
+and `DiagnosticsExport.describe() -> list[str]` / `.write(destination) -> Path`.
+Treat these as planning interfaces. Bind fixed-file discovery to R86 and
+preserve the SPEC's override, failure and cutover rules when finalizing
+signatures. T1 returns
+one composed root/owner for T2, with agreed quiescence and operation-drain
+signals, plus explicit preferences and an isolated registry/INI seam for tests.
 
-**Files:** `src/ui/app.py`, `src/ui/tray.py` (new), `src/ui/main_window.py`,
-`src/ui/gui.py`, `src/application/capture_lock.py` (new),
-`src/application/controller.py`, `src/recording/service.py`, `src/cli.py`,
-`src/windows_startup.py` (new), `src/entrypoints.py`; tests in
-`tests/test_ui_tray.py`, `tests/test_ui_single_instance.py`,
-`tests/test_capture_lock.py`, `tests/test_windows_startup.py`,
-`tests/test_ui_lifecycle.py`.
+**Tests.** Extend `tests/test_config_paths.py` and add planned
+`tests/test_config_preferences.py`, `tests/test_application_migration.py`,
+`tests/test_logging_redaction.py`, `tests/test_diagnostics_export.py`,
+`tests/test_ui_first_run.py` and `tests/test_ui_settings.py`. Include current
+groups from `tests/test_intelligence_store.py`, `tests/test_ui_intelligence.py`
+and `tests/test_cli.py` in the regression brief. Use the merged M4 B
+baseline for node names and record opt-in evidence separately.
 
-**Interfaces:** `SingleInstance.try_claim() -> bool` and `.on_restore(callback)` over
-`QLocalServer`; `CaptureLock.acquire(timeout) -> CaptureLock` and `.release()`;
-`StartupRegistration.enable(executable: Path)`, `.disable()`, `.is_enabled()`,
-`NotFrozen` error; controller `start` acquires the capture lock before opening devices
-and releases on terminal state; tray actions call the existing application commands.
+- [ ] Pin the R86–R88 contracts in the brief. Record the non-secret implicit
+  dotenv reference, per-user writer coordination and lock order, managed
+  transfer inventory and cooperative drain against the merged source.
+  Prepare synthetic root, credential and log canaries and a competing
+  subprocess owner after authorization.
+- [ ] RED for original filesystem behavior and new preferences. Pin current
+  `test_effective_file_precedence_and_refresh`,
+  `test_frozen_does_not_fall_back_to_project_env` and
+  `test_production_gui_opens_without_key_or_provider`. Use an isolated
+  per-user anchor, an absent or synthetic `HERE_ENV_FILE`, changed CWD,
+  development/frozen flags, and nonempty or empty selectors. Cover explicit
+  process/dotenv precedence. Add fixed-file missing/first-run, first save,
+  malformed/future/inaccessible JSON left byte-identical with a clear error
+  and zero root-dependent I/O without an authorized root. Verify valid
+  explicit override startup with the unreadable file intact. Cover failure
+  before replace, one-time QSettings import and restart without fallback.
+- [ ] GREEN for preferences and keyless bootstrap. Resolve the fixed R86 file
+  with the established per-user path conventions. Populate one immutable
+  root context before constructing the controller and its dependent
+  services. Update isolated/frozen smokes so the fixed file also sits under
+  their temporary per-user anchor, independently of the test library and
+  QSettings INI seam.
+  Route first run and settings through Qt adapters and store only the
+  Boolean credential availability in their view state. Verify default local
+  mode, the R80 model, explicit overrides, and no provider call from bootstrap.
+- [ ] RED for migration. Test content-hash or inventory drift, nested or
+  aliased target, injected copy/hash/activation failure and cancellation,
+  active capture/processing/recovery/import/export/delete, and a separate
+  process racing to start work. Pin a successful cold restart from a changed
+  CWD with the same fixed settings path, no JSON at the destination, and a
+  new root selected without first run. Assert the old JSON bytes and root
+  remain current after a fault before fixed-file replacement. Race an
+  ordinary preference save across activation and assert the committed root
+  and unrelated edits survive the next cold start. With a conflicting
+  `HERE_DATA_DIR`, assert zero writes to the destination and unchanged
+  fixed-file bytes. Assert explicit external session and CLI paths are
+  preserved and the managed source is retained at cutover and after
+  failure. Test rollback before activation and a busy owner that continues
+  running after the move is blocked. Assert that a destination equal to
+  or under the installed application directory, including an alias to
+  it, triggers rejection before staging, copy or fixed-file replacement.
+  For R87, separately seed a synthetic prior library `.env` and a
+  development repository fallback. Put different synthetic values in a
+  pre-existing destination `.env` in both cases. Verify the prior source
+  after restart from a new CWD, the priority of a currently explicit
+  `HERE_ENV_FILE`, process-variable precedence over selected-file values,
+  and frozen absence of the repository fallback. Verify no dotenv copy
+  and no canary credentials in settings. Exercise R42 suppression and
+  R51 pending behavior across the moved catalog including M4 B's
+  accepted inventory.
+- [ ] GREEN for the accepted root change under the real shared owners.
+  Verify one generation of SQLite, managed artifacts and required recovery
+  evidence before updating `data_dir` by atomic replacement of the same
+  fixed per-user file under the per-user write owner or equivalent
+  revalidation. Exclude fixed settings and dotenv/credentials from the copy,
+  while keeping the R87 credential lookup source stable. Compute disk usage
+  from the accepted managed inventory and route explicit selected-meeting
+  deletion through the composed `MemoryService`. Preserve pending replay and
+  delete acknowledgement. Acquire the cross-process quiescence fence
+  and invalidate and drain old-root work before exposing the new root.
+  Retain the source for R88 and keep Settings from repointing to it as
+  post-activation rollback.
+- [ ] RED/GREEN for criterion 13 with the M5 B portability and managed
+  backup inventory. Invoke Settings deletion through the real composed
+  owner, restart, and assert
+  the transcript canary is absent from the catalog, FTS, persisted M4 B
+  answers and caches, managed export temporaries and backups. Pin pending
+  and complete suppression, R51 rollback on purger failure and the
+  accepted inventory for the eventual purge. Exercise R88 on a synthetic
+  library after a successful move and cold restart. Confirm one meeting
+  deletion through Settings, verify migration ownership and assert the
+  canary is absent from both the active and retained managed locations,
+  including dependents that used uncited R85 context. Keep another
+  meeting, external paths and the retained R87 dotenv source as controls.
+  Reject source mutation when a marker is the only ownership evidence.
+  Simulate an ordinary failure cleaning a registered copy. Check the
+  pending result, continued active suppression and prevention of
+  unintended old-root reactivation. Retry through the existing ownership
+  and cleanup path and record the two-location canary as passed only after cleanup is
+  verified. M5 B supplies evidence for portable temporaries and managed
+  backups. Keep that evidence separate until the final accepted merge.
+- [ ] RED for the log and diagnostics path. Seed keys and canaries in
+  transcript, titles, participant names, questions and nested exceptions.
+  Assert bounded rotations (10 MiB per file, three-file limit), no duplicate
+  sinks through startup or an accepted root change, and exact ZIP listing
+  and action. Exercise installed-like helper/smoke dispatch where it exists
+  and the standalone `record_main` helper path before logging initializes.
+  Keep CLI output separately covered.
+- [ ] GREEN for one product log boundary and diagnostics export. Use
+  classified errors and bounded structured fields. Audit existing CLI,
+  application and UI loggers and the actual M4 B entrypoints. Verify that
+  explicit actions and Qt jobs use the current root context. Keep ZIP and
+  selected deletion wired to existing privacy authorities.
+- [ ] Run named local focused and regression checks at the exact T1 commit.
+  Future focus starts with
+  `uv run --no-sync pytest -vv tests/test_config_paths.py tests/test_config_preferences.py tests/test_application_migration.py tests/test_logging_redaction.py tests/test_diagnostics_export.py tests/test_ui_first_run.py tests/test_ui_settings.py`.
+  Log original RED causes, GREEN counts, scoped lint/type deltas and the
+  independent review of T1. Return the shared files and exact owner/root
+  interface to T2. Record separate unresolved fixtures or M4 B contracts.
 
-- [ ] Write failing Qt tests: with `close_to_tray=false` M1 semantics unchanged; with
-  `true`, close hides to tray, tray Open restores, tray New recording starts, tray
-  Exit with active work stops and saves before quitting.
-- [ ] Implement `tray.py` and the `close_to_tray` branch in `main_window.py`.
-- [ ] Write failing single-instance tests: second launch restores first and exits 0;
-  two launches racing within one second leave exactly one server.
-- [ ] Implement `SingleInstance` in `app.py`; `gui.py` exits early on restore.
-- [ ] Write failing lock tests with a real subprocess: CLI recording blocks GUI start
-  with a clear error and vice versa; query commands run concurrently; a dead holder's
-  stale lock is reclaimed.
-- [ ] Implement `CaptureLock` and wire controller and CLI.
-- [ ] Write failing startup tests against a test registry hive: quoted path with
-  spaces, enable/disable idempotent, dev build raises `NotFrozen`.
-- [ ] Implement `windows_startup.py` with `winreg`; add `--minimized` handling.
-- [ ] Run focused tests and the full offscreen suite; self-review; independent agent
-  review; commit as "runtime: tray, single instance, capture lock and startup opt-in".
+## Task 2 — Tray, GUI instance, capture lock, startup and safe exit
 
-## Closing the group
+**Proposed interfaces.** `SingleInstance.try_claim() -> bool` and
+`.on_restore(callback)`; `CaptureLock.acquire(timeout) -> CaptureLock` and
+`.release()` over a validated canonical root; and
+`StartupRegistration.enable(executable: Path)`, `.disable()`,
+`.is_enabled()` with typed `NotFrozen`. Consume T1's approved paths/locks
+handoff. Existing application commands own recording and safe exit.
+`HereDesktop.request_exit()` and the controller `worker_complete` boundary
+remain the authoritative teardown contract.
 
-- Update `README.md` (settings file, tray, startup, data root), `ARCHITECTURE.md`
-  (settings service, lock, single instance), `docs/MILESTONE_5_PLAN.md` (criteria 1–9
-  and 13 status), `ACCEPTANCE.md` (M5 settings rows with runs) and `WHATS_NEW.md`.
-- Open one PR with the two task commits, self-review and independent agent review in
-  the description, CI green. The author merges per rulings 16 and 17. Then group B starts from
-  `M5_PORTABILITY_PLAN.md`.
+**Tests.** Planned `tests/test_ui_tray.py`, `tests/test_ui_single_instance.py`,
+`tests/test_capture_lock.py`, `tests/test_windows_startup.py`, plus existing
+`tests/test_ui_lifecycle.py`, `tests/test_application_controller.py`,
+`tests/test_config_paths.py` and `tests/test_distribution_smoke.py`.
+
+- [ ] RED for default close, hide during active work, terminal indicator and
+  safe `Salir`; tray opt-in for Open, New recording and Exit, including exit
+  during capture/processing and a drained worker with queued callbacks. Cover
+  normal startup visibility when first run needs attention or tray
+  residence is off or unavailable. Use fake recording/network
+  seams and check overlay and playback shutdown ordering, late Qt job
+  results, delete ACK and cancellation around the answer commit boundary.
+- [ ] GREEN for tray and safe exit using T1 preferences and the existing
+  application shutdown path. Account for active workers and tray availability
+  under the existing default close and startup behavior. Preserve Qt
+  signals/threads and the same root through explicit commands, restore and quit.
+- [ ] RED for two simultaneous GUI launches, stale owner/endpoint, and CLI
+  coexistence. Verify only a restore intent goes through the IPC and
+  secondary launch exits cleanly. GREEN using a per-user namespace
+  and race handling, after internal helper/smoke dispatch and before duplicate
+  root-bound startup work. Retain the Inno lifetime mutex.
+- [ ] RED for CLI/GUI/standalone record contention and the shared root alias,
+  inherited capture and helper startup errors, stop/cancellation and owner
+  process death, and query commands alongside a live holder. Assert exclusion
+  before devices open and release only after the actual owned native handles
+  close. Verify the approved root-cutover fence against the same racing starts.
+  GREEN at the common application capture seam. Keep native session and
+  catalog ownership and the existing processing tail.
+- [ ] RED for frozen per-user startup with a path containing spaces,
+  `--minimized`, exactly one Run value, idempotent unset and dev refusal.
+  Use an isolated registry API or hive. GREEN for the documented opt-in only.
+  Preserve installer absence-of-autorun smoke and explicit no-capture/no-provider
+  behavior at login. Verify `QtNetwork`/tray packaging resources without
+  relaxing QtMultimedia or native SQLite checks.
+- [ ] Run named local focused and regression checks at the exact T2 commit.
+  Future focus starts with
+  `uv run --no-sync pytest -vv tests/test_ui_tray.py tests/test_ui_single_instance.py tests/test_capture_lock.py tests/test_windows_startup.py tests/test_ui_lifecycle.py tests/test_application_controller.py tests/test_distribution_smoke.py`.
+  Run the complete offscreen Windows suite on the integrated head. Record
+  causal RED, GREEN, stalls/skips and exact independent review. Report package
+  checks separately from the M5 C clean-machine certification.
+
+## Handoff and group gates
+
+- [x] Pin the M4 B merge and confirm its tree matches the reviewed #34 head.
+  Record the exact hosted Windows CI and package receipts in the milestone
+  plan, with local and R19 evidence tied to their own source pins.
+- [ ] Before touching shared files, confirm their ownership handoff.
+  Verify the accepted schema and registered purge against the migration
+  brief. Use M5 B's import/export jobs, temporary ownership, managed
+  backup and pending-work handoff to complete the R88 deletion canary.
+- [ ] After implementation is authorized, update the normal group documentation
+  and `ACCEPTANCE.md` as §10 and the milestone require. This preparation
+  covers this PLAN, its SPEC and the milestone plan. Group gates require
+  independent review and acceptance evidence on the relevant changes.
+- [ ] Root coordinates the group PR, exact-head independent review, named
+  evidence, Windows CI and applicable Windows package check, protected merge
+  and DELIVERY entry per §7. R64 supersedes the Copilot step in R17/R20 for
+  pending PRs, preserving the remaining gates. M5 B's §11 early work stays
+  separate until its approved integration. M5 C owns installer/update evidence
+  and the milestone's 1.0.0 version.

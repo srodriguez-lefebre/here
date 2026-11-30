@@ -1251,6 +1251,37 @@ Los rulings nuevos se escriben en español por el ruling 6.
     **Cost if wrong:** recuperar la continuidad de la configuración
     del proveedor y repetir las pruebas de migración y reinicio.
 
+88. **2026-11-30 — Borrado de reuniones después de un traslado en M5 A.**
+    **Ruling:** decisión explícita del usuario del 2026-11-30: «Sí, borrar
+    en ambas ubicaciones administradas (recomendado). Here aplica el
+    borrado de esa reunión a la raíz activa y a la copia anterior cuya
+    pertenencia pueda verificar.» El origen queda intacto hasta que el
+    usuario selecciona una reunión y confirma su borrado en Ajustes. El
+    borrado reutiliza las autoridades existentes para probar que la copia
+    anterior pertenece al traslado. Quedan fuera las copias ajenas, el
+    borrado de una raíz entera y los archivos `.env`. Mientras quede sin
+    limpiar una copia administrada registrada, el borrado global queda
+    sin certificar y la generación anterior queda fuera de la
+    reactivación automática.
+    **Cost if wrong:** corregir la autoridad sobre la copia anterior y
+    repetir las pruebas de borrado, recuperación y traslado.
+
+89. **2026-11-30 — Pregunta original en respuestas portables de M5 B.**
+    **Ruling:** decisión explícita del usuario del 2026-11-30: «Incluir la
+    pregunta original. El texto viaja junto con la respuesta y sus citas
+    cuando todas las fuentes están incluidas.» Solo se exporta una
+    respuesta visible y elegible si el paquete incluye todas sus
+    dependencias R85, incluidas las que carecen de cita visible.
+    `omitted` contiene únicamente IDs de respuestas elegibles cuyas
+    dependencias están incompletas para la selección. Las respuestas
+    suprimidas quedan fuera del paquete y de `omitted`, incluido su ID.
+    La importación conserva la pregunta, la respuesta y sus citas como
+    registro consultable, sin habilitar reutilización de caché conforme
+    a R83 ni efectos automáticos. Se excluyen material crudo del
+    proveedor y secretos.
+    **Cost if wrong:** ajustar el formato y las pruebas de exportación e
+    importación, incluidas las de dependencias y supresión.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -3195,3 +3226,30 @@ The separate `0709cbe` type follow-up retains 104 focused passes and
 diagnostic multiset. Exact-head hosted Windows CI, packaging and
 guarded merge remain pending.
 [Acceptance evidence](ACCEPTANCE.md#candidato-050-y-smoke-real-r19)
+
+## 2026-11-30 — M4 B merged and M4 closed at 0.5.0
+
+PR #34 merged at 18:00:40 UTC (15:00:40 Montevideo) as
+`ad110ccf8424bce9fceca25b518ab3388c738999`. Independent reviewer
+`m4_product_contract_review_sol` approved exact head
+`d852d967c1ea18a9f901751b55329181a2691b29`. Copilot was omitted under
+ruling 64. Root ran
+`gh pr merge 34 --merge --admin --match-head-commit d852d967c1ea18a9f901751b55329181a2691b29`.
+Git confirms that the reviewed head is the second parent and shares
+the merge tree.
+[PR #34](https://github.com/srodriguez-lefebre/here/pull/34)
+
+Level 1 local evidence remains pinned to `e15b144`. Level 2 hosted
+Windows CI on the reviewed head passed 1,902 tests with 106 skips and
+two warnings in 823.38 s. `uv build` produced the 0.5.0 wheel and sdist.
+The Windows package run passed and uploaded `here-0.5.0-windows-x64`
+as artifact `15405767152`, with archive digest
+`sha256:51cc3576ad6b1ec0490e6dfc4ef5b2d864bd33bb1207b57df210a54d59637459`.
+Clean-machine installation acceptance remains a separate M5 C gate.
+[Windows CI 46476864478](https://github.com/srodriguez-lefebre/here/actions/runs/46476864478) ·
+[Windows package 46476864901](https://github.com/srodriguez-lefebre/here/actions/runs/46476864901/artifacts/15405767152)
+
+Level 3 remains scoped to the real R19 provider smoke with synthetic
+text on `688a49cb5816faa76315d60693c972bca5e02d87`. The two-hour run
+remains omitted under ruling 5.
+[Acceptance audit](ACCEPTANCE.md#cierre-de-m4--050--2026-11-30)
