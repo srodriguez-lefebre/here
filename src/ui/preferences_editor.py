@@ -4,8 +4,9 @@ from typing import get_args
 
 from here.config.preferences import LogLevel, Preferences, PreferencesService, SettingsUnreadable
 from here.output.ownership import LeaseBusy
-from PySide6.QtCore import Slot
+from PySide6.QtCore import Signal, Slot
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QFormLayout,
     QLabel,
@@ -18,6 +19,8 @@ _UNREADABLE = "No se pueden leer los ajustes de Here."
 
 
 class PreferencesEditor(QWidget):
+    closeToTraySaved = Signal(bool)
+
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
         self._service = PreferencesService()
@@ -29,9 +32,11 @@ class PreferencesEditor(QWidget):
         self._mode.addItem("Proveedor", "provider")
         self._model = QLineEdit(self)
         self._log_level = QComboBox(self)
+        self._close_to_tray = QCheckBox("Mantener Here en la bandeja al cerrar", self)
         layout.addRow("Modo de inteligencia", self._mode)
         layout.addRow("Modelo del proveedor", self._model)
         layout.addRow("Nivel de registro", self._log_level)
+        layout.addRow(self._close_to_tray)
 
         self._save_button = QPushButton("Guardar ajustes", self)
         self._save_button.setAutoDefault(False)
@@ -62,6 +67,7 @@ class PreferencesEditor(QWidget):
         for level in get_args(LogLevel):
             self._log_level.addItem(level, level)
         self._log_level.setCurrentIndex(self._log_level.findData(current.log_level))
+        self._close_to_tray.setChecked(current.close_to_tray)
         self._baseline = self._displayed_values()
 
     def _displayed_values(self) -> dict[str, object]:
@@ -69,6 +75,7 @@ class PreferencesEditor(QWidget):
             "intelligence_mode": self._mode.currentData(),
             "intelligence_model": self._model.text(),
             "log_level": self._log_level.currentData(),
+            "close_to_tray": self._close_to_tray.isChecked(),
         }
 
     @Slot()
@@ -97,3 +104,5 @@ class PreferencesEditor(QWidget):
         else:
             self._show_preferences(updated)
             self._status.setText("Ajustes guardados.")
+            if "close_to_tray" in changes:
+                self.closeToTraySaved.emit(updated.close_to_tray)
