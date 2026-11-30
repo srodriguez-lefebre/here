@@ -58,8 +58,8 @@ anterior. Los recibos están en `m5-original-windows-package-37153737648`.
 El upgrade requiere el candidato 1.0.0 exacto y una corrida de nivel 3.
 El mismo chat preparó el fixture sintético de aceptación y upgrade
 en `codex/m5-release-acceptance-fixture`, `m5-release-acceptance-fixture/here`,
-commit `0d1b022` sobre `b5e95da`. El plan en `78c2a10` separa el flujo local
-sin clave, la captura instalada explícita con audio sintético y el smoke
+commit `0d1b022` sobre `b5e95da`. El plan en `9e31d10` separa el flujo local
+sin clave, el smoke R19 de captura instalada con audio sintético y el smoke
 R19 de texto. A y B conservan sus chats y worktrees de producto separados.
 
 ### Reanudación tras el reinicio de la PC
@@ -120,8 +120,12 @@ verificó el GREEN revisado `6d9e238` de T2. Pasaron los dos casos de
 importación y el control CLI de reimportación sin respuestas (nivel 2).
 El orquestador avanzó `codex/m5-b-post-m3-integration` a `6d9e238` y lo
 publicó en remoto. El RED Qt `dbd7943` abrió la respuesta y su cita, pero
-falló porque el historial omitía la pregunta original (nivel 2). B tiene
-la ventana para verificar el candidato `ded4aa2` y los controles nativos.
+falló porque el historial omitía la pregunta original. Tras corregir el
+fixture de scroll de `ded4aa2`, el foco `c40967e` pasó cuatro casos sin
+omisiones (nivel 2). Se integró y publicó en la rama de M5 B. La prueba
+abrió la pregunta importada y su cita y mantuvo tres controles nativos.
+El chat de B prepara el checkpoint documental y A tiene Windows para
+probar la conexión real de primera ejecución y el borrado R88.
 La auditoría estática delimitó el contrato compartido de traslado y
 portabilidad. A coordina admisión exterior y R88 en composición; B conserva
 los módulos de catálogo y ZIP. Los cruces pendientes son activos `missing`
