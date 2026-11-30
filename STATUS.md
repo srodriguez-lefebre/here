@@ -63,12 +63,16 @@ Nivel 2 RED en Windows: T4 registró 11 fallos esperados sobre `a6d23eb`,
 CLI T5 11 sobre `764a77f` y Qt T5 10 sobre `f6cbf36`. T4 tiene la
 migración y la ventana Windows. El RED ampliado de T4 registró 31 fallos
 sin errores de preparación sobre `1148eb9`. El candidato `7888994`
-incorpora T4 y espera su verificación GREEN.
+pasó 116 controles de T4 con una omisión. La revisión pidió corregir
+la carrera de cancelación en el límite del commit. El chat M4 B prepara
+la verificación causal y exacta de ese ajuste. T5 adelanta vista y
+proyección CLI en worktrees propios con archivos separados.
 Los recibos están en `m4-product-20261130` bajo la carpeta de evidencia.
 M5 A prepara solo el ajuste del PLAN. Por ruling 86, el usuario eligió
 mantener `%LOCALAPPDATA%\here\settings.json` fijo al mover la biblioteca.
 Por ruling 87, el traslado conserva la fuente `.env` anterior, con
-prioridad para `HERE_ENV_FILE` explícito. Los fixtures quedaron en `62a3742`.
+prioridad para `HERE_ENV_FILE` explícito. La preparación documental
+independientemente revisada quedó en `87d9f7d`, los fixtures en `62a3742`.
 
 ## Pausa solicitada — 2026-11-30, 11:52 Montevideo
 
@@ -234,8 +238,9 @@ suites sensibles. Migraciones, `pyproject.toml` y versiones van en serie.
 | M4 B, contrato T3 | `codex/m4-product-contract-t3-prep`, `86e3/here` | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc`, GPT-6.2 Sol. #33 `cdeac7e`, revisión `m4_product_contract_review_sol`, merge `298cc4b` |
 | M4 B, grupo | `codex/m4-product`, `m4-product-group/here` | Mismo chat, base `7701250` sobre `298cc4b`, RED T4 `1148eb9`, candidato `7888994`, ventana Windows |
 | M4 B, roles RED y GREEN | `codex/m4-product-t4-red`, `m4-product-t4-red/here`; `codex/m4-product-t4-green`, `m4-product-t4-green/here`; `codex/m4-product-t5-red`, `m4-product-t5-red/here` | Chat M4 B, RED T4 `a6d23eb`, RED T5 `c3a8132`, GREEN T4 en curso |
+| M4 B, preparación GREEN T5 | `codex/m4-product-t5-qt-green`, `m4-product-t5-qt-green/here`; `codex/m4-product-t5-cli-green`, `m4-product-t5-cli-green/here` | `m4_t5_qt_green_sol` en Qt y chat M4 B en CLI, integración espera T4 |
 | M4 B, fixture de equivalencia de caché | `codex/m4-product-cache-fixture`, `m4-product-cache-fixture/here` | `m4_cache_fixture_sol`, `0ce18f0` sobre `9d74e39`, verificación estática |
-| M5 A, preparación del contrato | `codex/m5-settings-contract-prep`, `m5-settings-contract-prep/here` | Chat `01a1af04-e779-7363-be61-c840651b0b18`, GPT-6.2 Sol, base `298cc4b` |
+| M5 A, preparación del contrato | `codex/m5-settings-contract-prep`, `m5-settings-contract-prep/here` | Chat `01a1af04-e779-7363-be61-c840651b0b18`, GPT-6.2 Sol, `87d9f7d` sobre `298cc4b`, revisión estática |
 | M5 A, fixtures de ajustes | `codex/m5-settings-fixtures`, `m5-settings-fixtures/here` | `m4_cache_fixture_sol`, `62a3742`, datos sintéticos y verificación estática |
 | M5 B, core y adaptadores | `codex/m5-portability-adapter-integration`, `m5-portability-adapter-integration/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, GPT-6.2 Sol, checkpoint `5f6324f` |
 | M5 B, mapa de traslado | `codex/m5-b-post-m3-prep`, `m5-b-post-m3-prep/here` | Mismo chat, `c643b1e`, cruces R50 y claims |
