@@ -1771,3 +1771,39 @@ La aprobación de R91 queda pendiente.
 
 Cada corrida conserva `receipt.json`, `pytest.xml` y `pytest.log`
 en el directorio de recibos de M5 A.
+
+### Revisión de selección de raíz anterior (R91)
+
+**Nivel 2, focos locales sintéticos.** El RED
+`t1-r91-selection-review-red-6ec837d` registró cuatro fallos causales.
+Cubrió el rechazo al reactivar por selección implícita un origen con
+limpieza pendiente, tanto en la lectura como en la escritura de
+preferencias, y la continuidad de una raíz explícita independiente.
+
+`t1-r91-selection-review-green-0721ed0` registró 49 pases y un fallo,
+salida 1. La aserción anterior esperaba que una edición implícita
+inválida durante la confirmación de liberación cambiara la raíz
+seleccionada. El contrato R91 exige rechazar esa edición.
+`m5_r88_core_review_sol` aprobó la fuente de producción exacta
+`0721ed0d8b7e0c15cfc010d8dbfc5ecd317782f0`, árbol
+`b2b2ef83115543f6e61345e48b2381dbacc0f66b`. El foco
+`t1-r91-selection-contract-aligned-db2554e`, con esa misma fuente y
+la aserción alineada, pasó los cinco casos en 35,09 s de pytest,
+salida 0. Corresponde al commit
+`db2554e114ccfd6cded3987f766c83da85b9dc74`, árbol
+`21e326c3a76a5ac45a963c38568687f08225d0d2`.
+
+### Admisión de operaciones en Qt
+
+`t1-qt-admission-red-51d3af1` registró tres fallos causales en la
+admisión antes de abrir el catálogo, la protección hasta que termina
+la recuperación y el rechazo de consultas desde una ventana de la
+biblioteca anterior tras activar el destino.
+`t1-qt-admission-green-c0cf633` registró 51 pases y dos advertencias
+preexistentes de JUnit en 6,32 s de pytest, salida 0. La revisión
+independiente mantiene pendiente un P1 de reproducción nativa desde
+una ventana obsoleta. El RED específico `09994c0` sigue pendiente
+de ejecución.
+
+Cada corrida medida conserva `receipt.json`, `pytest.xml` y
+`pytest.log` en el directorio de recibos de M5 A.
