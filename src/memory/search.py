@@ -431,18 +431,22 @@ def _evidence_candidates(
     sql = f"WITH complete AS MATERIALIZED ({complete}), hits AS (SELECT id,min(rank) AS rank "
     sql += "FROM complete GROUP BY id"
     if not indexed or query.include_partial:
-        # ASCII case folding matches SQLite LIKE; instr treats %, _ and backslash
-        # literally and continues through NUL in the transcript.
-        literal = " OR ".join(
-            "(instr(lower(m.title),lower(?))>0 OR instr(lower(s.text),lower(?))>0)"
-            for _ in query.terms
+        # Keep the expression depth and bind count fixed for arbitrarily many terms.
+        library.execute("CREATE TEMP TABLE here_evidence_terms (term TEXT PRIMARY KEY NOT NULL)")
+        library.connection.executemany(
+            "INSERT INTO temp.here_evidence_terms(term) VALUES (?)",
+            ((term,) for term in query.terms),
         )
         sql += " UNION ALL SELECT s.id,0 FROM " + _EVIDENCE_SEGMENTS + " WHERE " + where
         if indexed:
             sql += " AND r.status='partial'"
-        sql += " AND (" + literal + ")"
+        # ASCII folding matches SQLite LIKE. instr treats wildcard characters
+        # literally and continues through embedded NUL in the transcript.
+        sql += (
+            " AND EXISTS (SELECT 1 FROM temp.here_evidence_terms t WHERE "
+            "instr(lower(m.title),lower(t.term))>0 OR instr(lower(s.text),lower(t.term))>0)"
+        )
         parameters.extend(filters)
-        parameters.extend(term for term in query.terms for _ in range(2))
     sql += (
         "), candidates AS (SELECT hits.rank,"
         + _EVIDENCE_METADATA
