@@ -85,7 +85,10 @@ El candidato corregido `1f5ab27` pasó 35/35 y tiene aprobación independiente.
 El RED inicial de traslado `2e92108` dio 12 fallos por el módulo ausente,
 un control aprobado y una omisión por privilegio de symlink. Ambos recibos
 están en `m5-settings-20261130-01`. El GREEN de traslado y sus correcciones
-siguen en `codex/m5-settings-relocation-green`. A tiene la ventana local.
+siguen en worktrees separados. El foco `a81ffb0` dio 31 pases y una
+omisión (nivel 2). El RED posterior al corte `c39b1c4` comprueba que un
+fallo al liberar la lease no retire una raíz ya activada y cubre IDs
+históricos. A tiene la ventana local para medir los controles siguientes.
 
 Los módulos de log y diagnóstico están en `bd6d4e7` y su conexión con las
 tres entradas normales en `94eea87`. El foco `t1-log-integration-green`
@@ -103,7 +106,10 @@ La exportación de claims en `9665a79` pasó dos casos y otros diez controles
 de CLI, Qt, Markdown y reproducción (nivel 2). Su RED previo está en
 `4aaf3b2`. El RED de importación `b3715d9` tiene dos fallos causales y cero
 errores con los recibos en `m5-b-windows-foci-20261130`. El chat de M5 B
-revisa el GREEN `6d9e238` de T2 en su worktree exclusivo mientras A usa Windows.
+verificó el GREEN revisado `6d9e238` de T2. Pasaron los dos casos de
+importación y el control CLI de reimportación sin respuestas (nivel 2).
+El chat documenta la evidencia y revisa el recorrido de consulta de las
+respuestas importadas mientras A usa Windows.
 La auditoría estática delimitó el contrato compartido de traslado y
 portabilidad. A coordina admisión exterior y R88 en composición; B conserva
 los módulos de catálogo y ZIP. Los cruces pendientes son activos `missing`
