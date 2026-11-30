@@ -139,12 +139,13 @@ checkpoints for the phases below to prevent AppId or data collisions.
      `require_provider_key()` before capture and sends recorded audio for
      live transcription. If the final candidate changes this guard, verify
      the actual behavior once on that installed build and bind this run to it.
-     When the key is required, have the approved R19 opt-in mechanism supply
-     `OPENAI_API_KEY` only in the environment of the dedicated installed
-     process for this run. Keep the key in memory and out of files, command
-     arguments, application settings, logs and receipts. If the required key
-     is unavailable through the harness, record the run as skipped and keep
-     the capture criterion open.
+     When the key is required, explicitly mark the installed audio harness
+     as an R19 opt-in provider smoke. Only that opt-in harness may read
+     `HERE_PROVIDER_SMOKE_KEY` for this audio run. Supply it as
+     `OPENAI_API_KEY` only in the dedicated installed process's environment.
+     Keep the key in memory and out of files, command arguments, application
+     settings, logs and receipts. If the required key is unavailable through
+     the harness, record the run as skipped and keep the capture criterion open.
      Feed a short prepared playback signal to the system endpoint and a
      distinct synthetic signal to the microphone. Verify both saved sources
      by timing and signal checks. Record capture and transcription outcomes
@@ -205,9 +206,15 @@ on the exact candidate source, or a separately bound installed harness if
 available. Give this smoke its own run ID apart from installed capture, the
 installer lifecycle and the credential-free local flow. Read
 `HERE_PROVIDER_SMOKE_KEY` only through the R19 mechanism. Without it, record
-a skip. Retain the date, model, provider-reported usage, citation verification
-and source/artifact identity. Keep the key, dotenv, raw payload and private
-material out of the evidence.
+a skip. Record citation verification for the text smoke.
+
+**R19 receipts.** Record separate run dates, source/artifact identities,
+outcomes and evidence levels for installed synthetic audio and synthetic text.
+Record the model, usage and cost only when the provider reports them. Leave
+unreported fields absent or null. Keep the key, dotenv, raw payload and private
+material out of the evidence. Assign level 3 to installed-device capture
+only for the actual clean-machine result. The text smoke's evidence level
+applies to its own provider path.
 
 **Photos and receipts.** Capture first run, Settings, Library, detail,
 Preguntar and About in light and dark. Crop personal desktop elements, paths,

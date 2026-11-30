@@ -128,11 +128,16 @@ after the explicit **Nueva grabación** action. Use the named installed capture
 run in the PLAN for both default sources and synthetic audio. If the candidate
 changes that guard, verify its actual behavior on the exact installed candidate.
 
-The installed capture run uses the approved R19 opt-in smoke mechanism when
-the credential is required and supplies it only in memory to the dedicated
-installed process. The separate R19 synthetic-text Responses smoke certifies
-its own provider path. Record both outcomes under their own run identities.
-R5's two-hour capture and resource measurement remain omitted.
+When the credential is required, mark the installed synthetic-audio harness as
+an R19 opt-in provider smoke. Only that harness may read `HERE_PROVIDER_SMOKE_KEY`
+for the audio run and supply it in memory to the dedicated installed process.
+Run it separately from the credential-free product flow and the R19 synthetic-text
+Responses smoke. Give each provider run its own receipt with the run date and
+evidence level. Record model, usage and cost only as reported by the provider.
+Leave unreported fields absent or null. Keep the key out of persistent storage
+and evidence. Level 3 for installed capture requires an observed clean-machine
+result. The text smoke certifies its own provider path. R5's two-hour capture
+and resource measurement remain omitted.
 
 Test keyboard traversal, accessible names, visible focus and token contrast for
 first run, settings, library, detail, ask and about using Qt offscreen. Capture
