@@ -95,9 +95,8 @@ construye UI de citas sobre un verificador que todavía no rechaza citas inváli
 
 ## Decisiones acordadas
 
-- El candidato de A usa `gpt-6-luna` como valor por defecto de
-  `INTELLIGENCE_MODEL`. Queda documentarlo con modelo y fecha en el ledger (ruling
-  7) y verificarlo con el proveedor real.
+- El ruling 80 del 2026-11-30 fija `gpt-6-luna` como valor por defecto de
+  `INTELLIGENCE_MODEL`. El smoke con proveedor real sigue pendiente.
 - Modo por defecto: local. El modo proveedor requiere credencial disponible y elección
   explícita; sin credencial, navegación y modo local siguen funcionando.
 - Presupuestos por defecto: 6 segmentos por reunión y 24 en total por consulta,
