@@ -139,3 +139,45 @@ def test_log_setup_prunes_oversized_managed_files_only(
     assert json.loads(active.read_bytes())["stage"] == "startup"
     assert active.stat().st_size <= limit
     assert unrelated.read_bytes() == oversized
+
+
+def test_product_logging_resumes_after_startup_lease_contention(
+    tmp_path: Path, isolated_logger, monkeypatch
+):
+    from here import logging_setup
+
+    limit = 128
+    monkeypatch.setattr(logging_setup, "MAX_LOG_BYTES", limit)
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    lock_path = tmp_path / ".locks" / "product-log.lock"
+    lock_path.parent.mkdir()
+
+    spawn = multiprocessing.get_context("spawn")
+    ready = spawn.Event()
+    release = spawn.Event()
+    holder = spawn.Process(target=_hold_product_log_lease, args=(lock_path, ready, release))
+    holder.start()
+    try:
+        assert ready.wait(timeout=10), "Child did not acquire the product log lease"
+        logging_setup.configure_logging(tmp_path)
+    finally:
+        release.set()
+        holder.join(timeout=5)
+        if holder.is_alive():
+            holder.terminate()
+            holder.join(timeout=5)
+        exitcode = holder.exitcode
+        holder.close()
+
+    assert exitcode == 0
+
+    isolated_logger.bind(stage="startup", bytes_count=23).info("Synthetic post-contention event")
+    isolated_logger.complete()
+    active = logs / "here.log"
+    assert active.is_file(), "Startup contention disabled logging after the lease was released"
+    current = active.read_bytes()
+    assert 0 < len(current) <= limit
+    record = json.loads(current)
+    assert isinstance(record.pop("time_utc"), str)
+    assert record == {"bytes_count": 23, "level": "INFO", "stage": "startup"}
