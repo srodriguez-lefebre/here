@@ -1093,8 +1093,22 @@ class MemoryService:
             if custody.directory(self.data_dir) != directory.absolute():
                 return None
             hashes = self._original_hashes(repo, meeting_id, custody)
-            NativeDeletion.measure(self.data_dir, custody, hashes)
-            return NativeRetry(custody, hashes)
+            if (
+                _directory_identity(directory) != custody.identity
+                or session_artifact_path(directory, "memory_pending.json").exists()
+            ):
+                return None
+            baseline = NativeRetry(custody, hashes)
+            metadata = read_session_metadata(directory)
+            if (
+                metadata is None
+                or metadata.meeting_id != meeting_id
+                or publication_hashes(directory, metadata) != hashes
+                or baseline.has_unregistered_state(directory)
+                or _directory_identity(directory) != custody.identity
+            ):
+                return None
+            return baseline
 
     def _record_native_retry_seal(
         self,
@@ -1142,7 +1156,7 @@ class MemoryService:
                     )
                 )
 
-    def _commit_native_retry(
+    def _verify_native_retry(
         self,
         repo: MemoryRepository,
         meeting_id: str,
@@ -1150,13 +1164,13 @@ class MemoryService:
         status: str,
         directory: Path,
         pending: PendingIntent,
-    ) -> None:
+    ) -> tuple[PendingOperation, NativeRetrySeal] | None:
         if pending.publication_id is None or pending.hashes is None or pending.intent != "status":
-            return
+            return None
         if meeting_id not in self._owners:
             recovery = self._recovery_publication_context.get()
             if recovery is None or recovery.repo is not repo or recovery.directory != directory:
-                return
+                return None
         operation = repo.get_pending_operation(pending.publication_id)
         if (
             operation is None
@@ -1164,7 +1178,7 @@ class MemoryService:
             or operation.phase != "complete"
             or operation.meeting_id != meeting_id
         ):
-            return
+            return None
         seal = NativeRetrySeal.read(json.loads(operation.payload_json))
         if (
             seal.revision != revision
@@ -1183,6 +1197,18 @@ class MemoryService:
             or publication_hashes(directory, metadata) != seal.hashes
         ):
             raise Conflict("Native retry postimage differs from its producer seal")
+        return operation, seal
+
+    @staticmethod
+    def _commit_native_retry(
+        repo: MemoryRepository,
+        meeting_id: str,
+        revision: str,
+        operation: PendingOperation,
+        seal: NativeRetrySeal,
+    ) -> None:
+        if repo.get_pending_operation(operation.id) != operation:
+            raise Conflict("Native retry seal changed before committing its status")
         fingerprint = inventory_fingerprint(seal.hashes)
         existing = repo.get_ingest_source(seal.origin, fingerprint)
         if existing is None:
@@ -3421,28 +3447,29 @@ class MemoryService:
         with self._publisher_operation(
             declared_identity=meeting_id, revision_of=revision_of
         ) as repo:
+            if not _is_uuid(meeting_id):
+                parent = repo.get_revision(revision_of)
+                if parent is None:
+                    return IngestResult("rejected", warnings=("Revision conflict: missing parent",))
+                meeting_id = parent.meeting_id
+            assert meeting_id is not None
+            meeting = repo.get_meeting(meeting_id)
+            if meeting is None or meeting.active_revision_id != revision_of:
+                return IngestResult("rejected", meeting_id, ("Revision conflict: stale outcome",))
+            verified = None
+            if native_result is not None:
+                directory, pending = native_result
+                verified = self._verify_native_retry(
+                    repo, meeting_id, revision_of, status, directory.absolute(), pending
+                )
             with repo.transaction():
-                try:
-                    canonical = meeting_id is not None and str(UUID(meeting_id)) == meeting_id
-                except ValueError:
-                    canonical = False
-                if meeting_id is None or not canonical:
-                    parent = repo.get_revision(revision_of)
-                    if parent is None:
-                        return IngestResult(
-                            "rejected", warnings=("Revision conflict: missing parent",)
-                        )
-                    meeting_id = parent.meeting_id
                 meeting = repo.get_meeting(meeting_id)
                 if meeting is None or meeting.active_revision_id != revision_of:
                     return IngestResult(
                         "rejected", meeting_id, ("Revision conflict: stale outcome",)
                     )
-                if native_result is not None:
-                    directory, pending = native_result
-                    self._commit_native_retry(
-                        repo, meeting_id, revision_of, status, directory.absolute(), pending
-                    )
+                if verified is not None:
+                    self._commit_native_retry(repo, meeting_id, revision_of, *verified)
                 self._change_status(repo, meeting_id, MeetingStatus(status))
                 operation = self._state_operation(repo, meeting_id)
             warnings: tuple[object, ...] = ()

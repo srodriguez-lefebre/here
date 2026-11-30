@@ -85,6 +85,10 @@ class NativeRetry:
     custody: NativeCustody
     hashes: dict[str, str]
 
+    def has_unregistered_state(self, directory: Path) -> bool:
+        roles = (_RETRY_STATE_ROLES | {"segments.json"}) - self.hashes.keys()
+        return any(session_artifact_path(directory, name).exists() for name in roles)
+
     def preserved_roles(self, staged_hashes: dict[str, str]) -> tuple[str, ...]:
         """Keep only inventoried survivors; a failed writer removes its segment document."""
         return tuple(
