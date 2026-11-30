@@ -8,9 +8,10 @@ la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 
 ### Punto de reanudación del 30 de noviembre, revisión de M5 A
 
-La integración local de A alcanzó `dd7dd0e`, rama `codex/m5-t2-integration`,
-worktree `m5-t2-integration/here`. Incluye el runtime `6f104c1`, los
-rulings 92 a 96 y cuatro correcciones de la revisión. El PR de grupo y sus gates
+La integración de A está publicada en `7402299`, rama `codex/m5-settings`.
+El worktree de integración es `m5-t2-integration/here` en la rama
+`codex/m5-t2-integration`. Incluye el runtime `6f104c1`, los rulings 92 a 96
+y las cinco correcciones de la primera revisión. El PR de grupo y sus gates
 siguen pendientes. Los cuatro chats usan GPT-6.2 Sol y el orquestador asigna
 una sola ventana Windows para los focos y el full.
 
@@ -19,7 +20,7 @@ una sola ventana Windows para los focos y el full.
 | Chat A `01a1af04-e779-7363-be61-c840651b0b18` | `codex/m5-t2-integration`, `m5-t2-integration/here`. Para ubicación, `codex/m5-settings-move-location-red` y `-green`, worktrees homónimos | El selector reprodujo seis fallos en `8105bfd`. El primer candidato pasó 8/9 por la pérdida del widget padre en el fixture. Con ese fixture corregido, `9079a9e` pasó 9/9, nivel 2. El archivo Qt pasó a R95. |
 | Chat B `01a1af04-b158-75a2-8933-98783880f3e8` | `codex/m5-a-mode-preference-red` y `-green`, worktrees homónimos. Los fixtures de B viven en `codex/m5-privacy-canary-fixture` y `codex/m5-selected-delete-canary-fixture` | Preguntar y Extraer aprobaron 9/9 casos y 14/14 regresiones Qt en `2e9077d`, nivel 2, con revisión independiente. Los canarios de B `c7c5c22` y `accab21` esperan A+B. Contrato B preparado en `d4d8850`; R95 queda local. |
 | Chat C `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc` | `codex/m5-a-cli-diagnostic-feedback` y `-red`, worktrees homónimos. Kit de release en `codex/m5-release-prep` | El RED `c72819a` reprodujo cinco diagnósticos ausentes. El GREEN `2328acc` pasó 23/23 con sink real y entradas sintéticas, nivel 2. El protocolo de máquina limpia `8ae1ee5` incluye los originales de captura y sus controles por generación. |
-| Chat de borrado nativo `01a22ec0-e793-7043-ac0e-df2c72e3cfba` | `codex/m5-a-native-delete-red`, `-green`, `-qt` y `-focus`, en sus worktrees separados | `46a5669` reprodujo cuatro fallos y preservó el importado de control. `86b65c6` reprodujo el aviso sin identificación de la copia pendiente. Foco GREEN de R95 en curso. Guarda el registro mínimo de supresión de R51. |
+| Chat de borrado nativo `01a22ec0-e793-7043-ac0e-df2c72e3cfba` | `codex/m5-a-native-delete-red`, `-green`, `-qt` y `-focus`, en sus worktrees separados | `46a5669` reprodujo cuatro fallos y preservó el importado de control. `86b65c6` reprodujo el aviso sin identificación de la copia pendiente. En `e4f4e83` pasaron 54 casos y se omitió uno por permisos de symlink, nivel 2. |
 | Orquestador, autor RED `m5_env_red_sol` | `codex/m5-a-r94-red` y `-green`, worktrees homónimos | Los RED `5e41e2f`, `b5f7693` y `dae53e0` reprodujeron las selecciones incorrectas. `558dae0` pasó 58/58 en 21,935 s de JUnit, revisión GO y nivel 2 de fuente Windows con modo frozen simulado. |
 
 Las corridas RED documentan defectos reproducidos. La revisión independiente
@@ -30,7 +31,32 @@ usuario para la ruta histórica sin procedencia verificable. El arranque deja
 intactos los ajustes y evita inspeccionar la biblioteca anterior. `HERE_ENV_FILE`
 conserva prioridad. R95 regula la reunión seleccionada y conserva las carpetas
 importadas y los archivos ajenos. La prueba en máquina limpia sigue para el
-artefacto de M5 C. La última base de grupo publicada fue `49d72ee`.
+artefacto de M5 C.
+
+La segunda revisión independiente, en `76bcb04`, encontró dos casos del
+ciclo de recuperación que requieren trabajo. El chat de borrado nativo, en
+`codex/m5-a-native-retry-red` y `-green` con worktrees homónimos,
+reprodujo en `567b298` que el reintento fallido sobre una revisión parcial
+renueva los originales y deja el borrado pendiente con su huella anterior.
+El chat C investiga la pertenencia de una captura interrumpida y recuperada
+después de reiniciar, también si el catálogo estuvo ocupado al comenzar.
+Tiene `tests/test_native_originals_after_recovery.py` y `src/application/recovery.py`
+en `codex/m5-a-recovered-originals-red` y `-green`. El chat de borrado conserva
+`processing.py` y `memory/service.py` hasta el relevo entre ambos. El full
+espera esa integración. En `7402299`, Ruff y formato pasaron para los 70
+archivos Python modificados. La comparación de mypy sobre la misma fuente
+de producto, en `76bcb04`, retiró dos errores anteriores y añadió cero.
+
+En el reintento de solo estado, `8983b40` reprodujo cuatro fallos y pasó el
+control importado. El candidato `c431b02` recibió revisión independiente y
+está en verificación Windows. En recuperación después de un reinicio, la
+corrida `t1-r95-recovered-originals-red-bc1b6d3` terminó con dos errores al
+preparar el catálogo sintético. No llegó a comprobar el comportamiento. El
+autor de tests corrigió el fixture en `493ef6c` y agregó el caso de final
+normal tras contención en `6ec2cea`. Los tres casos esperan su corrida.
+Codex interrumpió el turno del chat C con una alerta automática. El
+orquestador retoma el flujo de recuperación en un worktree propio después
+del relevo de `processing.py` y `memory/service.py` por el chat de borrado.
 
 ### Reanudación del 30 de noviembre después de la pausa de las 19:35
 
