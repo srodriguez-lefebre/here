@@ -106,11 +106,9 @@ A `.here.zip` archive (ZIP, deflate or stored) with:
   id), `revisions/<n>/revision.json` and `segments.json` for every revision,
   `audio/<asset-uuid>.wav` only when audio is included.
 - `participants.json` and `speaker_assignments.json` for the included meetings.
-- `answers/<answer-uuid>.json` with claims and citations only when every saved
-  source and every citation resolves to evidence included in the package. This
-  includes inventory sources with no visible citation. For an otherwise selected
-  answer with an out-of-package dependency, the manifest records only its ID in
-  `omitted`. Its text, metadata and dependency details stay out of the archive.
+- `answers/<answer-uuid>.json` with allowlisted answer data, ordered claims
+  and citations for eligible answers. The export rules below define eligibility
+  and when the manifest may list an answer ID in `omitted`.
 
 Never included: the SQLite database, WAL or backups, absolute paths, `.env`,
 credentials, logs, settings, pending operations or staging content.
@@ -125,14 +123,17 @@ UUID and its package-relative entry, independent of that label.
 Keep local revision origins, managed storage paths, warnings, local row versions,
 operation markers, receipts and suppression evidence out of the archive. Keep
 hashes and sizes for all listed payloads and validate the projection on import.
-R68 caps the manifest at 8 MiB and all JSON at 32 MiB combined, including the
-manifest and answer documents, on both export and import. The existing ceilings
-remain 10,000 entries, 20 GiB of uncompressed data and a 100:1 per-entry ratio.
+Apply R68 before loading full JSON payloads on import and before publishing an
+export. Cap the manifest at 8 MiB and all JSON at 32 MiB combined, including the
+manifest and answer documents. The existing ceilings remain 10,000 entries,
+20 GiB of uncompressed data and a 100:1 per-entry ratio.
 
 ### Answers and claims handoff (provisional)
 
-The reference is reviewed PR #34 head `d852d967c1ea18a9f901751b55329181a2691b29`.
-Recheck these seams against the accepted merge before starting the adapter.
+The provisional reference is PR #34's reviewed head
+`d852d967c1ea18a9f901751b55329181a2691b29`. The PR is open with the package
+check green and Windows CI pending. Recheck these seams after the accepted
+merge and before starting the adapter.
 
 - Migration 3 (`grounded_answers` in `src/memory/database.py`) owns `answers`,
   ordered `claims` and ordered `claim_citations`. `answers.source_inventory_json`
@@ -144,24 +145,30 @@ Recheck these seams against the accepted merge before starting the adapter.
   `_get_in_view` and `_load` load `ProductResult` (an `Answer` with identity,
   request, source IDs and history/cache flags), checking inventory provenance,
   suppression and citation membership. The `Answer` carries coverage, claims
-  and extractions. `present` reloads the result and
-  resolves each `Citation` to its `CitationTarget` in that same protected view.
+  and extractions. For UI presentation, `present` reloads the result and resolves
+  each `Citation` to its `CitationTarget` in its protected view. Export
+  projects durable repository rows in the R50 view already open, including the
+  R85 inventory, persisted answer and claim IDs and claim and citation
+  ordinals. That view owns the lock and transaction. Keep `ProductResult` and
+  `present` at their presentation boundary and avoid nested reads or locks.
   M3 owns exact meeting/revision/segment identity, Unicode quote and character
-  bounds, and the target's recorded or absent timing and local audio. Target
-  data such as audio paths stays local. The portable export snapshot and final
-  recheck must both cover the derived projection under R42/R50.
-- `AnswerStore.save` revalidates the prepared evidence; `_insert` writes all
-  three tables and the inventory through `MemoryService._operation()` in one
-  repository transaction with a commit-time cancellation guard. That seam
-  serves local execution. Its `revalidate_evidence` path requires active
-  evidence. Agree with M4 B on verifying imported historical citations
-  before selecting the publication seam.
+  bounds and the source's recorded or absent timing. Resolved playback paths
+  stay local. Recheck the detached projection under R42/R50 before publication.
+- `AnswerStore.save` uses `MemoryService._revalidate_answer_evidence` to
+  check that prepared evidence is still active. `_insert` writes all three
+  tables and the inventory through `MemoryService._operation()` in one
+  repository transaction with a commit-time cancellation guard. Agree with
+  M4 B on a verification seam for imported historical citations, whose source
+  revisions can differ from the current active revisions.
 - R82 keeps abstentions in the current query, outside durable storage, history,
   cache and the package. Under R83, local cache equivalence needs the request
   and configuration identity, the ordered admitted
   `(meeting_id, revision_id, segment_id, content_hash)` blocks, and coverage.
-  Treat the R85 inventory as dependency evidence only and keep the local
-  `cache_key` out of the package. Imported cache eligibility is open.
+  Verified ZIP v1 membership establishes dependency closure. R83 equivalence
+  requires local evaluation of those cache inputs. Imported answers can be
+  consulted with citations and are ineligible for cache reuse. Exclude local
+  `cache_key` values, usage and cost, provider prompts, payloads and
+  configuration, and request-scope IDs outside verified sources.
 - R51's `MemoryRepository.purge_derived_answers` deletes entire answers by
   inventory or citation in the final delete transaction. Foreign-key cascades
   remove claims and citations. On purge failure, rollback leaves deletion
@@ -188,6 +195,20 @@ the same catalog lock, use B5's bounded acquisition of existing per-meeting OS
 owner leases and applicable native leases in stable order. Release the catalog
 lock before returning the detached view. Keep the owner leases until export exits.
 A live export excludes deletion of those meetings.
+
+For answers, consider only R42/R50-visible records with at least one R85 source
+in the selection. Resolve the full inventory, including uncited context, and
+all citations. Any suppressed or pending-deletion source, missing dependency
+or unresolvable source or citation excludes the answer entirely, including
+its ID. When all dependencies resolve but one falls outside the selection,
+record only the answer ID in `omitted`. When all sources and citations resolve
+within the selection, include the answer. Audio is optional and its omission
+alone leaves the verified textual evidence eligible.
+
+Under R89, include the exact original question text with an eligible answer
+when a question was recorded. Use the text only for display. A new query
+requires an explicit user action through M4 B's query flow. Keep the question
+and all other answer details out of `omitted`.
 
 With audio, check space for the sum of asset sizes plus manifest and refuse early.
 Use B5's managed path and role checks before opening each asset. Stream and verify
@@ -274,7 +295,14 @@ and includes transcript and metadata only.
    that comparison. Unsafe or suppressed input yields `rejected`. A batch
    stopped by a conflict reports `rejected` for otherwise insertable meetings.
    Each newly committed UUID yields `inserted`.
-6. Remove the staging directory on success or failure; a crash mid-publication is
+6. Before writing an answer, revalidate its inventory tuples and citations
+   against durable local evidence within the destination writer transaction.
+   This includes dependencies whose meetings reported `unchanged`. Apply R42
+   and verify exact meeting, revision, hash, segment, Unicode quote and offsets.
+   An existing answer with identical portable content is `unchanged` and
+   causes no writes. The same ID with different content is a `conflict`
+   and preserves the local answer.
+7. Remove the staging directory on success or failure; a crash mid-publication is
    reconciled by M2 at next startup.
 
 Before extracting any entry, open the memory-owned
@@ -382,9 +410,15 @@ PATH [--no-audio]` and `here meetings import PATH [--json]`, exit codes 0/2/3/4 
 - Process kill after extraction and before publication leaves the library unchanged
   after M2 reconciliation; kill after one meeting's commit leaves that meeting
   complete and the rest absent.
-- Answers with an out-of-package dependency, including an uncited source, contribute
-  only their answer IDs to `omitted`. An answer with all sources included imports
-  with verified citations after its source meetings are durably present.
+- Visible answers with selected sources and a valid dependency outside the
+  selection contribute only their IDs to `omitted`. Unavailable dependencies
+  exclude the answer and ID. Full closure permits export of the answer and
+  its recorded question. Verify these rules with uncited sources and packages
+  that omit audio.
+- Import revalidates every source and citation against durable local evidence,
+  including unchanged meetings. An identical answer reimports unchanged and
+  an ID conflict preserves local content. Imported citations are consultable
+  after verification. Imported answers remain outside the R83 cache.
 - Full Windows CI suite passes with temporary roots and synthetic packages only.
 
 ## Boundaries
