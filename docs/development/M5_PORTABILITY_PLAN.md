@@ -215,13 +215,22 @@ focus verified the interruption before the answer commit with the same catalog.
 The remaining crash windows and rebuild checks at receipt and group-proof
 boundaries are pending.
 
-The M5 A handoff must admit each portable job before application and catalog
-access and hold admission through cleanup. Transfer must preserve audio assets
-marked `missing` without requiring a WAV. B owns recovery of pending `.exports`
-operations under its existing authority. Unresolved operations block the move.
-After a move, playback of imported citations must revalidate the local group
-receipt against the new root. Validation on the actual composed root and the
-full Windows suite, CI and package gates remain pending.
+### Pending A+B handoff
+
+Apply the [configured root and relocation contract](M5_PORTABILITY_SPEC.md#configured-root-and-relocation-handoff).
+A owns admission, composition and relocation. B owns portable job lifetimes,
+export recovery and citation provenance. The existing `RootAdmission`,
+`_recover_exports_locked` and R50 catalog lock are audit references. Repin the
+actual cutover seam, lock and shared-file ownership against A's reviewed and merged
+head. Root coordinates the reanchor of this delta and R92 (`d1f4cda`) onto
+post-A `main`, the R14 documentation PR, ownership, evidence and gates.
+
+In the composed root, measure admission for ZIP export, import and Markdown
+export across cancellation and cleanup. For pending `.exports` registrations,
+confirm B recovers proven temporaries under A's single catalog lock, and check
+that an unresolved registration blocks before copying or activation while
+preserving the current root, settings and published ZIP. Fixture `962369e`
+is separate and may supply synthetic inputs after handoff.
 
 For the transfer check, reuse `make_cross_group_sessions` from
 `tests/fixtures/m5_portability_cross_group.py` and its original-to-retry sequence.
@@ -231,7 +240,19 @@ Start the transfer source root with an empty catalog. Export normally with
 Compare meeting and revision IDs, exact audio links, size and digest metadata,
 the `missing` state and textual timing. Verify the WAV remains absent. Use the
 same fixture with audio included to check local citation authority after the move.
+Verify that playback uses the group's canonical relative WAV under the active
+root, proves exact meeting, revision, asset and ordinal membership using A's
+verified relocation authority, and leaves the retained origin unopened.
 The existing focused runs did not exercise this transfer.
+
+Milestone [criterion 5](../MILESTONE_5_PLAN.md#criterios-verificables-de-terminado)
+requires one integrated canary through the real A+B composition. Run
+synthetic recording, search, an explicit question, export and deletion with
+canary phrases in the transcript, titles, participant names and question. Verify every
+retained log contains none of those phrases and rotation retains at most
+three files with the 10 MiB per-file limit. Criterion 13 separately checks
+the R88/R91 deletion and retained-root canary. Both the composed criterion 5
+run and the full Windows suite, CI and package gates remain pending.
 
 ## Review focus
 

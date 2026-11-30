@@ -180,8 +180,17 @@ required before claims RED tests or implementation.
   inventory or citation in the final delete transaction. Foreign-key cascades
   remove claims and citations. On purge failure, rollback leaves deletion
   pending. R42 excludes suppressed or deleting sources from exposure,
-  publication and recovery. Current meeting-group recovery covers meetings.
-  Any replay contract for answers must preserve R42 after catalog loss.
+  publication and recovery.
+
+R92 governs total loss of the local catalog. Rebuild restores meetings from
+complete, verified managed receipts after applying R42 suppression. A portable
+answer can return only when the user explicitly selects a valid ZIP to import
+again. Recheck current suppression, the full R85 inventory including uncited
+dependencies, all citations, and answer and claim collision rules under the
+destination writer, including when meetings are unchanged. R51 still purges
+dependent answers on deletion. Restored answers stay outside the R83 cache.
+The catalog remains the durable local store for questions and answers. Meeting
+receipts carry no answer data, and rebuild does not import archives automatically.
 
 The decisions pending at the accepted handoff are in
 [M5_PORTABILITY_PLAN.md](M5_PORTABILITY_PLAN.md#claims-and-answers-handoff).
@@ -394,6 +403,50 @@ unchanged for a package with audio bytes.
 Nothing in a package is executed, opened as code, or followed as a path outside
 staging. Imported audio becomes a managed copy; deleting the meeting later deletes the
 copy, not the package.
+
+### Configured root and relocation handoff
+
+The composed application uses M5 A's [root admission and relocation contract](M5_SETTINGS_SPEC.md).
+Relocation excludes new work on both roots and drains admitted jobs
+cooperatively. ZIP export, import and Markdown export acquire admission before
+root-dependent I/O and hold it through snapshot or staging, streaming,
+publication, cancellation and cleanup. Admission only around a catalog operation
+leaves staging and cleanup outside the gate. Use the composed owner and its
+existing catalog lock and connection lifecycle. Standalone central-directory
+inspection that does no root I/O retains its existing contract.
+
+Transfer a legitimate portable audio asset marked `missing` with its ID,
+metadata, size, digest and exact revision links intact. Preserve the transcript,
+recorded or absent timing and absence of WAV bytes. Available assets still
+require verified bytes. The move neither promotes missing audio nor infers
+timing from files or paths.
+
+After excluding and draining work, and before the relocation takes its meeting
+leases, inventories, copies or activates the destination, run B's narrow export
+recovery under A's existing catalog lock. Reuse B's ownership checks and bounded
+native-before-catalog meeting lease order for recovery. The recovery step opens
+no connection or nested read view and runs no general reconciliation. It may
+retire the registration after removing a proven temporary or verifying its
+absence under the proven parent. It never follows or copies the final export
+destination.
+
+Verify remaining export registrations under the same lock. Startup recovery
+can return without resolving a busy registration. If any operation remains
+pending or its authority cannot be checked, return a generic blocked result
+without exposing paths or archive details. Leave the active root, configuration,
+published ZIP and unresolved material intact. Retry the move after the owner
+resolves the pending operation.
+
+For an imported citation after relocation, use A's verified relocation authority
+to establish provenance under the new active root against the complete managed
+import group and its durable receipt. Verify exact meeting, revision, audio
+asset and ordinal membership. The group's canonical relative WAV entry supplies
+the bytes for size and digest verification without opening the retained origin.
+Preserve the identity of active and historical revisions and
+the existing behavior of native citations, R42 suppression and missing audio.
+The previous absolute origin is historical provenance data. An external ZIP
+provides no authority to open a local WAV. Pin the proof mechanism after the
+reviewed M5 A handoff without changing portable identity or format.
 
 ### UI and CLI
 
