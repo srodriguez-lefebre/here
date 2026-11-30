@@ -1308,6 +1308,20 @@ Los rulings nuevos se escriben en español por el ruling 6.
     **Cost if wrong:** corregir el registro de la cadena, la verificación de
     pertenencia y el reintento de borrado entre raíces.
 
+92. **2026-11-30 — Recuperación de respuestas portables tras perder el catálogo.**
+    **Ruling:** las preguntas y respuestas portables se conservan en el
+    catálogo existente. Si se pierde por completo el catálogo local, la
+    reconstrucción usa los recibos de reuniones. Una respuesta portable
+    vuelve a publicarse solo si el usuario reimporta explícitamente el ZIP
+    y Here verifica el inventario R85 completo, incluidas las dependencias
+    sin cita visible, y todas las citas. Se conserva el replay de
+    supresión R42 y la purga R51 para impedir la reaparición de respuestas
+    eliminadas. Las respuestas importadas siguen fuera de la caché R83.
+    Se usan el almacenamiento y el flujo de importación vigentes.
+    **Cost if wrong:** revisar la reconstrucción y el reintento de
+    importación, y repetir los controles de dependencias R85, supresión
+    tras perder el catálogo y exclusión de caché.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
