@@ -122,7 +122,7 @@ def _qt_local_ipc_proof() -> bool:
             return False
         if not receiver.bytesAvailable() and not receiver.waitForReadyRead(1000):
             return False
-        return bytes(receiver.readAll()) == payload
+        return bytes(receiver.readAll().data()) == payload
 
     server = QLocalServer()
     server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
