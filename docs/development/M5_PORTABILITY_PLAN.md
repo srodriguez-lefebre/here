@@ -198,14 +198,17 @@ Receipts are `m5-b-claims-export-t1-red-4aaf3b2.xml` and
 | `dbd7943` | Qt history RED had one expected failure because the selector and body omitted the original question. | `m5-b-portable-history-red-dbd7943.xml` |
 | `ded4aa2` | `m5_portable_history_r89_review_sol` gave a static GO. Three native controls passed. The test clicked the imported citation without first scrolling it into view, and the callback did not fire. | `m5-b-portable-history-green-ded4aa2.xml` |
 | `c40967e` | 4/4 passed in 7.621 s with identical product code. The callback fired after the test scrolled the citation into view and clicked it. The focus covers the original question in the selector and body as plain text, citation activation and native history controls. | `m5-b-portable-history-scroll-c40967e.xml` |
+| `bc62b96` | Partial report RED recorded two expected failures after meeting commits in 5.784 s, with zero harness errors. | `m5-b-claims-partial-report-red-bc62b96.xml` |
+| `6669688` | 2/2 in 5.823 s. A storage failure or cancellation during answer publication rolls back the answer transaction and preserves committed meetings and their outcomes. The core `ImportReport.answer_publication` distinguishes `failed` from `cancelled`. Reviewed by `m5_claims_partial_report_t2_review_sol`. | `m5-b-claims-partial-report-green-6669688.xml` |
+| `9a14311` | 2/2 in 6.216 s. Test-only controls of behavior already present in `6669688`, reviewed by `m5_portable_answer_lifecycle_review_sol`. Under R83, a fresh equivalent query creates a local answer and later cache lookups reuse that local answer. The imported answer remains consultable. Under R51 and R85, deletion of an uncited dependency leaves `answers`, `claims` and `claim_citations` empty in the test catalog. The inventory is stored in `answers.source_inventory_json`. Passive citations to surviving meetings still resolve. | `m5-b-portable-answer-lifecycle-9a14311.xml` |
 
 R89 carries the recorded question with eligible answers after full R85 closure,
 including uncited sources. Qt displays it for consultation with verified citations.
-A fresh query still requires explicit user action. T2 acceptance still requires an
-unambiguous partial `ImportReport` if answer publication fails or is cancelled
-after meeting commits. R83 cache exclusion, R51 purge of an uncited dependency
-within one catalog and answer recovery after catalog loss still require separate
-verification.
+A fresh query still requires explicit user action.
+
+CLI and Qt still need to expose partial answer publication while preserving the
+meeting report. Crash, catalog rebuild and answer replay after catalog loss remain
+pending.
 
 The M5 A handoff must admit each portable job before application and catalog
 access and hold admission through cleanup. Transfer must preserve audio assets
