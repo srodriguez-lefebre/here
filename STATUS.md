@@ -162,17 +162,27 @@ A conserva la ventana Windows. El foco amplio
 una omisión porque el entorno no permitió crear un enlace simbólico de
 directorio. Es evidencia de nivel 2 sobre `414a533`, árbol `527f595`.
 La revisión previa del núcleo dio GO para recuperación y arranque.
-Sigue abierto el P2 de uso de disco por recalcular hashes de WAV bajo
-R50. T1 sigue abierto. El candidato corregido requiere evidencia y
-revisión sobre su fuente exacta. A es el
-único escritor de uso de disco, `library.py`, `playback.py` y
-`playback_widget.py`. B consulta esos archivos en solo lectura.
+La corrección del P2 de uso de disco `5765da9` evita leer WAV bajo
+R50. Recibió GO de revisión y pasó 21/21, nivel 2
+(`t1-library-usage-no-audio-read-green-5765da9`). El foco integrado
+`t1-settings-integrated-gate-88255ce` pasó 241 casos, con una omisión
+por privilegios de symlink y 172,894 s en JUnit. Esta evidencia de
+nivel 2 corresponde a `88255ce`, árbol `1512eacd`. El checkpoint
+documental `d351f98` de T1 está publicado en `codex/m5-settings`.
+A conserva la escritura de `library.py`, `playback.py` y
+`playback_widget.py` para T2. B consulta esos archivos en solo lectura.
 
 El RED de inicio opt-in T2 `b3b21c0` registró dos fallos causales por
 ausencia de `here.windows_startup`, cero errores y 0,65 s con registro
 simulado. El recibo `m5-settings-20261130-01/t2-windows-startup-red-b3b21c0`
-confirma cero procesos residuales. Windows volvió al chat de A tras el
-RED. El GREEN de T2 espera el relevo del baseline T1.
+confirma cero procesos residuales. T2 arrancó sobre `d351f98` en el
+mismo chat y rama de A, con la ventana Windows desde las 19:26:48 de
+Montevideo. El helper aislado `a4614fc` pasó 2/2 en 0,71 s, nivel 2
+(`t2-windows-startup-green-a4614fc`, worktree
+`m5-settings-windows-startup-green/here`). El orquestador avanzó la
+rama remota `codex/m5-settings` a ese commit tras el GO estático de
+`m4_product_contract_review_sol`. La evidencia cubre el helper aislado.
+Queda conectarlo a sus puntos de llamada. El resto de T2 queda en el chat de A.
 
 La exportación de claims en `9665a79` pasó dos casos y otros diez controles
 de CLI, Qt, Markdown y reproducción (nivel 2). Su RED previo está en
@@ -211,7 +221,7 @@ B lo documentó en el head remoto `e8d4ed5`. Quedan pendientes los
 adaptadores y la integración con el cambio de raíz. B publicó el
 borrador de relevo `0da4c50` con GO estático sobre la base de producto
 `e8d4ed5`. El reanclaje y las verificaciones de integración esperan
-el cierre de A.
+el cierre de A. B recuperó la escritura de `service.py`.
 La auditoría estática delimitó el contrato compartido de traslado y
 portabilidad. A coordina admisión exterior y R88 en composición; B conserva
 los módulos de catálogo y ZIP. Los cruces pendientes son activos `missing`
@@ -452,7 +462,7 @@ explícitamente al reanudar.
 | M3 B | `M3_LIBRARY` | [Merge #30](https://github.com/srodriguez-lefebre/here/pull/30), 0.4.0 |
 | M4 A | `M4_GROUNDED` | [Merge #32](https://github.com/srodriguez-lefebre/here/pull/32) `a626190`, CI y paquete exactos verdes |
 | M4 B | `M4_PRODUCT` | [Merge #34](https://github.com/srodriguez-lefebre/here/pull/34), `ad110cc`, 0.5.0 |
-| M5 A | `M5_SETTINGS` | `414a533`, foco amplio de nivel 2. P2 de uso de disco y verificación del candidato corregido pendientes antes del relevo a T2 |
+| M5 A | `M5_SETTINGS` | T1 publicado en `d351f98` con foco integrado de nivel 2. T2 en curso sobre esa base |
 | M5 B | `M5_PORTABILITY` | `e8d4ed5` en remoto, caída real R92 nivel 2. Relevo `0da4c50` revisado estáticamente. Reanclaje y verificaciones después de A |
 | M5 C | `M5_RELEASE` | `4793fb8` publicado, revisión estática GO. Espera A y B |
 
