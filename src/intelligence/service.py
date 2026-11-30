@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from concurrent.futures import CancelledError
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from threading import Event
+from typing import TypeVar
 
-from here.config.settings import settings_operation
+from here.config.settings import ProviderConfigurationError, settings_operation
+from here.intelligence import providers
 from here.intelligence.local import ABSTENTION, detect_candidates, evidence_answer
 from here.intelligence.models import (
     Answer,
@@ -17,7 +19,12 @@ from here.intelligence.models import (
     QuestionRequest,
     VerificationFailed,
 )
-from here.intelligence.providers import GroundedRequest, IntelligenceProvider, OpenAIProvider
+from here.intelligence.providers import (
+    GroundedRequest,
+    IntelligenceProvider,
+    OpenAIProvider,
+    _Usage,
+)
 from here.intelligence.retrieval import RetrievalResult, Retriever
 from here.intelligence.verifier import Rejected, Verified, matches_snapshot, verify
 from here.memory.database import LibraryError
@@ -30,12 +37,45 @@ _SUMMARY_BATCH_SIZE = 6
 _STALE_EVIDENCE = "Source evidence changed. Try again or use local mode."
 
 
+_T = TypeVar("_T")
+_LOCAL_PROMPT_VERSION = "local-evidence-1"
+_LOCAL_SCHEMA_VERSION = "local-answer-1"
+_EXTRACTION_PROMPT = "Extract the requested items from this meeting."
+
+
+@dataclass(frozen=True, slots=True)
+class _Preparation:
+    request: _Request
+    retrieval: RetrievalResult
+    grounded: GroundedRequest | None = None
+    provider: IntelligenceProvider | None = None
+    provider_identity: str | None = None
+    model: str | None = None
+    prompt_version: str = _LOCAL_PROMPT_VERSION
+    schema_version: str = _LOCAL_SCHEMA_VERSION
+
+
+@dataclass(frozen=True, slots=True)
+class _Execution:
+    answer: Answer
+    preparation: _Preparation
+    usage: _Usage | None = None
+
+
+def _cancelled(request: _Request) -> Answer:
+    return Answer(mode=request.mode, status="cancelled")
+
+
+def _insufficient(request: _Request) -> Answer:
+    return Answer(mode=request.mode, message=ABSTENTION, status="insufficient_evidence")
+
+
 class IntelligenceService:
     def __init__(
         self, retriever: Retriever, *, provider: IntelligenceProvider | None = None
     ) -> None:
         self._retriever = retriever
-        self._provider = provider
+        self._provider = provider if provider is not None else OpenAIProvider()
 
     def ask(
         self, request: QuestionRequest, cancellation: Event, *, progress: _Progress | None = None
@@ -47,32 +87,112 @@ class IntelligenceService:
     ) -> Answer:
         return self._run(request, cancellation, progress)
 
-    def _run(
-        self, request: _Request, cancellation: Event, progress: _Progress | None
-    ) -> Answer:
-        cancelled = Answer(mode=request.mode, status="cancelled")
-        if cancellation.is_set():
-            return cancelled
+    def _run(self, request: _Request, cancellation: Event, progress: _Progress | None) -> Answer:
+        prepared = self._prepare(request, cancellation, progress)
+        if isinstance(prepared, Answer):
+            return prepared
 
-        insufficient = Answer(
-            mode=request.mode, message=ABSTENTION, status="insufficient_evidence"
-        )
+        def execute() -> Answer:
+            bound = self._bind_provider(prepared)
+            return self._execute(bound, cancellation).answer
+
+        return self._with_provider_settings(request, cancellation, execute)
+
+    def _with_provider_settings(
+        self, request: _Request, cancellation: Event, operation: Callable[[], _T]
+    ) -> _T | Answer:
+        if request.mode == "local":
+            return operation()
+        try:
+            if cancellation.is_set():
+                return _cancelled(request)
+            if isinstance(self._provider, OpenAIProvider):
+                return settings_operation(operation)()
+            return operation()
+        except (ProviderUnavailable, ProviderConfigurationError, ValidationError):
+            if cancellation.is_set():
+                return _cancelled(request)
+            raise ProviderUnavailable("Provider unavailable. Use local mode.") from None
+
+    def _prepare(
+        self, request: _Request, cancellation: Event, progress: _Progress | None
+    ) -> _Preparation | Answer:
+        if cancellation.is_set():
+            return _cancelled(request)
         try:
             retrieval = self._collect(request, cancellation, progress)
         except InvalidInput as error:
             if error.reason != "corpus_changed":
                 raise
             if cancellation.is_set():
-                return cancelled
+                return _cancelled(request)
             if request.mode == "provider":
                 raise VerificationFailed(_STALE_EVIDENCE) from None
-            return insufficient
+            return _insufficient(request)
 
         if retrieval is None or cancellation.is_set():
-            return cancelled
-        if request.mode == "provider":
-            return self._run_provider(request, retrieval, cancellation, cancelled, insufficient)
+            return _cancelled(request)
+        if request.mode == "local":
+            return _Preparation(
+                request,
+                retrieval,
+                prompt_version=_LOCAL_PROMPT_VERSION,
+                schema_version=_LOCAL_SCHEMA_VERSION,
+            )
+        if not retrieval.blocks or (isinstance(request, ExtractionRequest) and not request.kinds):
+            return replace(_insufficient(request), coverage=retrieval.coverage)
+        if not matches_snapshot(retrieval.blocks, retrieval.snapshot):
+            raise VerificationFailed(_STALE_EVIDENCE)
+        return _Preparation(request, retrieval)
 
+    def _bind_provider(
+        self, prepared: _Preparation, *, require_credential: bool = False
+    ) -> _Preparation:
+        request = prepared.request
+        if request.mode == "local":
+            return prepared
+        provider = self._provider
+        native = isinstance(provider, OpenAIProvider)
+        if native and require_credential:
+            providers.require_provider_key()
+        model = provider.model
+        if native and require_credential and not model:
+            raise ProviderUnavailable("Provider model unavailable. Use local mode.")
+        if isinstance(request, ExtractionRequest):
+            question = _EXTRACTION_PROMPT
+            kinds = request.kinds
+        else:
+            question = request.question
+            kinds = ()
+        adapter = type(provider)
+        return replace(
+            prepared,
+            grounded=GroundedRequest(
+                question=question,
+                blocks=prepared.retrieval.blocks,
+                output_tokens=request.budget.output_tokens,
+                kinds=kinds,
+            ),
+            provider=provider,
+            provider_identity=(
+                "openai"
+                if adapter is OpenAIProvider
+                else f"{adapter.__module__}.{adapter.__qualname__}"
+            ),
+            model=model,
+            prompt_version=providers._PROMPT_VERSION,
+            schema_version=providers._SCHEMA_VERSION,
+        )
+
+    def _execute(self, prepared: _Preparation, cancellation: Event) -> _Execution:
+        request = prepared.request
+        if cancellation.is_set():
+            return _Execution(_cancelled(request), prepared)
+        if prepared.provider is not None:
+            return self._verify_provider(prepared, cancellation)
+
+        retrieval = prepared.retrieval
+        insufficient = _insufficient(request)
         if isinstance(request, ExtractionRequest):
             candidates = tuple(detect_candidates(retrieval.blocks, request.kinds))
             answer = (
@@ -84,70 +204,37 @@ class IntelligenceService:
             answer = evidence_answer(retrieval)
 
         if cancellation.is_set():
-            return cancelled
+            return _Execution(_cancelled(request), prepared)
         try:
             current = not retrieval.blocks or self._retriever.revalidate(retrieval.snapshot)
         except LibraryError:
             current = False
         if cancellation.is_set():
-            return cancelled
-        return answer if current else insufficient
+            return _Execution(_cancelled(request), prepared)
+        return _Execution(answer if current else insufficient, prepared)
 
-    def _run_provider(
-        self,
-        request: _Request,
-        retrieval: RetrievalResult,
-        cancellation: Event,
-        cancelled: Answer,
-        insufficient: Answer,
-    ) -> Answer:
-        if not retrieval.blocks or (isinstance(request, ExtractionRequest) and not request.kinds):
-            return replace(insufficient, coverage=retrieval.coverage)
-        if not matches_snapshot(retrieval.blocks, retrieval.snapshot):
-            raise VerificationFailed(_STALE_EVIDENCE)
-
-        provider = self._provider if self._provider is not None else OpenAIProvider()
-        run = self._verify_provider
-        if isinstance(provider, OpenAIProvider):
-            run = settings_operation(run)
-        try:
-            return run(provider, request, retrieval, cancellation, cancelled, insufficient)
-        except (ProviderUnavailable, ValidationError):
-            if cancellation.is_set():
-                return cancelled
-            raise ProviderUnavailable("Provider unavailable. Use local mode.") from None
-
-    def _verify_provider(
-        self,
-        provider: IntelligenceProvider,
-        request: _Request,
-        retrieval: RetrievalResult,
-        cancellation: Event,
-        cancelled: Answer,
-        insufficient: Answer,
-    ) -> Answer:
-        if cancellation.is_set():
-            return cancelled
-        model = provider.model
-        if isinstance(request, ExtractionRequest):
-            question = "Extract the requested items from this meeting."
-            kinds = request.kinds
-        else:
-            question = request.question
-            kinds = None
-        grounded = GroundedRequest(
-            question=question,
-            blocks=retrieval.blocks,
-            output_tokens=request.budget.output_tokens,
-            kinds=kinds or (),
-        )
-
+    def _verify_provider(self, prepared: _Preparation, cancellation: Event) -> _Execution:
+        request = prepared.request
+        retrieval = prepared.retrieval
+        cancelled = _Execution(_cancelled(request), prepared)
+        provider, grounded = prepared.provider, prepared.grounded
+        assert provider is not None and grounded is not None
+        kinds = request.kinds if isinstance(request, ExtractionRequest) else None
         checked: Verified | Rejected
         for attempt in range(2):
             if not self._revalidate_provider_evidence(retrieval, cancellation):
                 return cancelled
+            usage = None
             try:
-                result = provider.generate(grounded, cancellation)
+                if (
+                    isinstance(provider, OpenAIProvider)
+                    and type(provider).generate is OpenAIProvider.generate
+                ):
+                    result, usage = provider._generate_with_usage(
+                        grounded, cancellation, model=prepared.model
+                    )
+                else:
+                    result = provider.generate(grounded, cancellation)
             except CancelledError:
                 return cancelled
             except VerificationFailed:
@@ -174,13 +261,20 @@ class IntelligenceService:
         if not self._revalidate_provider_evidence(retrieval, cancellation):
             return cancelled
         if not checked.claims and not checked.extractions:
-            return replace(insufficient, coverage=retrieval.coverage, model=model)
-        return Answer(
-            mode="provider",
-            model=model,
-            coverage=retrieval.coverage,
-            claims=checked.claims,
-            extractions=checked.extractions,
+            return _Execution(
+                replace(_insufficient(request), coverage=retrieval.coverage, model=prepared.model),
+                prepared,
+            )
+        return _Execution(
+            Answer(
+                mode="provider",
+                model=prepared.model,
+                coverage=retrieval.coverage,
+                claims=checked.claims,
+                extractions=checked.extractions,
+            ),
+            prepared,
+            usage,
         )
 
     def _revalidate_provider_evidence(
@@ -262,7 +356,9 @@ class IntelligenceService:
                 request.budget, per_meeting=limit, total=limit, evidence_chars=remaining_chars
             )
             batch = self._retriever.retrieve(
-                replace(request, budget=budget), after_ordinal=after_ordinal, revision_id=revision_id
+                replace(request, budget=budget),
+                after_ordinal=after_ordinal,
+                revision_id=revision_id,
             )
             after_ordinal = batch.snapshot.next_ordinal
             revision_id = batch.snapshot.revision_id

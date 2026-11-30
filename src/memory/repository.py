@@ -138,6 +138,33 @@ class MemoryRepository:
         )
         if result.rowcount != 1:
             raise IntegrityFailure("Cannot activate a revision of a missing meeting")
+        self.library.execute(
+            """
+            UPDATE answers SET status='historical'
+            WHERE status='completed' AND EXISTS (
+                SELECT 1 FROM json_each(answers.source_inventory_json) AS source
+                WHERE json_extract(source.value,'$[0]')=?
+                  AND json_extract(source.value,'$[1]')!=?
+            )
+            """,
+            (meeting_id, revision_id),
+        )
+
+    def purge_derived_answers(self, meeting_id: str) -> None:
+        self._require_transaction()
+        self.library.execute(
+            """
+            DELETE FROM answers WHERE EXISTS (
+                SELECT 1 FROM json_each(answers.source_inventory_json) AS source
+                WHERE json_extract(source.value,'$[0]')=?
+            ) OR id IN (
+                SELECT claims.answer_id FROM claims
+                JOIN claim_citations ON claim_citations.claim_id=claims.id
+                WHERE claim_citations.meeting_id=?
+            )
+            """,
+            (meeting_id, meeting_id),
+        )
 
     def insert_ingest_source(self, source: IngestSource) -> None:
         self._insert("ingest_sources", source)
