@@ -217,6 +217,114 @@ def test_exactly_one_repair_with_same_evidence(provider_harness, valid_repair):
     assert len(search.revalidations) == int(valid_repair)
 
 
+@pytest.mark.parametrize("change_at", ["first_response", "fresh_read"])
+def test_default_provider_keeps_operation_model_through_repair_and_publication(
+    tmp_path, monkeypatch, change_at,
+):
+    from here.intelligence.service import IntelligenceService
+    from here.transcription import client as sdk_client
+
+    root = tmp_path / "library"
+    source = "The meeting confirmed assembly."
+    library, repo = _open_catalog(root)
+    with closing(library):
+        _publish(repo, 1, texts=(source,))
+    factory = _Factory(root)
+    search = SearchService(factory)
+    service = IntelligenceService(Retriever(search))
+    question = models.QuestionRequest(
+        "confirm assembly", meeting_ids=(_identity(1),), mode="provider",
+    )
+    accepted = {
+        "claims": [{
+            "kind": "fact",
+            "text": source,
+            "evidence_ids": ["E1"],
+            "quotes": [source],
+            "uncertainty": False,
+        }],
+        "extractions": [],
+    }
+    updated_model = "gpt-synthetic-updated"
+    monkeypatch.setenv("INTELLIGENCE_MODEL", MODEL)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-synthetic-operation")
+    monkeypatch.setenv("HERE_ENV_FILE", str(tmp_path / "absent.env"))
+    sent_models = []
+
+    def handle(request):
+        assert request.url.path == "/v1/responses"
+        assert request.headers["Authorization"] == "Bearer sk-synthetic-operation"
+        assert all(connection.closed for connection in factory.connections)
+        sent_models.append(json.loads(request.content)["model"])
+        payload = accepted
+        if len(sent_models) == 1:
+            if change_at == "first_response":
+                monkeypatch.setenv("INTELLIGENCE_MODEL", updated_model)
+            payload = REJECTED_RESPONSES["unknown_evidence_id"]
+        return httpx.Response(200, json={**response_body(payload), "model": sent_models[-1]})
+
+    def openai_with_mock_transport(*, api_key):
+        return OpenAI(
+            api_key=api_key,
+            base_url="https://provider.invalid/v1",
+            http_client=httpx.Client(transport=httpx.MockTransport(handle), trust_env=False),
+        )
+
+    # Intercept SDK construction so the real factory and credential lookup still run.
+    monkeypatch.setattr(sdk_client, "OpenAI", openai_with_mock_transport)
+    revalidate = search.revalidate_evidence
+
+    def guarded_read(snapshot):
+        if change_at == "fresh_read":
+            monkeypatch.setenv("INTELLIGENCE_MODEL", updated_model)
+        return revalidate(snapshot)
+
+    monkeypatch.setattr(search, "revalidate_evidence", guarded_read)
+
+    answer = service.ask(question, Event())
+
+    assert answer.claims
+    assert len(factory.connections) == 2
+    assert all(connection.closed for connection in factory.connections)
+    assert sent_models == [MODEL, MODEL]
+    assert answer.model == MODEL
+
+    refreshed = service.ask(question, Event())
+    assert refreshed.claims
+    assert sent_models == [MODEL, MODEL, updated_model]
+    assert refreshed.model == updated_model
+
+
+@pytest.mark.parametrize(
+    ("mode", "pre_cancelled", "no_hits", "status"),
+    [
+        ("local", False, False, "ok"),
+        ("provider", True, False, "cancelled"),
+        ("provider", False, True, "insufficient_evidence"),
+    ],
+)
+def test_default_service_skips_provider_configuration_without_a_call(
+    monkeypatch, mode, pre_cancelled, no_hits, status,
+):
+    from here.config import settings
+    from here.intelligence.service import IntelligenceService
+
+    def prohibit_settings(*args, **kwargs):
+        pytest.fail("provider configuration was read without an eligible provider call")
+
+    monkeypatch.setattr(settings, "Settings", prohibit_settings)
+    _, snapshot = evidence()
+    if no_hits:
+        snapshot = replace(snapshot, blocks=())
+    service = IntelligenceService(Retriever(SnapshotSearch(snapshot)))
+    question = models.QuestionRequest(QUESTION, meeting_ids=snapshot.query.meeting_ids, mode=mode)
+    cancel = Event()
+    if pre_cancelled:
+        cancel.set()
+
+    assert service.ask(question, cancel).status == status
+
+
 def test_fresh_guard_failure_prevents_publication_without_further_request(provider_harness):
     _, snapshot = evidence()
 
