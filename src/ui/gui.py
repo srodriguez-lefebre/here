@@ -6,6 +6,7 @@ import os
 import sys
 from contextvars import ContextVar
 from pathlib import Path
+from typing import TypedDict
 
 from here.application import create_default_controller
 from here.application.composition import RootAdmission, RootAdmissionError, fresh_data_dir
@@ -25,6 +26,10 @@ _startup_instance: ContextVar[SingleInstance | None] = ContextVar(
 )
 
 
+class _DesktopOptions(TypedDict, total=False):
+    active_root: Path
+
+
 def create_production_desktop() -> HereDesktop:
     """Compose Qt with the real application controller, never the CLI or preview."""
 
@@ -41,9 +46,7 @@ def _compose_production_desktop(application: QApplication, root: Path) -> HereDe
     paths = settings._configuration_paths if isinstance(settings, Settings) else None
     if paths is not None:
         if paths.data_dir.absolute() != root:
-            raise RootAdmissionError(
-                "La ubicación de la biblioteca cambió. Volvé a abrir Here."
-            )
+            raise RootAdmissionError("La ubicación de la biblioteca cambió. Volvé a abrir Here.")
         try:
             validate_session_directory(paths.data_dir)
             validate_session_directory(output_dir)
@@ -53,7 +56,7 @@ def _compose_production_desktop(application: QApplication, root: Path) -> HereDe
             ) from None
 
     controller = create_default_controller()
-    options: dict[str, Path] = {"active_root": root} if paths is not None else {}
+    options: _DesktopOptions = {"active_root": root} if paths is not None else {}
     if settings_file := os.environ.get("HERE_SETTINGS_FILE"):
         legacy = QSettings(settings_file, QSettings.Format.IniFormat)
         desktop = create_desktop(
