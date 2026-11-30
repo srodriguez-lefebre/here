@@ -15,9 +15,7 @@ def fixed_file(tmp_path, monkeypatch):
     monkeypatch.delenv("INTELLIGENCE_MODEL", raising=False)
     monkeypatch.delenv("INTELLIGENCE_MODE", raising=False)
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "user"))
-    monkeypatch.setattr(
-        paths, "sys", type("Windows", (), {"platform": "win32", "frozen": True})
-    )
+    monkeypatch.setattr(paths, "sys", type("Windows", (), {"platform": "win32", "frozen": True}))
     return tmp_path / "user" / "here" / "settings.json"
 
 

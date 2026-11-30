@@ -230,6 +230,7 @@ def test_production_gui_opens_without_key_or_provider(tmp_path, monkeypatch, qtb
     assert desktop.main_window.isVisible()
     desktop.bridge.close()
 
+
 def test_stored_root_is_selected_before_settings_composition(tmp_path, monkeypatch):
     import json
 

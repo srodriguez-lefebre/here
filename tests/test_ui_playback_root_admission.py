@@ -1,6 +1,5 @@
 """Exercise the root fence at Qt's synthetic local WAV boundary."""
 
-from pathlib import Path
 from threading import Event
 
 import pytest
@@ -129,9 +128,7 @@ def test_loaded_wav_excludes_relocation_until_close_detail(playback_desktop, qtb
 def test_failed_wav_detach_refuses_ack_until_qt_destroys_player(
     playback_desktop, monkeypatch, qtbot, tmp_path
 ):
-    desktop, view, citation, wav_url, source, target, preferences, players, _ = (
-        playback_desktop
-    )
+    desktop, view, citation, wav_url, source, target, preferences, players, _ = playback_desktop
     view.open_target(citation)
     qtbot.waitUntil(lambda: any(player.source() == wav_url for player in players))
     qtbot.waitUntil(lambda: not desktop.jobs.busy)
@@ -166,9 +163,7 @@ def test_failed_wav_detach_refuses_ack_until_qt_destroys_player(
 
     assert destroyed.is_set(), "Failed detach did not schedule Qt backend destruction"
     with RootAdmission().relocation(source, target):
-        preferences.activate_library(
-            target, tmp_path / "absent.env", expected=preferences.load()
-        )
+        preferences.activate_library(target, tmp_path / "absent.env", expected=preferences.load())
     assert preferences.load().data_dir == target
 
 

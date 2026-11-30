@@ -37,9 +37,7 @@ def _option_values(combo, row):
 
 def _set_choice(combo, *choices):
     indices = [
-        row
-        for row in range(combo.count())
-        if _option_values(combo, row).intersection(choices)
+        row for row in range(combo.count()) if _option_values(combo, row).intersection(choices)
     ]
     assert len(indices) == 1, f"Expected one option for {choices!r}"
     combo.setCurrentIndex(indices[0])
@@ -117,8 +115,9 @@ def test_settings_save_edits_nonsecret_preferences_and_keeps_override_precedence
     assert _effective_intelligence() == ("provider", "synthetic-editor-model")
 
     env = tmp_path / "synthetic-overrides.env"
-    env.write_text("INTELLIGENCE_MODE=provider\nINTELLIGENCE_MODEL=synthetic-dotenv-model\n",
-                   encoding="utf-8")
+    env.write_text(
+        "INTELLIGENCE_MODE=provider\nINTELLIGENCE_MODEL=synthetic-dotenv-model\n", encoding="utf-8"
+    )
     monkeypatch.setenv("HERE_ENV_FILE", str(env))
     monkeypatch.setenv("INTELLIGENCE_MODE", "local")
     assert _effective_intelligence() == ("local", "synthetic-dotenv-model")

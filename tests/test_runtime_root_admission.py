@@ -6,14 +6,13 @@ from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 import pytest
-from loguru import logger
-
 from here import cli, distribution, entrypoints, logging_setup
 from here.application.composition import RootAdmission
 from here.audio_helper import INTERNAL_FLAG
 from here.config.paths import get_data_dir, get_preferences_path
 from here.config.preferences import PreferencesService
 from here.output.ownership import LeaseBusy
+from loguru import logger
 
 
 @pytest.fixture

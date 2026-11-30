@@ -2,9 +2,8 @@ import sqlite3
 from contextlib import closing
 
 import pytest
-from memory_fixtures import MEETING_ID, make_session
-
 from here.memory.service import MemoryService
+from memory_fixtures import MEETING_ID, make_session
 
 
 @pytest.fixture

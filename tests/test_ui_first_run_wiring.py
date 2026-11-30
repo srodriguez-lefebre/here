@@ -55,7 +55,9 @@ def _first_run_dialog(qtbot) -> FirstRunDialog:
 
 
 def _accept(qtbot, dialog: FirstRunDialog) -> None:
-    buttons = [button for button in dialog.findChildren(QPushButton) if button.text() == "Continuar"]
+    buttons = [
+        button for button in dialog.findChildren(QPushButton) if button.text() == "Continuar"
+    ]
     assert len(buttons) == 1
     qtbot.mouseClick(buttons[0], Qt.MouseButton.LeftButton)
     qtbot.waitUntil(lambda: not _visible_first_runs())

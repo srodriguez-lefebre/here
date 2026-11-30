@@ -4,12 +4,11 @@ import re
 from decimal import Decimal
 
 import pytest
-from memory_fixtures import MEETING_ID, make_session
-from test_ui_settings import _activate, _isolate_settings, _visible_labels
-
 from here.config.preferences import PreferencesService
 from here.memory.service import MemoryService
 from here.ui.gui import create_production_desktop
+from memory_fixtures import MEETING_ID, make_session
+from test_ui_settings import _activate, _isolate_settings, _visible_labels
 
 pytestmark = pytest.mark.usefixtures("owned_desktops")
 

@@ -814,8 +814,7 @@ class MemoryService:
             if (
                 operation.kind != "publish_revision"
                 or operation.meeting_id != identity
-                or operation.destination_path
-                != directory.relative_to(self.data_dir).as_posix()
+                or operation.destination_path != directory.relative_to(self.data_dir).as_posix()
                 or payload.get("revision_id") != directory.name
                 or payload.get("hashes") != plan["hashes"]
             ):

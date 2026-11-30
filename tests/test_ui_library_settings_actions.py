@@ -86,13 +86,15 @@ def _open_desktop_settings(qtbot, action):
     # Opening Settings queues the first meeting page on the next Qt event turn.
     # Idle alone can be true before that queued worker has even started.
     qtbot.waitUntil(
-        lambda: not desktop.jobs.busy
-        and any(
-            isinstance(widget, QComboBox)
-            and widget.isVisible()
-            and widget.isEnabled()
-            and widget.findText(SELECTED) >= 0
-            for widget in QApplication.allWidgets()
+        lambda: (
+            not desktop.jobs.busy
+            and any(
+                isinstance(widget, QComboBox)
+                and widget.isVisible()
+                and widget.isEnabled()
+                and widget.findText(SELECTED) >= 0
+                for widget in QApplication.allWidgets()
+            )
         )
     )
     return desktop
@@ -185,7 +187,8 @@ def _published_files(root, meeting_id):
         receipt = json.loads((directory / "catalog.json").read_text(encoding="utf-8"))
         assert receipt["meeting"]["id"] == meeting_id
         transcripts.update(
-            directory / name for name in ("raw_transcript.txt", "transcript.txt")
+            directory / name
+            for name in ("raw_transcript.txt", "transcript.txt")
             if name in receipt["hashes"]
         )
     assert transcripts
@@ -202,8 +205,7 @@ def test_settings_delete_confirms_selected_meeting_and_all_verified_copies(libra
     selected_publications = {root: _published_files(root, MEETING_ID) for root in roots}
     other_publications = {root: _published_files(root, OTHER_MEETING_ID) for root in roots}
     origin_wavs = {
-        root: (root / "sessions" / "selected" / "audio.wav").read_bytes()
-        for root in roots
+        root: (root / "sessions" / "selected" / "audio.wav").read_bytes() for root in roots
     }
     registered_origins = {
         root: _catalog_rows(
@@ -242,7 +244,9 @@ def test_settings_delete_confirms_selected_meeting_and_all_verified_copies(libra
     qtbot.waitUntil(lambda: not confirmation_open() and not desktop.jobs.busy)
     for root in roots:
         assert MemoryService(root).show(MEETING_ID) is not None
-        assert all(path.read_bytes() == content for path, content in selected_publications[root].items())
+        assert all(
+            path.read_bytes() == content for path, content in selected_publications[root].items()
+        )
 
     ask_to_delete()
     _activate(qtbot, CONFIRM)
@@ -271,7 +275,9 @@ def test_settings_delete_confirms_selected_meeting_and_all_verified_copies(libra
         assert (rejected.status, rejected.error_category) == ("rejected", "conflict")
         assert memory.show(MEETING_ID) is None
         assert memory.show(OTHER_MEETING_ID) is not None
-        assert all(path.read_bytes() == content for path, content in other_publications[root].items())
+        assert all(
+            path.read_bytes() == content for path, content in other_publications[root].items()
+        )
     assert (source / ".env").read_bytes() == original_env
     assert external.read_bytes() == b"unrelated external data"
 
@@ -321,7 +327,9 @@ def test_closing_settings_after_move_commit_still_retires_old_desktop(
 @pytest.mark.parametrize("library_roots", ["duplicate-title"], indirect=True)
 def test_delete_confirmation_distinguishes_meetings_with_the_same_title(library_roots, qtbot):
     source, target, _, _ = library_roots
-    result = MigrateDataRoot(MemoryService(source), admission=RootAdmission().relocation).run(target)
+    result = MigrateDataRoot(MemoryService(source), admission=RootAdmission().relocation).run(
+        target
+    )
     assert result.status == "completed", result
     memory = MemoryService(target)
     selected = memory.get_meeting(OTHER_MEETING_ID).meeting
