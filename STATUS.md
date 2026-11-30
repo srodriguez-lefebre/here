@@ -130,10 +130,21 @@ R88 para una mudanza pasó 7/7 en `51d44ca`, nivel 2
 en `b7dea3c` y 46/46 en `28e7e7b`, nivel 2 en los focos
 `t1-r91-multihop-red-b7dea3c` y `t1-r91-multihop-green-28e7e7b`.
 El candidato GREEN sigue sin integrar por un P1 de reactivación de una
-raíz pendiente mediante la selección fija. A tiene la ventana Windows
-para el RED de revisión `6ec837d`
-(`t1-r91-selection-review-red-6ec837d`). Los recibos están en
-`m5-settings-20261130-01`.
+raíz pendiente mediante la selección fija. El RED de revisión `6ec837d`
+confirmó cuatro fallos (`t1-r91-selection-review-red-6ec837d`). El foco
+`t1-r91-selection-review-green-0721ed0` conserva 49 pases y un fallo.
+`db2554e` ajustó solo el test de ACK y pasó 5/5, nivel 2
+(`t1-r91-selection-contract-aligned-db2554e`), con el mismo código
+de producto que `0721ed0`.
+
+La admisión Qt `c0cf633` pasó 51/51, nivel 2 parcial
+(`t1-qt-admission-green-c0cf633`), con revisión pendiente por la lease
+de raíz durante reproducción. A conserva la ventana Windows para
+`fd29e9f` y los hallazgos de cierre y reproducción. El primer foco
+`t1-qt-library-actions-candidate-fd29e9f` dio dos pases y tres fallos.
+A tiene escritura exclusiva en `library.py`, `playback.py` y
+`playback_widget.py`. B los consulta en solo lectura. Los recibos están
+en `m5-settings-20261130-01`.
 
 El RED de inicio opt-in T2 `b3b21c0` registró dos fallos causales por
 ausencia de `here.windows_startup`, cero errores y 0,65 s con registro
@@ -166,12 +177,19 @@ y la purga R51/R85 de una dependencia sin cita visible. Recibo
 El fixture sintético de traslado `962369e` se publicó en
 `codex/m5-portability-relocation-fixtures`, worktree
 `m5-portability-relocation-fixtures/here`, con revisión estática.
-Quedan pendientes su ejecución y la auditoría de recuperación.
+El fixture y el relevo detallado de portabilidad quedaron con verificación
+estática. En el head remoto `2ffcc6c`, B registró el foco R92 de
+`7088af6`: 2/2 en 8,986 s, nivel 2, sin fallos ni omisiones
+(`m5-b-windows-foci-20261130/m5-b-portable-answer-recovery-r92-7088af6`).
+El ruling `d1f4cda` está publicado y recibió GO estático. Se integra en
+la documentación de B después de A. B prepara el control con caída real.
 La auditoría estática delimitó el contrato compartido de traslado y
 portabilidad. A coordina admisión exterior y R88 en composición; B conserva
 los módulos de catálogo y ZIP. Los cruces pendientes son activos `missing`
 sin WAV, exportaciones pendientes y revalidación de procedencia de citas
 portables tras mover la raíz. El gate cubre el job de raíz antes del catálogo.
+El canario integral del criterio 5 espera A y B porque la rama de A carece
+del exportador portable. Cada retiro pasa por el dueño del artefacto.
 
 C publicó `4793fb8` en `codex/m5-release-prep` con revisión estática GO
 para el protocolo R91. Las pruebas de release esperan A y B y el
@@ -402,8 +420,8 @@ explícitamente al reanudar.
 | M3 B | `M3_LIBRARY` | [Merge #30](https://github.com/srodriguez-lefebre/here/pull/30), 0.4.0 |
 | M4 A | `M4_GROUNDED` | [Merge #32](https://github.com/srodriguez-lefebre/here/pull/32) `a626190`, CI y paquete exactos verdes |
 | M4 B | `M4_PRODUCT` | [Merge #34](https://github.com/srodriguez-lefebre/here/pull/34), `ad110cc`, 0.5.0 |
-| M5 A | `M5_SETTINGS` | `b11d281` en remoto. R88 y R91 con focos de nivel 2. P1 de selección fija de R91 y relevo a T2 pendientes |
-| M5 B | `M5_PORTABILITY` | `9a14311` en remoto, nivel 2 para R83 y R51/R85. CLI, Qt y auditoría de recuperación pendientes |
+| M5 A | `M5_SETTINGS` | `b11d281` en remoto. R88 y R91 con focos de nivel 2. Focos locales de selección y admisión Qt. Revisión de cierre/reproducción y relevo a T2 pendientes |
+| M5 B | `M5_PORTABILITY` | `2ffcc6c` en remoto, foco R92 nivel 2. Caída real, CLI y Qt pendientes |
 | M5 C | `M5_RELEASE` | `4793fb8` publicado, revisión estática GO. Espera A y B |
 
 ## Ramas, chats y reanudación
