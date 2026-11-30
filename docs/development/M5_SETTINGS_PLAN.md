@@ -193,6 +193,12 @@ baseline for node names and record opt-in evidence separately.
   credential absent, and reads the repository file only with explicit
   selection. Keep `HERE_ENV_FILE` and process-variable precedence, and
   preserve the prior implicit user source in the ordinary R87 move.
+- [ ] RED/GREEN for R96. Start installed with a historical dotenv path
+  without verifiable provenance and check user `.env` selection and an
+  explicit `HERE_ENV_FILE` pointing to the old file. Contrast the case
+  with a path-only preference backed by trustworthy relocation receipts,
+  where R87/R94 apply according to source provenance. Assert no old-library
+  inspection and byte-identical settings after startup.
 - [x] GREEN for the accepted root change under the real shared owners.
   Verify one generation of SQLite, managed artifacts and required recovery
   evidence before updating `data_dir` by atomic replacement of the same

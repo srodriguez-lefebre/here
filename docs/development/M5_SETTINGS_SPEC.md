@@ -120,6 +120,13 @@ is absent, credentials from implicit dotenv lookup are absent. An installed
 launch reads the repository `.env` only by explicit selection. A legitimate
 prior implicit user source continues under R87, even if the destination
 has a different `.env`.
+Under R96, an installed launch uses the user `.env` when historical
+development settings retain only a dotenv path without verifiable
+provenance. Verifiable relocation receipts can establish the prior source
+even when the preference itself contains only a path. Apply R87 and R94
+when the provenance is verified. The operator may select the old path
+explicitly via `HERE_ENV_FILE`. Installed startup resolves the source
+without inspecting the old library or rewriting `settings.json`.
 The `HERE_ENV_FILE` currently present in the process keeps priority,
 including the existing behavior for empty or missing explicit choices.
 R87 grants no authority to restore an explicit override that the operator
