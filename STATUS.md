@@ -119,11 +119,21 @@ el borrado R88 conserva la cadena de traslados y alcanza la reunión elegida
 en la raíz activa y en todas las copias administradas verificables. La
 definición está publicada en `b11d281`, rama `codex/m5-settings-r91-contract`,
 worktree `m5-settings-r91-contract/here`, con revisión independiente de
-`m4_product_contract_review_sol`. El chat de A conserva la propiedad de la
-implementación y prepara el RED de `A → B → C` sobre la evidencia de una
-mudanza. El head de A es
-`9b178dc`, que agrega las notas de aceptación de nivel 2 del baseline
-T1 y la primera ejecución integrada en Qt.
+`m4_product_contract_review_sol`, e integrada en la rama remota de A.
+Las notas del baseline T1 y del primer arranque Qt están en `9b178dc`.
+El enlace de trabajo `7ec1d2e` registra los focos revisados de nivel 2:
+consola `6187605`, 17/17 (`t1-console-admission-review-green-6187605`),
+y diagnóstico Qt `863209d`, 8/8 (`t1-qt-settings-review-green-863209d`).
+
+R88 para una mudanza pasó 7/7 en `51d44ca`, nivel 2
+(`t1-r88-acceptance-boundary-green-51d44ca`). R91 tuvo dos fallos causales
+en `b7dea3c` y 46/46 en `28e7e7b`, nivel 2 en los focos
+`t1-r91-multihop-red-b7dea3c` y `t1-r91-multihop-green-28e7e7b`.
+El candidato GREEN sigue sin integrar por un P1 de reactivación de una
+raíz pendiente mediante la selección fija. A tiene la ventana Windows
+para el RED de revisión `6ec837d`
+(`t1-r91-selection-review-red-6ec837d`). Los recibos están en
+`m5-settings-20261130-01`.
 
 El RED de inicio opt-in T2 `b3b21c0` registró dos fallos causales por
 ausencia de `here.windows_startup`, cero errores y 0,65 s con registro
@@ -149,21 +159,23 @@ reuniones. El GREEN `6669688` pasó dos casos en 5,86 s (nivel 2).
 Conserva las reuniones ya publicadas y distingue `failed` de `cancelled`
 al publicar las respuestas. Recibo
 `m5-b-windows-foci-20261130/m5-b-claims-partial-report-green-6669688`.
-El head `6669688` está publicado. Queda llevar el informe parcial a CLI y Qt.
-El fixture sintético de traslado `962369e` está en
+Queda llevar el informe parcial a CLI y Qt. El head remoto de B
+`9a14311` pasó 2/2 en 6,216 s, nivel 2, para la exclusión de caché R83
+y la purga R51/R85 de una dependencia sin cita visible. Recibo
+`m5-b-windows-foci-20261130/m5-b-portable-answer-lifecycle-9a14311`.
+El fixture sintético de traslado `962369e` se publicó en
 `codex/m5-portability-relocation-fixtures`, worktree
-`m5-portability-relocation-fixtures/here`, pendiente de ejercicio en Windows.
-El chat de B prepara el foco separado de no reutilización R83 y purga R51
-de una dependencia sin cita visible.
+`m5-portability-relocation-fixtures/here`, con revisión estática.
+Quedan pendientes su ejecución y la auditoría de recuperación.
 La auditoría estática delimitó el contrato compartido de traslado y
 portabilidad. A coordina admisión exterior y R88 en composición; B conserva
 los módulos de catálogo y ZIP. Los cruces pendientes son activos `missing`
 sin WAV, exportaciones pendientes y revalidación de procedencia de citas
 portables tras mover la raíz. El gate cubre el job de raíz antes del catálogo.
 
-El chat de C sigue activo con la auditoría estática de versionado del
-lanzamiento, sobre la preparación `9e31d10`. Las pruebas de release esperan
-los grupos previos y el candidato exacto.
+C publicó `4793fb8` en `codex/m5-release-prep` con revisión estática GO
+para el protocolo R91. Las pruebas de release esperan A y B y el
+candidato exacto.
 
 ## Reanudación — 2026-11-30
 
@@ -390,9 +402,9 @@ explícitamente al reanudar.
 | M3 B | `M3_LIBRARY` | [Merge #30](https://github.com/srodriguez-lefebre/here/pull/30), 0.4.0 |
 | M4 A | `M4_GROUNDED` | [Merge #32](https://github.com/srodriguez-lefebre/here/pull/32) `a626190`, CI y paquete exactos verdes |
 | M4 B | `M4_PRODUCT` | [Merge #34](https://github.com/srodriguez-lefebre/here/pull/34), `ad110cc`, 0.5.0 |
-| M5 A | `M5_SETTINGS` | `9b178dc`, baseline y primer arranque Qt con evidencia de nivel 2. R91 autorizado. R88/R91 y relevo a T2 en curso |
-| M5 B | `M5_PORTABILITY` | `6669688`, informe parcial del core con evidencia de nivel 2. CLI y Qt pendientes |
-| M5 C | `M5_RELEASE` | Auditoría estática de versionado sobre `9e31d10`. Certificación después de A/B |
+| M5 A | `M5_SETTINGS` | `b11d281` en remoto. R88 y R91 con focos de nivel 2. P1 de selección fija de R91 y relevo a T2 pendientes |
+| M5 B | `M5_PORTABILITY` | `9a14311` en remoto, nivel 2 para R83 y R51/R85. CLI, Qt y auditoría de recuperación pendientes |
+| M5 C | `M5_RELEASE` | `4793fb8` publicado, revisión estática GO. Espera A y B |
 
 ## Ramas, chats y reanudación
 
