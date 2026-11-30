@@ -1413,10 +1413,13 @@ acción y fechas locales que describen el objeto.
 | `t3-p1-egress-red-causal` | `32714be7ebb7e02a2d555f44212acac6f2bf0a34` | Cuatro fallos causales del P1 en 3,56 s. |
 | `t3-p1-egress-focus` | `ae5151ec20d6fccb293948986fbc6de19ff31394` | 38 pases en 5,22 s y aprobación estática independiente de la corrección P1. |
 | `t3-extraction-review-red` | `550d219d1ae0c49673b8602643e012045880960d` | Cuatro fallos esperados de los P2 y tres controles positivos en 2,22 s. |
+| `t3-final-focus-81846b4` | `81846b4c085678a7cf18407779b701980536cc04` | 115 pases y una omisión del smoke R19 en 8,50 s. |
 
 Los recibos están en `C:/Users/savar/.codex/evidence/here/m4-grounded-20261130-01/`.
-Quedan pendientes la suite completa y la revisión de la integración final
-del grupo, el smoke real R19, CI Windows sobre el head exacto y el merge.
+La revisión independiente de `m4_grounded_group_review_sol` aprobó esa
+fuente exacta y dio por resueltos los tres hallazgos. La suite completa de
+ese candidato sigue en curso. Quedan pendientes el smoke real R19, CI
+Windows sobre el head exacto y el merge.
 
 **M5 B, RED sintético.** En `37e1fa7ba8f090aa3b8ed1126184a71dc79e60af`,
 `m5-b-mixed-playback-red-37e1fa7` registró un fallo causal y un control
