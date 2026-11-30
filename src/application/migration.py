@@ -18,14 +18,27 @@ from typing import Any, Literal
 from uuid import uuid4
 
 from here.application.composition import RootAdmission
-from here.config.paths import _implicit_env_file, _resolve_data_dir, configuration_paths
-from here.config.preferences import Preferences, PreferencesService, RelocatedRoot, RetainedLibrary
+from here.config.paths import (
+    _implicit_env_file,
+    _resolve_data_dir,
+    configuration_paths,
+    get_preferences_path,
+)
+from here.config.preferences import (
+    Preferences,
+    PreferencesService,
+    RelocatedRoot,
+    RetainedLibrary,
+    RetainedMeeting,
+    SettingsUnreadable,
+)
 from here.memory.artifacts import file_hash, managed_path, read_artifacts, read_retry_artifacts
 from here.memory.database import Busy, LibraryConnection, LibraryError, _check
-from here.memory.models import DeletionResult, IngestSource
+from here.memory.models import DeletionResult, IngestSource, PendingOperation
 from here.memory.repository import MemoryRepository
 from here.memory.service import (
     MemoryService,
+    _DeletionRecord,
     _deletion_registry,
     _is_uuid,
     _legacy_retry_parent,
@@ -88,7 +101,7 @@ def _fingerprint(value: object) -> str:
 
 def _meeting_fingerprints(
     repo: MemoryRepository, identity: str, inventory: dict[str, Any]
-) -> tuple[str, str]:
+) -> RetainedMeeting:
     meeting = repo.get_meeting(identity)
     if meeting is None:
         raise LibraryError("The retained meeting has no catalog registration.")
@@ -110,23 +123,39 @@ def _meeting_fingerprints(
             (identity,),
         )
     ]
-    return _fingerprint((meeting.active_revision_id, revisions, inventory)), _fingerprint(origins)
+    return RetainedMeeting(
+        inventory_digest=_fingerprint(inventory),
+        revisions_digest=_fingerprint((meeting.active_revision_id, revisions)),
+        origins_digest=_fingerprint(origins),
+    )
+
+
+def _check_open_root(library: LibraryConnection, expected: RelocatedRoot) -> None:
+    main = next(row[2] for row in library.execute("PRAGMA database_list") if row[1] == "main")
+    if Path(main) != expected.path / "library.sqlite3" or _relocated_root(expected.path) != expected:
+        raise LibraryError("The open catalog no longer matches the verified move.")
+
+
+@contextmanager
+def _read_relocated_root(expected: RelocatedRoot) -> Iterator[MemoryRepository]:
+    if _relocated_root(expected.path) != expected:
+        raise LibraryError("The library identity has changed.")
+    database = managed_path(expected.path, "library.sqlite3")
+    for suffix in ("-wal", "-shm", "-journal"):
+        session_artifact_path(expected.path, database.name + suffix)
+    with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as connection:
+        connection.row_factory = sqlite3.Row
+        library = LibraryConnection(connection, expected.path)
+        _check_open_root(library, expected)
+        yield MemoryRepository(library)
 
 
 class _RetainedMemory(MemoryService):
     """Require cutover evidence inside each canonical deletion catalog lock."""
 
-    def __init__(
-        self,
-        retained: RetainedLibrary,
-        meeting_id: str,
-        preferences: Preferences,
-        preferences_service: PreferencesService,
-    ) -> None:
+    def __init__(self, retained: RetainedLibrary, meeting_id: str) -> None:
         self._retained = retained
         self._selected = meeting_id
-        self._preferences = preferences
-        self._preferences_service = preferences_service
         root = retained.source
         if _relocated_root(root.path) != root:
             raise LibraryError("The retained library identity has changed.")
@@ -137,35 +166,104 @@ class _RetainedMemory(MemoryService):
     @contextmanager
     def _operation_locked(self) -> Iterator[MemoryRepository]:
         root = self._retained.source
-        if _relocated_root(self.data_dir) != root:
-            raise LibraryError("The retained library identity has changed.")
-        identity = self._selected
-        expected = self._retained.meeting_fingerprints[identity]
-        records, _ = _deletion_registry(self.data_dir)
-        record = next((item for item in records if item.meeting_id == identity), None)
-        if record is None:
-            database = managed_path(self.data_dir, "library.sqlite3")
-            for suffix in ("-wal", "-shm", "-journal"):
-                session_artifact_path(self.data_dir, database.name + suffix)
-            with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as connection:
-                connection.row_factory = sqlite3.Row
-                repo = MemoryRepository(LibraryConnection(connection, self.data_dir))
-                inventory = self._delete_inventory(repo, identity)
-                _verify_files(self.data_dir, inventory["files"])
-                verified = _meeting_fingerprints(repo, identity, inventory) == expected
-        else:
-            verified = (
-                identity in self._preferences.verified_relocated_deletions
-                and _fingerprint(record.origins) == expected[1]
-            )
-        if not verified:
-            raise LibraryError("The retained meeting does not match the move inventory.")
-        if identity not in self._preferences.verified_relocated_deletions:
-            self._preferences = self._preferences_service.record_relocated_deletion(
-                self._preferences, identity, "verified"
-            )
+        with _read_relocated_root(root) as repo:
+            self._verify_deletion_scope(repo)
         with super()._operation_locked() as repo:
+            _check_open_root(repo.library, root)
             yield repo
+
+    def _verify_deletion_scope(self, repo: MemoryRepository) -> None:
+        identity = self._selected
+        proof = self._retained.meeting_fingerprints[identity]
+        records, _ = _deletion_registry(self.data_dir, preflight_under_lock=True)
+        record = next((item for item in records if item.meeting_id == identity), None)
+        rows = repo.library.execute(
+            "SELECT * FROM pending_operations WHERE kind='delete' AND meeting_id=?", (identity,)
+        ).fetchall()
+        if record is not None and _fingerprint(record.origins) != proof.origins_digest:
+            raise LibraryError("The retained tombstone differs from the verified move.")
+        if not rows and (record is None or record.phase == "pending"):
+            inventory = self._delete_inventory(repo, identity)
+            _verify_files(self.data_dir, inventory["files"])
+            if _meeting_fingerprints(repo, identity, inventory) == proof:
+                return
+        elif record is not None and len(rows) == 1:
+            operation = PendingOperation(**dict(rows[0]))
+            if self._matches_delete_journal(repo, record, operation, proof):
+                return
+        raise LibraryError("The retained meeting does not match the move inventory.")
+
+    def _matches_delete_journal(
+        self,
+        repo: MemoryRepository,
+        record: _DeletionRecord,
+        operation: PendingOperation,
+        proof: RetainedMeeting,
+    ) -> bool:
+        if operation.phase not in {"prepared", "complete"}:
+            return False
+        inventory = self._validate_delete_operation(operation, record)
+        del inventory["origins"]
+        if _fingerprint(inventory) != proof.inventory_digest:
+            return False
+        identity = record.meeting_id
+        meeting = repo.get_meeting(identity)
+        if meeting is not None:
+            return (
+                record.phase == "pending"
+                and operation.phase == "prepared"
+                and _meeting_fingerprints(repo, identity, inventory) == proof
+            )
+        if repo.library.execute(
+            "SELECT 1 FROM transcript_revisions WHERE meeting_id=? "
+            "UNION ALL SELECT 1 FROM ingest_sources WHERE meeting_id=? LIMIT 1",
+            (identity, identity),
+        ).fetchone():
+            return False
+        if record.phase == "complete" or operation.phase == "complete":
+            return (
+                operation.phase == "complete"
+                and not managed_path(self.data_dir, f"meetings/{identity}", directory=True).exists()
+            )
+        return True
+
+
+def _selected_preferences(active_root: Path) -> Preferences:
+    selected_root, preferences, error = _resolve_data_dir()
+    if error is not None:
+        raise SettingsUnreadable(error)
+    if _directory(selected_root) != active_root:
+        raise LibraryError("The active library changed before deletion.")
+    return preferences
+
+
+def _abandon_unaccepted_deletion(
+    preferences_service: PreferencesService,
+    preferences: Preferences,
+    active_root: RelocatedRoot,
+    meeting_id: str,
+) -> bool:
+    try:
+        with _read_relocated_root(active_root) as repo, catalog_read_view(repo.library) as view:
+            _check_open_root(repo.library, active_root)
+            if meeting_id not in view.suppressed_meeting_ids:
+                preferences_service.record_relocated_deletion(
+                    preferences, meeting_id, pending=False
+                )
+                return True
+    except (OSError, ValueError, sqlite3.Error, LibraryError, LeaseBusy):
+        pass
+    return False
+
+
+def _retained_cleanup_pending(active: DeletionResult) -> DeletionResult:
+    return DeletionResult(
+        "pending",
+        active.meeting_id,
+        "retained_cleanup_pending",
+        (*active.warnings, "Cleanup of the retained library copy remains pending."),
+        "io",
+    )
 
 
 def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> DeletionResult:
@@ -174,10 +272,9 @@ def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> Deletion
     preferences_service = PreferencesService()
     admission = RootAdmission()
     active_root = _directory(memory.data_dir)
-    with admission.work(active_root):
-        selected_root, preferences, _ = _resolve_data_dir()
-        if _directory(selected_root) != active_root:
-            raise LibraryError("The active library changed before deletion.")
+    _selected_preferences(active_root)
+    with admission.work(active_root), ExitStack() as reservation:
+        preferences = _selected_preferences(active_root)
         retained = preferences.retained_library
         if (
             retained is None
@@ -187,35 +284,53 @@ def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> Deletion
             return memory.delete_meeting(meeting_id)
         if _relocated_root(active_root) != retained.destination:
             raise LibraryError("The active library no longer matches the verified move.")
+        lease_path = get_preferences_path().parent / f"relocated-delete-{meeting_id}.lock"
+        reservation.callback(FileLease(lease_path).close)
+        preferences = _selected_preferences(active_root)
+        if preferences.retained_library != retained:
+            raise LibraryError("The verified move changed before deletion.")
+        fresh = meeting_id not in preferences.pending_relocated_deletions
         preferences = preferences_service.record_relocated_deletion(
-            preferences, meeting_id, "pending"
+            preferences, meeting_id, pending=True
         )
-        active = memory.delete_meeting(meeting_id)
+        try:
+            active = memory.delete_meeting(meeting_id)
+        except (OSError, ValueError, sqlite3.Error, LibraryError, LeaseBusy):
+            if fresh:
+                _abandon_unaccepted_deletion(
+                    preferences_service, preferences, retained.destination, meeting_id
+                )
+            raise
+        if active.status == "rejected":
+            if fresh and _abandon_unaccepted_deletion(
+                preferences_service, preferences, retained.destination, meeting_id
+            ):
+                return active
+            return _retained_cleanup_pending(active)
         if active.status != "completed":
             return active
 
         try:
             source = retained.source.path
             with admission.relocation(source, source):
-                previous = _RetainedMemory(
-                    retained, meeting_id, preferences, preferences_service
-                ).delete_meeting(meeting_id)
+                current = _selected_preferences(active_root)
+                if (
+                    current.retained_library != retained
+                    or meeting_id not in current.pending_relocated_deletions
+                    or _relocated_root(active_root) != retained.destination
+                ):
+                    raise LibraryError("The verified move changed during deletion.")
+                previous = _RetainedMemory(retained, meeting_id).delete_meeting(meeting_id)
             if previous.status == "completed":
                 preferences_service.record_relocated_deletion(
-                    preferences, meeting_id, "done"
+                    preferences, meeting_id, pending=False
                 )
                 return DeletionResult(
                     "completed", meeting_id, warnings=active.warnings + previous.warnings
                 )
         except (OSError, ValueError, sqlite3.Error, LibraryError, LeaseBusy, _Blocked):
             pass
-        return DeletionResult(
-            "pending",
-            meeting_id,
-            "retained_cleanup_pending",
-            (*active.warnings, "Cleanup of the retained library copy remains pending."),
-            "io",
-        )
+        return _retained_cleanup_pending(active)
 
 
 def _check_target(source: Path, target: Path, installed: Path | None) -> None:
@@ -259,7 +374,7 @@ def _record_file(
 
 def _source_inventory(
     memory: MemoryService, repo: MemoryRepository, sessions_roots: tuple[Path, ...], target: Path
-) -> tuple[dict[str, str], dict[str, IngestSource], dict[str, tuple[str, str]]]:
+) -> tuple[dict[str, str], dict[str, IngestSource], dict[str, RetainedMeeting]]:
     source = repo.library.data_dir
     records, stages = _deletion_registry(source, preflight_under_lock=True)
     if (
@@ -286,7 +401,7 @@ def _source_inventory(
                 if original.exists():
                     raise _Blocked("A suppressed managed origin still needs local cleanup.")
 
-    meeting_fingerprints: dict[str, tuple[str, str]] = {}
+    meeting_fingerprints: dict[str, RetainedMeeting] = {}
     for row in repo.library.execute("SELECT id FROM meetings ORDER BY id"):
         identity = row[0]
         if not _is_uuid(identity):
