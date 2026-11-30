@@ -470,3 +470,110 @@ def test_r50_origin_alias_is_excluded_before_candidate_and_neighbor_reads(tmp_pa
         assert search.revalidate_evidence(original) is False
         query = _scoped(hidden[0], visible[0], per_meeting=1, total=1)
         assert _ids(search.evidence_snapshot(query)) == list(visible[2])
+
+
+@pytest.mark.parametrize("degraded", [False, True], ids=["indexed-partial", "degraded"])
+def test_long_literal_or_keeps_the_last_term(tmp_path, monkeypatch, degraded):
+    terms = tuple(f"qzx{i:04d}" for i in range(1_200)) + ("cobalto",)
+    library, repo = _open_catalog(tmp_path)
+    with closing(library):
+        selected = _publish(repo, 61, texts=("hallazgo cobalto",), partial=not degraded)
+        noise = _publish(repo, 62, texts=("otro hallazgo",), partial=not degraded)
+        if not degraded:
+            indexed = _publish(repo, 63, texts=("cobalto indexado",))
+            # This isolates any FTS parser limit from the literal SQLite path.
+            match = '"' + '" OR "'.join(terms) + '"'
+            indexed_ids = [
+                row[0]
+                for row in library.execute(
+                    "SELECT segment_id FROM segments_fts WHERE segments_fts MATCH ?", (match,)
+                )
+            ]
+            assert indexed_ids == list(indexed[2])
+
+    if degraded:
+        _force_literal(monkeypatch)
+    search = SearchService(_Factory(tmp_path))
+    assert search.capabilities().fts_available is not degraded
+    result = search.evidence_snapshot(
+        _scoped(selected[0], noise[0], terms=terms, include_partial=not degraded)
+    )
+
+    assert _ids(result) == list(selected[2])
+    assert result.blocks[0].text == "hallazgo cobalto"
+    assert result.blocks[0].partial is not degraded
+    assert result.blocks[0].rank == 0
+    assert result.degraded is degraded
+    assert result.truncated is False
+
+
+def test_inherited_filters_precede_the_window_and_revalidation_checks_drift(tmp_path):
+    library, repo = _open_catalog(tmp_path)
+    with closing(library):
+        date = "2026-04-01T00:00:00+00:00"
+        after = "2026-04-02T00:00:00+00:00"
+        eligible = _publish(repo, 80, date=date, texts=("cobalto",))
+        excluded = (
+            _publish(repo, 71, date=after, texts=("cobalto",)),
+            _publish(repo, 72, date=after, texts=("cobalto",)),
+            _publish(repo, 73, date=date, status="failed", texts=("cobalto",)),
+            _publish(repo, 74, date=date, status="failed", texts=("cobalto",)),
+            _publish(repo, 75, date=date, texts=("cobalto",)),
+        )
+        participant = _identity(90)
+        with repo.transaction():
+            repo.insert_participant(models.Participant(participant, "Participante sintético"))
+            for record in (*excluded[:4], eligible):
+                library.execute(
+                    "INSERT INTO meeting_participants(meeting_id,participant_id) VALUES (?,?)",
+                    (record[0], participant),
+                )
+
+        search = SearchService(_Factory(tmp_path))
+        query = _scoped(
+            *(record[0] for record in (*excluded, eligible)),
+            from_utc=date,
+            to_utc=after,
+            statuses=(models.MeetingStatus.COMPLETED,),
+            participant_id=participant,
+            terms=("cobalto",),
+            per_meeting=1,
+            total=1,
+        )
+        snapshot = search.evidence_snapshot(query)
+        assert _ids(snapshot) == list(eligible[2])
+        assert snapshot.truncated is False
+        assert search.revalidate_evidence(snapshot) is True
+
+        with repo.transaction():
+            library.execute(
+                "DELETE FROM meeting_participants WHERE meeting_id=? AND participant_id=?",
+                (eligible[0], participant),
+            )
+
+        assert search.revalidate_evidence(snapshot) is False
+
+
+def test_summary_oversized_batch_advances_without_consuming_sentinel(tmp_path):
+    library, repo = _open_catalog(tmp_path)
+    with closing(library):
+        meeting, revision, segments = _publish(repo, 91, texts=("🌱" * 8, "abcdef", "fin"))
+
+    search = SearchService(_Factory(tmp_path))
+    query = _scoped(
+        meeting, purpose="summary", terms=(), per_meeting=2, total=2, evidence_chars=3
+    )
+    first = search.evidence_snapshot(query)
+
+    assert not first.blocks
+    assert first.truncated is True
+    assert first.revision_id == revision
+    assert first.next_ordinal == 1
+
+    continuation = replace(query, revision_id=revision, after_ordinal=first.next_ordinal)
+    second = search.evidence_snapshot(continuation)
+
+    assert _ids(second) == [segments[2]]
+    assert [block.text for block in second.blocks] == ["fin"]
+    assert second.next_ordinal is None
+    assert second.truncated is False
