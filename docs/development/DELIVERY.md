@@ -3276,3 +3276,27 @@ the documentation checkpoint. M5 implementation and certification
 remain separate milestones in the delivery record.
 [Windows CI 46480926424](https://github.com/srodriguez-lefebre/here/actions/runs/46480926424) ·
 [Windows package 46480926409](https://github.com/srodriguez-lefebre/here/actions/runs/46480926409/artifacts/15406074356)
+
+## 2026-11-30 — M5 A T1 local log and diagnostics checkpoint
+
+Synthetic Windows receipts are under `m5-settings-20261130-01` in the local
+Here evidence directory. This checkpoint covers the redacted product log,
+the diagnostic preview and ZIP writer, and startup wiring for the GUI, CLI
+and standalone `record`. The wiring runs after each entrypoint's applicable
+helper or smoke dispatch and keeps deliberate CLI output separate.
+
+| Receipt | Recorded result |
+| --- | --- |
+| `t1-redaction-red-96711d9` | Four failures because the log and diagnostics modules were absent. |
+| `t1-log-integration-baseline-c069fbc` | Three log tests passed. Three entrypoints failed to log under the selected root. The diagnostic fixture also failed on its raw JSON encoding assertion. |
+| `t1-log-integration-green` | Eight passed after the fixture and entrypoint wiring were corrected, on `94eea87`, tree `929f811dbb681299f8b809e8c97305014b165340`. |
+| `t1-log-review-red-63dd238` | Four failures reproduced the review findings on shared write and rotation ownership, startup with an unavailable log directory, and oversized retained logs, plus loss of CLI result output. |
+| `t1-log-review-green-8932787` | 69 passed in 27.94 s, with zero failures, errors or skips. |
+| `t1-log-followup-red-5a40f70` | Two failures reproduced the recheck findings. Startup lease contention disabled later logging, and a CLI error lost its safe stderr message. |
+| `t1-log-followup-green-3168458` | 71 passed in 23.00 s, with zero failures, errors or skips, on tree `bc8258cd9c3c06f2a47d97cc7703fcdc2103e2df`. |
+
+Independent reviewer `m4_product_contract_review_sol` approved the slice on
+`31684586f3ba7808bd0384a0df1103f3c616d5fc` after the follow-up fixes.
+This is scoped level 1 and local synthetic evidence. The Qt diagnostic action
+and end-to-end privacy canary, integrated Windows CI and level 3 certification
+remain pending.
