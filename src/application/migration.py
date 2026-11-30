@@ -153,29 +153,42 @@ def _add_managed_sessions(source: Path, repo: MemoryRepository, files: dict[str,
     validate_session_directory(sessions)
     if not sessions.exists():
         return
+
+    # Recovery discovers immediate children. Retain its pending-work boundary
+    # without traversing unknown directories for possible nested sessions.
     for directory in sorted(sessions.iterdir()):
         if directory.name.startswith("."):
             continue
-        # Use catalog membership before opening a session. Other material remains in place.
-        origin = os.path.normcase(str(directory))
-        origins = repo.library.execute(
-            "SELECT meeting_id,origin_fingerprint FROM ingest_sources WHERE origin_path=?",
-            (origin,),
-        ).fetchall()
-        if not origins:
-            # A pending native-origin marker is a protocol concern, even before ingest.
-            if not _is_redirect(directory.lstat()) and directory.is_dir():
-                marker = session_artifact_path(directory, "memory_pending.json")
-                if marker.exists():
-                    raise _Blocked("A native session still needs publication recovery.")
+        if not _is_redirect(directory.lstat()) and directory.is_dir():
+            marker = session_artifact_path(directory, "memory_pending.json")
+            if marker.exists():
+                raise _Blocked("A native session still needs publication recovery.")
+
+    registrations: dict[str, set[tuple[str, str]]] = {}
+    for origin, identity, fingerprint in repo.library.execute(
+        "SELECT origin_path,meeting_id,origin_fingerprint FROM ingest_sources ORDER BY origin_path"
+    ):
+        relative = Path(origin)
+        if not relative.is_absolute() or not relative.is_relative_to(sessions):
+            continue
+        relative = relative.relative_to(sessions)
+        if not relative.parts or relative.parts[0].startswith("."):
+            continue
+        registrations.setdefault(origin, set()).add((identity, fingerprint))
+
+    for origin, identities in registrations.items():
+        relative = Path(origin).relative_to(source).as_posix()
+        directory = managed_path(source, relative, directory=True)
+        if not directory.exists():
+            # Catalog provenance can outlive a removed native origin.
             continue
         marker = session_artifact_path(directory, "memory_pending.json")
         if marker.exists():
             raise _Blocked("A native session still needs publication recovery.")
         artifacts = read_artifacts(directory)
-        if artifacts.origin_path != origin or not any(
-            row[0] == artifacts.metadata.meeting_id and row[1] == artifacts.fingerprint
-            for row in origins
+        if (
+            artifacts.origin_path != origin
+            or (artifacts.metadata.meeting_id, artifacts.fingerprint) not in identities
         ):
             raise _Blocked("A managed native session could not be verified against its catalog.")
         for name, digest in artifacts.files:
