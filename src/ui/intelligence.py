@@ -9,6 +9,7 @@ from queue import Empty, SimpleQueue
 from threading import Event
 from typing import TYPE_CHECKING, Protocol, cast
 
+from here.config.settings import get_settings
 from here.intelligence.models import (
     Claim,
     Coverage,
@@ -171,6 +172,9 @@ class _GroundedView(QWidget):
         layout.addLayout(actions)
         self._mode = QComboBox()
         self._mode.addItems(("Local", "Proveedor"))
+        # Only production composition opts into the effective application defaults.
+        if preferences._production and get_settings().INTELLIGENCE_MODE == "provider":
+            self._mode.setCurrentIndex(1)
         self._mode.setAccessibleName("Modo")
         actions.addWidget(_label("Modo"))
         actions.addWidget(self._mode)
