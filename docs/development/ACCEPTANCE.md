@@ -1371,3 +1371,28 @@ Recibos `ci-46039586001-verified.json`,
 `package-46039585947-verified.json` y
 `package-46039585947-playback-equivalence.json` en
 `C:/Users/savar/.codex/evidence/here/m3-native-windows-distribution-20261127/`.
+
+## Checkpoint local de M4 A · 2026-11-30
+
+**Nivel 2 parcial, con datos sintéticos en Windows.** Las filas de M4
+siguen abiertas. Los focos cubren selección explícita, recuperación
+acotada, cobertura y revalidación en T1. En T2 cubren evidencia local
+con citas, abstención, extracción conservadora bilingüe y cancelación.
+La revisión estática independiente aprobó las fuentes exactas de T1 y T2.
+
+| Corrida | Fuente exacta | Resultado |
+| --- | --- | --- |
+| `t1-fixed-focus` | `429c88be3c34741873505a1a9f3dbd4c31189458` | 311 pases, sin omisiones, fallos ni errores. |
+| `t1-full` | `429c88be3c34741873505a1a9f3dbd4c31189458` | Fallida. 1.737 pases, 121 omisiones, tres fallos y un error de preparación. Los 37 casos de modelos y recuperación de T1 pasaron. |
+| `t1-full-deadline-replay` | `429c88be3c34741873505a1a9f3dbd4c31189458` | Los cuatro casos de captura, limpieza y borrado pasaron con los plazos originales. La causa de los vencimientos en la suite completa sigue abierta. |
+| `t2-final-focus` | `a06ce017d9c584559b78e0bf1e935581424c7ad8` | 68 pases, sin omisiones, fallos ni errores. |
+| `t2-full` / `t2-full-resumed-02` | `a06ce017d9c584559b78e0bf1e935581424c7ad8` | La primera se interrumpió al 19 %, con salida −1 y sin JUnit. Al registrar este checkpoint, la repetición seguía pendiente de recibo de salida y JUnit. |
+| `t3-mock-red` | `072fbda4aec4750687689320b92eff153fc3acf2` | RED previo a la implementación. 17 fallos, 13 errores de preparación y una omisión del smoke opt-in R19. |
+
+Los recibos de salida y los JUnit disponibles están en
+`C:/Users/savar/.codex/evidence/here/m4-grounded-20261130-01/`.
+El nivel 1 del grupo queda pendiente de una suite completa verde en la
+fuente integrada. También quedan pendientes el GREEN de T3 con transporte
+simulado, CI Windows, revisión integrada y merge de M4 A. El smoke con
+proveedor real sigue pendiente para nivel 3. La prueba de dos horas
+permanece **omitida por ruling 5**.
