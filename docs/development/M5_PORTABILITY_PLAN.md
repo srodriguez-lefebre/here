@@ -203,14 +203,17 @@ Receipts are `m5-b-claims-export-t1-red-4aaf3b2.xml` and
 | `6669688` | 2/2 in 5.823 s. A storage failure or cancellation during answer publication rolls back the answer transaction and preserves committed meetings and their outcomes. The core `ImportReport.answer_publication` distinguishes `failed` from `cancelled`. Reviewed by `m5_claims_partial_report_t2_review_sol`. | `m5-b-claims-partial-report-green-6669688.xml` |
 | `9a14311` | 2/2 in 6.216 s. Test-only controls of behavior already present in `6669688`, reviewed by `m5_portable_answer_lifecycle_review_sol`. Under R83, a fresh equivalent query creates a local answer and later cache lookups reuse that local answer. The imported answer remains consultable. Under R51 and R85, deletion of an uncited dependency leaves `answers`, `claims` and `claim_citations` empty in the test catalog. The inventory is stored in `answers.source_inventory_json`. Passive citations to surviving meetings still resolve. | `m5-b-portable-answer-lifecycle-9a14311.xml` |
 | `7088af6591aaf2fdd021f7f5e9ae01f969c129df` | R92 2/2 in 8.986 s with zero failures, errors or skips. Synthetic catalog loss via the test rebuild helper restores meetings from receipts. Explicit ZIP reimport restores an eligible answer outside the cache. Rebuilt suppression keeps a deleted uncited dependency and its answer out. Independently reviewed by `m5_portable_answer_recovery_review_sol`. | `m5-b-portable-answer-recovery-r92-7088af6.xml` |
+| `fa12620e7f17122be13e961880c1becdc973b428` | 1/1 in 10.163 s with zero failures, errors, skips or residual processes. The test terminated and reaped its own importer child after durable meeting publication while the answer transaction was still open. Reopening the same catalog preserves meetings and textual citation evidence, and reconciliation clears the import staging. No partial answer, claim or citation rows survive. Explicit ZIP reimport restores one consultable answer outside the cache, and repeating it adds no duplicates. Tested tree `3905afd09f41b7e63e183a5654dbe6c776187f5a`, with static review by `m5_portable_answers_crash_review_sol`. | `m5-b-portable-answers-crash-fa12620.xml` |
 
 R89 carries the recorded question with eligible answers after full R85 closure,
 including uncited sources. Qt displays it for consultation with verified citations.
 A fresh query still requires explicit user action.
 
 CLI and Qt still need to expose partial answer publication while preserving the
-meeting report. The R92 focus used synthetic catalog loss. Real-process crash
-checks and rebuild at the remaining receipt and group-proof boundaries are pending.
+meeting report. The R92 focus used synthetic total catalog loss. The real-process
+focus verified the interruption before the answer commit with the same catalog.
+The remaining crash windows and rebuild checks at receipt and group-proof
+boundaries are pending.
 
 The M5 A handoff must admit each portable job before application and catalog
 access and hold admission through cleanup. Transfer must preserve audio assets
