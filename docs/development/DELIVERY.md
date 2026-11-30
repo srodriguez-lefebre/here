@@ -3125,3 +3125,24 @@ GitHub reports artifact `15399217130` as `here-0.4.0-windows-x64`
 with upload digest
 `sha256:b26144b25624a5b19f18d928d7935eb230ab04eff252cdc0eb99abdc626db9d0`.
 [Verified upload metadata](https://github.com/srodriguez-lefebre/here/actions/runs/46462020238/artifacts/15399217130)
+
+## 2026-11-30 — M4 B T4 Windows validation
+
+The isolated T4 validation candidate `6e102aabb4bc2a0455b2060c33f405b2dc4eb2d2`
+has identical T4 source and test blobs to integrated
+`7adffb3af17d4f114faebedbb189963210b10d59`. Independent reviewer
+`m4_t4_review_sol` approved that exact integration.
+
+The local Windows full suite passed 1,852 cases with 122 skips, zero
+failures, zero errors and five warnings in 775.20 s (level 1). The
+synthetic focus on the same candidate passed 118 cases with one
+symlink-privilege skip in 153.12 s (level 2). The RED on `1148eb9`
+recorded 31 causal failures and zero errors. The commit-cutover RED
+on `c188d5a` recorded two causal failures.
+
+Receipts in `C:/Users/savar/.codex/evidence/here/m4-product-20261130/`:
+`t4-final-focus-6e102aa.xml`, `t4-full-6e102aa.xml`,
+`t4-full-6e102aa.log`, `t4-full-6e102aa.exit.txt`,
+`t4-final-red-1148eb9.xml` and `t4-cancel-cutover-red-c188d5a.xml`.
+T5 and subsequent cross-group presentation changes are outside this
+T4 full suite. The recorded R19 provider certification applies to M4 A.

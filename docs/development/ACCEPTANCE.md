@@ -1460,3 +1460,28 @@ fallos, errores ni omisiones, en 3,592 s. El árbol coincide con Git y los
 resultados coinciden con stdout. El recibo identifica los artefactos por
 ruta y carece de hashes de referencia. Las demás filas y la verificación
 de claims siguen pendientes.
+
+## Checkpoint de M4 B T4 · 2026-11-30
+
+**Nivel 1, persistencia y caché de T4.** La suite completa local de
+Windows sobre el candidato aislado `6e102aabb4bc2a0455b2060c33f405b2dc4eb2d2`
+terminó con 1.852 pases, 122 omisiones, cero fallos, cero errores y cinco
+advertencias en 775,20 s. La fuente y las pruebas de T4 coinciden con la
+integración `7adffb3af17d4f114faebedbb189963210b10d59`, aprobada en
+revisión independiente por `m4_t4_review_sol`.
+
+**Nivel 2, foco sintético de T4.** El mismo candidato pasó 118 casos y
+omitió uno por falta de privilegio para enlaces simbólicos, en 153,12 s.
+El alcance incluye persistencia atómica, revalidación R50 para reutilización
+e historial, purga R51 de respuestas con fuentes incluso sin cita y los
+dos lados del punto de corte de cancelación del writer. El RED ampliado
+en `1148eb9` registró 31 fallos causales y cero errores. El RED del
+punto de corte en `c188d5a` registró dos fallos causales.
+
+Los recibos `t4-final-focus-6e102aa.xml`, `t4-full-6e102aa.xml`,
+`t4-full-6e102aa.log`, `t4-full-6e102aa.exit.txt`,
+`t4-final-red-1148eb9.xml` y `t4-cancel-cutover-red-c188d5a.xml`
+están en `C:/Users/savar/.codex/evidence/here/m4-product-20261130/`.
+T5 y los cambios transversales posteriores de presentación quedan fuera
+de la suite de T4. La aceptación de producto de M4 sigue abierta. La
+certificación de proveedor R19 corresponde a la corrida registrada de M4 A.
