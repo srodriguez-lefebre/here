@@ -121,6 +121,8 @@ class SettingsDialog(QDialog):
         self._export.clicked.connect(self._prepare)
         layout.addWidget(self._export)
         self._status = QLabel(self)
+        self._status.setTextFormat(Qt.TextFormat.PlainText)
+        self._status.setWordWrap(True)
         layout.addWidget(self._status)
         if library_actions is not None:
             self._add_library_controls(layout)
@@ -388,8 +390,9 @@ class SettingsDialog(QDialog):
         label.setText(
             f"¿Eliminar «{self._meetings.currentText()}»?\n{details}\n\n"
             f"Se eliminará de la biblioteca activa y de las {copies} copias administradas "
-            "registradas cuya pertenencia se pueda verificar. Los datos ajenos a esta "
-            "reunión y las rutas externas se conservan."
+            "registradas cuya pertenencia se pueda verificar. Esto incluye los originales "
+            "de audio y transcripción de las grabaciones de Here verificadas. Los datos "
+            "ajenos a esta reunión y las rutas externas se conservan."
         )
         layout.addWidget(label)
         cancel = QPushButton("Cancelar", dialog)
@@ -430,7 +433,12 @@ class SettingsDialog(QDialog):
             if result.meeting_id is not None:
                 self._add_meeting(result.meeting_id, "Eliminación pendiente", result.meeting_id)
                 self._meeting_changed()
-            self._status.setText("La eliminación sigue pendiente. Podés volver a intentarla aquí.")
+            message = "La eliminación sigue pendiente. Podés volver a intentarla aquí."
+            pending_roots = getattr(result, "pending_roots", ())
+            if pending_roots:
+                locations = "\n".join(str(root) for root in pending_roots)
+                message += f"\n\nUbicaciones pendientes\n{locations}"
+            self._status.setText(message)
         else:
             self._status.setText("No se pudo eliminar la reunión.")
 
