@@ -302,3 +302,85 @@ def test_root_selection_changed_by_release_ack_blocks_stale_deletion(relocated_l
         assert memory.get_meeting(MEETING_ID).segments
         assert all(path.is_file() for path in audio_paths[memory.data_dir])
     _assert_controls(controls)
+
+@pytest.fixture
+def twice_relocated_library(relocated_library, tmp_path):
+    oldest, intermediate, audio_paths, controls = relocated_library
+    dotenv = paths.get_env_file()
+    destination = tmp_path / "third-managed-library"
+    destination.mkdir()
+    decoy = destination / ".env"
+    decoy.write_bytes(b"OPENAI_API_KEY=synthetic-destination-decoy\n")
+
+    result = _migrate(intermediate, paths.get_preferences_path(), destination)
+    assert result.status == "completed", result
+    assert paths.get_data_dir() == destination
+    assert paths.get_env_file() == dotenv
+
+    active = MemoryService(destination, sessions_root=destination / "sessions")
+    selected = active.get_meeting(MEETING_ID)
+    other = active.get_meeting(OTHER_MEETING_ID)
+    assert selected.segments and other.segments
+    audio_paths[destination] = tuple(
+        destination / asset.relative_path for asset in selected.audio_assets
+    )
+    assert audio_paths[destination] and all(path.is_file() for path in audio_paths[destination])
+    controls.update(
+        {
+            destination / asset.relative_path: (destination / asset.relative_path).read_bytes()
+            for asset in other.audio_assets
+        }
+    )
+    controls[decoy] = decoy.read_bytes()
+    for sequence, memory in enumerate((oldest, intermediate, active)):
+        root = memory.data_dir
+        assert memory.get_meeting(MEETING_ID).segments
+        assert _rows(root, "SELECT meeting_id FROM segments_fts WHERE meeting_id=?", (MEETING_ID,))
+        sentinel = root / "unrelated-synthetic-file.txt"
+        sentinel.write_text(f"Independent contents in library {sequence}", encoding="utf-8")
+        controls[sentinel] = sentinel.read_bytes()
+
+    return oldest, intermediate, active, audio_paths, controls
+
+
+def test_r91_confirmed_delete_cleans_every_verified_library_in_the_chain(twice_relocated_library):
+    oldest, intermediate, active, audio_paths, controls = twice_relocated_library
+    from here.application.migration import delete_relocated_meeting
+
+    result = delete_relocated_meeting(active, MEETING_ID)
+
+    assert result.meeting_id == MEETING_ID
+    assert result.status == "completed"
+    for memory in (active, intermediate, oldest):
+        _assert_cleaned(memory, audio_paths)
+        publication = memory.data_dir / "meetings" / MEETING_ID
+        assert not any(path.is_file() for path in publication.rglob("*"))
+    assert paths.get_data_dir() == active.data_dir
+    _assert_controls(controls)
+
+
+def test_r91_unavailable_oldest_copy_stays_pending_until_verified_retry(twice_relocated_library):
+    oldest, intermediate, active, audio_paths, controls = twice_relocated_library
+    from here.application.migration import delete_relocated_meeting
+
+    with closing(FileLease(oldest.data_dir / ".memory.lock", timeout=0)):
+        result = delete_relocated_meeting(active, MEETING_ID)
+        assert result.meeting_id == MEETING_ID
+        assert result.status == "pending"
+        _hidden(active)
+        assert all(path.is_file() for path in audio_paths[oldest.data_dir])
+        assert paths.get_data_dir() == active.data_dir
+        _assert_controls(controls)
+
+    assert oldest.get_meeting(MEETING_ID).segments
+    root = paths.get_data_dir()
+    restarted = MemoryService(root, sessions_root=root / "sessions")
+    _hidden(restarted)
+    result = delete_relocated_meeting(restarted, MEETING_ID)
+
+    assert result.meeting_id == MEETING_ID
+    assert result.status == "completed"
+    for memory in (restarted, intermediate, oldest):
+        _assert_cleaned(memory, audio_paths)
+    assert paths.get_data_dir() == active.data_dir
+    _assert_controls(controls)
