@@ -2977,3 +2977,15 @@ approved that exact source with all three group findings addressed.
 The exact-source full suite is running. The real provider smoke,
 hosted Windows CI and guarded merge remain pending.
 [Acceptance runs and receipts](ACCEPTANCE.md#seguimiento-de-revisión-de-m4-a-y-red-de-m5-b--2026-11-30)
+
+## 2026-11-30 — M4 A integrated full suite passed locally
+
+Level 1 for integrated source `81846b4c085678a7cf18407779b701980536cc04`.
+The local Windows run `t3-final-full-81846b4` exited 0 with 1,819
+passed, 122 skips and two warnings in 747.29 seconds. JUnit and both
+logs match the exit receipt hashes. The synthetic focus remains
+partial level 2 evidence.
+
+Hosted Windows CI and packaging on the exact head, the real R19
+provider smoke and the guarded merge remain pending.
+[Acceptance runs and receipts](ACCEPTANCE.md#seguimiento-de-revisión-de-m4-a-y-red-de-m5-b--2026-11-30)
