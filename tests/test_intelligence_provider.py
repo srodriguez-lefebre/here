@@ -129,8 +129,8 @@ def test_mock_transport_uses_strict_schema_bounds_and_revalidates_exact_snapshot
     assert answer.coverage == models.Coverage(segments=2, meetings=2)
     assert answer.claims[0].kind == "synthesis"
     assert tuple(c.meeting_id for c in answer.claims[0].citations) == question.meeting_ids
-    assert len(search.revalidations) == 1
-    assert search.revalidations[0].blocks == snapshot.blocks
+    expected = replace(snapshot, query=search.queries[0])
+    assert search.revalidations == [expected, expected]
     assert search.queries[0].meeting_ids == question.meeting_ids
     assert not search.queries[0].whole_library
 
@@ -214,7 +214,8 @@ def test_exactly_one_repair_with_same_evidence(provider_harness, valid_repair):
     assert requests[0]["max_output_tokens"] == requests[1]["max_output_tokens"]
     assert requests[0] != requests[1]
     assert len(search.queries) == 1
-    assert len(search.revalidations) == int(valid_repair)
+    expected = replace(snapshot, query=search.queries[0])
+    assert search.revalidations == [expected] * (2 + int(valid_repair))
 
 
 @pytest.mark.parametrize("change_at", ["first_response", "fresh_read"])
@@ -275,7 +276,7 @@ def test_default_provider_keeps_operation_model_through_repair_and_publication(
     revalidate = search.revalidate_evidence
 
     def guarded_read(snapshot):
-        if change_at == "fresh_read":
+        if change_at == "fresh_read" and len(sent_models) == 2:
             monkeypatch.setenv("INTELLIGENCE_MODEL", updated_model)
         return revalidate(snapshot)
 
@@ -284,7 +285,7 @@ def test_default_provider_keeps_operation_model_through_repair_and_publication(
     answer = service.ask(question, Event())
 
     assert answer.claims
-    assert len(factory.connections) == 2
+    assert len(factory.connections) == 4
     assert all(connection.closed for connection in factory.connections)
     assert sent_models == [MODEL, MODEL]
     assert answer.model == MODEL
@@ -336,8 +337,8 @@ def test_fresh_guard_failure_prevents_publication_without_further_request(provid
     with client, pytest.raises(models.VerificationFailed):
         service.ask(question, cancel)
     assert len(requests) == 1
-    assert len(search.revalidations) == 1
-    assert search.revalidations[0].blocks == snapshot.blocks
+    expected = replace(snapshot, query=search.queries[0])
+    assert search.revalidations == [expected, expected]
 
 
 @pytest.mark.parametrize("when", ["before", "after"])
@@ -409,7 +410,7 @@ def test_content_filtered_partial_json_is_unavailable_without_repair(provider_ha
         service.ask(question, cancel)
 
     assert len(requests) == 1
-    assert not search.revalidations
+    assert search.revalidations == [replace(snapshot, query=search.queries[0])]
     assert sentinel not in str(failure.value)
 
 
@@ -435,8 +436,8 @@ def test_real_guard_reopens_after_provider_and_rejects_pending_meeting(
     }], "extractions": []}
 
     def reply(search, cancellation, request_no):
-        assert len(factory.connections) == 1
-        assert factory.connections[0].closed
+        assert len(factory.connections) == 2
+        assert all(connection.closed for connection in factory.connections)
         _record(root, _identity(1), phase="pending")
         return result
 
@@ -446,7 +447,7 @@ def test_real_guard_reopens_after_provider_and_rejects_pending_meeting(
     with client, pytest.raises(models.VerificationFailed):
         service.ask(question, cancel)
     assert len(requests) == 1
-    assert len(factory.connections) == 2
+    assert len(factory.connections) == 3
     assert all(connection.closed for connection in factory.connections)
 
 def test_provider_extracts_literal_fields_from_only_the_selected_meeting(
@@ -479,8 +480,8 @@ def test_provider_extracts_literal_fields_from_only_the_selected_meeting(
     }
 
     def reply(search, cancellation, request_no):
-        assert len(factory.connections) == 1
-        assert factory.connections[0].closed
+        assert len(factory.connections) == 2
+        assert all(connection.closed for connection in factory.connections)
         return payload
 
     service, _, cancel, _, requests, clients = provider_harness(snapshot, reply, search=search)
@@ -498,7 +499,7 @@ def test_provider_extracts_literal_fields_from_only_the_selected_meeting(
     assert (citation.meeting_id, citation.revision_id, citation.segment_id) == (
         meeting_id, revision_id, segment_id,
     )
-    assert len(factory.connections) == 2
+    assert len(factory.connections) == 3
     assert all(connection.closed for connection in factory.connections)
 
     body, = requests
