@@ -4,7 +4,7 @@ Actualizado el 2026-11-30. Leé `CLAUDE.md`, este archivo,
 `docs/MASTER_PLAN.md` y el SPEC y PLAN del grupo activo. Los rulings y
 la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 
-## M4 cerrado en 0.5.0 · siguiente, contrato documental de M5
+## M4 cerrado en 0.5.0 · M5 A en curso
 
 El [PR #34](https://github.com/srodriguez-lefebre/here/pull/34) se mergeó
 a las 15:00:40 Montevideo en `ad110ccf8424bce9fceca25b518ab3388c738999`.
@@ -145,12 +145,28 @@ reproducción `f57c5bb` pasó el foco de revisión 74/74
 (`t1-qt-playback-admission-green-f57c5bb`), ambos de nivel 2.
 El candidato integrado `bf7ddf7` pasó 26/26 en
 `t1-qt-settings-candidate-bf7ddf7`, nivel 2, con revalidación de R91,
-preferencias concurrentes y cierre diferido de Qt. A conserva Windows.
-`m4_product_contract_review_sol` y `m4_a_architecture_docs_sol` hacen
-la precomprobación transversal sobre ese commit exacto. Uso de disco
-es el último tramo de T1. A tiene escritura exclusiva en `library.py`,
-`playback.py` y `playback_widget.py`. B consulta esos archivos en solo
-lectura. Los recibos están en `m5-settings-20261130-01`.
+preferencias concurrentes y cierre diferido de Qt. La revisión exacta
+del tramo Qt dio GO. El foco de salida Qt `ec5bc39` pasó 50/50, nivel 2
+(`t1-qt-exit-detach-green-ec5bc39`).
+
+El precheck de arranque registró tres fallos causales y un control
+aprobado en `b957fdc`. El GREEN `cf25ebb` pasó 35/35, nivel 2, y
+recibió GO estático de `m4_product_contract_review_sol` sobre ese
+commit exacto. El GREEN y la evidencia `d08b3ea` están publicados.
+El orquestador incorporó la evidencia localmente como `637d4ae`.
+Los recibos `t1-startup-precheck-red-b957fdc` y
+`t1-startup-precheck-green-cf25ebb` están en `m5-settings-20261130-01`.
+
+A conserva la ventana Windows. El foco amplio
+`t1-settings-integrated-gate-414a533` pasó 239 casos en 178,59 s, con
+una omisión porque el entorno no permitió crear un enlace simbólico de
+directorio. Es evidencia de nivel 2 sobre `414a533`, árbol `527f595`.
+La revisión previa del núcleo dio GO para recuperación y arranque.
+Sigue abierto el P2 de uso de disco por recalcular hashes de WAV bajo
+R50. T1 sigue abierto. El candidato corregido requiere evidencia y
+revisión sobre su fuente exacta. A es el
+único escritor de uso de disco, `library.py`, `playback.py` y
+`playback_widget.py`. B consulta esos archivos en solo lectura.
 
 El RED de inicio opt-in T2 `b3b21c0` registró dos fallos causales por
 ausencia de `here.windows_startup`, cero errores y 0,65 s con registro
@@ -192,7 +208,10 @@ la documentación de B después de A. El control de caída real del proceso
 importador en `fa12620` pasó 1/1 en 10,163 s, nivel 2
 (`m5-b-windows-foci-20261130/m5-b-portable-answers-crash-fa12620`).
 B lo documentó en el head remoto `e8d4ed5`. Quedan pendientes los
-adaptadores y la integración con el cambio de raíz.
+adaptadores y la integración con el cambio de raíz. B publicó el
+borrador de relevo `0da4c50` con GO estático sobre la base de producto
+`e8d4ed5`. El reanclaje y las verificaciones de integración esperan
+el cierre de A.
 La auditoría estática delimitó el contrato compartido de traslado y
 portabilidad. A coordina admisión exterior y R88 en composición; B conserva
 los módulos de catálogo y ZIP. Los cruces pendientes son activos `missing`
@@ -433,8 +452,8 @@ explícitamente al reanudar.
 | M3 B | `M3_LIBRARY` | [Merge #30](https://github.com/srodriguez-lefebre/here/pull/30), 0.4.0 |
 | M4 A | `M4_GROUNDED` | [Merge #32](https://github.com/srodriguez-lefebre/here/pull/32) `a626190`, CI y paquete exactos verdes |
 | M4 B | `M4_PRODUCT` | [Merge #34](https://github.com/srodriguez-lefebre/here/pull/34), `ad110cc`, 0.5.0 |
-| M5 A | `M5_SETTINGS` | `bf7ddf7` integrado localmente, foco nivel 2. Uso de disco y revisión transversal antes del relevo a T2 |
-| M5 B | `M5_PORTABILITY` | `e8d4ed5` en remoto, caída real R92 nivel 2. Adaptadores y cambio de raíz pendientes |
+| M5 A | `M5_SETTINGS` | `414a533`, foco amplio de nivel 2. P2 de uso de disco y verificación del candidato corregido pendientes antes del relevo a T2 |
+| M5 B | `M5_PORTABILITY` | `e8d4ed5` en remoto, caída real R92 nivel 2. Relevo `0da4c50` revisado estáticamente. Reanclaje y verificaciones después de A |
 | M5 C | `M5_RELEASE` | `4793fb8` publicado, revisión estática GO. Espera A y B |
 
 ## Ramas, chats y reanudación
