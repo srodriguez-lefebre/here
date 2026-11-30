@@ -79,7 +79,7 @@ Existing dependencies suffice for this plan.
 | Boundary | Required regression coverage at the M5 A handoff |
 | --- | --- |
 | Configuration and composition | `ProductIntelligence` in `src/intelligence/store.py`, `ApplicationUiAdapter` in `src/ui/contract.py`, and CLI ask/extract must consume the composed `MemoryService` and current session-root context where applicable. Preserve local default, explicit provider mode and credential check, operation-scoped settings, the prepared evidence snapshot, and fresh R50 cache, pre-egress and publication checks. |
-| Store and deletion | Carry the M4 B SQLite schema and canonical R85 inventory across the R86 cutover, including uncited admitted sources. Keep R83's ordered evidence/coverage cache digest intact. Use the existing R51 purger and revision invalidation. Test historical visibility, pending suppression and eventual deletion with active, historical and cached results. Preserve R82 and R84 semantics. |
+| Store and deletion | Carry the M4 B SQLite schema and canonical R85 inventory across the R86 cutover, including uncited admitted sources. Keep R83's ordered evidence/coverage cache digest intact. Use the existing R51 purger and revision invalidation. Test historical visibility, pending suppression and eventual deletion with active, historical and cached results in both R88-managed locations. Preserve R82 and R84 semantics. |
 | UI and CLI lifecycle | Use `src/ui/{app,contract,intelligence,main_window}.py` as the baseline for `BackgroundJobs`, scope cancellation, the pre-commit arbiter in `ProductCancellation`, guarded presentation and delete ACK. Drain old-root work before switching. Keep the provider notice acknowledgement in memory. Preserve CLI result JSON and error/privacy boundaries without feeding result output into diagnostics. |
 | Package | Use the `0.5.0` candidate version path in `pyproject.toml`, `uv.lock`, `scripts/{build_windows.ps1,windows_notices.py}` and `.github/workflows/windows-package.yml` as the M4 B comparison baseline. Carry forward the green exact-head hosted package receipt for the setup and portable artifacts. T2 preserves QtMultimedia/native v2 smoke, trusted helper dispatch and the installer no-autorun contract. |
 
@@ -187,11 +187,19 @@ separate opt-in gates at the M4 B merge.
   the transcript canary is absent from the catalog, FTS, persisted M4 B
   answers and caches, managed export temporaries and backups. Pin pending
   and complete suppression, R51 rollback on purger failure and the
-  accepted inventory for the eventual purge. The retained-source case
-  after a successful move awaits the criterion 13 scope decision in the
-  SPEC, including verified ownership and prevention of unintended
-  reactivation. Use separate test evidence for deferred cross-group
-  surfaces until the final accepted merge.
+  accepted inventory for the eventual purge. Exercise R88 on a synthetic
+  library after a successful move and cold restart. Confirm one meeting
+  deletion through Settings, verify migration ownership and assert the
+  canary is absent from both the active and retained managed locations,
+  including dependents that used uncited R85 context. Keep another
+  meeting, external paths and the retained R87 dotenv source as controls.
+  Reject source mutation when a marker is the only ownership evidence.
+  Simulate an ordinary failure cleaning a registered copy. Check the
+  pending result, continued active suppression and prevention of
+  unintended old-root reactivation. Retry through the existing ownership and cleanup path
+  and require the two-location canary only once cleanup is verified.
+  Use separate test evidence for deferred cross-group surfaces until
+  the final accepted merge.
 - [ ] RED for the log and diagnostics path. Seed keys and canaries in
   transcript, titles, participant names, questions and nested exceptions.
   Assert bounded rotations (10 MiB per file, three-file limit), no duplicate
@@ -271,7 +279,7 @@ remain the authoritative teardown contract.
   ownership before code. Keep local full-suite, focused type and R19 smoke
   receipts tied to their own source pins.
 - [ ] Verify the accepted schema, registered purge and artifact/backup
-  ownership against the final migration brief and deletion canary. Obtain
+  ownership against the final migration brief and R88 deletion canary. Obtain
   the M5 B/portability handoff for import/export jobs, temporary ownership
   and pending work. Resolve applicable SPEC §3 decisions before their
   dependent RED and GREEN.
