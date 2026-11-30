@@ -3082,3 +3082,14 @@ Receipts in `C:/Users/savar/.codex/evidence/here/m4-product-20261130/`:
 `t5-transverse-green-e15b144.xml`, `m4-product-focus-e15b144.xml`,
 `t5-transverse-red-2d097ca.xml` and
 `t5-transverse-repaired-red-fd757d5.xml`.
+
+## 2026-11-30 — M4 B integrated Windows suite
+
+Exact source `e15b144b061ad2fa56c910fe229ac3fd1ef06daf` passed the
+local Windows x64 suite on Python 3.13.15 with Qt offscreen and a
+synthetic key. Exit 0, 1,886 passed, 122 skipped, zero failures, zero
+errors and five warnings in 755.92 s (level 1). Receipts in
+`C:/Users/savar/.codex/evidence/here/m4-product-20261130/` are
+`m4-product-full-e15b144.log`, `m4-product-full-e15b144.xml`
+and `m4-product-full-e15b144.exit.txt`. Root retains the 0.5.0 version
+bump, final-source R19 run, packaging and exact-head hosted checks.

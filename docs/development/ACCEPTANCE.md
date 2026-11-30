@@ -1488,6 +1488,14 @@ certificación de proveedor R19 corresponde a la corrida registrada de M4 A.
 
 ## Checkpoint de M4 B T5 · 2026-11-30
 
+**Nivel 1, suite local integrada de M4 B.** En Windows x64 con Python
+3.13.15, Qt offscreen y clave sintética, el head exacto
+`e15b144b061ad2fa56c910fe229ac3fd1ef06daf` terminó con exit 0,
+1.886 pases, 122 omisiones, cero fallos, cero errores y cinco
+advertencias en 755,92 s. Los recibos `m4-product-full-e15b144.log`,
+`m4-product-full-e15b144.xml` y `m4-product-full-e15b144.exit.txt`
+están en `C:/Users/savar/.codex/evidence/here/m4-product-20261130/`.
+
 **Nivel 2, focos sintéticos de Qt, CLI y presentación.** Sobre
 `e15b144b061ad2fa56c910fe229ac3fd1ef06daf`, el GREEN transversal pasó
 13 casos, sin fallos ni omisiones, en 21,04 s de reloj. El foco ampliado
@@ -1503,3 +1511,8 @@ Los recibos `t5-transverse-red-2d097ca.xml`,
 `t5-transverse-repaired-red-fd757d5.xml`, `t5-transverse-green-e15b144.xml`
 y `m4-product-focus-e15b144.xml` están en
 `C:/Users/savar/.codex/evidence/here/m4-product-20261130/`.
+
+El foco cubre la conservación de campos opcionales en Qt y JSON,
+incluidas marcas ausentes y medidas en cero (R81). El orquestador
+conserva el bump a 0.5.0, R19 en la fuente final, el empaquetado y
+los checks hosted del head exacto.

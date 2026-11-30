@@ -208,6 +208,27 @@ Siguen pendientes CI y empaquetado de Windows sobre el head exacto del PR,
 y el merge de A. La persistencia, la invalidación y el borrado de respuestas,
 la navegación pública y el acceso desde GUI y CLI corresponden al grupo B.
 
+### Estado de los criterios del grupo B al 2026-11-30
+
+El candidato integrado `e15b144b061ad2fa56c910fe229ac3fd1ef06daf`
+recibió revisión independiente. La suite local de Windows dio 1.886
+pases, 122 omisiones, cero fallos y cero errores (nivel 1). El foco
+ampliado dio 259 pases y una omisión, y el transversal dio 13 pases
+sin omisiones (nivel 2).
+[Corridas y recibos](development/ACCEPTANCE.md#checkpoint-de-m4-b-t5--2026-11-30)
+
+| Criterio | Evidencia local y trabajo pendiente |
+|---|---|
+| 10 | Los casos sintéticos comprueban persistencia atómica y purga de respuestas, claims y citas dependientes, incluso con fuentes sin cita. Cubren rollback, replay y preservación de reuniones que solo figuraban en el alcance. |
+| 11 | El ACK de borrado invalida consultas y presentación en Qt. El foco transversal comprueba que una fuente borrada, incluso sin cita visible, invalida el resultado antes de presentarlo. |
+| 12 | El foco comprueba cancelación aceptada sin publicación, también durante la espera de una guarda R50 de caché, y rollback si gana antes del corte del commit. Si el escritor ya ganó el corte, Qt conserva el resultado durable o el error de almacenamiento. |
+| 13 | Las pruebas comprueban el estado histórico al activar otra revisión y el badge con regeneración explícita. El foco transversal comprueba la actualización si el catálogo cambia durante un resultado pendiente. |
+| 14 | Los controles de caché comprueban configuración, identidades ordenadas de los bloques y cobertura. Incluyen hashes iguales con IDs diferentes y un acierto para evidencia realmente equivalente. |
+| 15 | El caso con transporte simulado comprueba los canarios de credencial, instrucciones y error de proveedor en registros y artefactos locales, incluida la base de datos. |
+| 16 | El foco Qt cubre alcance explícito, cobertura, progreso y cancelación, etiqueta de síntesis, citas con y sin tiempo y navegación al detalle. |
+| 17 | El foco CLI cubre la proyección común, los modos y códigos de salida, y el 5 por credencial ausente antes de un hit o una abstención. Qt y JSON conservan los valores opcionales y los tiempos medidos, incluido cero. |
+| 18 | La suite local de Windows y los documentos están registrados. El orquestador conserva el bump a 0.5.0, el smoke R19 en la fuente final, el empaquetado y los checks hosted del head exacto. |
+
 ## Lo que queda pendiente de decidir
 
 - Términos de la recuperación léxica: lista de stopwords español e inglés y tokens
