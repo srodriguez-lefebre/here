@@ -101,7 +101,8 @@ in their original location. An unreadable preferences file is preserved and
 reported. A valid explicit library override can continue with safe defaults.
 
 Installed Here uses the user `.env` for older development settings that
-recorded only the path to a dotenv file. You can choose that file explicitly
+recorded only the path to a dotenv file without verifiable provenance.
+You can choose that file explicitly
 with `HERE_ENV_FILE`. Startup leaves the saved reference intact and does
 not inspect the old library.
 
