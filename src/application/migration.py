@@ -19,6 +19,7 @@ from typing import Any, Literal
 from uuid import uuid4
 
 from here.application.composition import RootAdmission
+from here.application.recovery import validate_recovery_audio
 from here.config.paths import (
     _implicit_env_file,
     _resolve_data_dir,
@@ -43,6 +44,7 @@ from here.memory.service import (
     _deletion_registry,
     _is_uuid,
     _legacy_retry_parent,
+    _suppressed_meeting_ids,
     catalog_read_view,
 )
 from here.output.metadata import SessionMetadata
@@ -53,6 +55,7 @@ from here.output.paths import (
     session_artifact_path,
     validate_session_directory,
 )
+from here.output.session_writer import read_session_metadata
 
 Admission = Callable[[Path, Path], AbstractContextManager[None]]
 
@@ -515,6 +518,11 @@ def _source_inventory(
         _check_pending_sessions(sessions)
 
     aliases = _add_managed_sessions(source, repo, files, target)
+    _check_unregistered_recovery(
+        source / "sessions",
+        {Path(relative): source / relative for relative in aliases},
+        set(_suppressed_meeting_ids(repo.library, records)),
+    )
     tombstones = {origin for record in records for origin in record.origins}
     if any((item.origin_path, item.origin_fingerprint) in tombstones for item in aliases.values()):
         raise _Blocked("A destination origin is suppressed by the deletion registry.")
@@ -535,6 +543,37 @@ def _check_pending_sessions(sessions: Path) -> None:
             marker = session_artifact_path(directory, "memory_pending.json")
             if marker.exists():
                 raise _Blocked("A native session still needs publication recovery.")
+
+
+def _check_unregistered_recovery(
+    sessions: Path, admitted: dict[Path, Path], suppressed: set[str]
+) -> None:
+    validate_session_directory(sessions)
+    if not sessions.exists():
+        return
+    for directory in sessions.iterdir():
+        if directory.name.startswith(".") or _is_redirect(directory.lstat()):
+            continue
+        if not directory.is_dir():
+            continue
+        registered = admitted.get(directory.relative_to(sessions.parent))
+        if registered is not None and directory.samefile(registered):
+            continue
+        if not session_artifact_path(directory, "session.json").exists():
+            continue
+        try:
+            metadata = read_session_metadata(directory)
+            recoverable = (
+                metadata is not None
+                and metadata.status != "completed"
+                and metadata.meeting_id not in suppressed
+                and validate_recovery_audio(directory, metadata)
+            )
+        except (FileNotFoundError, ValueError, RuntimeError):
+            # Discovery does not offer retry for malformed manifests or invalid media.
+            continue
+        if recoverable:
+            raise _Blocked("An unregistered native session still needs local recovery.")
 
 
 def _add_managed_sessions(
