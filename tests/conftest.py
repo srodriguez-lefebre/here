@@ -46,11 +46,16 @@ sys.modules["here"] = here_package
 
 @pytest.fixture(autouse=True)
 def _reset_settings_cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local-app-data"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg-data"))
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setenv("HERE_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("HERE_ENV_FILE", str(tmp_path / "absent.env"))
 
     import here.config.settings as settings_module
+    from here.config import paths
+
+    monkeypatch.setattr(paths, "PROJECT_ROOT", tmp_path / "project")
 
     settings_module._settings_instance = None
     yield
