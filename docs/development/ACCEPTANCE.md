@@ -2055,3 +2055,39 @@ de usuario ante una referencia histórica sin procedencia, la continuidad
 de una fuente anterior legítima respaldada por recibos y la prioridad de
 `HERE_ENV_FILE`. Los cinco commits quedaron integrados en `f27b45a`.
 La validación del paquete instalado corresponde a su gate separado.
+
+### T1 · Advertencias de ubicación antes del traslado
+
+**Nivel 2, RED local sintético.** `t1-move-location-red-8105bfd`
+registró seis fallos causales por ausencia de aviso antes de preparar el
+traslado, y dos controles pasaron en 8,72 s de pytest. El commit fue
+`8105bfd576b92dca65a5bebf80e7cdd4dadf957a`, árbol
+`df7a78a6424087b480869d2486500369141b166e`. Los controles conservaron
+el comportamiento para una ruta local y otra con prefijo similar al
+de un directorio sincronizado. El recibo contiene el nodo
+`tests/test_ui_settings_move_location.py` y las condiciones de
+CPython 3.13.15, Qt offscreen y dotenv aislado.
+
+`m5_move_location_review_sol` aprobó estáticamente
+`e46c4fc91ba6e96074e70f19908ba34fb44e256a`, árbol
+`8153dcf2cabb49d4666ac9822d15d9d4f9a3fb77`. El aviso identifica
+la sintaxis UNC y rutas dentro de una raíz OneDrive declarada,
+sin sondear la red. La variante UNC extendida y la comprobación
+de ocupación tras el diálogo modal se revisaron en el código.
+
+El primer intento `t1-move-location-green-e46c4fc` sobre esa fuente
+registró ocho pases y un fallo de fixture en 8,85 s. La secuencia
+selección → aviso → preparación → traslado simulado fue la esperada.
+El objeto Qt padre quedó fuera de alcance antes de leer el estado
+de bloqueo en la aserción. Se conserva ese recibo y se repite el foco
+con la corrección exclusiva del fixture.
+
+El GREEN `t1-move-location-green-aligned-9079a9e` pasó 9/9 en
+7,54 s de pytest, salida 0. El commit
+`9079a9ec9dfb8d180495da3098c34dfb70dc1e3f`, árbol
+`3d56ca2921e2656132384ce16fc09bc3904e0ab7`, conserva la fuente
+aprobada y corrige el tiempo de vida del fixture.
+`m5_move_location_review_sol` también aprobó ese commit.
+El foco incluyó el control de cancelación, traslado y reinicio
+sobre la biblioteca verificada. La suite completa del candidato
+integrado sigue pendiente.
