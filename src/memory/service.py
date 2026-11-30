@@ -94,6 +94,7 @@ from here.output.session_writer import read_session_metadata
 if TYPE_CHECKING:
     from here.memory.portable_import import (
         ImportReport,
+        _AnswerPublication,
         _PortableImportedMeeting,
         _PortableImportInventory,
         _PortableMeetingOutcome,
@@ -1747,12 +1748,16 @@ class MemoryService:
                 else:
                     outcomes[identity] = _PortableMeetingOutcome(identity, "inserted", warning)
                     blocked = bool(warning)
+            answer_publication = None
             if not preflight_blocked:
-                self._publish_portable_answers(repo, batch, outcomes, cancelled)
+                answer_publication = self._publish_portable_answers(
+                    repo, batch, outcomes, cancelled
+                )
             return ImportReport(
                 tuple(outcomes[identity] for identity in plans if identity in outcomes),
                 pending_recovery_ids=tuple(pending_recovery_ids),
                 manifest_order=tuple(plans) if pending_recovery_ids else (),
+                answer_publication=answer_publication,
             )
 
     def _publish_portable_answers(
@@ -1761,11 +1766,11 @@ class MemoryService:
         batch: _ValidatedPortableImport,
         outcomes: dict[str, _PortableMeetingOutcome],
         cancelled: Callable[[], bool],
-    ) -> None:
+    ) -> _AnswerPublication | None:
         from here.memory.portable_import import ImportCancelled
 
-        if not batch.answers or cancelled():
-            return
+        if not batch.answers:
+            return None
         confirmed = {
             item.meeting_id
             for item in outcomes.values()
@@ -1777,13 +1782,14 @@ class MemoryService:
             if all(meeting in confirmed for meeting, _, _ in answer.source_inventory)
         )
         if not candidates:
-            return
+            return None
 
         def check_cancelled() -> None:
             if cancelled():
                 raise ImportCancelled("Portable answer publication cancelled")
 
         try:
+            check_cancelled()
             with repo.transaction():
                 records = _catalog_records(repo)
                 suppressed = frozenset(_suppressed_meeting_ids(repo.library, records))
@@ -1801,8 +1807,10 @@ class MemoryService:
                         repo.insert_portable_answer(answer, created_at)
                 repo._guard_commit(check_cancelled)
         except ImportCancelled:
-            # Meetings have independent commit boundaries and keep their outcomes.
-            return
+            return "cancelled"
+        except (LibraryError, OSError):
+            return "failed"
+        return None
 
     def _publish_portable_meeting(
         self,

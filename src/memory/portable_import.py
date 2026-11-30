@@ -59,6 +59,7 @@ _Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 _Nonnegative = Annotated[int, Field(ge=0, le=_MAX_SQLITE_INTEGER)]
 _Positive = Annotated[int, Field(gt=0, le=_MAX_SQLITE_INTEGER)]
 _Outcome = Literal["inserted", "unchanged", "conflict", "rejected"]
+_AnswerPublication = Literal["failed", "cancelled"]
 _INVALID_UNICODE = re.compile(r"[\ud800-\udfff]")
 
 
@@ -108,6 +109,7 @@ class ImportReport:
     pending_recovery_ids: tuple[str, ...] = ()
     cleanup_pending: bool = False
     manifest_order: tuple[str, ...] = ()
+    answer_publication: _AnswerPublication | None = None
 
 
 class _PortableDocument(BaseModel):
