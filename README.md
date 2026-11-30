@@ -92,15 +92,18 @@ the setting.
 
 `HERE_ENV_FILE` selects the dotenv file explicitly. With implicit selection,
 the library's `.env` is used when present, with a repository-root fallback for
-source development. After a library move the implicit lookup keeps its previous
-source. An explicit selector retains precedence. The move leaves credentials
+source development. Moving a library preserves its established implicit user
+source. If a development move used only the repository fallback, the first
+installed launch looks for the user `.env`. If that file is absent, no
+credential comes from implicit dotenv lookup. `HERE_ENV_FILE` keeps priority
+and can explicitly select the repository file. The move leaves credentials
 in their original location. An unreadable preferences file is preserved and
 reported. A valid explicit library override can continue with safe defaults.
 
 ### Manage the library in the development branch
 
 Open **Ajustes** and choose **Mover biblioteca…** to pick a new library folder.
-Finish active work first. An explicit `HERE_DATA_DIR` that overrides the new
+Finish active work first. Review the warning if you choose a network (UNC) or synchronized folder. An explicit `HERE_DATA_DIR` that overrides the new
 location blocks the move. Here copies and verifies the managed library, then
 updates the fixed preferences file. A failure or cancellation before activation
 keeps the original library selected. On success, Here closes so you can reopen
@@ -111,9 +114,12 @@ and import origins stay in place.
 Retention is indefinite with manual deletion. To remove a meeting across a
 chain of library moves, select it under **Ajustes** and confirm **Eliminar
 reunión…**. Here removes the selected meeting from the active library and each
-retained copy whose identity and ownership it can verify. If cleanup of a
-registered copy is still pending, the meeting stays hidden and the same settings
-control can retry it. Unrelated meetings and external data stay in place.
+retained managed copy whose identity and ownership it can verify. This includes
+the original audio and transcript Here created in `sessions` when Here can
+verify that they belong to the meeting. If Here cannot verify a native copy
+or finish cleaning it up, the copy is reported as pending. The meeting stays
+hidden and the same Settings control can retry it. Imported originals,
+unrelated meetings and external data stay in place.
 
 Logs in `<data_dir>\logs` retain up to three files of at most 10 MiB each.
 They contain operational fields such as stages and error types. **Exportar
@@ -319,14 +325,14 @@ starts off, and reopening **Preguntar** from selected rows resets it to
 the selected meetings. For decisions, tasks and blockers from one meeting,
 open its detail and choose **Extraer**.
 
-Both views start in **Local**, which uses the saved transcripts without a
+Both views start in the effective configured mode, which defaults to **Local**. Local mode uses the saved transcripts without a
 network request or API key. Local extractions are labeled **Candidato
 detectado**. The views report how many fragments and meetings were consulted
 and flag truncation. Click a citation to open its source in **Biblioteca**.
 With timed evidence and available audio, the player prepares the seek and waits
 for you to press Play. Untimed citations show **Sin marca de tiempo**.
 
-Choose **Proveedor** explicitly to use OpenAI. The first time you proceed in an
+Run a provider request explicitly to use OpenAI. A configured provider mode does not grant consent. The first time you proceed in an
 application session, the app asks you to confirm that it can share your query
 and transcript fragments. For a provider request, it sends the question or
 extraction request and the bounded evidence text and IDs selected for that

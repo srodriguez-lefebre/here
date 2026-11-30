@@ -404,9 +404,13 @@ with safe defaults and a diagnostic.
 
 An operation resolves configuration once for nested consumers. Process values
 override the selected dotenv values. Non-secret preferences provide defaults for
-supported settings. R87 keeps the established implicit dotenv source across
-moves, including the development fallback when it was in use. `HERE_ENV_FILE`
-retains precedence as a process selector. The library copy excludes dotenv and
+supported settings. R87 preserves an established implicit user dotenv source
+across moves. Under R94, the first installed or frozen launch after a
+development move that relied solely on the repository fallback looks for
+the user `.env`. If it is absent, implicit dotenv lookup provides no
+credential. Installed launches read the repository file only by explicit
+selection. `HERE_ENV_FILE` retains precedence as a process selector.
+The library copy excludes dotenv and
 credentials. The source configuration remains available after a successful move.
 
 `RootAdmission` gates root-bound work, including playback while Qt owns the WAV.
@@ -419,9 +423,13 @@ desktop drains old-root work and exits, and a subsequent startup composes
 services from the activated root. Explicit external session roots and import
 origins retain their existing ownership.
 
-R88 and R91 route a confirmed Settings deletion through the integral memory
+R88, R91 and R95 route a confirmed Settings deletion through the integral memory
 authority in each verified generation. Each retained copy must match the
-recorded relocation and the selected meeting's ownership evidence. Pending
+recorded relocation and the selected meeting's ownership evidence. R95 covers
+physical deletion of the original audio and transcript Here created in
+`sessions` when their ownership is verified in each managed generation.
+Unverified native copies remain pending. Imported and external originals
+remain intact. Pending
 cleanup suppresses the active meeting and blocks automatic reactivation and
 reactivation through Settings for the affected retained generation. An explicit
 `HERE_DATA_DIR` override retains precedence. The existing paths own derivative
