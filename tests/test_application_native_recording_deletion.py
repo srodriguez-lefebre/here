@@ -240,9 +240,7 @@ def test_byte_identical_directory_replacement_needs_verified_custody(recording, 
     assert {path: path.read_bytes() for path in controls} == controls
 
 
-def test_r42_barrier_stays_minimal_and_native_cleanup_replays_after_crash(
-    recording, monkeypatch
-):
+def test_r42_barrier_stays_minimal_and_native_cleanup_replays_after_crash(recording, monkeypatch):
     memory, _, identity, relative, controls = recording
     root = memory.data_dir
 

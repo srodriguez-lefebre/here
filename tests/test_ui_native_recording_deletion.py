@@ -26,7 +26,9 @@ def test_settings_identifies_pending_locations_in_the_local_status(qtbot, tmp_pa
         delete=lambda _meeting: None,
         restart=lambda: None,
     )
-    dialog = SettingsDialog(active, jobs, device_names=tuple, parent=parent, library_actions=actions)
+    dialog = SettingsDialog(
+        active, jobs, device_names=tuple, parent=parent, library_actions=actions
+    )
     qtbot.addWidget(dialog)
 
     # Send the operation result through the same presentation method as the worker.
