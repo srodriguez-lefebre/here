@@ -171,3 +171,40 @@ def test_catalog_size_stays_coherent_across_wal_checkpoint(published_library, mo
         assert after is not None
         if usage is not None:
             assert usage.library_bytes in (before, after)
+
+
+def test_measuring_usage_counts_registered_wav_without_opening_it(published_library, monkeypatch):
+    from pathlib import Path
+
+    from here.application.library_usage import describe_library_usage
+
+    memory, _, audio = published_library
+    expected_size = audio.stat().st_size
+    original_open = Path.open
+
+    def reject_wav_open(path, *args, **kwargs):
+        if path == audio:
+            pytest.fail("Disk usage opened the registered WAV instead of reading its metadata")
+        return original_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", reject_wav_open)
+    assert describe_library_usage(memory).managed_audio_bytes == expected_size
+
+
+def test_measuring_usage_excludes_unregistered_wav_even_with_a_catalog_row(published_library):
+    from here.application.library_usage import describe_library_usage
+
+    memory, asset, audio = published_library
+    forged = audio.with_name("unregistered-copy.wav")
+    forged.write_bytes(audio.read_bytes())
+    relative = forged.relative_to(memory.data_dir).as_posix()
+    with closing(sqlite3.connect(memory.data_dir / "library.sqlite3")) as connection:
+        connection.execute(
+            "UPDATE audio_assets SET relative_path=? WHERE id=?",
+            (relative, asset.id),
+        )
+        connection.commit()
+
+    # The row now points to identical bytes in the same directory, outside the
+    # published role manifest. Neither this row nor a directory walk proves ownership.
+    assert describe_library_usage(memory).managed_audio_bytes == 0
