@@ -26,10 +26,13 @@ nivel 2 parcial, y recibió revisión independiente. Su suite de Windows
 `t3-final-full-81846b4` pasó 1.819 pruebas y omitió 122, nivel 1.
 `t3-r19-provider-smoke-81846b4` certificó Responses con `gpt-6-luna` y
 texto sintético, nivel 3. Informó 542 tokens de entrada y 60 de salida.
-El chat M4 A prepara el control de tres reuniones contra catálogo con
-transporte simulado exigido por el SPEC. El PR y sus gates remotos siguen
-pendientes. El worktree `m4-a-pr-assembly/here` integra la documentación
-en `63c587d` con la misma fuente y pruebas que `81846b4`.
+El control de tres reuniones `t3-three-meeting-provider-acceptance-retry`
+resolvió dos citas tras un solo POST simulado, con inicio medido en cero
+y otro ausente. El [PR #32](https://github.com/srodriguez-lefebre/here/pull/32)
+está abierto contra `main`, con revisión independiente exacta de `c4ce3b2`.
+Su código, pruebas e insumos de build son idénticos a `81846b4`.
+CI Windows `46461413383` y paquete `46461413282` están en curso.
+Copilot se omite por ruling 64. Falta el merge.
 
 `m5_wav_playback_exact_review_sol` revisó `116a85b` en su propio worktree.
 La revisión estática no encontró bloqueantes en el diff y señaló la
@@ -41,14 +44,17 @@ El chat de M2 B, reutilizado para M5 B, ejecutó los dos casos sintéticos de
 importar solo texto. El GREEN `750e7bb` pasó ambos casos en Windows con
 revisión independiente, nivel 2 para ese foco. El orquestador lo integró
 en `codex/m5-b-post-m3-integration`. La ventana volvió a M4 A.
-Claims espera a M4 B.
-El chat nuevo de M4 B guardó `e4ea5a6`, revisado de forma independiente.
+El foco adicional `m5-b-valid-portability-cross-group-750e7bb` pasó dos
+casos sobre la misma fuente, búsqueda tras importación y citas de dos
+revisiones legacy. Windows quedó devuelto con cero procesos. Claims
+espera a M4 B.
+El ajuste documental de M4 B está en [PR #33](https://github.com/srodriguez-lefebre/here/pull/33),
+revisado de forma independiente sobre `cdeac7e`.
 El ruling 82 conserva las abstenciones durante la consulta, sin
 persistencia ni caché. El ruling 83 exige que un acierto de caché coincida
 con los bloques admitidos, su orden y la cobertura. El caso sintético de
 hashes iguales e identidades distintas quedó en `0ce18f0`.
-La implementación de M4 B espera el PR revisado de M4 A y el merge
-del ajuste documental.
+La implementación de M4 B espera el merge del ajuste documental.
 
 ## Pausa solicitada — 2026-11-30, 11:52 Montevideo
 
@@ -177,8 +183,8 @@ explícitamente al reanudar.
 | M2 B | `M2_LIFECYCLE` | [Merge #25](https://github.com/srodriguez-lefebre/here/pull/25), 0.3.0 |
 | M3 A | `M3_SEARCH` | [Merge #28](https://github.com/srodriguez-lefebre/here/pull/28), contrato #29 |
 | M3 B | `M3_LIBRARY` | [Merge #30](https://github.com/srodriguez-lefebre/here/pull/30), 0.4.0 |
-| M4 A | `M4_GROUNDED` | Contrato [merge #31](https://github.com/srodriguez-lefebre/here/pull/31); T2 en verificación, T3 en integración |
-| M4 B | `M4_PRODUCT` | Espera contrato y ventana de solapamiento de M4 A |
+| M4 A | `M4_GROUNDED` | [PR #32](https://github.com/srodriguez-lefebre/here/pull/32) abierto y revisado, CI y paquete Windows en curso |
+| M4 B | `M4_PRODUCT` | [Contrato #33](https://github.com/srodriguez-lefebre/here/pull/33) abierto y revisado. Espera gates y merge antes del despacho de producto |
 | M5 A | `M5_SETTINGS` | Espera cierre M4 |
 | M5 B | `M5_PORTABILITY` | Adelanto permitido de nivel 2, claims esperan M4 B |
 | M5 C | `M5_RELEASE` | Espera entregas previas y, a nivel 3, máquina Windows limpia |
@@ -194,23 +200,23 @@ suites sensibles. Migraciones, `pyproject.toml` y versiones van en serie.
 | M3 A, cerrado | `codex/m3-a-r75-integration`, `m3-a-r75-integration/here` | Chat `01a1af04-e779-7363-be61-c840651b0b18` y orquestador. Merge `a1a8362` |
 | M3 B, cerrado | `codex/m3-library` → remoto `codex/m3-library-product`, `m3-library-group/here` | Orquestador, review `m5_portability_package_io_review_sol`, merge `7239ba6` |
 | M4 A, contrato | `codex/m4-grounded-accepted-handoff`, `m4-grounded-accepted-handoff/here` | Orquestador, docs `m3_b_native_handoff_docs_sol`; base `7239ba6` y preparación `f10c3ec` |
-| M4 A, grupo | `codex/m4-grounded`, `m4-grounded-group/here` | Chat `01a1af04-e779-7363-be61-c840651b0b18`, GPT-6.2 Sol, T1 `429c88b` sobre `5792a08`, responsable de T1–T3 |
+| M4 A, grupo | `codex/m4-grounded`, `m4-grounded-group/here` | Chat `01a1af04-e779-7363-be61-c840651b0b18`, GPT-6.2 Sol, T1–T3. PR #32 exacto `c4ce3b2` |
 | M4 A, RED T1 | `codex/m4-grounded-models-red`, `m4-grounded-models-red/here`; `codex/m4-grounded-retrieval-red`, `m4-grounded-retrieval-red/here` | Chat M4 A, escritores separados. `dc94be6` y `86d8c89` |
 | M4 A, candidatos T1 originales | `codex/m4-t1-intelligence-green`, `m4-t1-intelligence-green/here`; `codex/m4-t1-memory-green`, `m4-t1-memory-green/here` | Chat M4 A, `2c3f2a7` y `8246910` ya trasladados al grupo |
 | M4 A, T2 candidato | `codex/m4-t2-integration`, `m4-t2-integration/here` | Chat M4 A, foco 68/68 y review en `a06ce01`; full `t2-full-resumed-02` verde |
 | M4 A, T2 roles | `codex/m4-t2-local-red`, `m4-t2-local-red/here`; `codex/m4-t2-local-green`, `m4-t2-local-green/here` | Chat M4 A, `aebcef4` y `07390c2` |
-| M4 A, T3 integración y SDK | `codex/m4-t3-integration`, `m4-t3-integration/here`; `codex/m4-t3-sdk-green`, `m4-t3-sdk-green/here` | Chat M4 A, foco 104 pases en `46d740b`; full interrumpido por hallazgo transversal |
+| M4 A, T3 integración y SDK | `codex/m4-t3-integration`, `m4-t3-integration/here`; `codex/m4-t3-sdk-green`, `m4-t3-sdk-green/here` | Chat M4 A, fuente final `81846b4` revisada, foco y full verdes. R19 a cargo del orquestador |
 | M4 A, T3 otros roles | `codex/m4-t3-provider-red`, `m4-t3-provider-red/here`; `codex/m4-t3-verifier-green`, `m4-t3-verifier-green/here` | Chat M4 A, `b6f68b5` y `3c550d0` |
-| M4, ledger de contrato, modelo y evidencia | `codex/m4-delivery-ledger`, `m4-delivery-ledger/here` | Orquestador, docs `m4_grounded_checkpoint_docs_sol`, `b9daba2` |
-| M4 A, arquitectura y documento del hito | `codex/m4-a-architecture-closeout`, `m4-a-architecture-closeout/here` | Docs `m4_a_architecture_docs_sol`, `d2af34e`, trasladado al candidato |
+| M4, ledger de contrato, modelo y evidencia | `codex/m4-delivery-ledger`, `m4-delivery-ledger/here` | Orquestador, docs `m4_grounded_checkpoint_docs_sol`, `edf3acd` |
+| M4 A, arquitectura y documento del hito | `codex/m4-a-architecture-closeout`, `m4-a-architecture-closeout/here` | Docs `m4_a_architecture_docs_sol`, `ea020e5`, trasladado al PR |
 | M4 A, revisión transversal | `m4-grounded-group-exact-review/here`, `HEAD` separado | `m4_grounded_group_review_sol`, cambios pedidos en `46d740b`, fuente corregida `81846b4` aprobada |
 | M4 A, RED de extracción | `codex/m4-local-due-review-red`, `m4-local-due-review-red/here`; `codex/m4-extraction-field-review-red`, `m4-extraction-field-review-red/here` | `m4_local_due_red_sol` y `m4_provider_field_red_sol`, `48b4dd1` y `46bb61f` |
 | M4 A, verificación RED de extracción | `codex/m4-extraction-review-red-integration`, `m4-extraction-review-red-integration/here` | Chat M4 A, `550d219`, cuatro fallos causales y tres controles verdes |
 | M4 A, GREEN de extracción | `codex/m4-local-due-review-green`, `m4-local-due-review-green/here`; `codex/m4-extraction-field-review-green`, `m4-extraction-field-review-green/here` | `m4_local_due_green_sol` y `m4_provider_field_green_sol`, `c2b5ff8` y `e11467a` |
-| M4 A, candidato para el PR | `codex/m4-a-pr-assembly`, `m4-a-pr-assembly/here` | Orquestador, fuente `81846b4`, docs `63c587d`, suite y smoke R19 verdes, control sintético adicional pendiente |
+| M4 A, candidato para el PR | `codex/m4-a-pr-assembly`, `m4-a-pr-assembly/here` | Orquestador, fuente `81846b4`, head revisado y publicado `c4ce3b2` |
 | M4 A, fixtures | `codex/m4-grounded-fixture`, `m4-grounded-fixture/here`; `codex/m4-grounded-verifier-fixtures`, `m4-grounded-verifier-fixtures/here` | `dc5e0e3` y `38bdd2e`. El chat transfirió `tests/grounded_fixtures.py` para T1. Transferir el blob final de verificador una sola vez para T3 |
 | M4 B, preparación documental | `codex/m4-product-contract-prep`, `m4-product-contract-prep/here` | `m4_answer_fixtures_sol`, `ad71d08` revisado. Handoff T1/T2 provisional, espera A exacto |
-| M4 B, contrato T3 y futuro grupo | `codex/m4-product-contract-t3-prep`, `86e3/here` | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc`, GPT-6.2 Sol. Preparación documental `e4ea5a6` sobre `ad71d08`, revisión `m4_product_contract_review_sol` |
+| M4 B, contrato T3 y futuro grupo | `codex/m4-product-contract-t3-prep`, `86e3/here` | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc`, GPT-6.2 Sol. #33 `cdeac7e`, revisión `m4_product_contract_review_sol` |
 | M4 B, fixture de equivalencia de caché | `codex/m4-product-cache-fixture`, `m4-product-cache-fixture/here` | `m4_cache_fixture_sol`, `0ce18f0` sobre `9d74e39`, verificación estática |
 | M5 B, core y adaptadores | `codex/m5-portability-adapter-integration`, `m5-portability-adapter-integration/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, GPT-6.2 Sol, checkpoint `5f6324f` |
 | M5 B, mapa de traslado | `codex/m5-b-post-m3-prep`, `m5-b-post-m3-prep/here` | Mismo chat, `c643b1e`, cruces R50 y claims |
