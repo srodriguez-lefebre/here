@@ -1,0 +1,538 @@
+"""Qt presentation of grounded questions and extraction."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from datetime import datetime
+from queue import Empty, SimpleQueue
+from threading import Event
+from typing import Protocol
+
+from here.intelligence.models import (
+    Claim,
+    Coverage,
+    Extraction,
+    ExtractionRequest,
+    Mode,
+    ProviderUnavailable,
+    QuestionRequest,
+    VerificationFailed,
+)
+from here.intelligence.store import ProductResult
+from here.memory.models import Citation, CitationTarget
+from here.memory.service import InvalidInput
+from here.ui.bridge import BackgroundJobs
+from here.ui.preferences import VisualPreferences
+from PySide6.QtCore import Qt, QTimer, Slot
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
+
+_Request = QuestionRequest | ExtractionRequest
+_Progress = Callable[[Coverage], None]
+_KIND_LABELS = {
+    "evidence": "Evidencia",
+    "fact": "Hecho",
+    "synthesis": "Síntesis",
+    "uncertainty": "Incertidumbre",
+    "task": "Tarea",
+    "decision": "Decisión",
+    "blocker": "Bloqueo",
+}
+
+
+class _Controller(Protocol):
+    def ask(
+        self, request: QuestionRequest, cancellation: Event, *, progress: _Progress
+    ) -> ProductResult: ...
+
+    def extract(
+        self, request: ExtractionRequest, cancellation: Event, *, progress: _Progress
+    ) -> ProductResult: ...
+
+    def resolve_citation(self, citation: Citation) -> CitationTarget: ...
+
+
+@dataclass
+class _Presentation:
+    result: ProductResult
+    targets: dict[Citation, CitationTarget]
+
+
+@dataclass
+class _Pending:
+    request: _Request
+    cancellation: Event
+    progress: SimpleQueue[Coverage]
+
+
+def _label(text: str = "") -> QLabel:
+    label = QLabel(text)
+    label.setTextFormat(Qt.TextFormat.PlainText)
+    label.setWordWrap(True)
+    return label
+
+
+def _coverage_text(coverage: Coverage) -> str:
+    text = f"Se consultaron {coverage.segments} fragmentos de {coverage.meetings} reuniones"
+    if coverage.truncated:
+        text += " · Cobertura truncada"
+    if coverage.degraded:
+        text += " · Búsqueda degradada"
+    return text
+
+
+def _citation_text(target: CitationTarget) -> str:
+    parts = [target.title or "Reunión sin título"]
+    if target.started_at is not None:
+        started = datetime.fromisoformat(target.started_at).astimezone()
+        parts.append(started.strftime("%d/%m/%Y %H:%M"))
+    if target.start_ms is None:
+        parts.append("Sin marca de tiempo")
+    else:
+        seconds = target.start_ms // 1000
+        parts.append(f"{seconds // 60:02d}:{seconds % 60:02d}")
+    return " · ".join(parts)
+
+
+def _request_mentions(request: _Request, meeting_id: str) -> bool:
+    if isinstance(request, ExtractionRequest):
+        return request.meeting_id == meeting_id
+    return request.whole_library or meeting_id in request.meeting_ids
+
+
+def _prepare_presentation(
+    controller: _Controller, result: ProductResult, cancellation: Event
+) -> _Presentation:
+    targets: dict[Citation, CitationTarget] = {}
+    if result.answer.status == "ok":
+        for item in (*result.answer.claims, *result.answer.extractions):
+            for citation in item.citations:
+                if cancellation.is_set():
+                    return _Presentation(result, {})
+                if citation not in targets:
+                    targets[citation] = controller.resolve_citation(citation)
+    return _Presentation(result, targets)
+
+
+class _GroundedView(QWidget):
+    def __init__(
+        self,
+        controller: _Controller,
+        jobs: BackgroundJobs,
+        open_citation: Callable[[Citation], None],
+        *,
+        action: str,
+        preferences: VisualPreferences,
+        cancellation_factory: Callable[[], Event] = Event,
+        parent: QWidget | None,
+    ) -> None:
+        super().__init__(parent)
+        self._controller = controller
+        self._jobs = jobs
+        self._open_citation = open_citation
+        self._preferences = preferences
+        self._cancellation_factory = cancellation_factory
+        self._confirmation: _Request | None = None
+        self._request_id: int | None = None
+        self._pending: _Pending | None = None
+        self._presented: _Request | None = None
+        self._sources: frozenset[str] = frozenset()
+        self._regenerate: _Request | None = None
+        self._view_generation = 0
+
+        layout = QVBoxLayout(self)
+        self._form = QVBoxLayout()
+        layout.addLayout(self._form)
+        actions = QHBoxLayout()
+        layout.addLayout(actions)
+        self._mode = QComboBox()
+        self._mode.addItems(("Local", "Proveedor"))
+        self._mode.setAccessibleName("Modo")
+        actions.addWidget(_label("Modo"))
+        actions.addWidget(self._mode)
+        self._submit = QPushButton(action)
+        self._submit.clicked.connect(self._submit_form)
+        actions.addWidget(self._submit)
+        self._cancel = QPushButton("Cancelar")
+        self._cancel.setEnabled(False)
+        self._cancel.clicked.connect(self._cancel_request)
+        actions.addWidget(self._cancel)
+        actions.addStretch()
+
+        self._status = _label()
+        layout.addWidget(self._status)
+        self._use_local = QPushButton("Cambiar a modo local")
+        self._use_local.clicked.connect(self._switch_to_local)
+        layout.addWidget(self._use_local)
+        self._use_local.hide()
+        self._regenerate_button = QPushButton("Regenerar")
+        self._regenerate_button.clicked.connect(self._regenerate_result)
+        layout.addWidget(self._regenerate_button)
+        self._regenerate_button.hide()
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        cards = QWidget()
+        self._cards = QVBoxLayout(cards)
+        self._cards.addStretch()
+        scroll.setWidget(cards)
+        layout.addWidget(scroll, 1)
+
+        self._progress_timer = QTimer(self)
+        self._progress_timer.setInterval(50)
+        self._progress_timer.timeout.connect(self._update_progress)
+        self._jobs.finished.connect(self._finished)
+
+    @property
+    def _selected_mode(self) -> Mode:
+        return "provider" if self._mode.currentIndex() == 1 else "local"
+
+    def _make_request(self) -> _Request:
+        raise NotImplementedError
+
+    def _set_busy(self, busy: bool) -> None:
+        self._submit.setEnabled(not busy)
+        self._mode.setEnabled(not busy)
+        self._cancel.setEnabled(busy)
+        if busy:
+            self._progress_timer.start()
+        else:
+            self._progress_timer.stop()
+
+    @Slot()
+    def _submit_form(self) -> None:
+        try:
+            request = self._make_request()
+        except InvalidInput:
+            self._status.setText("Completá la consulta y elegí un alcance.")
+            return
+        self._run(request)
+
+    def _confirm_provider(self, request: _Request) -> bool:
+        generation = self._view_generation
+        dialog = QMessageBox(self)
+        dialog.setWindowTitle("Modo proveedor")
+        dialog.setText("Se enviará la consulta y se compartirán fragmentos con el proveedor.")
+        dialog.addButton("Continuar", QMessageBox.ButtonRole.AcceptRole)
+        dialog.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+        self._confirmation = request
+        try:
+            dialog.exec()
+        finally:
+            self._confirmation = None
+        clicked = dialog.clickedButton()
+        accepted = (
+            clicked is not None and dialog.buttonRole(clicked) == QMessageBox.ButtonRole.AcceptRole
+        )
+        dialog.deleteLater()
+        if accepted and generation == self._view_generation:
+            self._preferences.accept_provider_notice()
+            return True
+        return False
+
+    def _run(self, request: _Request) -> None:
+        if self._pending is not None or self._confirmation is not None:
+            return
+        if (
+            request.mode == "provider"
+            and not self._preferences.provider_notice_accepted
+            and not self._confirm_provider(request)
+        ):
+            return
+
+        controller = self._controller
+
+        def execute(pending: _Pending) -> ProductResult:
+            if isinstance(request, QuestionRequest):
+                return controller.ask(request, pending.cancellation, progress=pending.progress.put)
+            return controller.extract(request, pending.cancellation, progress=pending.progress.put)
+
+        self._start(request, execute)
+
+    def show_result(self, result: ProductResult) -> None:
+        """Display an already guarded history result without running its request."""
+        if result.request is not None:
+            self._start(result.request, lambda _: result)
+
+    def _start(self, request: _Request, execute: Callable[[_Pending], ProductResult]) -> None:
+        self.invalidate()
+        self._status.setText("Consultando evidencia…")
+        pending = _Pending(request, self._cancellation_factory(), SimpleQueue())
+        controller = self._controller
+
+        def work() -> _Presentation:
+            result = execute(pending)
+            return _prepare_presentation(controller, result, pending.cancellation)
+
+        request_id = self._jobs.submit("intelligence", work)
+        if request_id is None:
+            self._status.setText("La consulta no se pudo iniciar.")
+            return
+        self._request_id = request_id
+        self._pending = pending
+        self._set_busy(True)
+
+    @Slot()
+    def _update_progress(self) -> None:
+        pending = self._pending
+        if pending is None or pending.cancellation.is_set():
+            return
+        latest = None
+        while True:
+            try:
+                latest = pending.progress.get_nowait()
+            except Empty:
+                break
+        if latest is not None:
+            self._status.setText(_coverage_text(latest))
+
+    @Slot()
+    def _cancel_request(self) -> None:
+        if self._pending is None:
+            return
+        cancellation = self._pending.cancellation
+        cancel = getattr(self._controller, "cancel_request", None)
+        if cancel is None:
+            cancellation.set()
+        elif cancel(cancellation) is False:
+            return
+        self._cancel.setEnabled(False)
+        self._status.setText("Cancelando consulta…")
+
+    @Slot(int, str, object, object)
+    def _finished(
+        self, request_id: int, _kind: str, presentation: _Presentation, error: Exception | None
+    ) -> None:
+        pending = self._pending
+        if request_id != self._request_id or pending is None:
+            return
+        self._request_id = None
+        self._pending = None
+        self._set_busy(False)
+        if pending.cancellation.is_set():
+            self._status.setText("Consulta cancelada.")
+        elif error is not None:
+            self._show_error(error)
+        else:
+            self._render(presentation, pending.request)
+
+    def _show_error(self, error: Exception) -> None:
+        if isinstance(error, (ProviderUnavailable, VerificationFailed)):
+            self._status.setText(
+                "Proveedor no disponible."
+                if isinstance(error, ProviderUnavailable)
+                else "No se pudo verificar la respuesta del proveedor."
+            )
+            self._use_local.show()
+        else:
+            self._status.setText("No se pudo completar la consulta con la evidencia disponible.")
+
+    @Slot()
+    def _switch_to_local(self) -> None:
+        self._mode.setCurrentIndex(0)
+        self._use_local.hide()
+
+    @Slot()
+    def _regenerate_result(self) -> None:
+        if self._regenerate is not None:
+            self._run(self._regenerate)
+
+    def _render(self, presentation: _Presentation, request: _Request) -> None:
+        result = presentation.result
+        answer = result.answer
+        if answer.status == "cancelled":
+            self._status.setText("Consulta cancelada.")
+            return
+        if answer.status == "insufficient_evidence":
+            self._status.setText("Evidencia insuficiente. " + _coverage_text(answer.coverage))
+            return
+
+        self._presented = getattr(result, "request", None) or request
+        self._sources = frozenset(getattr(result, "source_meeting_ids", ())) | frozenset(
+            citation.meeting_id for citation in presentation.targets
+        )
+        text = _coverage_text(answer.coverage)
+        if result.cached:
+            text += " · Resultado reutilizado"
+        if result.historical:
+            text += " · Histórico"
+            self._regenerate = self._presented
+            mode = "proveedor" if self._regenerate.mode == "provider" else "local"
+            self._regenerate_button.setText(f"Regenerar en modo {mode}")
+            self._regenerate_button.show()
+        self._status.setText(text)
+
+        for item in (*answer.claims, *answer.extractions):
+            title = _KIND_LABELS[item.kind]
+            if isinstance(item, Extraction) and answer.mode == "local":
+                title += " · Candidato detectado"
+            card = QFrame()
+            card.setFrameShape(QFrame.Shape.StyledPanel)
+            layout = QVBoxLayout(card)
+            layout.addWidget(_label(title))
+            layout.addWidget(_label(item.text))
+            if isinstance(item, Claim) and item.uncertainty and item.kind != "uncertainty":
+                layout.addWidget(_label("Con incertidumbre"))
+            if isinstance(item, Extraction):
+                if item.owner_text is not None:
+                    layout.addWidget(_label(f"Responsable: {item.owner_text}"))
+                if item.due_text is not None:
+                    layout.addWidget(_label(f"Plazo: {item.due_text}"))
+            for citation in item.citations:
+                target = presentation.targets[citation]
+                button = QPushButton(_citation_text(target).replace("&", "&&"))
+                button.clicked.connect(lambda checked=False, ref=citation: self._open_citation(ref))
+                layout.addWidget(button)
+            self._cards.insertWidget(self._cards.count() - 1, card)
+
+    def invalidate(self) -> None:
+        """Clear results and invalidate callbacks for the previous presentation."""
+        self._view_generation += 1
+        self._cancel_request()
+        self._request_id = None
+        self._pending = None
+        self._presented = None
+        self._sources = frozenset()
+        self._regenerate = None
+        self._set_busy(False)
+        self._regenerate_button.hide()
+        self._use_local.hide()
+        self._status.clear()
+        while self._cards.count() > 1:
+            card = self._cards.takeAt(0).widget()
+            card.hide()
+            card.setParent(None)
+            card.deleteLater()
+
+    def pause_for_delete(self, meeting_id: str) -> None:
+        if (
+            (self._confirmation is not None and _request_mentions(self._confirmation, meeting_id))
+            or (self._pending is not None and _request_mentions(self._pending.request, meeting_id))
+            or (self._presented is not None and _request_mentions(self._presented, meeting_id))
+            or meeting_id in self._sources
+        ):
+            self.invalidate()
+            self._status.setText("La evidencia de la consulta cambió.")
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        self.invalidate()
+        super().closeEvent(event)
+
+
+class IntelligenceView(_GroundedView):
+    """Ask a question over selected meetings or an explicit library scope."""
+
+    def __init__(
+        self,
+        controller: _Controller,
+        jobs: BackgroundJobs,
+        open_citation: Callable[[Citation], None],
+        *,
+        meeting_ids: tuple[str, ...] = (),
+        preferences: VisualPreferences,
+        cancellation_factory: Callable[[], Event] = Event,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(
+            controller,
+            jobs,
+            open_citation,
+            action="Preguntar",
+            preferences=preferences,
+            cancellation_factory=cancellation_factory,
+            parent=parent,
+        )
+        self._meeting_ids = meeting_ids
+        self._selection = _label()
+        self._form.addWidget(self._selection)
+        self._whole_library = QCheckBox("Toda la biblioteca")
+        self._whole_library.toggled.connect(self._scope_changed)
+        self._form.addWidget(self._whole_library)
+        self._question = QLineEdit()
+        self._question.setAccessibleName("Pregunta")
+        self._question.setPlaceholderText("Escribí una pregunta")
+        self._question.returnPressed.connect(self._submit.click)
+        self._question.textChanged.connect(self.invalidate)
+        self._form.addWidget(self._question)
+        self._describe_selection()
+
+    def set_meetings(self, meeting_ids: tuple[str, ...]) -> None:
+        if meeting_ids != self._meeting_ids:
+            self._meeting_ids = meeting_ids
+            self._scope_changed()
+
+    @Slot()
+    def _scope_changed(self) -> None:
+        self.invalidate()
+        self._describe_selection()
+
+    def _describe_selection(self) -> None:
+        self._selection.setText(f"Reuniones seleccionadas: {len(self._meeting_ids)}")
+
+    def _make_request(self) -> QuestionRequest:
+        question = self._question.text().strip()
+        if not question:
+            raise InvalidInput("Question must not be empty")
+        whole_library = self._whole_library.isChecked()
+        return QuestionRequest(
+            question,
+            () if whole_library else self._meeting_ids,
+            whole_library=whole_library,
+            mode=self._selected_mode,
+        )
+
+    def pause_for_delete(self, meeting_id: str) -> None:
+        super().pause_for_delete(meeting_id)
+        self._meeting_ids = tuple(item for item in self._meeting_ids if item != meeting_id)
+        self._describe_selection()
+
+
+class ExtractionView(_GroundedView):
+    """Extract tasks, decisions and blockers from a single meeting."""
+
+    def __init__(
+        self,
+        controller: _Controller,
+        jobs: BackgroundJobs,
+        open_citation: Callable[[Citation], None],
+        *,
+        meeting_id: str,
+        preferences: VisualPreferences,
+        cancellation_factory: Callable[[], Event] = Event,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(
+            controller,
+            jobs,
+            open_citation,
+            action="Extraer",
+            preferences=preferences,
+            cancellation_factory=cancellation_factory,
+            parent=parent,
+        )
+        self._request: ExtractionRequest | None = ExtractionRequest(meeting_id)
+        self._form.addWidget(_label("Decisiones, tareas y bloqueos de esta reunión"))
+
+    def _make_request(self) -> ExtractionRequest:
+        if self._request is None:
+            raise InvalidInput("Meeting is no longer available")
+        return replace(self._request, mode=self._selected_mode)
+
+    def pause_for_delete(self, meeting_id: str) -> None:
+        super().pause_for_delete(meeting_id)
+        if self._request is not None and self._request.meeting_id == meeting_id:
+            self._request = None
+            self._submit.setEnabled(False)
+            self._status.setText("La reunión ya no está disponible.")
