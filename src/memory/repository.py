@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict
 from typing import TypeVar
@@ -41,6 +41,7 @@ class MemoryRepository:
         self.library = library
         self.connection = library.connection
         self._writing = False
+        self._commit_guard: Callable[[], None] | None = None
 
     @contextmanager
     def transaction(self) -> Iterator[MemoryRepository]:
@@ -50,6 +51,8 @@ class MemoryRepository:
             self.library.execute("BEGIN IMMEDIATE")
             self._writing = True
             yield self
+            if self._commit_guard is not None:
+                self._commit_guard()
             self.connection.commit()
         except sqlite3.Error as error:
             self.connection.rollback()
@@ -58,7 +61,12 @@ class MemoryRepository:
             self.connection.rollback()
             raise
         finally:
+            self._commit_guard = None
             self._writing = False
+
+    def _guard_commit(self, check: Callable[[], None]) -> None:
+        self._require_transaction()
+        self._commit_guard = check
 
     def _require_transaction(self) -> None:
         if not self._writing or not self.connection.in_transaction:
