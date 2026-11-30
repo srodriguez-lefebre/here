@@ -13,7 +13,10 @@ package gates passed. See the [handoff evidence](../MILESTONE_5_PLAN.md#qué-dej
 Implementation began after the contract merged in PR #35 under R14.
 R20 replaced R15's historical implementation pause. Root owns the
 shared-file handoff and runtime lease. T1 handed the reviewed baseline
-to T2 at `d351f98`. T2 and the group gates are in progress.
+to T2 at `d351f98`. A integrated T1, T2 and the cross-review fixes at
+`76bcb04`. Independent slice reviews and local synthetic focuses are
+recorded. The full suite, exact-head group re-review, hosted CI and Windows
+package checks remain pending.
 
 **Goal.** Versioned non-secret preferences, keyless first run, verified root
 cutover with rollback before activation, redacted diagnostics and opt-in
@@ -186,14 +189,14 @@ baseline for node names and record opt-in evidence separately.
   and no canary credentials in settings. Exercise R42 suppression and
   R51 pending behavior across the moved catalog including M4 B's
   accepted inventory.
-- [ ] RED/GREEN for R94 at the development-to-installed boundary. Move a
+- [x] Local RED/GREEN for R94 at the development-to-installed boundary. Move a
   synthetic development library whose only implicit dotenv source is the
   repository, then cold start frozen with and without the user `.env`.
   Verify that frozen selects the user file or reports the implicit
   credential absent, and reads the repository file only with explicit
   selection. Keep `HERE_ENV_FILE` and process-variable precedence, and
   preserve the prior implicit user source in the ordinary R87 move.
-- [ ] RED/GREEN for R96. Start installed with a historical dotenv path
+- [x] Local RED/GREEN for R96 using simulated frozen startup. Start installed with a historical dotenv path
   without verifiable provenance and check user `.env` selection and an
   explicit `HERE_ENV_FILE` pointing to the old file. Contrast the case
   with a path-only preference backed by trustworthy relocation receipts,
@@ -211,7 +214,7 @@ baseline for node names and record opt-in evidence separately.
   and invalidate and drain old-root work before exposing the new root.
   Preserve the migration chain and its retained copies for R88/R91. Keep
   Settings from repointing to a retained copy as post-activation rollback.
-- [ ] **Partial, local R88/R91 coverage.** RED/GREEN for criterion 13 with the M5 B portability and managed
+- [ ] **Partial, local R88/R91/R95 coverage. Full criterion 13 awaits B.** RED/GREEN for criterion 13 with the M5 B portability and managed
   backup inventory. Invoke Settings deletion through the real composed
   owner, restart, and assert
   the transcript canary is absent from the catalog, FTS, persisted M4 B
@@ -253,7 +256,7 @@ baseline for node names and record opt-in evidence separately.
   Log original RED causes, GREEN counts and the independent review of T1.
   Return the shared files and exact owner/root interface to T2. Record
   separate unresolved fixtures or M4 B contracts.
-- [ ] Record the scoped T1 lint and type-check deltas.
+- [x] Record the scoped T1 lint and type-check deltas (`t1-static-quality-88255ce`).
 
 ## Task 2 — Tray, GUI instance, capture lock, startup and safe exit
 
@@ -271,36 +274,36 @@ remain the authoritative teardown contract.
 `tests/test_ui_lifecycle.py`, `tests/test_application_controller.py`,
 `tests/test_config_paths.py` and `tests/test_distribution_smoke.py`.
 
-- [ ] RED for default close, hide during active work, terminal indicator and
+- [ ] **Local tray and lifecycle focus recorded.** RED for default close, hide during active work, terminal indicator and
   safe `Salir`; tray opt-in for Open, New recording and Exit, including exit
   during capture/processing and a drained worker with queued callbacks. Cover
   normal startup visibility when first run needs attention or tray
   residence is off or unavailable. Use fake recording/network
   seams and check overlay and playback shutdown ordering, late Qt job
   results, delete ACK and cancellation around the answer commit boundary.
-- [ ] GREEN for tray and safe exit using T1 preferences and the existing
+- [ ] **Local tray and safe-exit focus recorded.** GREEN for tray and safe exit using T1 preferences and the existing
   application shutdown path. Account for active workers and tray availability
   under the existing default close and startup behavior. Preserve Qt
   signals/threads and the same root through explicit commands, restore and quit.
-- [ ] RED for two simultaneous GUI launches, stale owner/endpoint, and CLI
+- [ ] **Local instance and drain focuses recorded.** RED for two simultaneous GUI launches, stale owner/endpoint, and CLI
   coexistence. Verify only a restore intent goes through the IPC and
   secondary launch exits cleanly. GREEN using a per-user namespace
   and race handling, after internal helper/smoke dispatch and before duplicate
   root-bound startup work. Retain the Inno lifetime mutex.
-- [ ] RED for CLI/GUI/standalone record contention and the shared root alias,
+- [ ] **Local capture, contention and helper focuses recorded.** RED for CLI/GUI/standalone record contention and the shared root alias,
   inherited capture and helper startup errors, stop/cancellation and owner
   process death, and query commands alongside a live holder. Assert exclusion
   before devices open and release only after the actual owned native handles
   close. Verify the approved root-cutover fence against the same racing starts.
   GREEN at the common application capture seam. Keep native session and
   catalog ownership and the existing processing tail.
-- [ ] **Partial, isolated startup helper verified.** RED for frozen per-user startup with a path containing spaces,
+- [ ] **Partial, local startup and Settings call-site coverage. Packaged checks pending.** RED for frozen per-user startup with a path containing spaces,
   `--minimized`, exactly one Run value, idempotent unset and dev refusal.
   Use an isolated registry API or hive. GREEN for the documented opt-in only.
   Preserve installer absence-of-autorun smoke and explicit no-capture/no-provider
   behavior at login. Verify `QtNetwork`/tray packaging resources without
   relaxing QtMultimedia or native SQLite checks.
-- [ ] Run named local focused and regression checks at the exact T2 commit.
+- [ ] **Partial, 121 passes and three opt-in skips on `c3417bc`.** Run named local focused and regression checks at the exact T2 commit.
   Future focus starts with
   `uv run --no-sync pytest -vv tests/test_ui_tray.py tests/test_ui_single_instance.py tests/test_capture_lock.py tests/test_windows_startup.py tests/test_ui_lifecycle.py tests/test_application_controller.py tests/test_distribution_smoke.py`.
   Run the complete offscreen Windows suite on the integrated head. Record

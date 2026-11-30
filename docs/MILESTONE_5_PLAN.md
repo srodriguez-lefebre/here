@@ -97,7 +97,7 @@ Tres grupos, cada uno con su SPEC y PLAN en `development/`, revisables por separ
 
 | Grupo | Tareas del diseño | Documentos | Estado |
 |---|---|---|---|
-| A. Ajustes y runtime | 1 ajustes, rutas, primera ejecución, diagnóstico · 2 bandeja, instancia única, inicio opt-in, salida segura | `M5_SETTINGS_SPEC.md`, `M5_SETTINGS_PLAN.md` | T1 con foco local integrado de nivel 2. T2 y verificaciones del grupo en curso |
+| A. Ajustes y runtime | 1 ajustes, rutas, primera ejecución, diagnóstico · 2 bandeja, instancia única, inicio opt-in, salida segura | `M5_SETTINGS_SPEC.md`, `M5_SETTINGS_PLAN.md` | T1 y T2 integrados en `76bcb04`, con focos locales de nivel 2. Suite, revisión final, CI y paquete pendientes |
 | B. Portabilidad y privacidad | 3 exportación e importación validadas, con y sin audio | `M5_PORTABILITY_SPEC.md`, `M5_PORTABILITY_PLAN.md` | Adelanto con evidencia de nivel 2 en rama hermana. Integración con A pendiente |
 | C. Distribución y aceptación | 4 build e instalador con actualización real · 5 pruebas Qt, inspección visual, accesibilidad y matriz Windows | `M5_RELEASE_SPEC.md`, `M5_RELEASE_PLAN.md` | Protocolo revisado estáticamente. Ejecución pendiente |
 
@@ -114,10 +114,20 @@ por privilegios de enlaces simbólicos, nivel 2. El relevo a T2 está en
 `d351f98`. El foco cubre los ajustes fijos de R86, la primera ejecución,
 el traslado con continuidad dotenv de R87, los logs de R90 y el
 diagnóstico explícito. R88 y R91 tienen evidencia local de borrado en
-raíces verificadas. Los canarios completos de privacidad y borrado de
-los criterios 5 y 13 esperan B. El helper de inicio de sesión de T2
-pasó 2/2 con registro simulado, nivel 2. El criterio 9 todavía requiere
-integración de Ajustes y arranque y verificación del paquete.
+raíces verificadas. El foco de T2 en `c3417bc` pasó 121 casos y omitió
+tres smokes opt-in. Incluye Ajustes e inicio con registro simulado,
+bandeja, instancia y captura. El criterio 9 requiere aún verificación
+del paquete.
+
+A integró las correcciones en `76bcb04`. Los focos locales de nivel 2
+cubren el aviso UNC/sincronización (`9079a9e`), el diagnóstico de CLI
+(`2328acc`), el modo efectivo y el consentimiento (`2e9077d`), y el
+dotenv de R94/R96 con arranque frozen simulado (`558dae0`). R95
+(`e4f4e83`) cubre la eliminación de originales propios verificados
+bajo R42/R51 y preserva los originales importados. Los recorridos
+integrales de los criterios 3, 5 y 13 todavía esperan las superficies
+de portabilidad y su integración con B. «Borrar mis datos» (R93)
+sigue siendo una acción separada.
 [Registro de aceptación](development/ACCEPTANCE.md#checkpoint-de-m5-a-t1--arranque-y-preferencias--2026-11-30)
 
 B conserva sus focos sintéticos parciales de portabilidad y recuperación
