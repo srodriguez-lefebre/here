@@ -2034,3 +2034,24 @@ falta de credencial simulada, la salida intencional de CLI y el drenaje
 del worker. Los recibos fijan la fuente exacta, CPython 3.13.15, Qt
 offscreen y dispositivos simulados. El cambio se incorporó al candidato
 `c9f7bc0`.
+
+### T1 · Fuente dotenv en arranque instalado (R94 y R96)
+
+**Nivel 2, focos locales sintéticos.** Los recibos del directorio de M5 A
+fijan la fuente, los nodos, el entorno Qt offscreen y los resultados.
+Los tiempos corresponden al resumen de pytest.
+
+| Corrida | Commit exacto / árbol | Resultado y alcance |
+| --- | --- | --- |
+| `m5-a-r94-red-first` | `5e41e2f98a409a57106f3b3150b5d761dd4d78b3` / `480c7870655296f1bc6f2c8c8afc790be11a6724` | 8 fallos causales y 3 controles pasan, 9,13 s. Tras una o dos mudanzas, el modo instalado simulado heredaba el dotenv implícito del checkout. |
+| `m5-a-r94-red-history` | `b5f7693f52ddb5c6f5160aeca42593e54cb02269` / `78dc137998f21e9a2b1c3e45b8ef603d1e594c59` | 1 fallo causal y 1 control pasa, 7,13 s. Un ajuste histórico que guardaba solo la ruta seguía eligiendo el dotenv del checkout. |
+| `m5-a-r96-red` | `dae53e02679ee0615979d2b3b24ff45f56510205` / `1f7cdef8a51c6d51499d98c250d23a6c482fa6d2` | 7 fallos causales y 1 control pasa, 4,70 s. Las referencias históricas sin procedencia verificable desplazaban la ubicación de usuario prevista por R96. |
+| `m5-a-r94-r96-green-558dae0` | `558dae06fd58723b89f77ee80840a7567c42a3a1` / `565e27348210897e9c6ac2492f7c3447345e95de` | 58 pases en 21,97 s de pytest (21,935 s en JUnit), salida 0. Arranque instalado simulado, rutas, preferencias y activación con snapshot verificado. |
+
+El contrato R96 en SPEC y PLAN fue aprobado en
+`46664380c12ec49ae8393455dd21ac514b1ce024`. La revisión independiente
+aprobó la fuente exacta del GREEN. El foco comprobó el uso del dotenv
+de usuario ante una referencia histórica sin procedencia, la continuidad
+de una fuente anterior legítima respaldada por recibos y la prioridad de
+`HERE_ENV_FILE`. Los cinco commits quedaron integrados en `f27b45a`.
+La validación del paquete instalado corresponde a su gate separado.
