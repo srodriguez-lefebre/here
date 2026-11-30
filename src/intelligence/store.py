@@ -35,8 +35,8 @@ from here.intelligence.service import (
     _Request,
 )
 from here.intelligence.verifier import matches_snapshot
-from here.memory.database import Busy, IntegrityFailure, LibraryError, open_library
-from here.memory.models import Citation, SuppressionSnapshot
+from here.memory.database import IntegrityFailure, LibraryError, open_library
+from here.memory.models import Citation, MeetingStatus, SuppressionSnapshot
 from here.memory.repository import MemoryRepository
 from here.memory.search import SearchService
 from here.memory.service import MemoryService, catalog_read_view
@@ -86,9 +86,10 @@ def _source_ids(inventory: _Inventory) -> tuple[str, ...]:
 
 def _stored_request(row: sqlite3.Row) -> _Request:
     data = json.loads(row["scope_json"])
-    for key in ("meeting_ids", "kinds", "statuses"):
+    for key in ("meeting_ids", "kinds"):
         if key in data:
             data[key] = tuple(data[key])
+    data["statuses"] = tuple(MeetingStatus(status) for status in data["statuses"])
     data["budget"] = Budget(**data["budget"])
     if "meeting_id" in data:
         return ExtractionRequest(**data)
@@ -276,6 +277,11 @@ class AnswerStore:
             )
         )
         answer_id = str(uuid4())
+
+        def check_cancellation() -> None:
+            if cancellation.is_set():
+                raise _PublicationCancelled
+
         try:
             with self._memory._operation() as repo, repo.transaction():
                 try:
@@ -284,16 +290,14 @@ class AnswerStore:
                     )
                 except LibraryError:
                     current = False
-                if cancellation.is_set():
-                    raise _PublicationCancelled
+                check_cancellation()
                 if not current:
                     return _stale(request)
                 self._insert(repo, execution, answer_id, key, inventory)
-                if cancellation.is_set():
-                    raise _PublicationCancelled
+                repo._guard_commit(check_cancellation)
         except _PublicationCancelled:
             return ProductResult(_cancelled(request))
-        except Busy:
+        except LibraryError:
             if cancellation.is_set():
                 return ProductResult(_cancelled(request))
             raise
@@ -424,7 +428,7 @@ class ProductIntelligence:
             return ProductResult(prepared)
 
         def use_prepared() -> ProductResult:
-            bound = self._service._bind_provider(prepared, require_credential=True)
+            bound = self._service._bind_provider(prepared, for_publication=True)
             key = _cache_key(bound)
             if cancellation.is_set():
                 return ProductResult(_cancelled(request))

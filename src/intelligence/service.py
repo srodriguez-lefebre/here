@@ -53,6 +53,7 @@ class _Preparation:
     model: str | None = None
     prompt_version: str = _LOCAL_PROMPT_VERSION
     schema_version: str = _LOCAL_SCHEMA_VERSION
+    capture_usage: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,17 +147,17 @@ class IntelligenceService:
         return _Preparation(request, retrieval)
 
     def _bind_provider(
-        self, prepared: _Preparation, *, require_credential: bool = False
+        self, prepared: _Preparation, *, for_publication: bool = False
     ) -> _Preparation:
         request = prepared.request
         if request.mode == "local":
             return prepared
         provider = self._provider
         native = isinstance(provider, OpenAIProvider)
-        if native and require_credential:
+        if native and for_publication:
             providers.require_provider_key()
         model = provider.model
-        if native and require_credential and not model:
+        if native and for_publication and not model:
             raise ProviderUnavailable("Provider model unavailable. Use local mode.")
         if isinstance(request, ExtractionRequest):
             question = _EXTRACTION_PROMPT
@@ -182,6 +183,7 @@ class IntelligenceService:
             model=model,
             prompt_version=providers._PROMPT_VERSION,
             schema_version=providers._SCHEMA_VERSION,
+            capture_usage=for_publication,
         )
 
     def _execute(self, prepared: _Preparation, cancellation: Event) -> _Execution:
@@ -227,7 +229,8 @@ class IntelligenceService:
             usage = None
             try:
                 if (
-                    isinstance(provider, OpenAIProvider)
+                    prepared.capture_usage
+                    and isinstance(provider, OpenAIProvider)
                     and type(provider).generate is OpenAIProvider.generate
                 ):
                     result, usage = provider._generate_with_usage(
