@@ -23,6 +23,11 @@ de los dos focos iniciales de M5 B.
   worktree `m4-product-fixtures/here`, aporta datos de contexto sin cita,
   dependencia de múltiples reuniones, cambio de revisión y canarios. La
   verificación es estática. Responsable `m4_answer_fixtures_sol`.
+- **M4 A, nivel 2.** T1 `429c88b` pasó 311 focos, sin fallos ni skips,
+  incluidos los casos de 1.201 términos recuperados con parámetros planos.
+  Full Windows en curso sobre ese mismo commit. T2 tiene 22 fallos RED
+  medidos y su escritor GREEN trabaja aparte en `m4-t2-local-green/here`.
+  Recibos en `C:/Users/savar/.codex/evidence/here/m4-grounded-20261130-01/`.
 
 ## Pausa anterior — 2026-11-27, 14:43 Montevideo
 
@@ -105,7 +110,7 @@ suites sensibles. Migraciones, `pyproject.toml` y versiones van en serie.
 | M3 A, cerrado | `codex/m3-a-r75-integration`, `m3-a-r75-integration/here` | Chat `01a1af04-e779-7363-be61-c840651b0b18` y orquestador. Merge `a1a8362` |
 | M3 B, cerrado | `codex/m3-library` → remoto `codex/m3-library-product`, `m3-library-group/here` | Orquestador, review `m5_portability_package_io_review_sol`, merge `7239ba6` |
 | M4 A, contrato | `codex/m4-grounded-accepted-handoff`, `m4-grounded-accepted-handoff/here` | Orquestador, docs `m3_b_native_handoff_docs_sol`; base `7239ba6` y preparación `f10c3ec` |
-| M4 A, grupo | `codex/m4-grounded`, `m4-grounded-group/here` | Chat `01a1af04-e779-7363-be61-c840651b0b18`, GPT-6.2 Sol, `c9cb0d9` sobre `5792a08`, responsable de T1–T3 |
+| M4 A, grupo | `codex/m4-grounded`, `m4-grounded-group/here` | Chat `01a1af04-e779-7363-be61-c840651b0b18`, GPT-6.2 Sol, T1 `429c88b` sobre `5792a08`, responsable de T1–T3 |
 | M4 A, RED T1 | `codex/m4-grounded-models-red`, `m4-grounded-models-red/here`; `codex/m4-grounded-retrieval-red`, `m4-grounded-retrieval-red/here` | Chat M4 A, escritores separados. `dc94be6` y `86d8c89` |
 | M4 A, candidatos T1 | `codex/m4-t1-intelligence-green`, `m4-t1-intelligence-green/here`; `codex/m4-t1-memory-green`, `m4-t1-memory-green/here` | Chat M4 A, escritores separados. `2c3f2a7` y `8246910`, integración y corrida pendientes |
 | M4, ledger del contrato | `codex/m4-delivery-ledger`, `m4-delivery-ledger/here` | `4641742`, orquestador |
