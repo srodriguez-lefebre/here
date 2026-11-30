@@ -6,15 +6,19 @@ from pathlib import Path
 from typing import cast
 
 from here.application import ApplicationController
+from here.config.paths import ConfigurationPaths
+from here.config.preferences import PreferencesService
 from here.memory.database import LibraryError
 from here.memory.service import MemoryService
+from here.output.ownership import LeaseBusy
 from here.ui.bridge import ApplicationEventBridge, BackgroundJobs, _DeleteAcknowledgement
 from here.ui.contract import ApplicationState, ApplicationUiAdapter, EventKind, VisualController
+from here.ui.first_run import FirstRunDialog
 from here.ui.main_window import MainWindow
 from here.ui.overlay import LiveLogoOverlay
 from here.ui.preferences import VisualPreferences
 from PySide6.QtCore import QSettings, Slot
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 
 class HereDesktop:
@@ -37,6 +41,7 @@ class HereDesktop:
         self._epoch = 0
         self._was_active = controller.snapshot.has_active_work
         self._refresh_pending = False
+        self._first_run: FirstRunDialog | None = None
         self.preferences = VisualPreferences(settings)
         self.bridge = ApplicationEventBridge(controller)
         self.main_window = MainWindow(controller, self.preferences, self.jobs)
@@ -78,8 +83,47 @@ class HereDesktop:
             )
             view._closing.connect(acknowledgement.close)
 
+    def configure_startup(
+        self, paths: ConfigurationPaths, sessions_dir: Path, *, credential_available: bool
+    ) -> None:
+        self.preferences.configure_persistence(
+            paths.preferences, readable=paths.preferences_error is None
+        )
+        self.preferences.saveFailed.connect(self.main_window.statusBar().showMessage)
+        if paths.preferences_error:
+            self.main_window.statusBar().showMessage(paths.preferences_error)
+        elif "schema_version" not in paths.preferences.model_fields_set:
+            dialog = FirstRunDialog(
+                paths.data_dir,
+                sessions_dir,
+                credential_available=credential_available,
+                parent=self.main_window,
+            )
+            dialog.setModal(True)
+            dialog.accepted.connect(self._complete_first_run)
+            dialog.rejected.connect(self._dismiss_first_run)
+            self._first_run = dialog
+
+    def _complete_first_run(self) -> None:
+        try:
+            stored = PreferencesService().update(accent=self.preferences.accent.name())
+        except (OSError, ValueError, LeaseBusy):
+            QMessageBox.warning(self.main_window, "Ajustes de Here", "No se pudieron guardar.")
+            if self._first_run is not None:
+                self._first_run.show()
+            return
+        self.preferences.configure_persistence(stored, readable=True)
+        self._dismiss_first_run()
+
+    def _dismiss_first_run(self) -> None:
+        if self._first_run is not None:
+            self._first_run.deleteLater()
+            self._first_run = None
+
     def show(self) -> None:
         self.main_window.show()
+        if self._first_run is not None:
+            self._first_run.show()
 
     @Slot()
     def restore_main_window(self) -> None:
@@ -158,6 +202,7 @@ class HereDesktop:
         if self._exit_intent:
             return
         self._exit_intent = True
+        self._dismiss_first_run()
         self._epoch += 1
         self.main_window.shutdown_intelligence()
         self.main_window.library.shutdown()
