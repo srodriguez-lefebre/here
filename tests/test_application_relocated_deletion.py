@@ -1,5 +1,6 @@
 """R88 application acceptance using an actual synthetic relocation."""
 
+import json
 from contextlib import closing
 from pathlib import Path
 
@@ -223,4 +224,81 @@ def test_retained_resume_requires_proof_beyond_minimal_tombstone(relocated_libra
     assert _rows(root, delete_query, (MEETING_ID,)) == []
     assert {path: path.read_bytes() for path in changed_files} == changed_files
     _hidden(restarted)
+    _assert_controls(controls)
+
+def test_rejected_retry_clears_durable_intent_when_active_barrier_never_existed(
+    relocated_library,
+):
+    retained, active, audio_paths, controls = relocated_library
+    from here.application.migration import delete_relocated_meeting
+
+    class Interrupted(BaseException):
+        pass
+
+    def interrupt(meeting_id):
+        assert meeting_id == MEETING_ID
+        assert MEETING_ID in PreferencesService().load().pending_relocated_deletions
+        raise Interrupted
+
+    active.before_delete.append(interrupt)
+    with pytest.raises(Interrupted):
+        delete_relocated_meeting(active, MEETING_ID)
+
+    restarted = MemoryService(active.data_dir, sessions_root=active.data_dir / "sessions")
+    assert MEETING_ID in PreferencesService().load().pending_relocated_deletions
+    assert restarted.get_meeting(MEETING_ID).segments
+    journal = "SELECT id FROM pending_operations WHERE kind='delete' AND meeting_id=?"
+    assert _rows(restarted.data_dir, journal, (MEETING_ID,)) == []
+
+    def reject(meeting_id):
+        assert meeting_id == MEETING_ID
+        raise OSError("Synthetic playback ACK failure on resumed attempt")
+
+    restarted.before_delete.append(reject)
+    result = delete_relocated_meeting(restarted, MEETING_ID)
+
+    assert result.status == "rejected"
+    assert MEETING_ID not in PreferencesService().load().pending_relocated_deletions
+    for memory in (restarted, retained):
+        assert memory.get_meeting(MEETING_ID).segments
+        assert _rows(memory.data_dir, journal, (MEETING_ID,)) == []
+        assert all(path.is_file() for path in audio_paths[memory.data_dir])
+    _assert_controls(controls)
+
+
+def test_root_selection_changed_by_release_ack_blocks_stale_deletion(relocated_library, tmp_path):
+    retained, active, audio_paths, controls = relocated_library
+    from here.application.migration import delete_relocated_meeting
+
+    replacement = tmp_path / "independent-settings-root"
+    replacement.mkdir()
+    fixed_file = paths.get_preferences_path()
+    acknowledged = []
+
+    def switch(meeting_id):
+        assert meeting_id == MEETING_ID
+        assert paths.get_data_dir() == active.data_dir
+        with closing(FileLease(active.data_dir / ".memory.lock", timeout=0)):
+            with closing(FileLease(retained.data_dir / ".memory.lock", timeout=0)):
+                # Simulate an external edit to the fixed settings file across
+                # the ACK boundary, without moving or touching either library.
+                preferences = json.loads(fixed_file.read_bytes())
+                preferences["data_dir"] = str(replacement)
+                write_json(fixed_file, preferences)
+                acknowledged.append(meeting_id)
+
+    active.before_delete.append(switch)
+    try:
+        result = delete_relocated_meeting(active, MEETING_ID)
+    except (SettingsUnreadable, LibraryError):
+        pass
+    else:
+        assert result.status != "completed"
+
+    assert acknowledged == [MEETING_ID]
+    assert paths.get_data_dir() == replacement
+    assert not list(replacement.iterdir())
+    for memory in (active, retained):
+        assert memory.get_meeting(MEETING_ID).segments
+        assert all(path.is_file() for path in audio_paths[memory.data_dir])
     _assert_controls(controls)
