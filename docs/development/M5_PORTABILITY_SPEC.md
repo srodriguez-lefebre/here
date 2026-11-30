@@ -2,9 +2,10 @@
 
 Status as of 2026-11-30. The permitted M5 B core and adapters are integrated at
 `750e7bb1ff75dd368fb967c4a3ee1afef721c58a` on the accepted M3 B foundation.
-The answers handoff below is provisional pending the merge of M4 B PR #34
-and root's dispatch on the accepted source. M5 A supplies the settings-root
-integration where used. The governing design is `PRODUCT_DESIGN.md` §7
+M4 B PR #34 merged and supplies the source dependency for the answers handoff.
+R14 gates the claims RED tests and implementation on the merge of the M5 B
+documentation contract, followed by root's dispatch. M5 A supplies the final
+settings-root integration. The governing design is `PRODUCT_DESIGN.md` §7
 ("Exportación/importación portable", ruling 3). Criteria 10–12 in
 `../MILESTONE_5_PLAN.md` define milestone acceptance.
 
@@ -56,8 +57,10 @@ answers and claims. M5 A supplies the configured-root and migration handoff.
   transaction, before removing core relations and FTS rows. A purger owns no
   transaction, additional connection, file I/O or provider work. Failure rolls back
   core and derived SQL together and leaves deletion pending for idempotent replay.
-  This is a deletion hook. Snapshot, citation verification and publication of
-  answers and claims require the actual M4 B handoff.
+  The hook applies to one catalog in its configured root. Under R88, M5 A
+  owns coordination between the active root and the retained origin with
+  proven ownership. Portable import and export confer no authority to purge
+  or replay across roots.
 - Search effects use the existing M3 R45 corpus generation/invalidation contract;
   ordinary listing remains insertion-stable. No new cursor, index or p95 allowance.
 
@@ -85,11 +88,13 @@ After M2 B's merge, the independent core comprises archive inspection/name and
 size validation, manifest/hash handling, streamed export/extraction, and meeting,
 revision, segment, participant and audio round-trip through M2's publication path.
 It does not require settings UI or intelligence to implement those portions.
-Claims/answers and their final serialization, verification and publication adapters
-remain blocked on M4 B. An answer-free synthetic core fixture proves only that
-subset; empty placeholders or omitted unfinished adapters cannot satisfy the
-answer/citation acceptance below. The M3 handoff is incorporated in the core
-checkpoint. Final settings-root integration requires the M5 A handoff.
+Claims and answers work starts after the R14 documentation merge and dispatch.
+An answer-free synthetic core fixture proves only that subset. Empty
+placeholders or omitted unfinished adapters cannot satisfy the answer/citation
+acceptance below. The M3 handoff is incorporated in the core checkpoint.
+The M5 A handoff gates final settings-root composition. After R14 and dispatch,
+the claims adapter may proceed alongside M5 A work on disjoint files under
+root's leases.
 No temporary product flow or duplicate adapter is authorized to bypass a missing
 dependency.
 
@@ -128,12 +133,14 @@ export. Cap the manifest at 8 MiB and all JSON at 32 MiB combined, including the
 manifest and answer documents. The existing ceilings remain 10,000 entries,
 20 GiB of uncompressed data and a 100:1 per-entry ratio.
 
-### Answers and claims handoff (provisional)
+### Answers and claims handoff
 
-The provisional reference is PR #34's reviewed head
-`d852d967c1ea18a9f901751b55329181a2691b29`. The PR is open with the package
-check green and Windows CI pending. Recheck these seams after the accepted
-merge and before starting the adapter.
+M4 B PR #34 merged at `ad110ccf8424bce9fceca25b518ab3388c738999` from reviewed
+head `d852d967c1ea18a9f901751b55329181a2691b29`. Both have tree
+`ac3d7812ee5eb4f993636a4d5543b04761ffbbdb`. Windows CI `46476864478` and
+Windows package `46476864901` succeeded on the reviewed head. This satisfies
+the source dependency. The M5 B documentation merge and dispatch remain
+required before claims RED tests or implementation.
 
 - Migration 3 (`grounded_answers` in `src/memory/database.py`) owns `answers`,
   ordered `claims` and ordered `claim_citations`. `answers.source_inventory_json`
@@ -205,10 +212,14 @@ record only the answer ID in `omitted`. When all sources and citations resolve
 within the selection, include the answer. Audio is optional and its omission
 alone leaves the verified textual evidence eligible.
 
-Under R89, include the exact original question text with an eligible answer
-when a question was recorded. Use the text only for display. A new query
-requires an explicit user action through M4 B's query flow. Keep the question
-and all other answer details out of `omitted`.
+The user set R89 in these terms.
+
+> Incluir la pregunta original. El texto viaja junto con la respuesta y sus citas cuando todas las fuentes están incluidas.
+
+Include the exact original question text with an eligible answer when a
+question was recorded. Use the text only for display. A new query requires
+an explicit user action through M4 B's query flow. Keep the question and all
+other answer details out of `omitted`.
 
 With audio, check space for the sum of asset sizes plus manifest and refuse early.
 Use B5's managed path and role checks before opening each asset. Stream and verify
