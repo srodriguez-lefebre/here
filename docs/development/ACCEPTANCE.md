@@ -1715,3 +1715,27 @@ en el commit exacto `faaaeae5099b7a8cbb3cde0060bc2b0a383f180c`,
 conserva `exit.txt`, `tree.txt`, `test-files.txt`, `pytest.xml`
 y `pytest.log`. Las demás corridas conservan `receipt.json`,
 `pytest.xml` y `pytest.log` bajo el mismo directorio de recibos de M5 A.
+
+### Admisión en consola y diagnóstico desde Ajustes
+
+**Nivel 2, focos locales sintéticos.** En consola, el RED
+`t1-console-admission-review-red-1166403` registró dos fallos causales
+y 15 controles aprobados. Con preferencias ilegibles, las entradas
+normales de CLI y grabación debían rechazar la operación con un
+diagnóstico seguro. El GREEN `t1-console-admission-review-green-6187605`
+pasó 17 pruebas en 4,55 s, salida 0. `m5_root_admission_reviewer_sol`
+aprobó el commit `6187605c94c109b023749ed56861c6bb93a86709`, árbol
+`e831b4d6c17757e05fa21c7aa4d3d830e7879845`.
+
+En Qt, el RED inicial `t1-qt-settings-red-60080d0` registró un fallo
+por falta de una acción accesible de Ajustes. El RED de revisión
+`t1-qt-settings-review-red-7e15121` registró dos fallos causales y un
+control aprobado. Los casos exigían rechazar la vista previa y la
+escritura del ZIP de diagnóstico cuando había cambiado la biblioteca
+activa. El GREEN `t1-qt-settings-review-green-863209d` pasó ocho
+pruebas en 7,63 s, salida 0. `m5_qt_settings_reviewer_sol` aprobó el
+commit `863209d2640a3395abdea86aebdb92e42a7c71ac`, árbol
+`65dc4d40aa8cae2b3282d4fff1e7780ca098fb37`.
+
+Cada corrida conserva `receipt.json`, `pytest.xml` y `pytest.log`
+en el directorio de recibos de M5 A.
