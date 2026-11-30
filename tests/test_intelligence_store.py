@@ -866,3 +866,60 @@ def test_t4_product_cancellation_arbitrates_after_insert_before_sqlite_commit(
     with _database(memory) as connection:
         assert _counts(connection) == dict.fromkeys(TABLES, int(not accepted))
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("origin", ["fresh", "cached", "historical"])
+def test_t4_presentation_rejects_record_after_uncited_source_deletion(
+    memory,
+    transport,
+    monkeypatch,
+    origin,
+):
+    product, request, fresh, calls, by_meeting = _base_answer(memory, transport, monkeypatch)
+    assert fresh.answer_id is not None
+    amber, blue, _ = request.meeting_ids
+    if origin == "cached":
+        stale = product.ask(request, Event())
+        assert stale.cached
+    elif origin == "historical":
+        _, revision, _ = _revision_inventory(memory, (blue,))[0]
+        blue_texts = [*by_meeting[blue][:-1], BLUE_RETRY_REPLACEMENT["text"]]
+        _ingest(memory, "blue-new", blue, blue_texts, revision_of=revision)
+        stale = product.get_answer(fresh.answer_id)
+        assert stale is not None and stale.historical
+    else:
+        stale = fresh
+
+    assert stale.answer_id == fresh.answer_id
+    assert set(stale.source_meeting_ids) == {amber, blue}
+    (claim,) = stale.answer.claims
+    (citation,) = claim.citations
+    assert citation.meeting_id == amber
+    assert memory.resolve_citation(citation).segment_id == citation.segment_id
+
+    other = MemoryService(memory.data_dir, sessions_root=memory.data_dir.parent / "origins")
+    assert other.delete_meeting(blue).status == "completed"
+    assert other.resolve_citation(citation).segment_id == citation.segment_id
+    assert product.get_answer(fresh.answer_id) is None
+
+    assert hasattr(product, "present"), "T4 has no guarded result presentation entry point"
+    assert product.present(stale) is None
+    assert len(calls) == 1
+
+
+def test_t4_presentation_resolves_live_record_and_visible_citation(
+    memory,
+    transport,
+    monkeypatch,
+):
+    product, _, live, calls, _ = _base_answer(memory, transport, monkeypatch)
+    (claim,) = live.answer.claims
+    (citation,) = claim.citations
+    target = memory.resolve_citation(citation)
+
+    assert hasattr(product, "present"), "T4 has no guarded result presentation entry point"
+    presentation = product.present(live)
+    assert presentation is not None
+    assert presentation.result == live
+    assert presentation.targets == {citation: target}
+    assert len(calls) == 1
