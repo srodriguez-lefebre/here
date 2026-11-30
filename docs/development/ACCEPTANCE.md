@@ -2107,3 +2107,30 @@ del directorio de M5 A fijan el lanzador aislado, los nodos y los
 Los tres recibos registran cero omisiones y cero procesos residuales.
 La revisión independiente posterior al GREEN aprobó el commit exacto.
 El foco verificado aquí usa un proveedor simulado.
+
+### T1 · Borrado de originales nativos verificados (R95)
+
+**Nivel 2, focos locales sintéticos en Windows.** El índice
+`C:/Users/savar/.codex/evidence/here/m5-a-r95-native-delete-20261130/EVIDENCE.md`
+conserva comandos, resultados exactos y hashes de los artefactos.
+
+| Corrida | Commit exacto | Resultado y alcance |
+| --- | --- | --- |
+| RED histórico | `46a566979164dee0fad5f2b72f4c601e8e73a3da` | 4 fallos causales y 1 control pasa, 57,89 s con CPython 3.14.7. Sobrevivían los tres originales inspeccionados en la biblioteca inicial y se informaba completado con una transcripción modificada en A o C. Pasó el control de conservación de originales importados. |
+| `qt-red-86b65c6` | `86b65c647570572f112ccc7753ebdea7c2319cda` | 1 fallo causal, 8,41 s. El estado de Ajustes omitía la ubicación de la biblioteca activa en el borrado pendiente. |
+| `green-e4f4e83` | `e4f4e83e88a98378bb8a61a76a62ad2063db8912` | 54 pases y 1 omisión por falta de privilegios para crear symlinks de directorio, 212,23 s con CPython 3.13.15, salida 0. Árbol `1a7dc3986babb574caa11588a202199bf44368c8`. |
+
+La revisión independiente aprobó el candidato GREEN exacto. El foco
+usó PCM y transcripciones sintéticas para comprobar la purga de WAV,
+transcripción final y cruda con y sin traslados A → B → C. Verificó
+supresión, reintento tras reiniciar Ajustes, ACK y guardas ante cambios
+de identidad, caída, unlink parcial y pérdida de autoridad SQL. Ante
+prueba insuficiente, el resultado permanece pendiente y conserva la
+supresión. Las ubicaciones pendientes aparecen en Ajustes. Los
+controles preservaron originales importados y externos, otra reunión
+y el dotenv sintético.
+
+Este foco de R95 queda acotado a los originales nativos verificables
+y su borrado confirmado. El canario integral con temporales y backups
+de portabilidad, la acción «Borrar mis datos» de R93 y la suite
+completa tienen alcances de verificación propios.
