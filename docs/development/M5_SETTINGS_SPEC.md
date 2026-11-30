@@ -5,8 +5,9 @@ Provisional preparation against `main` at
 merged the M4 B documentary contract. This draft also reconciles the reviewed
 M4 B candidate `d852d967c1ea18a9f901751b55329181a2691b29` from
 [PR #34](https://github.com/srodriguez-lefebre/here/pull/34), still open with
-hosted Windows CI, Windows package verification and merge pending at this
-checkpoint. CLAUDE §11 permits this documentation work in parallel.
+hosted Windows CI and merge pending at this checkpoint. The hosted Windows
+package check passed for the exact reviewed candidate. CLAUDE §11 permits
+this documentation work in parallel.
 Implementation waits for M4 closeout, reconciliation against its merged source,
 and merge of the M5 A documentary adjustment under R14. R20 superseded the
 planning-only pause in R15. See [milestone criteria 1–9 and 13](../MILESTONE_5_PLAN.md)
@@ -86,8 +87,8 @@ implementation or acceptance evidence.
   QtMultimedia, SQLite v2 DLL provenance and stock fallback, trusted
   helper dispatch and the no-automatic-startup assertion. Earlier local
   suite, type and R19 provider evidence retain their individual source
-  pins. The candidate installer and portable bundle still need the hosted
-  check on #34.
+  pins. The candidate installer and portable bundle passed the hosted
+  package check on #34.
 
 ## Preferences and first run
 
@@ -109,16 +110,19 @@ for each explicit operation, including lookup, generation, repair and persistenc
 where M4 B uses that operation. Existing explicit model overrides and the R80
 request shape remain supported.
 
-R87 preserves the dotenv source in use across an explicit library move and
-restart. Keep the pre-move implicit lookup basis independent of the selected
-library. An explicitly present `HERE_ENV_FILE` keeps priority, including the
-current handling of empty or missing explicit choices. Process environment
-continues to override values from the selected file. Preserve development's
-repository-root fallback and frozen's user-file-only behavior against the
-preserved lookup basis, independent of CWD. Keep the ability to reload source
-values for a new operation. The move copies no dotenv file or credential.
-The lookup retains no dotenv contents. Keep credential values out of
-settings, logs and receipts.
+R87 preserves the effective dotenv source in use before an explicit library
+move across restart and a change of CWD. For implicit lookup, this includes
+the former library's `.env` and the development repository-root `.env` when
+it was the effective fallback. Frozen builds keep their existing user-file
+behavior without a repository fallback. A different `.env` already present
+in the destination does not silently replace the prior implicit source.
+The `HERE_ENV_FILE` currently present in the process keeps priority,
+including the existing behavior for empty or missing explicit choices.
+R87 grants no authority to restore an explicit override that the operator
+has deliberately removed. Individual process variables continue to
+override values from the selected file. Reload values at the existing
+operation boundary. The move copies no dotenv file or credentials, and
+settings, logs and receipts contain no credential values.
 
 Write an owned temporary sibling, flush and fsync it, and replace on the same
 volume. All writers to the fixed file, including migration and ordinary accent
@@ -158,11 +162,15 @@ authority and aliases before accessing content. When a nonempty `HERE_DATA_DIR`
 prevents activation of the requested root, return a blocked result before
 copying anything or writing the fixed settings file. The current effective
 root and override stay in force. Report an active relocation only after
-verified activation. Preserve the accepted ordering
-for catalog and native owners, Windows redirect and hardlink checks, and the
-existing policy for unknown or externally owned material. Filesystem checks
-without the corresponding ownership proof are insufficient. Positive path
-validation uses `src/output/paths.py` and accepted catalog/native boundaries.
+verified activation. Reject a writable data root at or inside the installed
+application directory before creating staging, copying or activating it,
+including a target that resolves there through an alias. This is the
+placement rule in [Product Design §7](PRODUCT_DESIGN.md#7-hito-5--producto-cotidiano).
+Treat UNC and synchronized-location warnings separately from destination
+validation and ownership proof. Preserve the accepted ordering for catalog
+and native owners, Windows redirect and hardlink checks, and the existing
+policy for unknown or externally owned material. Positive path validation
+uses `src/output/paths.py` and accepted catalog/native boundaries.
 
 Move the library as one verified generation. Use a coherent SQLite snapshot
 under accepted catalog ownership that accounts for WAL or rollback journaling.
@@ -183,9 +191,10 @@ copy nor credentials. A pre-cutover failure or cancellation keeps the original
 settings bytes and old root operational, with the partial destination
 ineligible for automatic selection. After the commit, a normal cold start
 discovers the verified destination through the same fixed file. Keep the old
-root intact after either success or failure, with no automatic cleanup. Any
-deletion remains a separate confirmed use of the established integral deletion
-authority.
+root intact at cutover and after a failed move, with no automatic cleanup.
+A later confirmed meeting deletion uses the established integral deletion
+authority. Its scope across a retained source is an open criterion 13
+decision below.
 
 R42 suppression must survive before visibility resumes. Reuse the canonical
 R50 lock-before-BEGIN view, registry parser and alias resolution. Preserve
@@ -261,14 +270,12 @@ cross-process authority under CLAUDE §3. This draft leaves them open.
    the existing per-user resolver as the baseline. Isolate frozen and automated
    checks with a temporary per-user anchor independently of the test data
    root or INI override.
-2. **Configuration handoff on root change.** R87 preserves the pre-move
-   dotenv resolution separately from the library root. Confirm how to carry
-   the non-secret lookup basis through restart and rollback within the accepted
-   format, including a formerly explicit `HERE_ENV_FILE` that is absent in a
-   later process. Resolve how process/dotenv and JSON non-secret intelligence
-   preferences interact and how the existing INI override participates in
-   one-time accent migration. Keep credential values out of any copy or
-   provenance, and preserve consent and operation pinning.
+2. **Configuration handoff on root change.** Confirm how to represent the
+   non-secret reference needed for implicit R87 continuity through restart
+   and rollback within the accepted format. Resolve how process/dotenv and
+   JSON non-secret intelligence preferences interact and how the existing
+   INI override participates in one-time accent migration. Preserve current
+   override precedence, consent and operation pinning.
 3. **Inventory and post-activation rollback.** Define the managed relative
    assets and recovery markers that must follow the snapshot. For unknown
    entries, decide whether to refuse the move or leave them at the source
@@ -276,11 +283,9 @@ cross-process authority under CLAUDE §3. This draft leaves them open.
    their existing owner or block the move until they finish. Decide whether
    Settings can reactivate a retained source only before any new target
    writes or can also offer a separately authorized, verified recovery after
-   new work or suppression at the target. Preserve suppression on every
-   recoverable generation. Resolve the earlier settings SPEC's warning-only
-   installed-path sentence against the Product Design's prohibition on an
-   installed-directory writable root. Keep UNC/synced warnings distinct from
-   safety validation and ownership proof.
+   new work or suppression at the target. Prevent accidental reactivation
+   of a superseded generation and exposure of content suppressed at the
+   active root.
 4. **Concurrency and startup behavior.** Agree on the cross-process fence,
    enrollment of CLI/GUI and import/export owners, order relative to existing
    leases, and handling of already-running or older binaries that cannot
@@ -289,6 +294,14 @@ cross-process authority under CLAUDE §3. This draft leaves them open.
    controlled restart is authorized. Confirm single-instance namespace and
    minimized-login behavior with tray disabled, pending first run, or unavailable
    tray support. Those choices must preserve default exit and visibility.
+5. **Deletion after a successful move (criterion 13, awaiting a user
+   decision).** Determine whether a confirmed deletion also covers the
+   meeting's managed copy in the retained source and what verified
+   ownership would authorize action there. Account for the retained
+   snapshot without assuming cross-root deletion authority or allowing
+   automatic reactivation. The existing criterion and active-library
+   deletion contract still apply. The retained-source policy and its
+   acceptance scenario depend on the decision.
 
 ## Recheck after M4 B merges
 
@@ -312,12 +325,18 @@ destination. Restart in a new process and CWD. With a conflicting
 original root remains active. Verify external roots remain in place and the
 managed source remains intact after success and failure. Inject failure
 before fixed-file replacement. Race a second settings writer across
-cutover and verify that both the activated
-root and unrelated preference edits survive. Test R87 continuity with a
-synthetic dotenv present only at the prior source, an absent destination
-dotenv, and a fresh process after migration. Check process-variable and
-explicit-file precedence and frozen/development boundary behavior separately.
-Exercise rollback at each boundary and redirect/collision/active-owner rejection.
+cutover and verify that both the activated root and unrelated preference
+edits survive. In separate synthetic R87 cases, start with the prior
+library `.env` or, in development, the repository fallback. Put distinct
+synthetic values in an already-present destination `.env`. Restart from a
+different CWD and verify that the prior source still supplies its values.
+Verify that a currently explicit `HERE_ENV_FILE` selects its own source,
+process variables override that file, and frozen mode never uses the
+repository fallback. Assert that files and settings gain no copied dotenv
+contents or credentials. Exercise rollback and reject redirect, collision,
+active-owner and installed-directory destinations. For the installed
+directory or a child, assert zero staging or copy writes and unchanged
+settings.
 
 Select a meeting for deletion through Settings and restart. The controlled
 transcript canary must be absent from the catalog and FTS, M4 B answers and

@@ -8,9 +8,10 @@
 **Status.** Provisional preparation only, pinned to `298cc4b7ee88fc32573a26a87924dabbe40813cf`.
 PR #32 delivered M4 A and PR #33 merged the M4 B contract. This plan maps the
 independently approved M4 B candidate `d852d967c1ea18a9f901751b55329181a2691b29`
-from [PR #34](https://github.com/srodriguez-lefebre/here/pull/34). Hosted
-Windows CI, the `0.5.0` Windows package check and merge are pending at this
-checkpoint. CLAUDE §11 permits this plan in parallel.
+from [PR #34](https://github.com/srodriguez-lefebre/here/pull/34). The
+`0.5.0` hosted Windows package check passed on that head. Hosted Windows CI
+and merge are pending at this checkpoint. CLAUDE §11 permits this plan
+in parallel.
 Wait for M4 closeout, review against its exact merged head, resolution of blocking
 decisions in the SPEC, and merge of the M5 A documentation adjustment under R14.
 R20 replaced R15's historical implementation pause. Root owns the handoff and
@@ -41,14 +42,17 @@ Existing dependencies suffice for this plan.
   runtime priority. Its absence leaves the stored `data_dir` or the platform
   default. Preserve the current split between the catalog root and explicit
   session output overrides, the provider-operation snapshot, R80 local
-  defaults and explicit provider consent. Under R87, keep prior dotenv
-  resolution independent of the chosen library and preserve
-  `HERE_ENV_FILE`, process precedence and development/frozen fallbacks.
+  defaults and explicit provider consent. Under R87, preserve the prior
+  effective implicit dotenv source, including the development repository
+  fallback, independently of the chosen library. Keep currently explicit
+  `HERE_ENV_FILE`, process-variable precedence and frozen behavior.
   Keep the existing `HERE_SETTINGS_FILE` INI seam. Use R86's placement for
   criterion 2. If the process override prevents the requested activation,
   stop before copying or updating preferences. Keep explicit external
   roots and destinations with their existing owners and retain the
-  managed source after activation.
+  managed source after activation. Reject writable roots at or inside the
+  installed application directory before staging, copying or activating.
+  Handle UNC and synchronized-location warnings separately.
 - Keep the accepted R42/R50/R51/R52 owners and suppression, M3 SQLite v2
   generation and Python fallback, and the M3 playback/delete acknowledgement.
   A root change cannot invent ownership, run a second purge, or change a cache
@@ -77,7 +81,7 @@ Existing dependencies suffice for this plan.
 | Configuration and composition | `ProductIntelligence` in `src/intelligence/store.py`, `ApplicationUiAdapter` in `src/ui/contract.py`, and CLI ask/extract must consume the composed `MemoryService` and current session-root context where applicable. Preserve local default, explicit provider mode and credential check, operation-scoped settings, the prepared evidence snapshot, and fresh R50 cache, pre-egress and publication checks. |
 | Store and deletion | Carry the M4 B SQLite schema and canonical R85 inventory across the R86 cutover, including uncited admitted sources. Keep R83's ordered evidence/coverage cache digest intact. Use the existing R51 purger and revision invalidation. Test historical visibility, pending suppression and eventual deletion with active, historical and cached results. Preserve R82 and R84 semantics. |
 | UI and CLI lifecycle | Use `src/ui/{app,contract,intelligence,main_window}.py` as the baseline for `BackgroundJobs`, scope cancellation, the pre-commit arbiter in `ProductCancellation`, guarded presentation and delete ACK. Drain old-root work before switching. Keep the provider notice acknowledgement in memory. Preserve CLI result JSON and error/privacy boundaries without feeding result output into diagnostics. |
-| Package | Use the `0.5.0` candidate version path in `pyproject.toml`, `uv.lock`, `scripts/{build_windows.ps1,windows_notices.py}` and `.github/workflows/windows-package.yml` as the M4 B comparison baseline. Read the eventual exact hosted package receipt for the setup and portable artifacts. T2 preserves QtMultimedia/native v2 smoke, trusted helper dispatch and the installer no-autorun contract. |
+| Package | Use the `0.5.0` candidate version path in `pyproject.toml`, `uv.lock`, `scripts/{build_windows.ps1,windows_notices.py}` and `.github/workflows/windows-package.yml` as the M4 B comparison baseline. Carry forward the green exact-head hosted package receipt for the setup and portable artifacts. T2 preserves QtMultimedia/native v2 smoke, trusted helper dispatch and the installer no-autorun contract. |
 
 ## Review focus and ownership
 
@@ -153,14 +157,19 @@ separate opt-in gates at the M4 B merge.
   and unrelated edits survive the next cold start. With a conflicting
   `HERE_DATA_DIR`, assert zero writes to the destination and unchanged
   fixed-file bytes. Assert explicit external session and CLI paths are
-  preserved and the managed source is retained after success and failure.
-  Test rollback separately. For R87, place a synthetic dotenv only at the
-  prior source, leave the destination without a dotenv,
-  and assert the same configuration is selected after migration/restart.
-  Exercise explicit `HERE_ENV_FILE`, process-variable precedence and
-  frozen/development fallbacks with separate synthetic inputs. Exercise R42
-  suppression and R51 pending behavior across the moved catalog including
-  M4 B's accepted inventory.
+  preserved and the managed source is retained at cutover and after
+  failure. Test rollback separately. Assert that a destination equal to
+  or under the installed application directory, including an alias to
+  it, triggers rejection before staging, copy or fixed-file replacement.
+  For R87, separately seed a synthetic prior library `.env` and a
+  development repository fallback. Put different synthetic values in a
+  pre-existing destination `.env` in both cases. Verify the prior source
+  after restart from a new CWD, the priority of a currently explicit
+  `HERE_ENV_FILE`, process-variable precedence over selected-file values,
+  and frozen absence of the repository fallback. Verify no dotenv copy
+  and no canary credentials in settings. Exercise R42 suppression and
+  R51 pending behavior across the moved catalog including M4 B's
+  accepted inventory.
 - [ ] GREEN for the accepted root change under the real shared owners.
   Verify one generation of SQLite, managed artifacts and required recovery
   evidence before updating `data_dir` by atomic replacement of the same
@@ -178,8 +187,11 @@ separate opt-in gates at the M4 B merge.
   the transcript canary is absent from the catalog, FTS, persisted M4 B
   answers and caches, managed export temporaries and backups. Pin pending
   and complete suppression, R51 rollback on purger failure and the
-  accepted inventory for the eventual purge. Use separate test evidence
-  for deferred cross-group surfaces until the final accepted merge.
+  accepted inventory for the eventual purge. The retained-source case
+  after a successful move awaits the criterion 13 scope decision in the
+  SPEC, including verified ownership and prevention of unintended
+  reactivation. Use separate test evidence for deferred cross-group
+  surfaces until the final accepted merge.
 - [ ] RED for the log and diagnostics path. Seed keys and canaries in
   transcript, titles, participant names, questions and nested exceptions.
   Assert bounded rotations (10 MiB per file, three-file limit), no duplicate
