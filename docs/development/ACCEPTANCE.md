@@ -1616,3 +1616,34 @@ y emitir un diagnóstico claro sobre el manifiesto aun cuando haya
 una raíz habilitada por override (P2). La integración queda pendiente
 de esos cambios. La suite completa, CI, paquete y certificación en
 hardware quedan fuera de este foco.
+
+### Ronda de revisión de arranque y preferencias
+
+**Nivel 2, foco local sintético.** El RED
+`t1-bootstrap-review-red-c57fa53`, commit
+`c57fa533f0cb0737987561be68b13468ff79754d`, registró dos fallos
+causales y un control aprobado, salida 1. Los casos cubren el
+aislamiento del anclaje de preferencias en distribución y el
+diagnóstico de un manifiesto ilegible aun con una raíz autorizada
+por override.
+
+El GREEN `t1-bootstrap-review-green-1f5ab27` registró 35 pases,
+cero fallos, errores u omisiones, salida 0 y 4,62 s de pytest.
+`m5_bootstrap_reviewer_sol` aprobó en revisión estática independiente
+ambas correcciones en el commit exacto
+`1f5ab2715fce459ae36f8c216557d02ba0934c53`, árbol
+`097ba687ef47c91e93468e3654d4547dca010a8d`. Queda pendiente presentar
+el error tipado en Qt y CLI. La suite completa, CI y paquete se
+verifican por separado.
+
+### RED de traslado
+
+El foco sintético `t1-relocation-red-2e92108`, commit
+`2e92108c4e1a232871913d3add2dc9869b07310e`, árbol
+`ce46ac179c1132cb0358a24dd97cc521e91cd7c4`, terminó con salida 1,
+12 fallos causales por implementación ausente, un control aprobado y
+una omisión por privilegios de enlaces simbólicos. El GREEN queda
+pendiente.
+
+Cada corrida conserva `receipt.json`, `pytest.xml` y `pytest.log` bajo
+`C:/Users/savar/.codex/evidence/here/m5-settings-20261130-01/`.
