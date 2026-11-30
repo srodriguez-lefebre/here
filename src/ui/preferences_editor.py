@@ -1,6 +1,8 @@
 """Edit the non-secret preferences stored in the per-user settings file."""
 
-from here.config.preferences import Preferences, PreferencesService, SettingsUnreadable
+from typing import get_args
+
+from here.config.preferences import LogLevel, Preferences, PreferencesService, SettingsUnreadable
 from here.output.ownership import LeaseBusy
 from PySide6.QtCore import Slot
 from PySide6.QtWidgets import (
@@ -12,7 +14,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-_LOG_LEVELS = ("TRACE", "DEBUG", "INFO", "SUCCESS", "WARNING", "ERROR", "CRITICAL")
 _UNREADABLE = "No se pueden leer los ajustes de Here."
 
 
@@ -58,10 +59,8 @@ class PreferencesEditor(QWidget):
         self._mode.setCurrentIndex(self._mode.findData(current.intelligence_mode))
         self._model.setText(current.intelligence_model)
         self._log_level.clear()
-        for level in _LOG_LEVELS:
+        for level in get_args(LogLevel):
             self._log_level.addItem(level, level)
-        if current.log_level not in _LOG_LEVELS:
-            self._log_level.addItem(current.log_level, current.log_level)
         self._log_level.setCurrentIndex(self._log_level.findData(current.log_level))
         self._baseline = self._displayed_values()
 
