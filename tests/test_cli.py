@@ -1273,9 +1273,11 @@ def test_intelligence_cli_rejects_result_if_uncited_source_is_deleted_before_pre
     intelligence_cli, tmp_path, monkeypatch
 ):
     from here.intelligence.store import ProductIntelligence
+    from here.memory.service import MemoryService
     from memory_fixtures import make_session
 
     memory, meeting_id, _, sent = intelligence_cli
+    owner = MemoryService(memory.data_dir, sessions_root=tmp_path)
     uncited_id = "33333333-3333-4333-8333-333333333333"
     uncited_text = "El montaje depende del contexto de respaldo."
     uncited = make_session(
@@ -1296,10 +1298,10 @@ def test_intelligence_cli_rejects_result_if_uncited_source_is_deleted_before_pre
         (claim,) = result.answer.claims
         (citation,) = claim.citations
         assert citation.meeting_id == meeting_id
-        outcome = memory.delete_meeting(uncited_id)
-        assert outcome.status in ("completed", "pending")
-        assert memory.show(uncited_id) is None
-        assert memory.resolve_citation(citation).meeting_id == meeting_id
+        outcome = owner.delete_meeting(uncited_id)
+        assert outcome.status in ("completed", "pending"), outcome
+        assert owner.show(uncited_id) is None
+        assert owner.resolve_citation(citation).meeting_id == meeting_id
         observed.append(claim.text)
         return result
 
@@ -1308,7 +1310,8 @@ def test_intelligence_cli_rejects_result_if_uncited_source_is_deleted_before_pre
         cli_module.app,
         ["ask", "montaje", "--all", "--mode", "provider", "--json"],
     )
-    assert len(sent) == 1
+    assert len(sent) == 1, result.output + repr(result.exception)
+    assert len(observed) == 1, result.output + repr(result.exception)
     (claim_text,) = observed
     assert claim_text not in result.output
     assert _INTELLIGENCE_QUOTE not in result.output

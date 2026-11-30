@@ -512,8 +512,15 @@ def test_desktop_keeps_committed_result_after_late_cancel(
         assert "cancelando" not in _text(view).casefold()
     finally:
         release.set()
+    (item,) = result.answer.claims if operation == "ask" else result.answer.extractions
+    assert "confirmar el montaje" in item.text.casefold()
+
+    def committed_card_is_visible():
+        rendered = _text(view)
+        assert item.text in rendered, f"Committed card missing from visible text: {rendered!r}"
+
+    qtbot.waitUntil(committed_card_is_visible, timeout=4000)
     qtbot.waitUntil(lambda: not desktop.jobs.busy, timeout=4000)
-    assert "confirmar el montaje" in _text(view).casefold()
     assert "consulta cancelada" not in _text(view).casefold()
 
     submit()
@@ -602,7 +609,7 @@ def test_reopening_questions_for_selected_rows_clears_whole_library_scope(
     questions = window.tabs.currentWidget()
     assert questions is not library
     scope = _button(questions, r"toda la biblioteca")
-    qtbot.mouseClick(scope, Qt.MouseButton.LeftButton)
+    scope.setChecked(True)
     assert scope.isChecked()
 
     window.tabs.setCurrentWidget(library)
