@@ -10,7 +10,7 @@ import sys
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, ExitStack, closing, contextmanager, suppress
 from copy import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -136,12 +136,21 @@ def _meeting_fingerprints(
 
 
 def _move_custody(
-    move: RetainedLibrary | None, identity: str, *, destination: bool
+    move: RetainedLibrary | None,
+    identity: str,
+    *,
+    destination: bool,
+    predecessor: RetainedLibrary | None = None,
 ) -> NativeCustody | None:
     proof = move.meeting_fingerprints.get(identity) if move is not None else None
     if proof is None or proof.native_custody is None:
         return None
     relative, source_identity, destination_identity = proof.native_custody
+    earlier = predecessor.meeting_fingerprints.get(identity) if predecessor is not None else None
+    if earlier is not None and earlier.native_custody is not None:
+        earlier_relative, _, earlier_destination = earlier.native_custody
+        if (relative, source_identity) != (earlier_relative, earlier_destination):
+            return None
     return NativeCustody(relative, destination_identity if destination else source_identity)
 
 
@@ -171,7 +180,12 @@ def _read_relocated_root(expected: RelocatedRoot) -> Iterator[MemoryRepository]:
 class _RetainedMemory(MemoryService):
     """Require cutover evidence inside each canonical deletion catalog lock."""
 
-    def __init__(self, retained: RetainedLibrary, meeting_id: str) -> None:
+    def __init__(
+        self,
+        retained: RetainedLibrary,
+        meeting_id: str,
+        predecessors: tuple[RetainedLibrary, ...],
+    ) -> None:
         self._retained = retained
         self._selected = meeting_id
         root = retained.source
@@ -179,7 +193,15 @@ class _RetainedMemory(MemoryService):
             raise LibraryError("The retained library identity has changed.")
         super().__init__(root.path)
         self._delete_native_originals = True
-        self._relocated_native_custody = _move_custody(retained, meeting_id, destination=False)
+        self._relocated_native_custody = _move_custody(
+            retained,
+            meeting_id,
+            destination=False,
+            predecessor=predecessors[-1] if predecessors else None,
+        )
+        self._relocated_native_roots = tuple(
+            move.source.path for move in predecessors if meeting_id in move.meeting_fingerprints
+        )
         for sessions in retained.sessions_roots:
             self._register_sessions_root(sessions)
 
@@ -227,6 +249,7 @@ class _RetainedMemory(MemoryService):
             return False
         inventory = self._validate_delete_operation(operation, record)
         del inventory["origins"]
+        inventory.pop("native", None)
         if _fingerprint(inventory) != proof.inventory_digest:
             return False
         identity = record.meeting_id
@@ -306,6 +329,7 @@ def _delete_active_meeting(
     meeting_id: str,
     check_selection: Callable[[str], None],
     custody: NativeCustody | None,
+    predecessors: tuple[Path, ...] = (),
 ) -> SettingsDeletionResult:
     # Only the hook list is operation-local. Keep the existing service behavior,
     # ownership state and derived-data purgers, and let R42 own both catalog phases.
@@ -315,6 +339,7 @@ def _delete_active_meeting(
     operation._register_sessions_root(memory.data_dir / "sessions")
     operation._delete_native_originals = True
     operation._relocated_native_custody = custody
+    operation._relocated_native_roots = predecessors
     result = operation.delete_meeting(meeting_id)
     if isinstance(result, SettingsDeletionResult):
         return result
@@ -377,6 +402,7 @@ def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> Settings
             moves[-1] if active_generation is not None else None,
             meeting_id,
             destination=True,
+            predecessor=moves[-2] if len(moves) >= 2 else None,
         )
         if active_generation is None or not eligible:
 
@@ -402,6 +428,7 @@ def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> Settings
                 meeting_id,
                 lambda identity: _verify_active_deletion(active_root, moves, identity),
                 custody,
+                tuple(move.source.path for move in eligible),
             )
         except (OSError, ValueError, sqlite3.Error, LibraryError, LeaseBusy):
             _abandon_unaccepted_deletion(
@@ -415,7 +442,10 @@ def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> Settings
                 return active
             return _retained_cleanup_pending(active, tuple(move.source.path for move in eligible))
         if active.status == "pending" and active.reason == "hook_failed":
-            return active
+            return replace(
+                active,
+                pending_roots=(*active.pending_roots, *(move.source.path for move in eligible)),
+            )
 
         return _delete_retained_copies(
             admission, preferences_service, preferences, eligible, active_root, meeting_id, active
@@ -440,7 +470,10 @@ def _delete_retained_copies(
             _verify_active_deletion(active_root, moves, meeting_id)
             with admission.relocation(source, source):
                 _verify_active_deletion(active_root, moves, meeting_id)
-                previous = _RetainedMemory(retained, meeting_id).delete_meeting(meeting_id)
+                predecessors = moves[: moves.index(retained)]
+                previous = _RetainedMemory(retained, meeting_id, predecessors).delete_meeting(
+                    meeting_id
+                )
         except (OSError, ValueError, sqlite3.Error, LibraryError, LeaseBusy, _Blocked):
             remaining.append(source)
             continue
@@ -519,7 +552,7 @@ def _source_inventory(
     repo: MemoryRepository,
     sessions_roots: tuple[Path, ...],
     target: Path,
-    previous: RetainedLibrary | None,
+    moves: tuple[RetainedLibrary, ...],
 ) -> tuple[
     dict[str, str], dict[str, IngestSource], dict[str, RetainedMeeting], dict[str, NativeCustody]
 ]:
@@ -577,13 +610,21 @@ def _source_inventory(
     if any((item.origin_path, item.origin_fingerprint) in tombstones for item in aliases.values()):
         raise _Blocked("A destination origin is suppressed by the deletion registry.")
     native_custody = {}
+    previous = moves[-1] if moves else None
+    predecessor = moves[-2] if len(moves) >= 2 else None
     for identity in meeting_fingerprints:
-        scope = memory._original_scope(
-            repo, identity, _move_custody(previous, identity, destination=True)
-        )
-        if scope is None or scope.custody is None or scope.custody.relative not in aliases:
+        relocated = _move_custody(previous, identity, destination=True, predecessor=predecessor)
+        old = previous.meeting_fingerprints.get(identity) if previous is not None else None
+        if old is not None and old.native_custody is not None and relocated is None:
+            raise _Blocked("The recording custody chain for this move cannot be verified.")
+        scope = memory._original_scope(repo, identity, relocated)
+        if scope is None or scope.custody is None:
+            if relocated is not None:
+                raise _Blocked("The moved recording no longer has verified producer custody.")
             continue
         custody = scope.custody
+        if custody.relative not in aliases:
+            raise _Blocked("A managed recording is missing from the move inventory.")
         alias = aliases[custody.relative]
         hashes = memory._original_hashes(repo, identity, custody)
         if (
@@ -915,9 +956,8 @@ class MigrateDataRoot:
                     for identity in suppression.suppressed_meeting_ids
                 ):
                     raise _Blocked("Suppressed catalog rows still need local cleanup.")
-                previous = moves[-1] if moves else None
                 files, aliases, meeting_fingerprints, native_custody = _source_inventory(
-                    self._memory, repo, sessions_roots, target, previous
+                    self._memory, repo, sessions_roots, target, moves
                 )
                 notify(MigrationProgress("snapshot", total_files=len(files)))
 
@@ -943,9 +983,7 @@ class MigrateDataRoot:
                         notify(MigrationProgress("activate", len(files), len(files)))
                         if (
                             _relocated_root(source) != source_identity
-                            or _source_inventory(
-                                self._memory, repo, sessions_roots, target, previous
-                            )
+                            or _source_inventory(self._memory, repo, sessions_roots, target, moves)
                             != (files, aliases, meeting_fingerprints, native_custody)
                             or os.environ.get("HERE_DATA_DIR")
                         ):

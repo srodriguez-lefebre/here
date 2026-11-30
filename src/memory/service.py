@@ -8,7 +8,7 @@ import os
 import re
 import shutil
 import sqlite3
-from contextlib import ExitStack, contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
@@ -230,13 +230,11 @@ class _DeletionRecord:
     meeting_id: str
     origins: tuple[tuple[str, str], ...]
     phase: str
-    native: NativeDeletion | None = None
 
     def document(self) -> dict[str, Any]:
         return {
             "schema_version": 1,
             "meeting_id": self.meeting_id,
-            **({"native": self.native.document()} if self.native is not None else {}),
             "origins": [
                 {"origin_path": path, "origin_fingerprint": fingerprint}
                 for path, fingerprint in self.origins
@@ -349,8 +347,7 @@ def _deletion_registry(
             value = json.loads(path.read_text(encoding="utf-8"))
             if (
                 not isinstance(value, dict)
-                or value.keys() - {"native"} != {"schema_version", "meeting_id", "origins", "phase"}
-                or ("native" in value and value.get("phase") != "pending")
+                or set(value) != {"schema_version", "meeting_id", "origins", "phase"}
                 or type(value["schema_version"]) is not int
                 or value["schema_version"] != 1
                 or value["meeting_id"] != path.stem
@@ -361,8 +358,7 @@ def _deletion_registry(
             origins = tuple(sorted(_origin_pair(origin) for origin in value["origins"]))
             if len(set(origins)) != len(origins):
                 raise ValueError("Duplicate deletion origin pair")
-            native = NativeDeletion.read(value["native"]) if "native" in value else None
-            records.append(_DeletionRecord(path.stem, origins, value["phase"], native))
+            records.append(_DeletionRecord(path.stem, origins, value["phase"]))
         return tuple(records), tuple(stages)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         raise LibraryError("Deletion registry unavailable; local recovery is required") from exc
@@ -676,6 +672,7 @@ class MemoryService:
         self.before_delete: list[Callable[[str], None]] = []
         self._delete_native_originals = False
         self._relocated_native_custody: NativeCustody | None = None
+        self._relocated_native_roots: tuple[Path, ...] = ()
         self._derived_row_purgers: list[Callable[[MemoryRepository, str], None]] = [
             MemoryRepository.purge_derived_answers,
         ]
@@ -908,8 +905,6 @@ class MemoryService:
     def _original_scope(
         self, repo: MemoryRepository, identity: str, relocated: NativeCustody | None
     ) -> NativeDeletion | None:
-        if relocated is not None:
-            return NativeDeletion(relocated)
         rows = repo.library.execute(
             "SELECT payload_json FROM pending_operations "
             "WHERE meeting_id=? AND kind='capture_origin' AND phase='complete'",
@@ -919,45 +914,35 @@ class MemoryService:
             try:
                 if len(rows) == 1:
                     document = json.loads(rows[0][0])
-                    if document.pop("root") == os.path.normcase(str(self.data_dir)):
-                        return NativeDeletion(NativeCustody.read(document))
+                    producer_root = document.pop("root")
+                    custody = NativeCustody.read(document)
+                    if producer_root == os.path.normcase(str(self.data_dir)):
+                        return NativeDeletion(custody)
+                    if relocated is not None and relocated.relative == custody.relative:
+                        return NativeDeletion(relocated)
             except (ValueError, TypeError, KeyError, AttributeError):
                 pass
             # A copied reservation identifies the capture but proves no local directory.
             return NativeDeletion()
-        if self._capture_reserved(repo, identity) and self._historical_capture(repo, identity):
+        if relocated is not None or (
+            self._capture_reserved(repo, identity) and self._historical_capture(repo, identity)
+        ):
             return NativeDeletion()
         return None
 
     def _historical_capture(self, repo: MemoryRepository, identity: str) -> bool:
-        """Identify old journal-backed captures for pending reporting only."""
-        local_sessions = Path(os.path.normcase(str(self.data_dir / "sessions")))
-        for operation, payload, value in self._publication_candidates(repo, meeting_id=identity):
-            if operation.phase != "complete" or "events.json" not in payload.get("hashes", {}):
-                continue
-            _, proof, revision = self._publication_proof(repo, operation, payload, value)
-            if revision is None or proof.source_kind != "session":
-                continue
-            local_origin = repo.library.execute(
-                "SELECT origin_path FROM ingest_sources WHERE meeting_id=? AND revision_id=?",
-                (identity, proof.revision_id),
-            )
-            if not any(Path(row[0]).parent == local_sessions for row in local_origin):
-                continue
-            events = managed_path(
-                self.data_dir, f"meetings/{identity}/revisions/{proof.revision_id}/events.json"
-            )
-            try:
-                document = json.loads(events.read_text(encoding="utf-8-sig"))
-                if any(
-                    event.get("kind") in {"capture_stopped", "capture_error"}
-                    for event in document.get("events", ())
-                ):
-                    return True
-            except (OSError, ValueError, TypeError, AttributeError):
-                # The committed recording event and local registration still identify a candidate.
-                return True
-        return False
+        """Identify old capture candidates from reserved lineage for pending reporting."""
+        roots = (self.data_dir, *self._relocated_native_roots)
+        sessions = {Path(os.path.normcase(str(root / "sessions"))) for root in roots}
+        origins = repo.library.execute(
+            "SELECT origin FROM transcript_revisions WHERE meeting_id=?", (identity,)
+        )
+        return any(
+            origin.parent in sessions
+            and re.fullmatch(r"[0-9]{8}_[0-9]{6}_" + re.escape(identity), origin.name)
+            for (value,) in origins
+            if (origin := Path(value)).is_absolute()
+        )
 
     def _original_hashes(
         self, repo: MemoryRepository, identity: str, custody: NativeCustody
@@ -1002,11 +987,31 @@ class MemoryService:
             raise ValueError("Original recording inventory differs from its committed publication")
         return hashes
 
+    def _native_deletion_marker(self, identity: str) -> Path:
+        directory = managed_path(self.data_dir, ".native-deletions", directory=True)
+        return session_artifact_path(directory, f"{identity}.json")
+
+    def _has_native_deletion_marker(self, identity: str) -> bool:
+        path = self._native_deletion_marker(identity)
+        try:
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return False
+        if (
+            not isinstance(document, dict)
+            or type(document.get("schema_version")) is not int
+            or document != {"schema_version": 1, "meeting_id": identity}
+        ):
+            raise ValueError("Original deletion intent is unavailable")
+        return True
+
     def pending_native_deletions(self) -> tuple[str, ...]:
         """Return durable original-cleanup IDs for the active Settings view."""
         with self._operation() as repo:
             return tuple(
-                record.meeting_id for record in _catalog_records(repo) if record.native is not None
+                record.meeting_id
+                for record in _catalog_records(repo)
+                if record.phase == "pending" and self._has_native_deletion_marker(record.meeting_id)
             )
 
     def _delete_inventory(self, repo: MemoryRepository, identity: str) -> dict[str, Any]:
@@ -1055,7 +1060,7 @@ class MemoryService:
         value = json.loads(operation.payload_json)
         if (
             not isinstance(value, dict)
-            or set(value) != {"schema_version", "files", "directories", "origins"}
+            or value.keys() - {"native"} != {"schema_version", "files", "directories", "origins"}
             or type(value["schema_version"]) is not int
             or value["schema_version"] != 1
             or not isinstance(value["files"], dict)
@@ -1064,6 +1069,8 @@ class MemoryService:
             or tuple(sorted(_origin_pair(pair) for pair in value["origins"])) != record.origins
         ):
             raise ValueError("Invalid pending delete inventory envelope")
+        if "native" in value:
+            NativeDeletion.read(value["native"])
         root = managed_path(self.data_dir, f"meetings/{record.meeting_id}", directory=True)
         for relative, digest in value["files"].items():
             if not isinstance(relative, str) or not isinstance(digest, str):
@@ -1282,8 +1289,11 @@ class MemoryService:
         self, repo: MemoryRepository, record: _DeletionRecord, operation: PendingOperation
     ) -> DeletionResult:
         warnings = self._prepare_delete(repo, record, operation)
-        if record.native is not None:
-            record = self._purge_native_originals(repo, record)
+        if record.phase == "pending" and (
+            self._has_native_deletion_marker(record.meeting_id)
+            or "native" in json.loads(operation.payload_json)
+        ):
+            operation = self._purge_native_originals(repo, record, operation)
         self._recover_delete_staging(repo, record)
         self._purge_delete_stages(repo, record.meeting_id)
         self._purge_delete_files(operation, record)
@@ -1318,41 +1328,65 @@ class MemoryService:
         with repo.transaction():
             if operation.phase == "prepared":
                 repo.transition_pending_operation(operation.id, "complete")
-        complete = replace(record, phase="complete", native=None)
+        complete = replace(record, phase="complete")
         directory = managed_path(self.data_dir, ".deletions", directory=True)
         write_durable_json(
             session_artifact_path(directory, f"{record.meeting_id}.json"), complete.document()
         )
         if isinstance(repo, _CatalogRepository):
             repo._remember_deletion(complete)
+        # A stale request-only marker cannot grant mutation after the barrier is complete.
+        with suppress(OSError, ValueError):
+            self._native_deletion_marker(record.meeting_id).unlink(missing_ok=True)
         return DeletionResult("completed", record.meeting_id, warnings=warnings)
 
     def _purge_native_originals(
-        self, repo: MemoryRepository, record: _DeletionRecord
-    ) -> _DeletionRecord:
-        native = record.native
-        if native is None:
-            raise ValueError("Missing original deletion scope")
+        self, repo: MemoryRepository, record: _DeletionRecord, operation: PendingOperation
+    ) -> PendingOperation:
         try:
             root = os.path.normcase(str(self.data_dir / "sessions"))
             if root not in self._sessions_roots:
                 raise ValueError("Original recording root has no explicit native lease context")
-            if native.files is None:
-                if native.custody is None:
-                    raise ValueError("Original directory custody is unavailable")
-                hashes = self._original_hashes(repo, record.meeting_id, native.custody)
-                native = NativeDeletion.measure(self.data_dir, native.custody, hashes)
-                record = replace(record, native=native)
-                directory = managed_path(self.data_dir, ".deletions", directory=True)
-                write_durable_json(
-                    session_artifact_path(directory, f"{record.meeting_id}.json"), record.document()
-                )
-                if isinstance(repo, _CatalogRepository):
-                    repo._remember_deletion(record)
-            native.purge(self.data_dir, record.origins)
-            return record
+            inventory = self._validate_delete_operation(operation, record)
+            saved = NativeDeletion.read(inventory["native"]) if "native" in inventory else None
+            if saved is not None and saved.purged:
+                # Catalog evidence may already have been purged. Only verify absence.
+                saved.purge(self.data_dir, record.origins)
+                return operation
+            scope = self._original_scope(repo, record.meeting_id, self._relocated_native_custody)
+            if scope is None or scope.custody is None:
+                raise ValueError("Original directory custody is unavailable")
+            hashes = self._original_hashes(repo, record.meeting_id, scope.custody)
+            if saved is None:
+                saved = NativeDeletion.measure(self.data_dir, scope.custody, hashes)
+                operation = self._save_native_delete_plan(repo, operation, inventory, saved)
+            elif saved.custody != scope.custody or saved.hashes() != hashes:
+                raise ValueError("Saved original deletion inventory has changed")
+            saved.purge(self.data_dir, record.origins)
+            purged = replace(saved, purged=True)
+            purged.purge(self.data_dir, record.origins)
+            return self._save_native_delete_plan(repo, operation, inventory, purged)
         except (OSError, ValueError, LibraryError) as exc:
             raise _NativeCleanupPending("Original recording cleanup remains pending") from exc
+
+    @staticmethod
+    def _save_native_delete_plan(
+        repo: MemoryRepository,
+        operation: PendingOperation,
+        inventory: dict[str, Any],
+        plan: NativeDeletion,
+    ) -> PendingOperation:
+        inventory["native"] = plan.document()
+        operation = replace(operation, payload_json=json.dumps(inventory))
+        with repo.transaction():
+            updated = repo.library.execute(
+                "UPDATE pending_operations SET payload_json=? "
+                "WHERE id=? AND kind='delete' AND phase='prepared'",
+                (operation.payload_json, operation.id),
+            )
+            if updated.rowcount != 1:
+                raise ValueError("Original deletion has no prepared catalog operation")
+        return operation
 
     def _delete_failure(self, identity: str, error: Exception, *, accepted: bool) -> DeletionResult:
         reason = "busy" if isinstance(error, Busy) else "purge_failed" if accepted else "io"
@@ -1426,7 +1460,7 @@ class MemoryService:
                         if self._delete_native_originals
                         else None
                     )
-                    record = _DeletionRecord(meeting_id, origins, "pending", native)
+                    record = _DeletionRecord(meeting_id, origins, "pending")
                     # Validate every pair before persisting the minimal barrier.
                     for origin in record.document()["origins"]:
                         _origin_pair(origin)
@@ -1440,6 +1474,12 @@ class MemoryService:
                         payload_json=json.dumps(inventory),
                     )
                     self._validate_delete_operation(operation, record)
+                    marker = self._native_deletion_marker(meeting_id)
+                    if native is not None:
+                        marker.parent.mkdir(exist_ok=True)
+                        write_durable_json(marker, {"schema_version": 1, "meeting_id": meeting_id})
+                    else:
+                        marker.unlink(missing_ok=True)
                     directory = managed_path(self.data_dir, ".deletions", directory=True)
                     directory.mkdir(exist_ok=True)
                     write_durable_json(
