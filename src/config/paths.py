@@ -32,6 +32,7 @@ class ConfigurationPaths:
     data_dir: Path
     preferences: Preferences
     env_file: Path
+    preferences_error: str | None = None
 
 
 _operation_paths: ContextVar[ConfigurationPaths | None] = ContextVar(
@@ -63,24 +64,24 @@ def _implicit_env_file(data_dir: Path, preferences: Preferences) -> Path:
     return development_file if development_file.exists() else user_file
 
 
-def _resolve_data_dir() -> tuple[Path, Preferences]:
+def _resolve_data_dir() -> tuple[Path, Preferences, str | None]:
     override = _explicit_data_dir()
     try:
         preferences = PreferencesService().load()
     except SettingsUnreadable:
         if override is None:
             raise
-        preferences = Preferences()
-    return override or preferences.data_dir or _platform_data_dir(), preferences
+        return override, Preferences(), "Cannot read Here settings safely."
+    return override or preferences.data_dir or _platform_data_dir(), preferences, None
 
 
 def configuration_paths() -> ConfigurationPaths:
     """Capture the library, preference and dotenv selections from one file read."""
     if operation := _operation_paths.get():
         return operation
-    data_dir, preferences = _resolve_data_dir()
+    data_dir, preferences, preferences_error = _resolve_data_dir()
     env_file = _explicit_env_file() or _implicit_env_file(data_dir, preferences)
-    return ConfigurationPaths(data_dir, preferences, env_file)
+    return ConfigurationPaths(data_dir, preferences, env_file, preferences_error)
 
 
 def _explicit_env_file() -> Path | None:
@@ -93,7 +94,7 @@ def get_implicit_env_file() -> Path:
     """Resolve R87's implicit source for relocation, independently of HERE_ENV_FILE."""
     operation = _operation_paths.get()
     if operation is None:
-        data_dir, preferences = _resolve_data_dir()
+        data_dir, preferences, _ = _resolve_data_dir()
     else:
         data_dir, preferences = operation.data_dir, operation.preferences
     return _implicit_env_file(data_dir, preferences).absolute()

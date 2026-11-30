@@ -181,6 +181,8 @@ def _isolated_environment(root: Path):
         "HERE_DATA_DIR",
         "HERE_ENV_FILE",
         "HERE_SETTINGS_FILE",
+        "LOCALAPPDATA",
+        "XDG_DATA_HOME",
         "OPENAI_API_KEY",
         "TRANSCRIPTIONS_DIR",
     )
@@ -188,6 +190,8 @@ def _isolated_environment(root: Path):
     os.environ["HERE_DATA_DIR"] = str(root / "data")
     os.environ["HERE_ENV_FILE"] = str(root / "absent.env")
     os.environ["HERE_SETTINGS_FILE"] = str(root / "preferences.ini")
+    os.environ["LOCALAPPDATA"] = str(root / "local-app-data")
+    os.environ["XDG_DATA_HOME"] = str(root / "xdg-data")
     os.environ.pop("OPENAI_API_KEY", None)
     os.environ.pop("TRANSCRIPTIONS_DIR", None)
     try:
