@@ -1,10 +1,21 @@
 # Estado de here
 
-Actualizado el 2026-11-27. Leé `CLAUDE.md`, este archivo,
+Actualizado el 2026-11-30. Leé `CLAUDE.md`, este archivo,
 `docs/MASTER_PLAN.md` y el SPEC y PLAN del grupo activo. Los rulings y
 la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 
-## Pausa solicitada — 2026-11-27, 14:43 Montevideo
+## Reanudación — 2026-11-30
+
+El usuario reactivó los hitos desde el checkpoint remoto `32fd6d4`.
+`main` se verificó en `5792a080544688e7d7da59056128748c28f276b7`.
+Los dos chats existentes retoman sus worktrees con GPT-6.2 Sol.
+M4 A integra T1 en `codex/m4-grounded` y recibe la ventana Windows después
+de los dos focos iniciales de M5 B. M5 B comprueba `baf2000` y el RED
+`67e93bb` en serie y continúa la autoridad de audio importado. Preparación
+de fixtures M4 B en `codex/m4-product-fixtures`, `m4-product-fixtures/here`,
+desde `c9cb0d9`, a cargo de `m4_answer_fixtures_sol`.
+
+## Pausa anterior — 2026-11-27, 14:43 Montevideo
 
 M3 quedó cerrado en 0.4.0. `main` termina en `5792a08`, merge documental de
 M4 A. Ambos chats informaron worktrees limpios, leases devueltos y cero
@@ -68,7 +79,7 @@ explícitamente al reanudar.
 | M2 B | `M2_LIFECYCLE` | [Merge #25](https://github.com/srodriguez-lefebre/here/pull/25), 0.3.0 |
 | M3 A | `M3_SEARCH` | [Merge #28](https://github.com/srodriguez-lefebre/here/pull/28), contrato #29 |
 | M3 B | `M3_LIBRARY` | [Merge #30](https://github.com/srodriguez-lefebre/here/pull/30), 0.4.0 |
-| M4 A | `M4_GROUNDED` | Contrato [merge #31](https://github.com/srodriguez-lefebre/here/pull/31), T1 pausado tras RED |
+| M4 A | `M4_GROUNDED` | Contrato [merge #31](https://github.com/srodriguez-lefebre/here/pull/31), T1 en integración |
 | M4 B | `M4_PRODUCT` | Espera contrato y ventana de solapamiento de M4 A |
 | M5 A | `M5_SETTINGS` | Espera cierre M4 |
 | M5 B | `M5_PORTABILITY` | Adelanto permitido de nivel 2, claims esperan M4 B |
