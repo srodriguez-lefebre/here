@@ -64,9 +64,11 @@ CLI T5 11 sobre `764a77f` y Qt T5 10 sobre `f6cbf36`. T4 tiene la
 migración y la ventana Windows. El RED ampliado de T4 registró 31 fallos
 sin errores de preparación sobre `1148eb9`. El candidato `7888994`
 pasó 116 controles de T4 con una omisión. La revisión pidió corregir
-la carrera de cancelación en el límite del commit. El chat M4 B prepara
-la verificación causal y exacta de ese ajuste. T5 adelanta vista y
-proyección CLI en worktrees propios con archivos separados.
+la carrera de cancelación en el límite del commit. Los dos casos RED
+del corte fallaron sobre `c188d5a` y pasaron en el foco de `6e102aa`,
+que dio 118 pases y una omisión. Esa fuente coincide en T4 con `7adffb3`
+del grupo. Falta la suite completa T4. T5 adelanta vista y proyección
+CLI en worktrees propios con archivos separados.
 Los recibos están en `m4-product-20261130` bajo la carpeta de evidencia.
 M5 A prepara solo el ajuste del PLAN. Por ruling 86, el usuario eligió
 mantener `%LOCALAPPDATA%\here\settings.json` fijo al mover la biblioteca.
@@ -236,8 +238,9 @@ suites sensibles. Migraciones, `pyproject.toml` y versiones van en serie.
 | M4 A, fixtures | `codex/m4-grounded-fixture`, `m4-grounded-fixture/here`; `codex/m4-grounded-verifier-fixtures`, `m4-grounded-verifier-fixtures/here` | `dc5e0e3` y `38bdd2e`. El chat transfirió `tests/grounded_fixtures.py` para T1. Transferir el blob final de verificador una sola vez para T3 |
 | M4 B, preparación documental | `codex/m4-product-contract-prep`, `m4-product-contract-prep/here` | `m4_answer_fixtures_sol`, `ad71d08` revisado. Handoff T1/T2 provisional, espera A exacto |
 | M4 B, contrato T3 | `codex/m4-product-contract-t3-prep`, `86e3/here` | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc`, GPT-6.2 Sol. #33 `cdeac7e`, revisión `m4_product_contract_review_sol`, merge `298cc4b` |
-| M4 B, grupo | `codex/m4-product`, `m4-product-group/here` | Mismo chat, base `7701250` sobre `298cc4b`, RED T4 `1148eb9`, candidato `7888994`, ventana Windows |
+| M4 B, grupo | `codex/m4-product`, `m4-product-group/here` | Mismo chat, base `7701250` sobre `298cc4b`, T4 integrado en `7adffb3`, ventana Windows |
 | M4 B, roles RED y GREEN | `codex/m4-product-t4-red`, `m4-product-t4-red/here`; `codex/m4-product-t4-green`, `m4-product-t4-green/here`; `codex/m4-product-t5-red`, `m4-product-t5-red/here` | Chat M4 B, RED T4 `a6d23eb`, RED T5 `c3a8132`, GREEN T4 en curso |
+| M4 B, verificación T4 | `codex/m4-product-t4-validation`, `m4-product-t4-validation/here` | Chat M4 B, `6e102aa`, foco 118/1, suite pendiente |
 | M4 B, preparación GREEN T5 | `codex/m4-product-t5-qt-green`, `m4-product-t5-qt-green/here`; `codex/m4-product-t5-cli-green`, `m4-product-t5-cli-green/here` | `m4_t5_qt_green_sol` en Qt y chat M4 B en CLI, integración espera T4 |
 | M4 B, fixture de equivalencia de caché | `codex/m4-product-cache-fixture`, `m4-product-cache-fixture/here` | `m4_cache_fixture_sol`, `0ce18f0` sobre `9d74e39`, verificación estática |
 | M5 A, preparación del contrato | `codex/m5-settings-contract-prep`, `m5-settings-contract-prep/here` | Chat `01a1af04-e779-7363-be61-c840651b0b18`, GPT-6.2 Sol, `87d9f7d` sobre `298cc4b`, revisión estática |
