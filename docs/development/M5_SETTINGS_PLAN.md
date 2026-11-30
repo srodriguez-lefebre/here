@@ -136,7 +136,7 @@ groups from `tests/test_intelligence_store.py`, `tests/test_ui_intelligence.py`
 and `tests/test_cli.py` in the regression brief. Use the merged M4 B
 baseline for node names and record opt-in evidence separately.
 
-- [ ] Pin the R86–R88 and R91 contracts in the brief. Record the non-secret implicit
+- [ ] Pin the R86–R88, R91, R94 and R95 contracts in the brief. Record the non-secret implicit
   dotenv reference, per-user writer coordination and lock order, managed
   transfer inventory and cooperative drain against the merged source.
   Prepare synthetic root, credential and log canaries and a competing
@@ -186,6 +186,13 @@ baseline for node names and record opt-in evidence separately.
   and no canary credentials in settings. Exercise R42 suppression and
   R51 pending behavior across the moved catalog including M4 B's
   accepted inventory.
+- [ ] RED/GREEN for R94 at the development-to-installed boundary. Move a
+  synthetic development library whose only implicit dotenv source is the
+  repository, then cold start frozen with and without the user `.env`.
+  Verify that frozen selects the user file or reports the implicit
+  credential absent, and reads the repository file only with explicit
+  selection. Keep `HERE_ENV_FILE` and process-variable precedence, and
+  preserve the prior implicit user source in the ordinary R87 move.
 - [x] GREEN for the accepted root change under the real shared owners.
   Verify one generation of SQLite, managed artifacts and required recovery
   evidence before updating `data_dir` by atomic replacement of the same
@@ -211,6 +218,10 @@ baseline for node names and record opt-in evidence separately.
   in C, B and A, including dependents that used uncited R85 context. Keep
   A → B with cleanup in B and A as a single-move control. Keep another
   meeting, external paths and the retained R87 dotenv source as controls.
+  Under R95, verify physical deletion of the original audio and transcript
+  Here recorded in `sessions` across C, B and A when each belongs to the
+  selected meeting. Keep imported and unrelated originals intact. Report
+  a native copy with missing proof as pending and preserve its files.
   Reject source mutation when a marker is the only ownership evidence.
   Simulate an ordinary failure cleaning a registered copy. Check the
   pending result, continued active suppression and prevention of
