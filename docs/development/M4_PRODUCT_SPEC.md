@@ -1,11 +1,12 @@
 # M4 answers persistence, UI and CLI specification
 
 Status: contract preparation on M3 0.4.0 (`7239ba6`, PR #30). Ruling 20 authorizes
-M4. Root confirms the actual A handoff and lands the required contract PR before
-dispatch. Under CLAUDE §11, B may start on the reviewed A branch with its PR open
-and rebase after A merges. Governing design:
-`PRODUCT_DESIGN.md` §3, §5, §6 and §8, a taken decision (ruling 3). Spanish plan and
-acceptance criteria: `../MILESTONE_4_PLAN.md`.
+M4. The A handoff is pinned to the approved head of
+[PR #32](https://github.com/srodriguez-lefebre/here/pull/32).
+T4/T5 await the documentary contract merge and root dispatch. Under CLAUDE §11,
+B may start on the reviewed A branch with its PR open and rebase after A merges.
+`PRODUCT_DESIGN.md` §3, §5, §6 and §8 govern the design under ruling 3.
+`../MILESTONE_4_PLAN.md` sets the Spanish plan and acceptance criteria.
 
 ## Intent
 
@@ -26,7 +27,7 @@ memory, including historical revisions. A missing or unvalidated WAV can leave
 verified segment text available. Seek uses original timing and playback stays
 user-initiated.
 
-**Provisional A handoff.** T1 candidate `429c88b` exposes
+**Reviewed A handoff.** T1 at `429c88b` introduced
 `Retriever.retrieve(request, *, after_ordinal=None, revision_id=None) -> RetrievalResult`
 with `blocks`, `coverage` and `snapshot`. `Coverage` carries segment and meeting counts
 plus `truncated` and `degraded`. The R79 memory `EvidenceSnapshot` carries the query,
@@ -35,9 +36,8 @@ has meeting, revision and segment IDs and the revision content hash.
 `Retriever.revalidate(snapshot)` delegates to `SearchService.revalidate_evidence`
 against active evidence. M3 resolves historical citations independently.
 
-T2 candidate `981fb04` supplied the initial map. The coordinated checkpoint
-`a06ce01` has independent review, a passing focus (68/68) and a recorded
-Windows full run (1,772 passed, 121 skipped, zero failures).
+The T2 checkpoint `a06ce01` has independent review, a passing focus (68/68)
+and a recorded Windows full run (1,772 passed, 121 skipped, zero failures).
 `IntelligenceService.ask(QuestionRequest, cancellation: Event, *, progress=None)`
 and `extract(ExtractionRequest, cancellation: Event, *, progress=None)` both return
 `Answer`. Progress is an optional `Callable[[Coverage], None]`. The local match
@@ -45,13 +45,15 @@ path retrieves once. The summary/extraction path pins the revision across batche
 renumbers evidence IDs across the collected blocks and revalidates the combined
 snapshot. Both methods return the answer alone.
 
-**Provisional T3 map.** The initial map used `46d740be`. The delta in
-`81846b4c085678a7cf18407779b701980536cc04` updates the service and extraction
-observations below. The reported simulated focus passed 115 cases with the
-R19 smoke skipped. The candidate received independent cross-cutting approval,
-and the coordinated handoff records 1,819 passes and 122 skips in the local
-Windows full run and a separate passing R19 smoke. The three-meeting control,
-A PR and final A head remain pending.
+**T3 evidence at the A handoff.** The independently approved PR #32 head
+`c4ce3b227dd16adf701c4a3b9f32bd25fff1a95e` has the same source, tests and
+build inputs as the reviewed and measured `81846b4c085678a7cf18407779b701980536cc04`.
+The local Windows suite recorded 1,819 passes, 122 skips and zero failures.
+The simulated focus passed 115 cases with one R19 skip. A separate R19 run with
+synthetic data passed on `gpt-6-luna`. The additional synthetic control resolved
+two citations from three eligible meetings with one mock POST and preserved
+measured 0 ms and absent timing. Hosted Windows CI, packaging and merge for
+PR #32 remain pending.
 
 - `models.py:117–149` and `verifier.py:21–46,135–203`: `Answer` contains
   `mode`, nullable `model`, `coverage`, `claims`, `extractions`, nullable `message`
@@ -68,7 +70,7 @@ A PR and final A head remain pending.
   describes the object of the task, such as a report that was sent on Friday.
   Persist and replay those nulls through storage, Qt and CLI.
 - `retrieval.py:40–44,82–113`, `service.py:138–170,201–250` and
-  `verifier.py:32–46,127–132`: the candidate verifies against
+  `verifier.py:32–46,127–132`: the service verifies against
   `GroundedRequest.blocks` and the matching `EvidenceSnapshot.blocks` in order.
   Sent IDs are unique request-local `E1`, `E2`, …, including across collection
   batches, and repair reuses the same blocks. The verifier resolves cited sent
@@ -147,8 +149,8 @@ configuration, with null provider and model and explicit versions for local
 answer behavior and shape. Keep credentials out of cache identity and persisted
 metadata.
 
-Project usage in the SDK adapter from the official `response.usage` fields
-`input_tokens`, `output_tokens`, `total_tokens` and
+Under R84, project usage in the SDK adapter from the official `response.usage`
+fields `input_tokens`, `output_tokens`, `total_tokens` and
 `input_tokens_details.cached_tokens`. Pass those nullable counts beside the
 parsed result on the private execution path, leaving the public provider
 protocol and `ProviderResult` schema intact. Persist only counters for the
@@ -160,8 +162,8 @@ Keep token counts as usage and omit price estimates.
 Keep raw wire payloads, SDK responses and headers out of the handoff and storage.
 [OpenAI Responses usage fields](https://developers.openai.com/api/reference/resources/responses/methods/create)
 
-Reconcile this private contract against the final reviewed A head when its PR
-opens. Land the documentary contract PR before B starts.
+The private contract above is defined against PR #32 at the reviewed head
+pinned here. Land the documentary contract PR before B starts.
 
 ### Persistence
 

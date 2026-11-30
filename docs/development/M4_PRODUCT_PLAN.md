@@ -3,8 +3,8 @@
 > **For agentic workers:** read `CLAUDE.md` first. Task-by-task, red/green tests, self
 > review, then independent agent review. Root owns leases, integration and merges.
 > Steps use checkbox syntax. **Status: contract preparation only (ruling 20).**
-> Bind to the reviewed A head with its PR open, land any required contract PR and
-> await root dispatch. Rebase after A merges (CLAUDE §11).
+> The A handoff is pinned to approved PR #32. Land the documentary contract PR
+> and await root dispatch. Rebase after A merges (CLAUDE §11).
 
 **Goal:** Durable, honestly invalidated answers and extractions, and the user-facing
 "Preguntar" view, extraction view and CLI commands over the grounded core.
@@ -36,11 +36,12 @@ dependency.
 - M3 0.4.0 (`7239ba6`, PR #30) supplies R42/R50 suppression, the R51 deletion
   lifecycle and R52 composition, the Qt deletion ACK, and passive `Citation`
   navigation. Use the same injected memory service, roots and jobs.
-- The SPEC maps T1 `429c88b`, T2 `981fb04` / `a06ce01` and the provisional T3
-  delta from `46d740be` to `81846b4`. At A PR opening, compare the specified
-  private preparation and result contract to the exact reviewed head. Keep the
-  public API and grounding. Land the documentary contract PR and wait for
-  root's §11 dispatch before freezing or implementing T4/T5.
+- Use the private preparation and result contract in the SPEC, pinned to
+  approved A PR #32 head `c4ce3b227dd16adf701c4a3b9f32bd25fff1a95e`.
+  Its source, tests and build inputs match the measured `81846b4` tree.
+  Hosted CI, packaging and merge for A are pending. Keep the public API
+  and grounding. Land the documentary contract PR and wait for root's §11
+  dispatch before freezing or implementing T4/T5.
 - Carry `tests/fixtures/answer_dependency_cases.py` from `0ce18f0`, which extends
   `9d74e39` with `IDENTICAL_CONTENT_DISPLACEMENT` for R83. Resolve the other
   passage keys and canaries with `tests/grounded_fixtures.py`. Control
@@ -100,10 +101,10 @@ R83 lookup and for miss execution. Enforce exact block identity, hash, ordering
 and coverage equivalence in the key or before serving a hit. Keep the distinct
 durable revision inventory for purge and invalidation. Save the checked
 `Answer` and inventory together after writer-side revalidation and cancellation
-arbitration. Persist only the nullable usage counters from the response that
-produced the verified result. R82 confines `insufficient_evidence` to the
-current query. The existing `Answer` reaches the caller without a durable write
-or cache entry.
+arbitration. Under R84 (recorded in `7da51dd` and carried into PR #32), persist
+only the nullable usage counters from the response that produced the verified
+result. R82 confines `insufficient_evidence` to the current query. The existing
+`Answer` reaches the caller without a durable write or cache entry.
 
 - [ ] Write failing migration tests: three tables, FKs, answer-to-claim/citation
   cascades, integrity checks and future-schema rejection.
