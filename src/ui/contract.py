@@ -28,7 +28,14 @@ from here.application import (
 )
 from here.application.composition import RootAdmission
 from here.application.diagnostics import AudioDiagnosticsService
+from here.application.migration import (
+    MigrateDataRoot,
+    MigrationProgress,
+    MigrationResult,
+    delete_relocated_meeting,
+)
 from here.application.recovery import RecoveryService
+from here.config.preferences import PreferencesService
 from here.config.settings import require_provider_key, settings_operation
 from here.intelligence.models import Coverage, ExtractionRequest, QuestionRequest
 from here.intelligence.store import ProductCancellation, ProductIntelligence, ProductResult
@@ -36,6 +43,7 @@ from here.memory.database import LibraryError, open_library
 from here.memory.models import (
     Citation,
     CitationTarget,
+    DeletionResult,
     MeetingDetail,
     MeetingPage,
     MeetingPatch,
@@ -276,6 +284,36 @@ class ApplicationUiAdapter:
     def list_meetings(self, query: MeetingQuery) -> MeetingPage:
         with self._root_work():
             return self._query_backend().list_meetings(query)
+
+    def _managed_memory(self) -> MemoryService:
+        memory = self._memory_backend()
+        if not isinstance(memory, MemoryService):
+            raise LibraryError("La biblioteca aún no está disponible. Reintentá más tarde.")
+        return memory
+
+    def relocation_deletion_state(self) -> tuple[dict[str, int], tuple[str, ...]]:
+        with self._root_work():
+            preferences = PreferencesService().load()
+            moves = preferences.retained_moves
+            if not moves or moves[-1].destination.path != self._managed_memory().data_dir:
+                return {}, ()
+            counts: dict[str, int] = {}
+            for move in moves:
+                for meeting_id in move.meeting_fingerprints:
+                    counts[meeting_id] = counts.get(meeting_id, 0) + 1
+            return counts, preferences.pending_relocated_deletions
+
+    def delete_selected_meeting(self, meeting_id: str) -> DeletionResult:
+        return delete_relocated_meeting(self._managed_memory(), meeting_id)
+
+    def relocate_library(
+        self,
+        destination: Path,
+        progress: Callable[[MigrationProgress], None],
+        cancellation: Event,
+    ) -> MigrationResult:
+        operation = MigrateDataRoot(self._managed_memory(), admission=RootAdmission().relocation)
+        return operation.run(destination, progress=progress, cancellation=cancellation)
 
     def search(self, query: SearchQuery) -> SearchPage | MeetingPage:
         with self._root_work():

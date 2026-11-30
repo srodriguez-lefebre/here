@@ -17,7 +17,7 @@ from here.ui.first_run import FirstRunDialog
 from here.ui.main_window import MainWindow
 from here.ui.overlay import LiveLogoOverlay
 from here.ui.preferences import VisualPreferences
-from here.ui.settings import SettingsDialog
+from here.ui.settings import LibrarySettingsActions, SettingsDialog
 from PySide6.QtCore import QSettings, QTimer, Slot
 from PySide6.QtWidgets import QApplication, QMessageBox
 
@@ -111,6 +111,16 @@ class HereDesktop:
     def _show_settings(self, data_dir: Path) -> None:
         if self._exit_intent or self._settings_dialog is not None:
             return
+        library_actions = None
+        if isinstance(self.controller, ApplicationUiAdapter):
+            library_actions = LibrarySettingsActions(
+                prepare_move=self._prepare_library_move,
+                move=self.controller.relocate_library,
+                list_meetings=self.controller.list_meetings,
+                deletion_state=self.controller.relocation_deletion_state,
+                delete=self.controller.delete_selected_meeting,
+                restart=self.request_exit,
+            )
         dialog = SettingsDialog(
             data_dir,
             self.jobs,
@@ -118,10 +128,24 @@ class HereDesktop:
                 source.device_name for source in self.controller.snapshot.opened_sources
             ),
             parent=self.main_window,
+            library_actions=library_actions,
         )
         dialog.finished.connect(self._settings_closed)
         self._settings_dialog = dialog
         dialog.open()
+
+    def _prepare_library_move(self) -> bool:
+        snapshot = self.controller.snapshot
+        if (
+            self._exit_intent
+            or self.jobs.busy
+            or snapshot.has_active_work
+            or not snapshot.worker_complete
+        ):
+            return False
+        self.main_window.library.close_detail()
+        self.main_window.shutdown_intelligence()
+        return True
 
     @Slot()
     def _settings_closed(self) -> None:
