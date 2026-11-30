@@ -2,10 +2,9 @@
 
 > **For agentic workers:** read `CLAUDE.md` first. Task-by-task, red/green tests, self
 > review, then independent agent review. Root owns dispatch, file leases, integration
-> and merges under rulings 20/35/64. Steps use checkbox syntax. **Status: preparation
-> ready for the contract PR, no implementation started.** M2 B is merged.
-> Core work starts after the contract PR merges and root dispatches the B5
-> handoff. Claims and answers wait for M4 B.
+> and merges under rulings 20/35/64. Steps use checkbox syntax. **Status as of
+> 2026-11-30:** the permitted core and adapters are integrated at `750e7bb`.
+> The claims and answers handoff is provisional pending M4 B merge and dispatch.
 
 **Goal:** Export selected meetings to a validated `.here.zip` and import such packages
 into any library root without losing identity, timing, citations or audio integrity,
@@ -25,8 +24,10 @@ contract-document merge `73d3cb384bd422de6899d8c7b761f3f3159ea3f1`.
 M2 B merged in PR #25 at `b4b3d1beb9b05e33ae03ab8381e805aa6a23ffc8` from
 head `55d68e2c333ccea5d1b3cd6672f66ece8908f536`. Windows CI 43461764790 and
 package 43461764783 passed for that head. The dispatch brief supplies the B5
-handoff. M4 B claims, M3 library/CLI/citation resolver and M5 A settings
-retain their dependencies. CLAUDE §11 and ruling 35 allow the independent core.
+handoff. The core now includes the M3 library, CLI and citation contracts
+from M3 B merge `7239ba64`. Claims depend on M4 B. Settings-root integration
+depends on M5 A.
+CLAUDE §11 and ruling 35 allow the independent core.
 
 Before root dispatches a source front, its brief must record the actual M2 B merge
 SHA, accepted SPEC/PLAN and document-PR head, B5 signatures/ownership and evidence,
@@ -42,7 +43,7 @@ implementation check. The static comparison uses reviewed M2 B source `ec57204`.
 | Portion | Allowed dependency boundary | Evidence still required |
 |---|---|---|
 | Archive/meeting core | After M2 B MERGE, accepted contract PR and root handoff/GO | Hostile ZIP checks, snapshot/version refusal, identity/hash round-trip and M2 crash reconciliation |
-| Claims and answers | M4 B actual accepted data/verification/publication contract | Included and omitted answers, claims and verified citations; no empty substitute |
+| Claims and answers | M4 B actual accepted data/verification/publication contract | Complete R85 dependency closure, ID-only omission, verified citations and durable import |
 | Search and seek after import | Actual M3 search and library/citation resolver handoff | Imported revisions searchable and exact linked audio seekable |
 | Qt/CLI and Markdown detail adapters | Actual M3 library, worker and meetings-command ownership | Existing UI/CLI progress, cancel, reports and exit-code tests |
 | Settings/root integration | M5 A actual root/settings handoff where used | Same configured MemoryService/root and safe root-change integration |
@@ -124,6 +125,43 @@ or changes the full-suite, privacy, p95/heartbeat or milestone acceptance gates.
   UI and CLI seams. M5 A owns settings/root changes. All shared-file edits require
   root's lease after their actual handoffs.
 
+## Claims and answers handoff
+
+This delta extends the coordination map at
+`c643b1e:docs/development/M5_B_POST_M3_PREP.md`. On `750e7bb`, export writes
+empty `answer_ids` and `omitted`, and import rejects inventories with answers.
+Compare PR #34's reviewed reference `d852d967c1ea18a9f901751b55329181a2691b29`
+with the accepted merge before root assigns source leases or claims evidence.
+
+- **Export projection.** M4 B confirms store and DTO semantics. M5 B maps them
+  to the existing format-1 manifest and answer path under its lease. Agree on
+  an allowlist and how to redact or exclude scope and metadata that can expose
+  outside IDs or text. Settle which R84 usage and cost fields are portable.
+  R84 measures only the accepted provider attempt, including a repair if it
+  produced the accepted result. Preserve reported zero and null for missing
+  values. Cost is nullable and requires a provider-reported actual amount.
+- **Verification and collisions.** M3 owns exact citation identity, Unicode
+  offsets and timing under R42/R50. M4 B and M5 B agree on historical
+  verification, staged and local dependency checks, identity and collision
+  equivalence for answer and claim IDs, and idempotent reimport. M4 B marks a
+  completed answer historical on activation of another revision of an inventory
+  source. Agree on initial imported history state and local R83 eligibility.
+- **Publication and recovery.** M4 B owns the three tables, commit guard and
+  R51 purge. M5 B owns placement in the existing import flow. Agree on the
+  commit and replay boundary after all dependencies are durable (inserted or
+  unchanged), including partial meeting publication, cancellation, crash,
+  retry and catalog loss. Any local evidence added for answer recovery needs
+  a suppression-safe lifecycle and purge contract.
+- **Root composition.** M5 A owns the configured root, quiescence and verified
+  migration. Compose `MemoryService`, `AnswerStore` and `PortabilityService`
+  on that root. R86 keeps preferences in `%LOCALAPPDATA%\here\settings.json`.
+  R87 preserves the prior dotenv source with explicit `HERE_ENV_FILE`
+  precedence. Both settings and credentials stay outside the ZIP.
+
+Root coordinates the shared-file leases and the future evidence. Verify R68
+symmetrically with answer JSON included in the 32 MiB budget, plus the existing
+8 MiB manifest, 10,000 entries, 20 GiB and 100:1 limits.
+
 ## Review focus
 
 - Entry-name normalization: NFC, case folding, trailing dots and spaces, ADS colon,
@@ -146,7 +184,8 @@ or changes the full-suite, privacy, p95/heartbeat or milestone acceptance gates.
   continued rebuild of ordinary M2 receipts and resistance to retry spoofing.
 - Preflight conflicts across the whole batch, no-audio reimport equivalence,
   complete histories on recovery and deletion, and retained unknown stage content.
-- Answers whose citations cross the package boundary.
+- Answers with cited or uncited dependencies outside the package, ID-only omission,
+  and complete source membership and citation validation before publication.
 
 ### Task 1: Export
 
@@ -175,8 +214,8 @@ locally validated managed audio references.
   completion (temporary name during write); cancellation removes the temporary file;
   no database, WAL, backup, `.env`, log or settings canary inside the archive.
 - [ ] Write failing tests: free-space refusal with audio; `Conflict` when a meeting's
-  `row_version` changes between snapshot and publish; answers crossing the boundary
-  are omitted and listed.
+  `row_version` changes between snapshot and publish; an answer with any R85 source
+  outside the package is omitted and listed by ID only.
 - [ ] Implement `Manifest`, snapshot read, streamed audio copy, temp + rename.
 - [ ] Write failing Qt and CLI tests: Export selected with audio checkbox on a worker
   with progress and cancel; `here meetings export` exit codes and `--no-audio`.
