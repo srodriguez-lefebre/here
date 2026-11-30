@@ -1,10 +1,14 @@
 # Hito 4 — Inteligencia sobre la memoria
 
-Estado: plan preparado el 2026-11-05. **No está en ejecución (ruling 15).** Arranca
-solo con una instrucción explícita del usuario, después de que M3 esté cerrado. El
-diseño detallado está en [`development/PRODUCT_DESIGN.md`](development/PRODUCT_DESIGN.md),
-secciones 3, 6, 8 y 9, que es decisión tomada (ruling 3). Este plan no lo repite: fija
-alcance, orden, criterios verificables y lo que queda fuera.
+M4 cerró en 0.5.0 el 2026-11-30. El PR #32 entregó el núcleo M4 A y
+el PR #34 integró M4 B en `ad110cc`. La suite local acredita nivel 1.
+Los focos sintéticos, CI y el paquete Windows acreditan nivel 2.
+El smoke real R19 en `688a49c` acredita nivel 3 solo para Responses con
+texto sintético y evidencia literal verificada. La instalación en
+Windows limpio corresponde a M5 C y la prueba de dos horas permanece
+omitida por ruling 5. [Auditoría de aceptación](development/ACCEPTANCE.md#cierre-de-m4--050--2026-11-30)
+El diseño acordado se detalla en las secciones 3, 6, 8 y 9 de
+[`PRODUCT_DESIGN.md`](development/PRODUCT_DESIGN.md) (ruling 3).
 
 ## Propósito
 
@@ -17,14 +21,14 @@ sistema lo dice en vez de inventar.
 
 ## Qué dejan M2 y M3 y qué falta
 
-Lo que M2 y M3 entregan y M4 consume tal cual (si `MILESTONE_3_PLAN.md` todavía no
-existe, se asume exactamente lo que describe `PRODUCT_DESIGN.md` §5):
+Lo que M4 consume del catálogo de M2 y la navegación de M3 0.4.0:
 
 - Catálogo SQLite con `meetings`, `transcript_revisions` inmutables con `content_hash`,
   `segments` con tiempos nulos permitidos y `speaker_key` por solicitud, e índice FTS5
   sobre revisiones activas completas.
-- `MemoryService.search(SearchQuery) -> SearchPage` con ranking BM25, filtros antes del
-  límite y snippets como texto seguro.
+- `SearchService.search(SearchQuery) -> SearchPage | MeetingPage` con ranking BM25
+  en búsquedas no vacías, filtros antes del límite y snippets como texto seguro.
+  Una búsqueda vacía delega al listado con el mismo alcance.
 - `Citation` (`meeting_id`, `revision_id`, `segment_id`, extracto opcional con offsets) y
   `MemoryService.resolve_citation(Citation) -> CitationTarget` con estado
   `current/historical/missing`, usado por lista, búsqueda y detalle.
@@ -33,7 +37,7 @@ existe, se asume exactamente lo que describe `PRODUCT_DESIGN.md` §5):
 - Cliente OpenAI ya construido en `src/transcription/client.py` (`build_client`,
   `require_provider_key`) y un modelo de texto en uso, `CLEANUP_MODEL`.
 
-Lo que falta y M4 construye:
+M4 abarca estas capacidades.
 
 - Un servicio de inteligencia con dos modos explícitos: evidencia local sin red y
   proveedor con salida estructurada.
@@ -87,17 +91,16 @@ Valen las cinco tareas de `PRODUCT_DESIGN.md` §6.
 
 | Grupo | Tareas del diseño | Documentos | Estado |
 |---|---|---|---|
-| A. Núcleo con evidencia | 1 modelos, citas y recuperación con presupuestos · 2 extracción local y abstención · 3 adaptador OpenAI, esquema y verificador | `M4_GROUNDED_SPEC.md`, `M4_GROUNDED_PLAN.md` | plan escrito, sin ejecutar |
-| B. Persistencia, UI y CLI | 4 persistencia, invalidación y borrado concurrente · 5 UI, CLI y navegación a evidencia | `M4_PRODUCT_SPEC.md`, `M4_PRODUCT_PLAN.md` | plan escrito, sin ejecutar |
+| A. Núcleo con evidencia | 1 modelos, citas y recuperación con presupuestos · 2 extracción local y abstención · 3 adaptador OpenAI, esquema y verificador | `M4_GROUNDED_SPEC.md`, `M4_GROUNDED_PLAN.md` | mergeado en PR #32 (`a626190`) |
+| B. Persistencia, UI y CLI | 4 persistencia, invalidación y borrado concurrente · 5 UI, CLI y navegación a evidencia | `M4_PRODUCT_SPEC.md`, `M4_PRODUCT_PLAN.md` | mergeado en PR #34 (`ad110cc`), 0.5.0 |
 
 Orden obligatorio: A antes que B. B persiste y muestra lo que A produce; no se
 construye UI de citas sobre un verificador que todavía no rechaza citas inválidas.
 
 ## Decisiones acordadas
 
-- Modelo: `INTELLIGENCE_MODEL` se decide al implementar M4 y se registra como ruling
-  con modelo y fecha (ruling 7). `CLEANUP_MODEL` (`gpt-4.1-mini`) es el único modelo
-  de texto en uso hoy y nada obliga a reutilizarlo.
+- El ruling 80 del 2026-11-30 fija `gpt-6-luna` como valor por defecto de
+  `INTELLIGENCE_MODEL`. El smoke con proveedor real pasó con texto sintético.
 - Modo por defecto: local. El modo proveedor requiere credencial disponible y elección
   explícita; sin credencial, navegación y modo local siguen funcionando.
 - Presupuestos por defecto: 6 segmentos por reunión y 24 en total por consulta,
@@ -173,6 +176,61 @@ El hito se considera terminado cuando se cumplen conjuntamente:
     `HERE_PROVIDER_SMOKE_KEY` y documentada en `ACCEPTANCE.md` con modelo, fecha y
     uso informado, sin guardar la clave; `README.md`,
     `ARCHITECTURE.md`, este plan y `WHATS_NEW.md` reflejan lo implementado.
+
+### Estado de los criterios del grupo A al 2026-11-30
+
+La fuente `81846b4c085678a7cf18407779b701980536cc04` recibió revisión
+independiente y alcanzó nivel 1 con la suite local de Windows. Pasaron
+1.819 casos, con 122 omisiones y cero fallos o errores. El foco de nivel 2
+tuvo 115 pases y una omisión del smoke R19. Por separado, el smoke R19
+alcanzó nivel 3 para texto sintético con `gpt-6-luna`. El proveedor informó
+542 tokens de entrada y 60 de salida.
+[Corridas y fuentes exactas](development/ACCEPTANCE.md#checkpoint-local-de-m4-a--2026-11-30)
+
+El control suplementario de nivel 2
+`t3-three-meeting-provider-acceptance-retry` registró un pase sobre la misma fuente.
+Su JUnit registra tres reuniones elegibles, dos distintas con citas
+resueltas y un POST simulado. Comprueba tiempo medido de cero y tiempo
+ausente. La primera corrida tuvo un problema de recolección del harness
+externo. La repetición corrigió la ruta del runner sobre la misma fuente.
+
+| Criterio | Evidencia local y trabajo pendiente |
+|---|---|
+| 1 | El caso local consulta tres reuniones y cita dos. El control suplementario reproduce el caso en modo proveedor con transporte simulado. |
+| 2 | El caso local resuelve citas y comprueba título, fecha y tiempo medido o ausente. El control suplementario resuelve dos citas del proveedor y comprueba ambos casos de tiempo. El foco cubre revalidación antes de enviar, al reparar y antes de publicar. La navegación pública corresponde a B. |
+| 3 | Los casos local y proveedor comprueban abstención sin claims cuando falta evidencia. En modo proveedor, el transporte simulado queda sin llamadas. |
+| 4 | Las pruebas de recuperación cubren el corpus de 50 reuniones y 2.000 coincidencias, los límites y la cobertura de los bloques seleccionados. El caso simulado del proveedor comprueba cobertura e IDs enviados con dos bloques. La presentación pública de cobertura corresponde a B. |
+| 5 | Las pruebas de modelos cubren el rechazo del alcance vacío o ambiguo y la selección explícita de toda la biblioteca. El mensaje público corresponde a B. |
+| 6 | El verificador y el esquema rechazan IDs ajenos, citas vacías o sin coincidencia, timestamps suministrados por el modelo y campos sobredimensionados. El transporte simulado comprueba una sola reparación y el fallo tipado tras un segundo rechazo. La presentación del fallo y de la opción local corresponde a B. |
+| 7 | La prueba sintética de inyección comprueba que el texto del transcript conserva su papel de dato y que las instrucciones, el esquema y el transporte permanecen bajo control de la aplicación. |
+| 8 | La extracción local cubre negación, hipótesis y dueño ausente. Conserva el plazo literal de la acción y deja nula una fecha que describe el objeto de la tarea. |
+| 9 | Las pruebas del verificador conservan la acción literal y los valores respaldados en su cláusula, dejan nulos los valores que solo aparecen fuera de ella y rechazan los valores ausentes de la evidencia citada. |
+| 12 | Los casos locales y de proveedor simulado comprueban cancelación sin resultado tardío. El foco comprueba la cancelación antes de enviar y después de recibir la respuesta. El estado visible corresponde a B. |
+
+Siguen pendientes CI y empaquetado de Windows sobre el head exacto del PR,
+y el merge de A. La persistencia, la invalidación y el borrado de respuestas,
+la navegación pública y el acceso desde GUI y CLI corresponden al grupo B.
+
+### Estado de los criterios del grupo B al 2026-11-30
+
+El candidato integrado `e15b144b061ad2fa56c910fe229ac3fd1ef06daf`
+recibió revisión independiente. La suite local de Windows dio 1.886
+pases, 122 omisiones, cero fallos y cero errores (nivel 1). El foco
+ampliado dio 259 pases y una omisión, y el transversal dio 13 pases
+sin omisiones (nivel 2).
+[Corridas y recibos](development/ACCEPTANCE.md#checkpoint-de-m4-b-t5--2026-11-30)
+
+| Criterio | Evidencia local y trabajo pendiente |
+|---|---|
+| 10 | Los casos sintéticos comprueban persistencia atómica y purga de respuestas, claims y citas dependientes, incluso con fuentes sin cita. Cubren rollback, replay y preservación de reuniones que solo figuraban en el alcance. |
+| 11 | El ACK de borrado invalida consultas y presentación en Qt. El foco transversal comprueba que una fuente borrada, incluso sin cita visible, invalida el resultado antes de presentarlo. |
+| 12 | El foco comprueba cancelación aceptada sin publicación, también durante la espera de una guarda R50 de caché, y rollback si gana antes del corte del commit. Si el escritor ya ganó el corte, Qt conserva el resultado durable o el error de almacenamiento. |
+| 13 | Las pruebas comprueban el estado histórico al activar otra revisión y el badge con regeneración explícita. El foco transversal comprueba la actualización si el catálogo cambia durante un resultado pendiente. |
+| 14 | Los controles de caché comprueban configuración, identidades ordenadas de los bloques y cobertura. Incluyen hashes iguales con IDs diferentes y un acierto para evidencia realmente equivalente. |
+| 15 | El caso con transporte simulado comprueba los canarios de credencial, instrucciones y error de proveedor en registros y artefactos locales, incluida la base de datos. |
+| 16 | El foco Qt cubre alcance explícito, cobertura, progreso y cancelación, etiqueta de síntesis, citas con y sin tiempo y navegación al detalle. |
+| 17 | El foco CLI cubre la proyección común, los modos y códigos de salida, y el 5 por credencial ausente antes de un hit o una abstención. Qt y JSON conservan los valores opcionales y los tiempos medidos, incluido cero. |
+| 18 | Nivel 1 local en `e15b144` y foco de nivel 2 en `0709cbe`. CI Windows `46476864478` y paquete `46476864901` aprobados en `d852d96` (nivel 2). Smoke real R19 de nivel 3 en `688a49c`. El PR #34 cerró M4 en 0.5.0. |
 
 ## Lo que queda pendiente de decidir
 

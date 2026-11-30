@@ -1,61 +1,87 @@
 # Estado de here
 
-Actualizado el 2026-11-27. Leé `CLAUDE.md` completo, este archivo,
-`docs/MASTER_PLAN.md`, y el SPEC y PLAN del grupo activo. Los rulings y
-el historial de entrega están en [DELIVERY.md](docs/development/DELIVERY.md).
+Actualizado el 2026-11-30. Para retomar, leé CLAUDE.md, este archivo,
+docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
+corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
+y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
-## M3 B en revisión de entrega
+## M4 cerrado en 0.5.0
 
-`main` sigue en 0.3.0. El [PR #30](https://github.com/srodriguez-lefebre/here/pull/30)
-contiene el candidato 0.4.0. La revisión independiente y los dos workflows
-Windows deben corresponder al head exacto antes del merge protegido.
-Copilot se omite por ruling 64. La prueba de dos horas sigue **omitida por ruling 5**.
+El PR de M4 B entró a main a las 15:00:40 de Montevideo como
+ad110ccf8424bce9fceca25b518ab3388c738999. El segundo padre y la fuente
+del paquete corresponden al head revisado d852d967c1ea18a9f901751b55329181a2691b29.
+Copilot se omitió por ruling 64. [PR #34](https://github.com/srodriguez-lefebre/here/pull/34)
 
-- **Nivel 2.** El candidato integrado `063d974` pasó 1.801 casos y omitió
-  24 en `m3-b-r76-full-063d974`. La búsqueda pública dio 395,381 ms p95
-  en 5+40. El heartbeat dio 13,2683 ms máximo en ocho consultas completas.
-  [El paquete integrado](https://github.com/srodriguez-lefebre/here/actions/runs/46036939106)
-  verificó 776 entradas, QtMultimedia, 110 controles nativos y seis smokes congelados.
-- **Nivel 3.** El ensayo real `m3-b-seek-912f63f-20261127` midió las cuatro
-  marcas a 1× con cota máxima de 36,245 ms. El alcance de la medición y la
-  equivalencia de nivel 2 al paquete integrado figuran en
-  [ACCEPTANCE.md](docs/development/ACCEPTANCE.md) y ruling 78.
-- **Siguiente.** Confirmar revisión independiente y Windows CI/paquete sobre
-  el head 0.4.0, verificar archivo de hashes y procedencia, ejecutar el
-  merge de §7 y registrar la entrega. Antes de abrir ejecución M4 A, hacer
-  el PR del contrato M4 enlazado al merge real de M3.
+- **Nivel 1.** Revisión independiente del grupo sobre d852d96. La suite local
+  integrada sobre e15b144 pasó 1.886 casos y omitió 122.
+- **Nivel 2.** Windows CI sobre d852d96 pasó 1.902 casos, omitió 106 y
+  construyó el wheel y el sdist 0.5.0. El paquete sobre el mismo head pasó
+  la batería de distribución, Qt Multimedia, SQLite v2 e instalación
+  automatizada con datos sintéticos. [CI](https://github.com/srodriguez-lefebre/here/actions/runs/46476864478) ·
+  [Artefacto Windows 0.5.0](https://github.com/srodriguez-lefebre/here/actions/runs/46476864901/artifacts/15405767152)
+- **Nivel 3.** El smoke opt-in R19 sobre 688a49c usó texto sintético con
+  gpt-6-luna. El proveedor informó 542 tokens de entrada y 60 de salida.
+  La instalación en Windows limpio y el upgrade de M5 siguen pendientes.
+- La prueba de dos horas queda **omitida por ruling 5**.
+
+## M5 en curso
+
+El siguiente frente es M5 A. Su implementación empieza cuando el ajuste
+documental entra a main. Las preferencias usan el settings.json fijo por
+usuario (R86) y el traslado conserva la fuente dotenv efectiva anterior
+(R87). El borrado confirmado desde Ajustes alcanza la raíz activa y el
+origen retenido cuya pertenencia se pruebe (R88).
+
+M5 B conserva el trabajo adelantado hasta 750e7bb. Los ensayos sintéticos
+de reproducción mixta, interoperabilidad y adaptadores CLI, Qt y Markdown
+alcanzaron nivel 2 en ese head. Tras el contrato documental, el adaptador
+de claims puede avanzar en los archivos independientes. El cierre de
+portabilidad espera la composición de raíz de M5 A. Las respuestas visibles
+con todas sus fuentes incluidas pueden exportar la pregunta original (R89).
+La respuesta importada queda consultable y fuera de la caché de consultas.
+
+M5 C espera los grupos previos. El 0.2.0 original de GitHub Actions
+está disponible para la prueba N→N+1. El ejecutable conservado coincide
+con el SHA-256 de su artefacto. La máquina limpia se solicita cuando el
+candidato exacto requiera la corrida de nivel 3.
+[Artefacto original 0.2.0](https://github.com/srodriguez-lefebre/here/actions/runs/37153737648/artifacts/11284653479)
 
 ## Orden de grupos
 
-| Grupo | SPEC y PLAN en `docs/development/` | Estado |
+| Grupo | SPEC y PLAN en docs/development | Estado |
 | --- | --- | --- |
-| M2 A | `M2_CATALOG` | [Merge #21](https://github.com/srodriguez-lefebre/here/pull/21) |
-| M2 B | `M2_LIFECYCLE` | [Merge #25](https://github.com/srodriguez-lefebre/here/pull/25), 0.3.0 |
-| M3 A | `M3_SEARCH` | [Merge #28](https://github.com/srodriguez-lefebre/here/pull/28); contrato M3 B en #29 |
-| M3 B | `M3_LIBRARY` | [PR #30](https://github.com/srodriguez-lefebre/here/pull/30), candidato 0.4.0 |
-| M4 A | `M4_GROUNDED` | Contrato preparado y revisado; espera cierre M3 |
-| M4 B | `M4_PRODUCT` | Espera contrato y ventana de solapamiento de M4 A |
-| M5 A | `M5_SETTINGS` | Espera cierre M4 |
-| M5 B | `M5_PORTABILITY` | Adelanto permitido verificado a nivel 2, claims esperan M4 B |
-| M5 C | `M5_RELEASE` | Espera entregas previas y, en nivel 3, máquina Windows limpia |
+| M2 A | M2_CATALOG | [Merge #21](https://github.com/srodriguez-lefebre/here/pull/21) |
+| M2 B | M2_LIFECYCLE | [Merge #25](https://github.com/srodriguez-lefebre/here/pull/25), 0.3.0 |
+| M3 A | M3_SEARCH | [Merge #28](https://github.com/srodriguez-lefebre/here/pull/28), contrato #29 |
+| M3 B | M3_LIBRARY | [Merge #30](https://github.com/srodriguez-lefebre/here/pull/30), 0.4.0 |
+| M4 A | M4_GROUNDED | [Merge #32](https://github.com/srodriguez-lefebre/here/pull/32), a626190 |
+| M4 B | M4_PRODUCT | [Merge #34](https://github.com/srodriguez-lefebre/here/pull/34), ad110cc, 0.5.0 |
+| M5 A | M5_SETTINGS | Contrato post-M4 en codex/m5-settings-contract y luego T1 RED |
+| M5 B | M5_PORTABILITY | Core y adaptadores en 750e7bb. Claims esperan ajuste documental |
+| M5 C | M5_RELEASE | Espera A/B y la fase de lanzamiento 1.0.0 |
 
 ## Ramas, chats y reanudación
 
-Todos los worktrees están bajo `C:/Users/savar/.codex/worktrees/`. El
-orquestador conserva las integraciones, los contratos compartidos, los merges
-y la ventana exclusiva de suites sensibles. Migraciones, `pyproject.toml` y
-versiones están en serie.
+Los worktrees de la tabla se ubican bajo C:/Users/savar/.codex/worktrees.
+Los chats activos para M5 usan GPT-6.2 Sol. El orquestador controla
+responsabilidades por archivo, la ventana de pruebas de Windows, los
+contratos compartidos, las migraciones, pyproject y versiones en serie.
 
 | Frente | Rama y worktree | Responsable y checkpoint |
 | --- | --- | --- |
-| M3 A | `codex/m3-a-r75-integration`, `m3-a-r75-integration/here` | Chat `01a1af04-e779-7363-be61-c840651b0b18` y orquestador. Merge `a1a8362` |
-| M3 B | `codex/m3-library` → remoto `codex/m3-library-product`, `m3-library-group/here` | Orquestador. 34 commits preservados sobre `8d0b03d`; revisión independiente por `m5_portability_package_io_review_sol` |
-| M3 B, docs/evidencia | `codex/m3-b-closeout-docs`, `m3-b-closeout-docs/here` | `m3_nov27_evidence_sol`, `fd3a4f5` |
-| M4 A, contrato | `codex/m4-grounded-candidate-handoff`, `m4-grounded-candidate-handoff/here` | `m3_b_native_handoff_docs_sol`, `f10c3ec`, revisión estática independiente |
-| M4 A, fixtures | `codex/m4-grounded-fixture`, `m4-grounded-fixture/here`; `codex/m4-grounded-verifier-fixtures`, `m4-grounded-verifier-fixtures/here` | `dc5e0e3` y `0c35b6b`. Reutilizar también `tests/grounded_fixtures.py` del worktree `m2-preparation/here` |
-| M5 B | `codex/m5-portability-adapter-integration`, `m5-portability-adapter-integration/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, checkpoint `5f6324f`, GPT-6.2 Sol |
+| M4 B, cerrado | codex/m4-product, m4-product-group/here | Orquestador y chat 01a22d1d-191a-7481-b7c4-f6ecc89a4ccc. Head d852d96, merge ad110cc |
+| M4, evidencia del cierre | codex/m4-product-merge-ledger, m4-product-merge-ledger/here | m4_grounded_checkpoint_docs_sol, 132c41e. Integra rulings 88 y 89 |
+| M5, contrato documental | codex/m5-settings-contract, m5-settings-contract/here | Orquestador, base M4 ad110cc. Revisión independiente y gates exactos por pasar |
+| M5 A, preparación | codex/m5-settings-contract-prep, m5-settings-contract-prep/here | Chat 01a1af04-e779-7363-be61-c840651b0b18, cb1eae3. Revisión de m4_product_contract_review_sol |
+| M5 A, fixtures | codex/m5-settings-fixtures, m5-settings-fixtures/here | m4_cache_fixture_sol, 62a3742. Transferir al autor RED una vez mergeado el contrato |
+| M5 B, core y adaptadores | codex/m5-b-post-m3-integration, m5-b-post-m3-integration/here | Chat 01a1af04-b158-75a2-8933-98783880f3e8, 750e7bb. Conservar trabajo y retomar sobre el siguiente head documentado |
+| M5 B, contrato de claims | codex/m5-portability-claims-contract-prep, m5-portability-claims-contract-prep/here | Mismo chat, candidato 9f842f4, revisión independiente m5_portability_claim_contract_review_sol |
+| M5 B, fixture de claims | codex/m5-claims-fixtures, m5-claims-fixtures/here | m4_a_architecture_docs_sol, e2f1058. Transferir con el fixture M4 al autor RED |
+| M5 C | Por asignar | Orquestador. Primero cerrar A y B |
 
-Evidencia local de M3 en
-`C:/Users/savar/.codex/evidence/here/m3-native-windows-distribution-20261127/`
-y `C:/Users/savar/.codex/evidence/here/m3-b-seek-063d974-20261127/`.
-El baseline 0.2.0 real para el upgrade M5 sigue guardado y verificado.
+Al reanudar, verificar el merge y la evidencia exacta del ajuste documental
+de M5. Asignar worktrees de RED, GREEN, review independiente y docs según
+cada PLAN. Evitar escritores simultáneos en CLI, servicio/repositorio
+de memoria, contrato Qt y biblioteca Qt, que cruzan A y B. La evidencia
+local de M4 B se conserva en m4-product-20261130. Los tres focos Windows
+de M5 B se conservan en m5-b-windows-foci-20261130.

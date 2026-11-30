@@ -2,10 +2,10 @@
 
 > **For agentic workers:** read `CLAUDE.md` first. Task-by-task, red/green tests, self
 > review, then independent agent review. Root owns dispatch, file leases, integration
-> and merges under rulings 20/35/64. Steps use checkbox syntax. **Status: preparation
-> ready for the contract PR, no implementation started.** M2 B is merged.
-> Core work starts after the contract PR merges and root dispatches the B5
-> handoff. Claims and answers wait for M4 B.
+> and merges under rulings 20/35/64. Steps use checkbox syntax. **Status as of
+> 2026-11-30:** the permitted core and adapters are integrated at `750e7bb`.
+> M4 B is merged. Claims RED tests and implementation await the M5 B
+> documentation contract merge under R14 and root's dispatch.
 
 **Goal:** Export selected meetings to a validated `.here.zip` and import such packages
 into any library root without losing identity, timing, citations or audio integrity,
@@ -25,8 +25,10 @@ contract-document merge `73d3cb384bd422de6899d8c7b761f3f3159ea3f1`.
 M2 B merged in PR #25 at `b4b3d1beb9b05e33ae03ab8381e805aa6a23ffc8` from
 head `55d68e2c333ccea5d1b3cd6672f66ece8908f536`. Windows CI 43461764790 and
 package 43461764783 passed for that head. The dispatch brief supplies the B5
-handoff. M4 B claims, M3 library/CLI/citation resolver and M5 A settings
-retain their dependencies. CLAUDE §11 and ruling 35 allow the independent core.
+handoff. The core now includes the M3 library, CLI and citation contracts
+from M3 B merge `7239ba64`. M4 B supplies the accepted claims source listed
+below. M5 A supplies final settings-root composition. CLAUDE §11 and ruling 35
+allow the independent core.
 
 Before root dispatches a source front, its brief must record the actual M2 B merge
 SHA, accepted SPEC/PLAN and document-PR head, B5 signatures/ownership and evidence,
@@ -42,7 +44,7 @@ implementation check. The static comparison uses reviewed M2 B source `ec57204`.
 | Portion | Allowed dependency boundary | Evidence still required |
 |---|---|---|
 | Archive/meeting core | After M2 B MERGE, accepted contract PR and root handoff/GO | Hostile ZIP checks, snapshot/version refusal, identity/hash round-trip and M2 crash reconciliation |
-| Claims and answers | M4 B actual accepted data/verification/publication contract | Included and omitted answers, claims and verified citations; no empty substitute |
+| Claims and answers | Accepted M4 B source, merged M5 B docs contract under R14, and root dispatch | R42/R50 visibility, complete R85 closure, R89 question text, verified citations and durable import |
 | Search and seek after import | Actual M3 search and library/citation resolver handoff | Imported revisions searchable and exact linked audio seekable |
 | Qt/CLI and Markdown detail adapters | Actual M3 library, worker and meetings-command ownership | Existing UI/CLI progress, cancel, reports and exit-code tests |
 | Settings/root integration | M5 A actual root/settings handoff where used | Same configured MemoryService/root and safe root-change integration |
@@ -77,7 +79,8 @@ or changes the full-suite, privacy, p95/heartbeat or milestone acceptance gates.
   Bind the local group and `import-*` roles in both startup and deletion recovery,
   including catalog loss, and extend the managed purge inventory. Clean up only
   proven export temporaries before deletion completion. Keep the R51 derived-row
-  hook limited to SQL and bind claims after the M4 B handoff.
+  hook limited to SQL. Wire claims after the R14 documentation merge and
+  root's dispatch.
 
 - Serialize the real schema-2 revision IDs/numbers, active revision, segment timing
   and exact revision/audio links. Preserve null dates/timing, participant IDs,
@@ -118,11 +121,64 @@ or changes the full-suite, privacy, p95/heartbeat or milestone acceptance gates.
   persistent cache, dependency, migration or performance-threshold relaxation.
 - R51's private derived-row purgers run trusted SQL on the same connection at the
   start of the final delete transaction, before core/FTS cleanup. An error rolls
-  back the transaction and keeps deletion pending. M4 B owns claims/answer storage
-  and verification. Their export, verification and import adapters and integration
-  with deletion wait for M4 B's accepted contracts. M3 owns citation resolution,
-  UI and CLI seams. M5 A owns settings/root changes. All shared-file edits require
-  root's lease after their actual handoffs.
+  back the transaction and keeps deletion pending. M4 B owns claims and answer
+  storage and verification. M5 B uses the same R51 SQL within one configured
+  catalog. Under R88, M5 A owns coordination of the active root and retained
+  origin with proven ownership. M5 B's portable flow grants no cross-root
+  purge or replay authority. M3 owns citation resolution, UI and CLI seams.
+  All shared-file edits require root's lease.
+
+## Claims and answers handoff
+
+This delta extends the coordination map at
+`c643b1e:docs/development/M5_B_POST_M3_PREP.md`. On `750e7bb`, export writes
+empty `answer_ids` and `omitted`, and import rejects inventories with answers.
+PR #34 merged at `ad110ccf8424bce9fceca25b518ab3388c738999` with the same tree
+as its reviewed head. The [SPEC](M5_PORTABILITY_SPEC.md#answers-and-claims-handoff)
+pins the accepted source and Windows runs. After the M5 B documentation
+contract merges under R14, root dispatches claims RED and implementation
+with exclusive file leases. At that point disjoint work may proceed alongside
+M5 A. Final validation of root composition requires the M5 A handoff.
+
+- **Export projection.** M4 B confirms store semantics. M5 B maps durable
+  rows to the existing format-1 manifest and answer path in the already-open
+  R50 view. Preserve persisted IDs, ordinals and the R85 inventory, rechecking
+  the projection before publication. Start from visible records with a
+  selected source. Exclude unavailable dependencies without exposing IDs.
+  Reserve ID-only omission for visible answers whose valid dependencies
+  extend beyond the selection. Audio omission alone leaves text evidence
+  eligible. Keep request-scope IDs within verified sources and exclude cache
+  keys, R84 usage and cost, provider prompts, payloads and configuration.
+- **Question text.** R89 carries the exact recorded original question only
+  with an eligible answer after R42/R50 and full R85 closure. Keep it for
+  display. A new query requires an explicit request through M4 B. Omit question
+  text with omitted answers and preserve absence for results with no question.
+- **Verification and collisions.** M3 owns exact citation identity, Unicode
+  offsets and timing under R42/R50. M4 B and M5 B agree on verification of
+  historical citations. Check staged evidence, then revalidate inventory and
+  citations against durable local records in the writer transaction,
+  including unchanged meetings. Identical portable answer content means
+  unchanged. A conflicting ID preserves local content. Resolve claim-ID
+  collisions within the accepted persistence contract. Imported answers are
+  consultable with citations and ineligible for R83 cache reuse. Agree on
+  their local representation and history state, using the existing schema
+  if it can represent that distinction.
+- **Publication and recovery.** M4 B owns the three tables, commit guard and
+  R51 purge. M5 B owns placement in the existing import flow. Agree on the
+  commit and replay boundary after all dependencies are durable (inserted or
+  unchanged), including partial meeting publication, cancellation, crash,
+  retry and catalog loss. Any local evidence added for answer recovery needs
+  a suppression-safe lifecycle and purge contract.
+- **Root composition.** M5 A owns the configured root, quiescence and verified
+  migration. Compose `MemoryService`, `AnswerStore` and `PortabilityService`
+  on that root. R86 keeps preferences in `%LOCALAPPDATA%\here\settings.json`.
+  R87 preserves the prior dotenv source with explicit `HERE_ENV_FILE`
+  precedence. Both settings and credentials stay outside the ZIP.
+
+Root coordinates shared-file leases and future evidence. Verify R68 before
+loading full JSON on import and before publishing export. Count answer JSON
+and the manifest against the 32 MiB budget and retain the 8 MiB manifest,
+10,000 entries, 20 GiB and 100:1 limits.
 
 ## Review focus
 
@@ -146,7 +202,10 @@ or changes the full-suite, privacy, p95/heartbeat or milestone acceptance gates.
   continued rebuild of ordinary M2 receipts and resistance to retry spoofing.
 - Preflight conflicts across the whole batch, no-audio reimport equivalence,
   complete histories on recovery and deletion, and retained unknown stage content.
-- Answers whose citations cross the package boundary.
+- Answer visibility and cited or uncited dependencies. Confirm ID-only omission
+  for valid dependencies outside the selection and complete exclusion for
+  unavailable dependencies. Verify question text, staged and durable citation
+  checks, idempotence, conflict preservation and local cache exclusion.
 
 ### Task 1: Export
 
@@ -175,8 +234,9 @@ locally validated managed audio references.
   completion (temporary name during write); cancellation removes the temporary file;
   no database, WAL, backup, `.env`, log or settings canary inside the archive.
 - [ ] Write failing tests: free-space refusal with audio; `Conflict` when a meeting's
-  `row_version` changes between snapshot and publish; answers crossing the boundary
-  are omitted and listed.
+  `row_version` changes between snapshot and publish. For export candidates,
+  assert ID-only omission for valid dependencies outside the selection and
+  zero exposure for unavailable dependencies.
 - [ ] Implement `Manifest`, snapshot read, streamed audio copy, temp + rename.
 - [ ] Write failing Qt and CLI tests: Export selected with audio checkbox on a worker
   with progress and cancel; `here meetings export` exit codes and `--no-audio`.
@@ -221,7 +281,9 @@ and facade and run their source edits in sequence under root's file leases.
 - [ ] Write failing round-trip tests: export → import into a fresh root preserves ids,
   legacy ids, revisions, segments, participants, assignments, answers, audio hashes;
   search and seek work on the imported meeting; identical reimport is `unchanged`;
-  modified revision is `conflict` with the library untouched.
+  modified revision is `conflict` with the library untouched. For answers,
+  cover durable validation of new and unchanged dependencies, identical
+  reimport, conflicting IDs, and consultation with citations outside the cache.
 - [ ] Implement streamed extraction with hash verification, relation validation in
   staging, and publication through M2 `pending_operations` one meeting per
   transaction, recording the package fingerprint in `ingest_sources`.

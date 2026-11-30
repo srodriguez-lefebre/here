@@ -20,14 +20,14 @@ must be synthetic; credentials and private conversations never enter evidence fi
 | M2 · criterio 15 | Suite completa en CI de Windows sin credencial real ni display | Corrida hospedada sobre el head exacto del PR M2 B | Nivel 2. CI `43461764790` pasó 1273 pruebas y omitió dos smokes de wheel, que pasaron en la corrida no editable. Head `55d68e2`. |
 | M2 | Deletion clears managed memory without resurrection | DB/FTS/files/backup inspection after restart | Nivel 2 en `r62-green-3-61a5088c` (110 pases) y CI `43461764790` (1273 pases). Incluye la matriz R42 de kill/reinicio y orígenes externos. Revisión independiente y PR #25 mergeados. |
 | M2 · 0.3.0 | Installed wheel and Windows package | Fresh wheel and stable installer artifact with checksums | Nivel 2. `m2-030-wheel-a4e464a319f7-a98d6f06` pasó 4 smokes. Package `43461764783` pasó la instalación estable con datos sintéticos y publicó el artefacto `14056018512`; sus seis hashes fueron verificados. |
-| M3 | Listing/filter/search and original moment navigation | End-to-end Qt selection and seek plus real WAV marker playback | Abierto. Navegación, resolver, reproducción, CLI y accesibilidad verificados a nivel 2 en la suite local de `063d974`. Seek aceptado por R78 a partir del render real de nivel 3 en `912f63f` y equivalencia de nivel 2 en `063d974`. CI Windows exacta de PR #30 y merge pendientes. |
-| M3 | Large library remains responsive | 1,000 meetings/100,000 segments benchmark and event-loop check | M3 A cerrado a nivel 2 por PR #28, merge `a1a8362`. Gates locales en `7b04f76`: 397,395940002 ms p95 (5+40 válidas) y heartbeat Qt de 9,462 ms. CI Windows `46032934133` y paquete `46032934126` verdes en el head exacto revisado `3a9cc11`. |
+| M3 | Listing/filter/search and original moment navigation | End-to-end Qt selection and seek plus real WAV marker playback | Cerrado en 0.4.0 con PR #30, merge `7239ba64`. Suite local `m3-b-r76-full-063d974`, CI Windows `46039586001` y paquete `46039585947` de nivel 2. Seek aceptado por R78 a partir de `m3-b-seek-912f63f-20261127` (nivel 3) y equivalencia comprobada (nivel 2). |
+| M3 | Large library remains responsive | 1,000 meetings/100,000 segments benchmark and event-loop check | M3 A cerrado a nivel 2 por PR #28, merge `a1a8362`. Gates locales en `7b04f76`: 397,395940002 ms p95 (5+40 válidas) y heartbeat Qt de 9,462 ms. CI Windows `46032934133` y paquete `46032934126` verdes en el head exacto revisado `3a9cc11`. En M3 B, `063d974` pasó con 395,381 ms p95 y 13,2683 ms de heartbeat. |
 | M4 | Multi-meeting answers/extractions with valid evidence | Source-resolution and semantic synthetic corpus, provider smoke | Open |
 | M4 | Uncertainty/injection/cancellation/deletion remain honest | No-evidence, invalid-citation, concurrent delete/redaction tests | Open |
 | M5 | Offline first run, settings, tray/startup and safe exit | Qt, process concurrency and Windows settings tests | Open |
 | M5 | Portable data including optional audio and citations | Export/import on a fresh root, hashes and hostile ZIP tests | Open |
 | M5 | Install/update/uninstall preserve user memory | N to N+1 installation and separate uninstall test | Open |
-| All | PR groups reviewed and merged | PR URLs, reviewed heads, CI and merge SHAs, applicable review threads | M2 A mergeado en `53712c5` (PR21), M2 B en `b4b3d1b` (PR25). M3 A mergeado en `a1a8362` (PR28). Seis grupos pendientes con revisión independiente, CI Windows y merge protegido. Ruling 64 omite Copilot. |
+| All | PR groups reviewed and merged | PR URLs, reviewed heads, CI and merge SHAs, applicable review threads | M2 A mergeado en `53712c5` (PR21), M2 B en `b4b3d1b` (PR25). M3 A mergeado en `a1a8362` (PR28). M3 B mergeado en `7239ba64` (PR30). Cinco grupos pendientes con revisión independiente, CI Windows y merge protegido. Ruling 64 omite Copilot. |
 
 ## Checkpoint de integración M3 A · 2026-11-13
 
@@ -1341,3 +1341,248 @@ Recibos `playback-package-equivalence.json` y
 `frozen-stdlib-equivalence.json` en
 `C:/Users/savar/.codex/evidence/here/m3-b-seek-063d974-20261127/`.
 [PR #30](https://github.com/srodriguez-lefebre/here/pull/30)
+
+### Cierre de M3 · 0.4.0 · Criterio 18
+
+El PR #30 mergeó a las 14:21 de Montevideo como
+`7239ba64e03e7e3230b36b5d8d952cefbbe54e47`. El head revisado
+`d29f83a1c7f69caa3261bb7ddab579a75d4bc4b9` y el merge comparten el
+árbol `edd59e8088c01d1343e32f58e69f85509ea51f4a`.
+
+CI Windows pasó en modo offscreen con credencial sintética, con
+1.720 pases, 105 omisiones y dos avisos en 633,87 s. También pasó la
+construcción de wheel y sdist. El paquete Windows 0.4.0 del mismo head
+publicó el artefacto `15219935874` con procedencia de árbol limpio.
+Se verificaron seis hashes externos, 776 entradas del inventario del
+ZIP, 110 controles nativos y seis smokes con activación nativa sin
+credencial real. Pasaron el control QtMultimedia, instalación y
+reinstalación con conservación de datos.
+[PR #30](https://github.com/srodriguez-lefebre/here/pull/30) ·
+[CI 46039586001](https://github.com/srodriguez-lefebre/here/actions/runs/46039586001) ·
+[Paquete 46039585947](https://github.com/srodriguez-lefebre/here/actions/runs/46039585947)
+
+La distribución y CI aportan nivel 2. La comparación con el paquete
+`46036939106` verificó 156 rutas de ejecución con hashes idénticos,
+incluido el único plugin Media Foundation. El nivel 3 corresponde al
+render de `m3-b-seek-912f63f-20261127`, adjudicado por R78. La instalación
+limpia independiente de M5 conserva su gate abierto.
+
+Recibos `ci-46039586001-verified.json`,
+`package-46039585947-verified.json` y
+`package-46039585947-playback-equivalence.json` en
+`C:/Users/savar/.codex/evidence/here/m3-native-windows-distribution-20261127/`.
+
+## Checkpoint local de M4 A · 2026-11-30
+
+**Nivel 2 parcial, con datos sintéticos en Windows.** Las filas de M4
+siguen abiertas. Los focos cubren selección explícita, recuperación
+acotada, cobertura y revalidación en T1. En T2 cubren evidencia local
+con citas, abstención, extracción conservadora bilingüe y cancelación.
+La revisión estática independiente aprobó las fuentes exactas de T1 y T2.
+
+| Corrida | Fuente exacta | Resultado |
+| --- | --- | --- |
+| `t1-fixed-focus` | `429c88be3c34741873505a1a9f3dbd4c31189458` | 311 pases, sin omisiones, fallos ni errores. |
+| `t1-full` | `429c88be3c34741873505a1a9f3dbd4c31189458` | Fallida. 1.737 pases, 121 omisiones, tres fallos y un error de preparación. Los 37 casos de modelos y recuperación de T1 pasaron. |
+| `t1-full-deadline-replay` | `429c88be3c34741873505a1a9f3dbd4c31189458` | Los cuatro casos de captura, limpieza y borrado pasaron con los plazos originales. La causa de los vencimientos en la suite completa sigue abierta. |
+| `t2-final-focus` | `a06ce017d9c584559b78e0bf1e935581424c7ad8` | 68 pases, sin omisiones, fallos ni errores. |
+| `t2-full` | `a06ce017d9c584559b78e0bf1e935581424c7ad8` | Interrumpida al 19 %, con salida −1 y sin JUnit. |
+| `t2-full-resumed-02` | `a06ce017d9c584559b78e0bf1e935581424c7ad8` | Suite local verde. 1.772 pases, 121 omisiones, dos avisos y cero fallos o errores en 868,14 s. |
+| `t3-mock-red` | `072fbda4aec4750687689320b92eff153fc3acf2` | RED previo a la implementación. 17 fallos, 13 errores de preparación y una omisión del smoke opt-in R19. |
+
+Los recibos de salida y los JUnit disponibles están en
+`C:/Users/savar/.codex/evidence/here/m4-grounded-20261130-01/`.
+La suite completa local acredita nivel 1 para T2 en esa fuente exacta.
+El candidato integrado de T3 `46d740be60ac964ac4c342c4ec54a531ca422de0`
+recibió aprobación independiente. Su verificación automatizada sigue en
+curso. Para M4 A quedan pendientes la suite completa integrada, CI
+Windows y el merge. El smoke con proveedor real sigue pendiente para
+nivel 3. La prueba de dos horas permanece **omitida por ruling 5**.
+
+## Seguimiento de revisión de M4 A y RED de M5 B · 2026-11-30
+
+**Nivel 2 parcial en Windows con datos sintéticos.** La revisión del grupo
+identificó un P1 de revalidación R50 antes del primer envío al proveedor y
+de cada reparación, y dos P2 sobre metadatos opcionales ligados a la
+acción y fechas locales que describen el objeto.
+
+| Corrida | Fuente exacta | Resultado |
+| --- | --- | --- |
+| `t3-focus-resumed` | `46d740be60ac964ac4c342c4ec54a531ca422de0` | 104 pases y una omisión del smoke R19 en 8,18 s. |
+| `t3-full-resumed-02` | `46d740be60ac964ac4c342c4ec54a531ca422de0` | Detenida al 10 % al sustituir el candidato por el hallazgo P1. Salida −1, sin JUnit. |
+| `t3-p1-egress-red-causal` | `32714be7ebb7e02a2d555f44212acac6f2bf0a34` | Cuatro fallos causales del P1 en 3,56 s. |
+| `t3-p1-egress-focus` | `ae5151ec20d6fccb293948986fbc6de19ff31394` | 38 pases en 5,22 s y aprobación estática independiente de la corrección P1. |
+| `t3-extraction-review-red` | `550d219d1ae0c49673b8602643e012045880960d` | Cuatro fallos esperados de los P2 y tres controles positivos en 2,22 s. |
+| `t3-final-focus-81846b4` | `81846b4c085678a7cf18407779b701980536cc04` | 115 pases y una omisión del smoke R19 en 8,50 s. |
+| `t3-final-full-81846b4` | `81846b4c085678a7cf18407779b701980536cc04` | Suite local verde. 1.819 pases, 122 omisiones, dos avisos y cero fallos o errores en 747,29 s. |
+
+Los recibos están en `C:/Users/savar/.codex/evidence/here/m4-grounded-20261130-01/`.
+La revisión independiente de `m4_grounded_group_review_sol` aprobó esa
+fuente exacta y dio por resueltos los tres hallazgos. La suite completa
+local acredita nivel 1 para esa fuente integrada. El foco sintético sigue
+siendo evidencia parcial de nivel 2. Quedan pendientes CI y el paquete
+de Windows sobre el head exacto, y el merge.
+
+**Nivel 3 · Smoke real R19.** El 2026-11-30 (UTC), el único smoke opt-in
+en `81846b4c085678a7cf18407779b701980536cc04` pasó la preparación, la
+ejecución y el cierre, con código de salida 0. Usó solo texto sintético.
+La certificación se limita a la salida estructurada de Responses con
+`gpt-6-luna` y evidencia literal verificada. El proveedor informó 542
+tokens de entrada, 60 de salida y 602 en total. El recibo
+`t3-r19-provider-smoke-81846b4.json` está en el directorio indicado arriba.
+Su SHA-256 es
+`D132B906D73C12C147CCBC6C75A4E72A9319F3E4408F7A01B3256A90C79E7761`.
+
+**M4 A, nivel 2 · Criterios 1 (proveedor simulado) y 2 (resolución de citas).**
+`t3-three-meeting-provider-acceptance-retry` ejecutó un caso sintético
+externo sobre `81846b4c085678a7cf18407779b701980536cc04`, árbol
+`44b799c6935799a663a51a64dd39c1a67270ca9b`. Pasó en 3,69 s con código
+de salida 0 y sin omisiones, fallos ni errores. De tres reuniones
+elegibles citó dos distintas, con un POST simulado. `MemoryService`
+resolvió las citas a la evidencia exacta y verificó un tiempo de inicio
+medido en cero y un inicio ausente. El primer intento terminó durante la
+recolección con código 4 por el parseo de una ruta de Windows. Ambos
+recibos y el script revisado están en el directorio indicado arriba.
+
+**M5 B, RED sintético.** En `37e1fa7ba8f090aa3b8ed1126184a71dc79e60af`,
+`m5-b-mixed-playback-red-37e1fa7` registró un fallo causal y un control
+positivo en 5,84 s. La cita de la revisión nativa posterior a una
+importación de solo texto resolvió a `missing` donde se esperaba
+`current`. Claims y aceptación de producto siguen abiertos. Recibo,
+JUnit y logs en `C:/Users/savar/.codex/evidence/here/m5-b-windows-foci-20261130/`.
+
+**M5 B, nivel 2 acotado.** El foco sintético
+`m5-b-mixed-playback-green-750e7bb` en
+`750e7bb1ff75dd368fb967c4a3ee1afef721c58a` pasó los dos casos ordinarios:
+reutilizar el WAV importado y reproducir el WAV de la revisión nativa
+posterior a una importación de solo texto. JUnit registró dos pases, sin
+fallos, errores ni omisiones, en 3,592 s. El árbol coincide con Git y los
+resultados coinciden con stdout. El recibo identifica los artefactos por
+ruta y carece de hashes de referencia. Las demás filas y la verificación
+de claims siguen pendientes.
+
+## Checkpoint de M4 B T4 · 2026-11-30
+
+**Nivel 1, persistencia y caché de T4.** La suite completa local de
+Windows sobre el candidato aislado `6e102aabb4bc2a0455b2060c33f405b2dc4eb2d2`
+terminó con 1.852 pases, 122 omisiones, cero fallos, cero errores y cinco
+advertencias en 775,20 s. La fuente y las pruebas de T4 coinciden con la
+integración `7adffb3af17d4f114faebedbb189963210b10d59`, aprobada en
+revisión independiente por `m4_t4_review_sol`.
+
+**Nivel 2, foco sintético de T4.** El mismo candidato pasó 118 casos y
+omitió uno por falta de privilegio para enlaces simbólicos, en 153,12 s.
+El alcance incluye persistencia atómica, revalidación R50 para reutilización
+e historial, purga R51 de respuestas con fuentes incluso sin cita y los
+dos lados del punto de corte de cancelación del writer. El RED ampliado
+en `1148eb9` registró 31 fallos causales y cero errores. El RED del
+punto de corte en `c188d5a` registró dos fallos causales.
+
+Los recibos `t4-final-focus-6e102aa.xml`, `t4-full-6e102aa.xml`,
+`t4-full-6e102aa.log`, `t4-full-6e102aa.exit.txt`,
+`t4-final-red-1148eb9.xml` y `t4-cancel-cutover-red-c188d5a.xml`
+están en `C:/Users/savar/.codex/evidence/here/m4-product-20261130/`.
+T5 y los cambios transversales posteriores de presentación quedan fuera
+de la suite de T4. La aceptación de producto de M4 sigue abierta. La
+certificación de proveedor R19 corresponde a la corrida registrada de M4 A.
+
+## Checkpoint de M4 B T5 · 2026-11-30
+
+**Nivel 1, suite local integrada de M4 B.** En Windows x64 con Python
+3.13.15, Qt offscreen y clave sintética, el head exacto
+`e15b144b061ad2fa56c910fe229ac3fd1ef06daf` terminó con exit 0,
+1.886 pases, 122 omisiones, cero fallos, cero errores y cinco
+advertencias en 755,92 s. Los recibos `m4-product-full-e15b144.log`,
+`m4-product-full-e15b144.xml` y `m4-product-full-e15b144.exit.txt`
+están en `C:/Users/savar/.codex/evidence/here/m4-product-20261130/`.
+
+**Nivel 2, focos sintéticos de Qt, CLI y presentación.** Sobre
+`e15b144b061ad2fa56c910fe229ac3fd1ef06daf`, el GREEN transversal pasó
+13 casos, sin fallos ni omisiones, en 21,04 s de reloj. El foco ampliado
+pasó 259 casos, omitió uno por falta de privilegio para enlaces
+simbólicos y registró cero fallos, en 87,63 s de reloj.
+`m4_t5_review_sol` y `m4_product_contract_review_sol` aprobaron el
+head exacto en revisión independiente.
+
+El primer RED transversal en `2d097ca` registró 13 fallos, incluidos
+cuatro con problemas de fixtures. Con los fixtures corregidos,
+`fd757d5` registró dos fallos causales y dos controles aprobados.
+Los recibos `t5-transverse-red-2d097ca.xml`,
+`t5-transverse-repaired-red-fd757d5.xml`, `t5-transverse-green-e15b144.xml`
+y `m4-product-focus-e15b144.xml` están en
+`C:/Users/savar/.codex/evidence/here/m4-product-20261130/`.
+
+El foco cubre la conservación de campos opcionales en Qt y JSON,
+incluidas marcas ausentes y medidas en cero (R81). El checkpoint de
+0.5.0 y el smoke R19 de la fuente final se registran más abajo.
+
+### Seguimiento de tipos sobre `0709cbe`
+
+El ajuste de tipos en `0709cbede8a2440446c419400655a161fd98f16b`
+se limita a `src/cli.py`, `src/intelligence/store.py` y
+`src/ui/intelligence.py`. `m4_t5_review_sol` aprobó la fuente exacta.
+Ruff y diff-check pasaron. Mypy con el layout mapeado registró
+117 diagnósticos tanto en la base `7701250` como en el candidato,
+con el mismo multiconjunto y cero diagnósticos nuevos o retirados.
+El script reproducible `compare-mypy-layout.ps1` y el resultado
+`mypy-comparison-0709cbe.json` están en la carpeta de recibos.
+
+**Nivel 2, foco exacto de Windows.** Los módulos `test_cli`,
+`test_intelligence_store` y `test_ui_intelligence` dieron 104 pases,
+cero omisiones, cero fallos y cero errores en 39,71 s, exit 0.
+Los recibos `m4-product-typing-focus-0709cbe.xml` y
+`m4-product-typing-focus-0709cbe.exit.txt` están en
+`C:/Users/savar/.codex/evidence/here/m4-product-20261130/`.
+La suite completa de nivel 1 corresponde a `e15b144`.
+
+### Candidato 0.5.0 y smoke real R19
+
+En la fuente `688a49cb5816faa76315d60693c972bca5e02d87`,
+`uv lock --offline --check` pasó con 59 paquetes. La sincronización
+offline con Python 3.13.15 pasó y los metadatos de la instalación
+editable confirmaron `here==0.5.0` y el checkout exacto.
+
+**Nivel 3, proveedor real.** El 2026-11-30 (UTC), el smoke opt-in R19
+sobre esa fuente pasó preparación, ejecución y cierre con salida 0.
+Verificó la salida estructurada de Responses y la evidencia literal con
+`gpt-6-luna`, usando solo texto sintético. El proveedor informó 542
+tokens de entrada, 60 de salida y 602 en total. Recibo
+`m4-product-r19-688a49c.json` en el directorio indicado arriba, SHA-256
+`DDB0673F844761D7184E911BFBDA80F0D42E306BC50FAFDD47E4F4A6693CE2D5`.
+
+La suite completa local de nivel 1 corresponde a `e15b144` y el foco de
+tipado de nivel 2 a `0709cbe`. CI Windows, el paquete del head exacto y el
+merge siguen pendientes.
+
+## Cierre de M4 · 0.5.0 · 2026-11-30
+
+M4 cerró con el PR #34 a las 15:00:40 de Montevideo, merge
+`ad110ccf8424bce9fceca25b518ab3388c738999`. El head revisado
+`d852d967c1ea18a9f901751b55329181a2691b29` es su segundo padre y
+comparte el árbol integrado. Los checkpoints anteriores conservan
+el estado al momento de cada corrida.
+[PR #34](https://github.com/srodriguez-lefebre/here/pull/34)
+
+| Criterios | Evidencia auditada |
+| --- | --- |
+| 1–2 | Nivel 2. `t3-final-focus-81846b4` cubrió la consulta local y la resolución de citas. `t3-three-meeting-provider-acceptance-retry` citó dos de tres reuniones con un POST simulado y resolvió los tiempos cero y ausente. El foco Qt de B cubrió la navegación al detalle. |
+| 3–5 | Nivel 2. `t3-final-focus-81846b4` cubrió abstención local y con proveedor simulado, alcance explícito y límites/cobertura en 50 reuniones y 2.000 coincidencias. `m4-product-focus-e15b144` cubrió presentación pública. |
+| 6–9 | Nivel 2. `t3-final-focus-81846b4` cubrió rechazos, una reparación, aislamiento de las instrucciones, extracción conservadora y campos opcionales sustentados por la cláusula de acción. `m4-product-focus-e15b144` cubrió la presentación del fallo y la opción local. |
+| 10–11 | Nivel 2. `t4-final-focus-6e102aa` cubrió persistencia y purga, rollback y replay. `t5-transverse-green-e15b144` y `m4-product-focus-e15b144` cubrieron invalidación durante la consulta y descarte en Qt, incluso por fuentes sin cita visible. |
+| 12–14 | Nivel 2. Los focos finales de A y T4 y `t5-transverse-green-e15b144` cubrieron cancelación, historial tras cambio de revisión e identidad y cobertura de caché. |
+| 15–17 | Nivel 2. `m4-product-focus-e15b144` cubrió canarios, alcance, progreso, cancelación y navegación de citas en Qt, así como los modos, JSON y códigos de salida de CLI. `m4-product-typing-focus-0709cbe` repitió el foco afectado de CLI, persistencia y Qt. |
+| 18 | Nivel 1 local en `e15b144`, nivel 2 en CI y paquete Windows del head `d852d96`, y nivel 3 R19 en `688a49c`. |
+
+La suite local de B pasó 1.886 casos y omitió 122. CI Windows pasó
+1.902 casos, omitió 106 y registró dos avisos en 823,38 s. `uv build`
+produjo wheel y sdist 0.5.0. El paquete Windows publicado como
+`here-0.5.0-windows-x64` tiene ID `15405767152` y digest de subida
+`sha256:51cc3576ad6b1ec0490e6dfc4ef5b2d864bd33bb1207b57df210a54d59637459`.
+El digest identifica el archivo subido. La aceptación en una máquina
+Windows limpia queda pendiente para M5 C.
+[CI 46476864478](https://github.com/srodriguez-lefebre/here/actions/runs/46476864478) ·
+[Paquete 46476864901](https://github.com/srodriguez-lefebre/here/actions/runs/46476864901/artifacts/15405767152)
+
+El nivel 3 se limita al smoke real R19 de Responses con evidencia literal
+verificada y texto sintético en `688a49cb5816faa76315d60693c972bca5e02d87`.
+La prueba de dos horas permanece **omitida por ruling 5**.

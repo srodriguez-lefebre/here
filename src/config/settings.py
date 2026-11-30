@@ -2,7 +2,7 @@ from collections.abc import Callable
 from contextvars import ContextVar
 from functools import wraps
 from pathlib import Path
-from typing import ParamSpec, TypeVar
+from typing import Literal, ParamSpec, TypeVar
 
 from here.config.paths import get_data_dir, get_env_file
 from pydantic import Field, SecretStr
@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     ALT_TRANSCRIPTION_MODEL: str = "gpt-4o-transcribe"
     CLEANUP_MODEL: str = "gpt-4.1-mini"
     CLEANUP_ENABLED: bool = False
+    INTELLIGENCE_MODEL: str = "gpt-6-luna"
+    INTELLIGENCE_MODE: Literal["local", "provider"] = "local"
 
     model_config = SettingsConfigDict(
         env_file_encoding="utf-8",

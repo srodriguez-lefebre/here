@@ -956,3 +956,362 @@ def test_memory_reindex_cli_delegates_to_single_real_index_use_case(lifecycle_cl
         assert connection.execute("SELECT DISTINCT meeting_id FROM segments_fts").fetchall() == [
             (identity,)
         ]
+
+
+_INTELLIGENCE_QUOTE = "Confirmar el montaje."
+_INTELLIGENCE_FIRST = f"😀 Ágata: {_INTELLIGENCE_QUOTE}"
+_INTELLIGENCE_SECOND = "Revisar los planos."
+
+
+@pytest.fixture
+def intelligence_cli(tmp_path, monkeypatch):
+    import httpx
+    from here.intelligence import providers
+    from here.memory.service import MemoryService
+    from memory_fixtures import MEETING_ID, OTHER_MEETING_ID, make_session, write_json
+    from openai import OpenAI
+    from test_intelligence_provider import response_body
+
+    root = tmp_path / "library"
+    monkeypatch.setenv("HERE_DATA_DIR", str(root))
+    monkeypatch.setenv("HERE_ENV_FILE", str(tmp_path / "absent.env"))
+    monkeypatch.setenv("TRANSCRIPTIONS_DIR", str(tmp_path / "sessions"))
+    monkeypatch.setenv("INTELLIGENCE_MODEL", "gpt-6-luna")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    def reject_network(*args, **kwargs):
+        pytest.fail("Unexpected real network access")
+
+    monkeypatch.setattr("socket.socket.connect", reject_network)
+    sent = []
+
+    def respond(request):
+        wire = json.loads(json.loads(request.content)["input"])
+        sent.append(wire)
+        if wire["extraction_kinds"]:
+            block = next(
+                block for block in wire["evidence"] if block["text"] == _INTELLIGENCE_SECOND
+            )
+            payload = {
+                "claims": [],
+                "extractions": [
+                    {
+                        "kind": "task",
+                        "text": _INTELLIGENCE_SECOND,
+                        "evidence_ids": [block["id"]],
+                        "owner_text": None,
+                        "due_text": None,
+                    }
+                ],
+            }
+        else:
+            block = next(
+                block for block in wire["evidence"] if block["text"] == _INTELLIGENCE_FIRST
+            )
+            payload = {
+                "claims": [
+                    {
+                        "kind": "synthesis",
+                        "text": "Síntesis sobre el montaje.",
+                        "evidence_ids": [block["id"]],
+                        "quotes": [_INTELLIGENCE_QUOTE],
+                        "uncertainty": False,
+                    }
+                ],
+                "extractions": [],
+            }
+        response = response_body(payload)
+        response["usage"] = {
+            "input_tokens": 125,
+            "input_tokens_details": {"cached_tokens": 0},
+            "output_tokens": 12,
+            "output_tokens_details": {"reasoning_tokens": 0},
+            "total_tokens": 137,
+        }
+        return httpx.Response(200, json=response)
+
+    def build_client():
+        return OpenAI(
+            api_key="synthetic-test-key",
+            http_client=httpx.Client(transport=httpx.MockTransport(respond), trust_env=False),
+        )
+
+    monkeypatch.setattr(providers, "build_client", build_client)
+    session = make_session(
+        tmp_path / "complete",
+        meeting_id=MEETING_ID,
+        transcript_text=f"{_INTELLIGENCE_FIRST}\n{_INTELLIGENCE_SECOND}",
+        segments=[
+            {"text": _INTELLIGENCE_FIRST, "start": 0.0, "end": 1.0},
+            {"text": _INTELLIGENCE_SECOND, "start": None, "end": None},
+        ],
+    )
+    partial = make_session(tmp_path / "partial", meeting_id=OTHER_MEETING_ID)
+    metadata = json.loads(partial.metadata.read_text(encoding="utf-8"))
+    metadata["status"] = "failed"
+    write_json(partial.metadata, metadata)
+    memory = MemoryService(root)
+    assert memory.ingest_session(session.directory).status == "inserted"
+    assert memory.ingest_session(partial.directory).status == "inserted"
+    return memory, MEETING_ID, OTHER_MEETING_ID, sent
+
+
+def _intelligence_arguments(command, meeting_id, *, question="montaje"):
+    return (
+        ["ask", question, "--meeting", meeting_id] if command == "ask" else ["extract", meeting_id]
+    )
+
+
+def _intelligence_result(arguments, status=0, *, mode="provider"):
+    result = runner.invoke(cli_module.app, [*arguments, "--mode", mode, "--json"])
+    assert result.exit_code == status, result.output + repr(result.exception)
+    return json.loads(result.stdout)
+
+
+@pytest.mark.parametrize(
+    ("arguments", "code"),
+    [
+        (["ask", "montaje"], 2),
+        (["ask", "montaje", "--all", "--meeting", "11111111"], 2),
+        (["ask", "montaje", "--meeting", "invalid"], 2),
+        (["extract", "invalid"], 2),
+        (["ask", "montaje", "--meeting", "eeeeeeee"], 3),
+        (["extract", "eeeeeeee"], 3),
+    ],
+)
+def test_intelligence_cli_validates_arguments_and_scope_before_credential(
+    intelligence_cli, arguments, code
+):
+    *_, sent = intelligence_cli
+    result = _intelligence_result(arguments, code)
+    assert result["error_category"] == ("invalid_input" if code == 2 else "conflict")
+    assert "status" not in result
+    assert sent == []
+
+
+def _assert_key_error(result):
+    assert result["error_category"] == "provider"
+    assert "OPENAI_API_KEY" in json.dumps(result)
+    assert {"cached", "status", "claims", "extractions"}.isdisjoint(result)
+
+
+@pytest.mark.parametrize("command", ["ask", "extract"])
+def test_intelligence_cli_needs_provider_key_on_miss_and_on_eligible_hit(
+    intelligence_cli, monkeypatch, command
+):
+    _, meeting_id, _, sent = intelligence_cli
+    arguments = _intelligence_arguments(command, meeting_id[:8])
+    _assert_key_error(_intelligence_result(arguments, 5))
+    assert sent == []
+
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-test-key")
+    first = _intelligence_result(arguments)
+    assert first["status"] == "ok" and first["cached"] is False
+    assert _intelligence_result(arguments) == {**first, "cached": True}
+    assert len(sent) == 1
+
+    monkeypatch.delenv("OPENAI_API_KEY")
+    _assert_key_error(_intelligence_result(arguments, 5))
+    assert len(sent) == 1
+
+
+@pytest.mark.parametrize("command", ["ask", "extract"])
+def test_intelligence_cli_needs_provider_key_before_no_evidence_abstention(
+    intelligence_cli, monkeypatch, command
+):
+    _, _, partial_id, sent = intelligence_cli
+    arguments = _intelligence_arguments(command, partial_id)
+    _assert_key_error(_intelligence_result(arguments, 5))
+    assert sent == []
+
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-test-key")
+    abstention = _intelligence_result(arguments)
+    assert abstention["status"] == "insufficient_evidence"
+    assert abstention["cached"] is False
+    assert abstention["claims"] == abstention["extractions"] == []
+    assert _intelligence_result(arguments) == abstention
+    assert sent == []
+
+
+def test_intelligence_cli_shares_json_allowlist_and_preserves_evidence_values(
+    intelligence_cli, monkeypatch
+):
+    memory, meeting_id, _, sent = intelligence_cli
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-test-key")
+    answer = _intelligence_result(_intelligence_arguments("ask", meeting_id))
+    extracted = _intelligence_result(_intelligence_arguments("extract", meeting_id))
+    expected_keys = {
+        "mode",
+        "model",
+        "status",
+        "message",
+        "cached",
+        "coverage",
+        "claims",
+        "extractions",
+    }
+    for result in (answer, extracted):
+        assert set(result) == expected_keys
+        assert result["mode"] == "provider"
+        assert result["model"] == "gpt-6-luna"
+        assert result["status"] == "ok"
+        assert result["message"] is None
+        assert result["cached"] is False
+        assert result["coverage"].keys() == {"segments", "meetings", "truncated", "degraded"}
+        assert result["coverage"]["meetings"] == 1
+
+    (claim,) = answer["claims"]
+    (item,) = extracted["extractions"]
+    assert answer["extractions"] == extracted["claims"] == []
+    assert set(claim) == {"kind", "text", "uncertainty", "citations"}
+    assert claim["kind"] == "synthesis" and claim["uncertainty"] is False
+    assert set(item) == {"kind", "text", "owner_text", "due_text", "citations"}
+    assert item["kind"] == "task" and item["owner_text"] is item["due_text"] is None
+
+    (measured,) = claim["citations"]
+    (untimed,) = item["citations"]
+    detail = memory.show(meeting_id)["meeting"]
+    for citation in (measured, untimed):
+        assert set(citation) == {
+            "meeting_id",
+            "revision_id",
+            "segment_id",
+            "quote",
+            "start_char",
+            "end_char",
+            "title",
+            "started_at",
+            "start_ms",
+            "end_ms",
+            "timing_source",
+            "status",
+        }
+        assert citation["meeting_id"] == detail["id"]
+        assert citation["revision_id"] == detail["active_revision_id"]
+        assert citation["title"] == detail["title"]
+        assert citation["started_at"] == detail["started_at"]
+        assert citation["status"] == "current"
+    assert measured["segment_id"] == sent[0]["evidence"][0]["segment_id"]
+    assert (measured["quote"], measured["start_char"], measured["end_char"]) == (
+        "Confirmar el montaje.",
+        9,
+        30,
+    )
+    assert (measured["start_ms"], measured["end_ms"], measured["timing_source"]) == (
+        0,
+        1000,
+        "provider",
+    )
+    assert untimed["segment_id"] != measured["segment_id"]
+    assert untimed["quote"] is untimed["start_char"] is untimed["end_char"] is None
+    assert untimed["start_ms"] is untimed["end_ms"] is None
+    assert untimed["timing_source"] == "absent"
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        pytest.param(["ask", "montaje", "--all"], id="ask"),
+        pytest.param(
+            ["extract", "11111111-1111-4111-8111-111111111111"],
+            id="extract",
+        ),
+    ],
+)
+def test_intelligence_cli_redacts_catalog_io_error_paths(tmp_path, monkeypatch, arguments):
+    root = tmp_path / "disposable-catalog"
+    sensitive_path = root / "SYNTHETIC_PRIVATE_PATH_CANARY.sqlite3"
+    monkeypatch.setenv("HERE_DATA_DIR", str(root))
+    monkeypatch.setenv("HERE_ENV_FILE", str(tmp_path / "absent.env"))
+
+    def unavailable_catalog(data_dir):
+        assert data_dir == root
+        raise OSError(5, "Synthetic filesystem error", str(sensitive_path))
+
+    monkeypatch.setattr(cli_module, "MemoryService", unavailable_catalog)
+    outcome = runner.invoke(cli_module.app, [*arguments, "--mode", "local", "--json"])
+    assert outcome.exit_code == 4, outcome.output + repr(outcome.exception)
+    assert json.loads(outcome.stdout)["error_category"] == "io"
+    assert "SYNTHETIC_PRIVATE_PATH_CANARY" not in outcome.output
+
+
+@pytest.mark.parametrize(
+    ("command", "answer_text"),
+    [("ask", "Síntesis sobre el montaje."), ("extract", "Revisar los planos.")],
+)
+def test_intelligence_cli_plain_output_uses_stdout_without_logging_content(
+    intelligence_cli, monkeypatch, command, answer_text
+):
+    from loguru import logger
+
+    memory, meeting_id, _, sent = intelligence_cli
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-test-key")
+    title = memory.show(meeting_id)["meeting"]["title"]
+    logged = []
+    sink = logger.add(logged.append, format="{message}", level="TRACE")
+    try:
+        result = runner.invoke(
+            cli_module.app,
+            [
+                *_intelligence_arguments(command, meeting_id, question="¿montaje?"),
+                "--mode",
+                "provider",
+            ],
+        )
+    finally:
+        logger.remove(sink)
+    assert result.exit_code == 0, result.output + repr(result.exception)
+    assert len(sent) == 1
+    assert answer_text in result.stdout
+    assert title in result.stdout
+    log_text = "".join(logged)
+    for protected in (answer_text, title, meeting_id, _INTELLIGENCE_QUOTE, "¿montaje?"):
+        assert protected not in log_text
+
+
+def test_intelligence_cli_rejects_result_if_uncited_source_is_deleted_before_presentation(
+    intelligence_cli, tmp_path, monkeypatch
+):
+    from here.intelligence.store import ProductIntelligence
+    from here.memory.service import MemoryService
+    from memory_fixtures import make_session
+
+    memory, meeting_id, _, sent = intelligence_cli
+    owner = MemoryService(memory.data_dir, sessions_root=tmp_path)
+    uncited_id = "33333333-3333-4333-8333-333333333333"
+    uncited_text = "El montaje depende del contexto de respaldo."
+    uncited = make_session(
+        tmp_path / "context",
+        meeting_id=uncited_id,
+        transcript_text=uncited_text,
+        segments=[{"text": uncited_text, "start": 0.0, "end": 1.0}],
+    )
+    assert memory.ingest_session(uncited.directory).status == "inserted"
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-test-key")
+    original_ask = ProductIntelligence.ask
+    observed = []
+
+    def ask_then_delete(product, request, cancellation, *, progress=None):
+        result = original_ask(product, request, cancellation, progress=progress)
+        assert result.answer_id and result.answer.status == "ok"
+        assert set(result.source_meeting_ids) == {meeting_id, uncited_id}
+        (claim,) = result.answer.claims
+        (citation,) = claim.citations
+        assert citation.meeting_id == meeting_id
+        outcome = owner.delete_meeting(uncited_id)
+        assert outcome.status in ("completed", "pending"), outcome
+        assert owner.show(uncited_id) is None
+        assert owner.resolve_citation(citation).meeting_id == meeting_id
+        observed.append(claim.text)
+        return result
+
+    monkeypatch.setattr(ProductIntelligence, "ask", ask_then_delete)
+    result = runner.invoke(
+        cli_module.app,
+        ["ask", "montaje", "--all", "--mode", "provider", "--json"],
+    )
+    assert len(sent) == 1, result.output + repr(result.exception)
+    assert len(observed) == 1, result.output + repr(result.exception)
+    (claim_text,) = observed
+    assert claim_text not in result.output
+    assert _INTELLIGENCE_QUOTE not in result.output

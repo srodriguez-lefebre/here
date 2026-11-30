@@ -44,6 +44,8 @@ The main flow is:
   fixture and docs `8845877` at that historical checkpoint. Final sourcec59ae33
   adds the accepted Copilot corrections; exact-head Windows980/2/package and
   received Copilot close those hosted gates in merge53712c5 (PR21).
+- `intelligence/`: scoped retrieval, local extraction, an optional structured
+  provider adapter, and citation verification.
 - `ui/`: Qt Widgets presentation, the live-logo overlay, and the single adapter
   from visual actions to the application contract.
 
@@ -478,6 +480,142 @@ read view. Generation and page fetch use that view through completion, with
 its suppression snapshot and existing failure semantics. Packaging provenance,
 installed-product smoke, exact-head Windows CI and the existing responsiveness
 gates are verified through the [M3 search plan](docs/development/M3_SEARCH_PLAN.md).
+
+
+## Grounded intelligence (M4 A)
+
+The interface-independent `IntelligenceService` defaults to local mode and
+requires selected meetings or an explicit whole-library scope. `Retriever`
+delegates evidence reads to `memory.search.SearchService`. Ruling 79 applies the
+R50 catalog read view to resolve scope and suppression before ranking or limiting
+candidates. Literal matching uses global BM25 where indexed and bounded adjacent
+context. Explicit summaries read bounded batches from the same revision. Defaults
+are 6 segments per meeting, 24 total, 24,000 evidence characters and 2,000 output
+tokens. Coverage counts the selected blocks and reports truncation and degraded
+retrieval.
+
+Local mode produces cited passages or conservative Spanish and English extraction
+candidates without network access or credentials. It preserves direct deadlines
+verbatim and leaves the deadline unset when a relative clause assigns the date to
+the object of the task.
+
+The provider boundary is optional and injectable. Explicit provider mode with
+evidence uses
+`IntelligenceProvider`, defaulting to the OpenAI Responses adapter and the existing
+client factory. Missing provider configuration fails before transport. The adapter
+sends the question or extraction request and the budgeted evidence text and IDs as
+data separate from the fixed instructions. Audio, paths, file names, navigation
+metadata and a full library dump stay local. The call uses strict structured
+output, a timeout, disabled SDK retries and `store=False`. Retrieval releases its
+catalog read view before provider I/O.
+
+The verifier matches the sent blocks to the snapshot and checks every citation
+against the sent IDs. It matches claim quotes after normalizing case, whitespace
+and curly quotes, then reconstructs the exact substring in original Unicode
+coordinates. It preserves literal extraction text and builds passive citations
+from the verified blocks. It rejects any supplied extraction value with no
+literal match in the cited evidence. An owner or due value mentioned only outside
+a clause containing the extraction text is returned as null. The schema rejects
+provider timestamps. Memory supplies navigation metadata and any measured timing.
+Verification establishes source correspondence. Semantic correctness remains a
+separate judgment.
+
+A schema or citation rejection allows one repair with the same evidence and fixed
+guidance derived from rejection codes. A second rejection returns
+`VerificationFailed` with local mode as an option. The service revalidates the
+snapshot in a fresh R50 catalog read view before every provider call, including
+the repair, and before returning evidence in either mode. Each view closes
+before transport. A stale or unavailable source blocks the pending provider
+call or result with a verification failure. In local mode it yields abstention.
+Cancellation takes precedence around revalidation and discards late results.
+Group B owns answer persistence and the GUI and CLI entry points.
+
+## Answer storage, reuse and presentation (M4 B)
+
+`ProductIntelligence` composes the grounded service, search and `AnswerStore`
+on the same memory root. The private `_Preparation` carries the typed request
+and the budgeted retrieval, including ordered blocks, coverage and the R50
+snapshot. Provider binding adds the exact grounded request, adapter identity,
+model and explicit prompt/schema versions. Cache lookup and miss execution
+share this preparation. The private `_Execution` hands the verified `Answer`,
+its preparation and optional usage to the store. The grounded service still
+returns `Answer` through its public API.
+
+The cache key binds the request, including scope, filters, budget and mode, to
+the bound configuration, the ordered block identities
+`(meeting_id, revision_id, segment_id, content_hash)` and the delivered
+coverage (R83). Reads use an R50 view. A hit requires a completed row, valid
+inventory and resolvable citations, plus revalidation of the current
+preparation in that view. Cancellation is checked after leaving the view and
+immediately before returning a hit. Historical reads can resolve retained
+revisions. They also validate inventory and citations under R50 suppression.
+
+A successful miss enters the memory writer and revalidates the snapshot in the
+transaction before inserting the answer, claims and citations. The answer
+carries a canonical JSON inventory of distinct
+`(meeting_id, revision_id, content_hash)` tuples, including uncited context
+(R85). R82 keeps `insufficient_evidence` transient across local no-hits,
+local guard abstentions and verified empty provider results. Those outcomes
+have no stored request, dependencies, history or cache entry. For R84 the
+store records input, output, total and cached input token counts reported for
+the accepted provider attempt. Missing counts and costs without authoritative
+billing data remain null. Provider payloads stay outside the catalog.
+
+The repository invokes the request's `ProductCancellation` commit guard
+immediately before SQLite commit. If cancellation wins, the transaction rolls
+back and the caller receives a cancelled result. Once the writer claims
+commit, `request_cancel()` returns false. The T5 caller must wait for the
+actual durable result or the actual storage error before reporting an outcome.
+
+Revision activation marks dependent completed answers historical in the writer
+transaction. R51 cleanup uses SQLite JSON iteration over the source inventory
+and the citation relationship to delete whole dependent answers. Foreign-key
+cascades remove the claims and citations. The SQL covers current and historical
+answers, including uncited sources. A meeting present only in the request scope
+does not establish a dependency. Rollback and replay follow the existing
+catalog deletion protocol.
+
+### Qt and CLI adapters
+
+`ApplicationUiAdapter` builds `ProductIntelligence` on the injected memory
+service or the controller's memory service. This keeps question, extraction,
+history, citation and deletion operations on the same catalog root, including
+custom roots. The CLI similarly uses one memory service for scope resolution,
+intelligence and citation projection.
+
+`MainWindow` opens Preguntar from the library selection and Extraer from a
+single meeting detail. The views share the desktop's `BackgroundJobs` for
+service calls and citation preparation. A request carries its own identity,
+`ProductCancellation` token and progress queue. Qt processes queued
+completions only for the active request. Editing the query, changing scope
+or closing a view invalidates the old identity. The provider notice acceptance
+lives in the shared in-memory session preferences. When the writer has
+claimed commit, the view keeps waiting and reports the actual result or
+storage error.
+
+Saved results and history are loaded through guarded reads. Before Qt or CLI
+publishes a saved answer, a single fresh R50 view validates its entire source
+inventory, including uncited context, and resolves all citation metadata from
+that same catalog snapshot. The view closes before any provider I/O. On catalog
+change, the view refreshes saved results and invalidates the history list.
+For a pending result, publication must account for a catalog change while
+the worker is active and revalidate saved status and citation data before
+showing it. The existing bounded deletion ACK reaches the Qt thread through
+the desktop bridge. It invalidates affected intelligence callbacks and
+presentation alongside the library's playback cleanup before acknowledging.
+New work waits for the tracked deletion to settle. Citation activation sends
+the passive `Citation` through the existing library opener and preserves
+explicit playback.
+
+The CLI validates mode, arguments and scope before requiring a credential
+for provider mode, then executes through the same product service. Both
+commands use one explicit JSON projection and resolve citations through
+memory. The projection preserves nullable fields, measured zero and Unicode
+quote offsets. Its public fields describe the answer, coverage and citations.
+Backend paths, internal snapshots, sent IDs and usage stay in process.
+Human-readable answers go to stdout. Response content stays out of the logger,
+and user-visible catalog I/O errors use a generic message without backend
+paths or exception details.
 
 
 ## Existing Audio Transcription

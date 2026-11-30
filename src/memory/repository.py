@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from typing import TYPE_CHECKING, TypeVar
@@ -66,6 +66,7 @@ class MemoryRepository:
         self.library = library
         self.connection = library.connection
         self._writing = False
+        self._commit_guard: Callable[[], None] | None = None
 
     @contextmanager
     def transaction(self) -> Iterator[MemoryRepository]:
@@ -75,6 +76,8 @@ class MemoryRepository:
             self.library.execute("BEGIN IMMEDIATE")
             self._writing = True
             yield self
+            if self._commit_guard is not None:
+                self._commit_guard()
             self.connection.commit()
         except sqlite3.Error as error:
             self.connection.rollback()
@@ -83,7 +86,12 @@ class MemoryRepository:
             self.connection.rollback()
             raise
         finally:
+            self._commit_guard = None
             self._writing = False
+
+    def _guard_commit(self, check: Callable[[], None]) -> None:
+        self._require_transaction()
+        self._commit_guard = check
 
     def _require_transaction(self) -> None:
         if not self._writing or not self.connection.in_transaction:
@@ -279,6 +287,33 @@ class MemoryRepository:
         )
         if result.rowcount != 1:
             raise IntegrityFailure("Cannot activate a revision of a missing meeting")
+        self.library.execute(
+            """
+            UPDATE answers SET status='historical'
+            WHERE status='completed' AND EXISTS (
+                SELECT 1 FROM json_each(answers.source_inventory_json) AS source
+                WHERE json_extract(source.value,'$[0]')=?
+                  AND json_extract(source.value,'$[1]')!=?
+            )
+            """,
+            (meeting_id, revision_id),
+        )
+
+    def purge_derived_answers(self, meeting_id: str) -> None:
+        self._require_transaction()
+        self.library.execute(
+            """
+            DELETE FROM answers WHERE EXISTS (
+                SELECT 1 FROM json_each(answers.source_inventory_json) AS source
+                WHERE json_extract(source.value,'$[0]')=?
+            ) OR id IN (
+                SELECT claims.answer_id FROM claims
+                JOIN claim_citations ON claim_citations.claim_id=claims.id
+                WHERE claim_citations.meeting_id=?
+            )
+            """,
+            (meeting_id, meeting_id),
+        )
 
     def insert_ingest_source(self, source: IngestSource) -> None:
         self._insert("ingest_sources", source)

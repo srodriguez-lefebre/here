@@ -1,6 +1,6 @@
 [project]
 name = "here"
-version = "0.4.0"
+version = "0.5.0"
 description = "CLI para grabar y transcribir audio"
 readme = "README.md"
 requires-python = ">=3.12.6"
@@ -35,6 +35,7 @@ packages = [
     "here.config",
     "here.output",
     "here.memory",
+    "here.intelligence",
     "here.recording",
     "here.transcription",
     "here.ui",
@@ -47,6 +48,7 @@ packages = [
 "here.config" = "src/config"
 "here.output" = "src/output"
 "here.memory" = "src/memory"
+"here.intelligence" = "src/intelligence"
 "here.recording" = "src/recording"
 "here.transcription" = "src/transcription"
 "here.ui" = "src/ui"

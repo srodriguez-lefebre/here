@@ -16,10 +16,18 @@ class VisualPreferences(QObject):
         self._settings = settings or QSettings("here", "here")
         stored = str(self._settings.value("visual/accent", DEFAULT_ACCENT, type=str))
         self._accent = self._valid_color(stored)
+        self._provider_notice_accepted = False
 
     @property
     def accent(self) -> QColor:
         return QColor(self._accent)
+
+    @property
+    def provider_notice_accepted(self) -> bool:
+        return self._provider_notice_accepted
+
+    def accept_provider_notice(self) -> None:
+        self._provider_notice_accepted = True
 
     def set_accent(self, color: QColor | str) -> None:
         candidate = self._valid_color(color)

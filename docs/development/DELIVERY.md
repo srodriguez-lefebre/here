@@ -1142,6 +1142,146 @@ Los rulings nuevos se escriben en español por el ruling 6.
     **Cost if wrong:** repetir las cuatro marcas sobre el binario que
     cambie la cadena de reproducción y actualizar la evidencia.
 
+79. **2026-11-27 — Lectura de evidencia de M4 A.** Memoria ofrece a
+    inteligencia una operación R50 de recuperación con selección explícita
+    y OR literal, separada del cursor v2 de Biblioteca. El ranking usa BM25
+    global para completas y considera candidatos por rondas entre reuniones.
+    La ventana de metadatos es hasta cuatro veces el total más un marcador
+    de truncamiento. Vecinos y coincidencias comparten el presupuesto,
+    con lectura acotada de texto y conteo de caracteres Unicode aun con NUL.
+    El resumen explícito continúa por ordinal en una sola revisión. Una
+    vista R50 nueva revalida las citas antes de publicar. Se conservan los
+    presupuestos y requisitos del hito.
+    **Cost if wrong:** ajustar el contrato interno y repetir recuperación,
+    cobertura y revalidación sobre el corpus de aceptación.
+
+80. **2026-11-30 — Modelo de inteligencia de M4 A.** El valor por defecto
+    de `INTELLIGENCE_MODEL` es `gpt-6-luna`. Tiene Responses y Structured
+    Outputs. El adaptador configura esfuerzo `none` para este modelo y
+    mantiene el límite de salida del presupuesto. El modo local sigue
+    predeterminado. OpenAI recomienda Luna como reemplazo de GPT-4.1 mini,
+    cuyo retiro anunció para el 14 de enero de 2027.
+    [Modelo](https://developers.openai.com/api/docs/models/gpt-6-luna)
+    [Calendario de retiros](https://developers.openai.com/api/docs/deprecations)
+    Corregir esta elección requeriría repetir el foco de transporte
+    simulado y el smoke opt-in sobre un modelo compatible.
+
+81. **2026-11-30 — Campos opcionales de extracción en M4 A.** **Ruling:** en
+    modo proveedor, se conserva el dueño o plazo opcional solo si su texto
+    literal está ligado a la misma cláusula de acción. Si el literal solo
+    aparece en otro contexto citado, el campo queda nulo. Si el literal no
+    está en las fuentes citadas, se mantiene el rechazo. En modo local,
+    una fecha en una cláusula relativa que describe el objeto de la
+    acción deja el plazo nulo. **Cost if wrong:** ajustar las reglas de
+    asociación y sus pruebas para recuperar los campos omitidos con
+    respaldo literal.
+
+82. **2026-11-30 — Abstenciones transitorias en M4 B.** **Ruling:** por
+    decisión explícita del usuario del 2026-11-30, `insufficient_evidence`
+    se muestra en la consulta activa. La abstención queda fuera de la
+    persistencia de respuestas, preguntas y dependencias, del historial y
+    de la reutilización desde caché. El contrato público de `Answer` se
+    conserva. Los resultados `ok` mantienen su ciclo de vida persistente.
+    **Cost if wrong:** definir la retención y visibilidad históricas de las
+    abstenciones y adaptar persistencia, invalidación y pruebas de M4 B.
+
+83. **2026-11-30 — Equivalencia de caché en M4 B.** **Ruling:** a partir de
+    la revisión de `m4_product_contract_review_sol` sobre `6c45607`, un
+    acierto de caché exige que coincidan la identidad derivada de la
+    solicitud y la configuración, la secuencia ordenada de bloques
+    `(meeting_id, revision_id, segment_id, content_hash)` recuperados
+    bajo la vista protegida actual y la cobertura que se muestra en la
+    respuesta. La clave o el predicado de acierto puede comprobar esta
+    equivalencia. Dos reuniones activas distintas pueden compartir el
+    mismo hash de transcripción, por lo que los hashes por sí solos
+    son insuficientes. Las tuplas de origen distintas se conservan de
+    forma persistente para invalidación y purga. Se mantienen el alcance
+    y la retención vigentes, incluidas las abstenciones de ruling 82.
+    **Cost if wrong:** ajustar la identidad o la comprobación de caché
+    y repetir las pruebas de reutilización, invalidación y purga.
+
+84. **2026-11-30 — Uso informado por el proveedor en M4 B.** **Ruling:** los
+    campos de uso existentes guardan los contadores oficiales del SDK
+    correspondientes al único intento que produjo la respuesta aceptada,
+    incluida la reparación cuando produjo esa respuesta. Los contadores
+    describen ese intento. La operación completa y su facturación quedan
+    fuera de su alcance. Cada valor ausente queda nulo y se conserva el
+    cero informado. El costo queda nulo salvo que el proveedor informe
+    el costo real. Se excluyen las estimaciones de costo y los payloads
+    crudos. Se conservan la experiencia, retención y reglas de los rulings
+    82 y 83. El contrato técnico está detallado en `fed104f`.
+    **Cost if wrong:** ajustar la proyección y sus pruebas, y revisar la
+    atribución de los contadores persistidos.
+
+85. **2026-11-30 — Inventario persistente de fuentes en M4 B.** **Ruling:**
+    dentro de las tres tablas previstas, `answers` guarda el inventario
+    como JSON canónico, tipado y validado en una columna `TEXT`. Contiene
+    tuplas distintas `(meeting_id, revision_id, content_hash)`, incluidas
+    las fuentes de contexto sin cita visible. La respuesta y el inventario
+    se guardan de forma atómica. El repositorio recorre el inventario con
+    el iterador JSON de SQLite para la purga R51, incluidas las referencias
+    sin cita. Las primitivas JSON de SQLite 3.53.1 se confirmaron en
+    memoria con valores sintéticos. Se conserva la ubicación de
+    almacenamiento, la retención y los rulings 82, 83 y 84.
+    **Cost if wrong:** migrar la representación del inventario y repetir
+    las pruebas de purga e invalidación.
+
+86. **2026-11-30 — Ubicación de preferencias de Windows en M5 A.**
+    **Ruling:** por decisión explícita del usuario del 2026-11-30, se usa
+    un único archivo de preferencias por usuario en
+    `%LOCALAPPDATA%\here\settings.json`. Guarda la raíz activa de la
+    biblioteca y permanece en esa ubicación cuando la biblioteca se
+    traslada. Se conserva la migración atómica y verificada de la raíz de
+    datos. Las credenciales siguen en su fuente `.env` separada y el
+    traslado excluye su copia. Esta decisión resuelve el descubrimiento
+    del archivo de preferencias y conserva la precedencia de entorno y
+    los overrides vigentes. El alcance es la preparación de preferencias.
+    La implementación ejecutable de M5 A espera el cierre de M4.
+    **Cost if wrong:** adaptar la migración y la recuperación de la raíz
+    activa, y repetir las pruebas de arranque.
+
+87. **2026-11-30 — Continuidad de la fuente dotenv al mover la biblioteca.**
+    **Ruling:** por decisión explícita del usuario del 2026-11-30, mover
+    la biblioteca desde Ajustes conserva la fuente `.env` que Here
+    usaba antes del traslado. Un `HERE_ENV_FILE` explícito mantiene
+    su precedencia. El arranque conserva la precedencia y la búsqueda
+    de respaldo de dotenv vigentes. La nueva raíz de la biblioteca
+    queda fuera de esa resolución y el traslado excluye la copia de
+    credenciales.
+    **Cost if wrong:** recuperar la continuidad de la configuración
+    del proveedor y repetir las pruebas de migración y reinicio.
+
+88. **2026-11-30 — Borrado de reuniones después de un traslado en M5 A.**
+    **Ruling:** decisión explícita del usuario del 2026-11-30: «Sí, borrar
+    en ambas ubicaciones administradas (recomendado). Here aplica el
+    borrado de esa reunión a la raíz activa y a la copia anterior cuya
+    pertenencia pueda verificar.» El origen queda intacto hasta que el
+    usuario selecciona una reunión y confirma su borrado en Ajustes. El
+    borrado reutiliza las autoridades existentes para probar que la copia
+    anterior pertenece al traslado. Quedan fuera las copias ajenas, el
+    borrado de una raíz entera y los archivos `.env`. Mientras quede sin
+    limpiar una copia administrada registrada, el borrado global queda
+    sin certificar y la generación anterior queda fuera de la
+    reactivación automática.
+    **Cost if wrong:** corregir la autoridad sobre la copia anterior y
+    repetir las pruebas de borrado, recuperación y traslado.
+
+89. **2026-11-30 — Pregunta original en respuestas portables de M5 B.**
+    **Ruling:** decisión explícita del usuario del 2026-11-30: «Incluir la
+    pregunta original. El texto viaja junto con la respuesta y sus citas
+    cuando todas las fuentes están incluidas.» Solo se exporta una
+    respuesta visible y elegible si el paquete incluye todas sus
+    dependencias R85, incluidas las que carecen de cita visible.
+    `omitted` contiene únicamente IDs de respuestas elegibles cuyas
+    dependencias están incompletas para la selección. Las respuestas
+    suprimidas quedan fuera del paquete y de `omitted`, incluido su ID.
+    La importación conserva la pregunta, la respuesta y sus citas como
+    registro consultable, sin habilitar reutilización de caché conforme
+    a R83 ni efectos automáticos. Se excluyen material crudo del
+    proveedor y secretos.
+    **Cost if wrong:** ajustar el formato y las pruebas de exportación e
+    importación, incluidas las de dependencias y supresión.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -2769,3 +2909,347 @@ attempt produced zero measurements. Receipts are in
 `C:/Users/savar/.codex/evidence/here/m3-b-seek-063d974-20261127/`.
 The 0.4.0 exact Windows jobs, protected merge and post-merge ledger entry
 remain pending.
+
+## 2026-11-27 — Verified Windows 0.4.0 artifacts
+
+Level 2. The exact reviewed PR #30 source
+`d29f83a1c7f69caa3261bb7ddab579a75d4bc4b9` produced a clean
+0.4.0 wheel, installer and portable bundle. Independent verification
+matched six hashes and 776 portable inventory entries. The workflow
+passed 110 native SQLite controls, six frozen GUI/CLI activation
+smokes, the QtMultimedia presence check, the installer, and
+reinstall/data-preservation controls. Relative paths and SHA-256
+matched for 156 playback runtime files, including the only packaged
+Media Foundation plugin.
+[Workflow 46039585947](https://github.com/srodriguez-lefebre/here/actions/runs/46039585947)
+[Artifact 15219935874](https://github.com/srodriguez-lefebre/here/actions/runs/46039585947/artifacts/15219935874)
+
+| Artifact | SHA-256 |
+|---|---|
+| `build-provenance.json` | `2895e6c118634dccc12a5e0449716360ae80a9f7ad86b3171f83139daae0331b` |
+| `bundle-inventory.json` | `81a0a4de89adef0b9fb12811eefe29bca5d2989f7c3b0fe57005c800afa7464c` |
+| `compiler-provenance.json` | `b6332898d505c6d341c8dc07243d4a8a4c8d12709c8a55ab5dca4366e7e5b71e` |
+| `here-0.4.0-py3-none-any.whl` | `721e8e55e2d63e46d3e56a7e23c12d05699623a41d6178210591d962cf11f4f5` |
+| `here-0.4.0-windows-x64-setup.exe` | `a8eaa4ffb948e7ee1d5cd0741214b961ca2f42dcc0bc844f6dd049cfe9a09fca` |
+| `here-0.4.0-windows-x64.zip` | `db7a943c547630cf91438f5dabc4e37ac9d151a839ee2b8452c58fc6e0100a45` |
+| `SHA256SUMS.txt` | `34cbbece530df5ac4a62b1515f935308de8ec510b231f594a1940694c3c34945` |
+
+Receipts are in `package-46039585947-verified.json` and
+`package-46039585947-playback-equivalence.json` under the M3 evidence directory.
+
+## 2026-11-27 — M3 B merged and 0.4.0 closed
+
+[PR #30](https://github.com/srodriguez-lefebre/here/pull/30) merged into
+`main` as `7239ba64e03e7e3230b36b5d8d952cefbbe54e47` at 14:21 Montevideo.
+Independent reviewer `m5_portability_package_io_review_sol` approved
+source `d29f83a1c7f69caa3261bb7ddab579a75d4bc4b9`. Copilot was omitted
+under ruling 64. Windows CI passed 1,720 cases with 105 skips and two
+warnings in 633.87 seconds. The verified distribution job also passed
+on the same SHA. Root ran
+`gh pr merge 30 --merge --admin --match-head-commit d29f83a1c7f69caa3261bb7ddab579a75d4bc4b9`
+and verified the exact reviewed second parent and equal merge tree.
+[Windows CI 46039586001](https://github.com/srodriguez-lefebre/here/actions/runs/46039586001)
+[Windows package 46039585947](https://github.com/srodriguez-lefebre/here/actions/runs/46039585947)
+
+M3 is closed at 0.4.0. CI and package verification are level 2. The
+four-marker real seek run remains level 3 on `912f63f` under ruling 78.
+M4 A consumes the accepted search, citation and guarded read contracts.
+
+## 2026-11-27 — M4 A contract merged
+
+[PR #31](https://github.com/srodriguez-lefebre/here/pull/31) merged into
+`main` at `5792a080544688e7d7da59056128748c28f276b7` at 14:33 Montevideo.
+Independent reviewer `m5_portability_package_io_review_sol` approved exact
+head `f900d1101bc2004fa66aa799e12663810d62e7da`. Copilot was omitted under
+ruling 64. Both Windows gates succeeded on that head. The suite passed
+1,720 tests with 105 skips and two warnings in 520.46 seconds. Level 2.
+[Windows CI 46041541216](https://github.com/srodriguez-lefebre/here/actions/runs/46041541216)
+[Windows package 46041541205](https://github.com/srodriguez-lefebre/here/actions/runs/46041541205)
+
+Root used `gh pr merge 31 --merge --admin --match-head-commit f900d1101bc2004fa66aa799e12663810d62e7da`
+and verified the reviewed second parent and unchanged merge tree.
+The first implementation work is independent T1 RED on this base.
+The separate M5 B chat continues the authorized pre-claims integration.
+
+## 2026-11-30 — M5 B preflight verified and audio review pending
+
+Level 2. `m5-b-r50-green-baf2000` passed five cases in 18.71 seconds on
+`baf2000bd9eb99b46c3213e51208d47f3147020f`, preserving existing import
+write behavior. Root fast-forwarded `codex/m5-b-post-m3-integration` to
+that commit. `m5-b-audio-authority-red-67e93bb` recorded one passing
+control and three expected failures in 13.16 seconds. Both receipts are
+in `C:/Users/savar/.codex/evidence/here/m5-b-windows-foci-20261130/`.
+
+A separate static review of candidate `945d54e` found a mixed-history
+compatibility regression. The automated cybersecurity filter interrupted
+the chat while the compatibility correction was under way. The branch
+and partial local edit are retained. Audio verification and the M5 B
+claims handoff remain open.
+
+## 2026-11-30 — M4 A local evidence through T2 and T3 RED
+
+Partial level 2. Independent static review approved T1 at
+`429c88be3c34741873505a1a9f3dbd4c31189458` and T2 at
+`a06ce017d9c584559b78e0bf1e935581424c7ad8`. The exact Windows foci
+passed 311 and 68 cases respectively. The T1 full run failed. Its
+four deadline cases passed targeted replay at the original thresholds.
+The initial exact T2 full run was interrupted, and its replacement
+`t2-full-resumed-02` was awaiting an exit receipt and JUnit at this
+checkpoint. T3 has a causal RED on
+`072fbda4aec4750687689320b92eff153fc3acf2`, with the R19 smoke skipped.
+[Acceptance runs and receipts](ACCEPTANCE.md#checkpoint-local-de-m4-a--2026-11-30)
+
+Group implementation at level 1 awaits a green full suite on the
+integrated source. T3 synthetic verification, integrated review,
+exact-head Windows CI and guarded merge remain pending. Level 3 awaits
+the real provider smoke. Ruling 5 leaves the two-hour run omitted.
+
+## 2026-11-30 — M4 A T2 full suite passed locally
+
+Level 1 for exact T2 source `a06ce017d9c584559b78e0bf1e935581424c7ad8`.
+The Windows replacement run `t2-full-resumed-02` exited 0 with 1,772
+passed, 121 skips and two warnings in 868.14 seconds. The JUnit and
+both logs match the exit receipt hashes. The focused synthetic runs
+remain partial level 2 evidence. The earlier T1 full failure and
+interrupted T2 run remain on record.
+[Acceptance runs and receipts](ACCEPTANCE.md#checkpoint-local-de-m4-a--2026-11-30)
+
+Independent review approved the integrated T3 candidate
+`46d740be60ac964ac4c342c4ec54a531ca422de0`. Its automated verification
+is still in progress. The integrated full suite, exact-head Windows CI,
+real provider smoke and guarded merge remain pending. The two-hour run
+remains omitted under ruling 5.
+
+## 2026-11-30 — M4 A group review findings and M5 B mixed playback RED
+
+Partial level 2. On `46d740be60ac964ac4c342c4ec54a531ca422de0`,
+the T3 focus passed 104 tests and skipped the R19 smoke. The full run
+was superseded at 10% during the group review, with exit −1 and no
+JUnit. Reviewer `m4_grounded_group_review_sol` requested changes for
+one P1 and two P2 findings.
+
+For P1 the service must use a fresh R50 view before the first provider
+call, before any repair call and before publication. It releases the
+view during transport. This clarifies the existing privacy boundary.
+Four causal tests failed on `32714be7ebb7e02a2d555f44212acac6f2bf0a34`.
+The correction at `ae5151ec20d6fccb293948986fbc6de19ff31394` passed all
+38 focused tests and received independent static approval. The P2 RED
+at `550d219d1ae0c49673b8602643e012045880960d` yielded four expected
+failures and three passing controls for the extraction defaults in
+ruling 81.
+
+The integrated full suite and review, real provider smoke, exact-head
+Windows CI and guarded merge remain pending. The two-hour run remains
+omitted under ruling 5.
+
+M5 B mixed-playback RED at `37e1fa7ba8f090aa3b8ed1126184a71dc79e60af`
+recorded one causal failure and one passing control. After text-only
+import the new native revision's citation returned `missing`.
+Claim-level and product verification remain open.
+[Acceptance runs and receipts](ACCEPTANCE.md#seguimiento-de-revisión-de-m4-a-y-red-de-m5-b--2026-11-30)
+
+## 2026-11-30 — M4 A integrated focus and exact-source review approved
+
+Partial level 2. The synthetic Windows run `t3-final-focus-81846b4`
+passed 115 tests and skipped the opt-in R19 smoke in 8.50 seconds on
+`81846b4c085678a7cf18407779b701980536cc04`. JUnit and both logs match
+the exit receipt hashes. `m4_grounded_group_review_sol` independently
+approved that exact source with all three group findings addressed.
+
+The exact-source full suite is running. The real provider smoke,
+hosted Windows CI and guarded merge remain pending.
+[Acceptance runs and receipts](ACCEPTANCE.md#seguimiento-de-revisión-de-m4-a-y-red-de-m5-b--2026-11-30)
+
+## 2026-11-30 — M4 A integrated full suite passed locally
+
+Level 1 for integrated source `81846b4c085678a7cf18407779b701980536cc04`.
+The local Windows run `t3-final-full-81846b4` exited 0 with 1,819
+passed, 122 skips and two warnings in 747.29 seconds. JUnit and both
+logs match the exit receipt hashes. The synthetic focus remains
+partial level 2 evidence.
+
+Hosted Windows CI and packaging on the exact head, the real R19
+provider smoke and the guarded merge remain pending.
+[Acceptance runs and receipts](ACCEPTANCE.md#seguimiento-de-revisión-de-m4-a-y-red-de-m5-b--2026-11-30)
+
+## 2026-11-30 — M4 A real provider smoke passed
+
+Level 3 for the real Responses structured-output smoke with verified
+literal evidence on `81846b4c085678a7cf18407779b701980536cc04`.
+The single opt-in R19 run on 2026-11-30 UTC passed setup, call and
+teardown with exit 0 using synthetic text and `gpt-6-luna`. The
+provider reported 542 input tokens, 60 output tokens and 602 total.
+
+The exact local suite supplies level 1 and the synthetic focus
+supplies partial level 2. Hosted Windows CI, packaging on the exact
+head and the guarded merge remain pending.
+[Acceptance runs and receipt](ACCEPTANCE.md#seguimiento-de-revisión-de-m4-a-y-red-de-m5-b--2026-11-30)
+
+## 2026-11-30 — M5 B mixed playback focused compatibility passed
+
+Level 2 for two ordinary synthetic compatibility cases on exact source
+`750e7bb1ff75dd368fb967c4a3ee1afef721c58a`. The focus covers reuse of
+imported WAV and playback of a native WAV created after text-only
+import. The receipt exited 0. JUnit recorded two passes in 3.592
+seconds with zero failures, errors or skips. The tree matches Git and
+the result agrees with stdout. The receipt supplies paths without hashes.
+The other acceptance rows and claim verification remain pending.
+[Acceptance runs and receipts](ACCEPTANCE.md#seguimiento-de-revisión-de-m4-a-y-red-de-m5-b--2026-11-30)
+
+## 2026-11-30 — M4 A synthetic three-meeting provider acceptance
+
+Level 2 for criterion 1's mocked provider path and criterion 2's source
+resolution. The external synthetic run
+`t3-three-meeting-provider-acceptance-retry` passed on
+`81846b4c085678a7cf18407779b701980536cc04` in 3.69 seconds. One mock
+POST produced citations to two of three eligible meetings. The real
+`MemoryService` resolved both to exact evidence and preserved measured
+zero and absent timing. The approved script, prior receipt and retry
+artifacts match the retry receipt hashes. The original run exited 4
+during collection after Windows path parsing.
+
+The exact level 1 suite and level 3 R19 result remain on record.
+Hosted Windows CI, packaging and guarded merge remain pending.
+[Acceptance runs and receipts](ACCEPTANCE.md#seguimiento-de-revisión-de-m4-a-y-red-de-m5-b--2026-11-30)
+
+## 2026-11-30 — M4 A grounded core merged
+
+PR #32 merged at 16:34:55 UTC as
+`a62619087e6e02d736c277b7f782772fbd4bfc07`. Independent reviewer
+`m4_grounded_group_review_sol` approved exact head
+`c4ce3b227dd16adf701c4a3b9f32bd25fff1a95e`. Copilot was omitted
+under ruling 64. Both hosted Windows gates passed on that head.
+Root ran
+`gh pr merge 32 --merge --admin --match-head-commit c4ce3b227dd16adf701c4a3b9f32bd25fff1a95e`.
+The reviewed head is the merge's second parent and shares its tree.
+[PR #32](https://github.com/srodriguez-lefebre/here/pull/32) ·
+[Windows CI 46461413383](https://github.com/srodriguez-lefebre/here/actions/runs/46461413383) ·
+[Windows package 46461413282](https://github.com/srodriguez-lefebre/here/actions/runs/46461413282)
+
+Level 1 comes from the integrated local suite recorded above. Hosted
+synthetic CI and packaging supply level 2. GitHub reports upload
+`15398324323` as `here-0.4.0-windows-x64` with SHA-256 digest
+`4713d34f417de23c8955102c20571df426b09a5f92d45cbde3aae50771e6e2ac`
+for the uploaded archive. The inner installer hash and clean-machine
+acceptance are separate checks. Level 3 remains scoped to the R19 smoke
+recorded in ACCEPTANCE.md. M4 B and the 0.5.0 version bump remain pending.
+[Verified upload](https://github.com/srodriguez-lefebre/here/actions/runs/46461413282/artifacts/15398324323)
+
+## 2026-11-30 — M4 B contract merged
+
+Docs-only PR #33 merged at 16:39:40 UTC as
+`298cc4b7ee88fc32573a26a87924dabbe40813cf`, the implementation base
+for M4 B. Independent reviewer `m4_product_contract_review_sol`
+approved exact head `cdeac7e2839217650e0d7c87c75371993bf307b7`.
+Copilot was omitted under ruling 64. The two hosted Windows gates
+passed on that head and supply synthetic level 2 evidence.
+Root ran
+`gh pr merge 33 --merge --admin --match-head-commit cdeac7e2839217650e0d7c87c75371993bf307b7`.
+Git confirms that the reviewed head is the second parent. Against
+the first parent, the merge changes only the M4 B specification and
+plan.
+[PR #33](https://github.com/srodriguez-lefebre/here/pull/33) ·
+[Windows CI 46462020369](https://github.com/srodriguez-lefebre/here/actions/runs/46462020369) ·
+[Windows package 46462020238](https://github.com/srodriguez-lefebre/here/actions/runs/46462020238)
+
+GitHub reports artifact `15399217130` as `here-0.4.0-windows-x64`
+with upload digest
+`sha256:b26144b25624a5b19f18d928d7935eb230ab04eff252cdc0eb99abdc626db9d0`.
+[Verified upload metadata](https://github.com/srodriguez-lefebre/here/actions/runs/46462020238/artifacts/15399217130)
+
+## 2026-11-30 — M4 B T4 Windows validation
+
+The isolated T4 validation candidate `6e102aabb4bc2a0455b2060c33f405b2dc4eb2d2`
+has identical T4 source and test blobs to integrated
+`7adffb3af17d4f114faebedbb189963210b10d59`. Independent reviewer
+`m4_t4_review_sol` approved that exact integration.
+
+The local Windows full suite passed 1,852 cases with 122 skips, zero
+failures, zero errors and five warnings in 775.20 s (level 1). The
+synthetic focus on the same candidate passed 118 cases with one
+symlink-privilege skip in 153.12 s (level 2). The RED on `1148eb9`
+recorded 31 causal failures and zero errors. The commit-cutover RED
+on `c188d5a` recorded two causal failures.
+
+Receipts in `C:/Users/savar/.codex/evidence/here/m4-product-20261130/`:
+`t4-final-focus-6e102aa.xml`, `t4-full-6e102aa.xml`,
+`t4-full-6e102aa.log`, `t4-full-6e102aa.exit.txt`,
+`t4-final-red-1148eb9.xml` and `t4-cancel-cutover-red-c188d5a.xml`.
+T5 and subsequent cross-group presentation changes are outside this
+T4 full suite. The recorded R19 provider certification applies to M4 A.
+
+## 2026-11-30 — M4 B T5 focused Windows validation
+
+Independent reviewers `m4_t5_review_sol` and
+`m4_product_contract_review_sol` approved integrated source
+`e15b144b061ad2fa56c910fe229ac3fd1ef06daf`. On that exact head, the
+transverse GREEN passed 13 cases without skips or failures in 21.04 s
+wall time. The broader product focus passed 259 cases, skipped one for
+symlink privilege and reported zero failures in 87.63 s wall time. Both
+are synthetic level 2 evidence.
+
+The initial transverse RED on `2d097ca` reported 13 failures, four
+involving fixture issues. The repaired RED on `fd757d5` recorded two
+causal failures and two passing controls.
+
+Receipts in `C:/Users/savar/.codex/evidence/here/m4-product-20261130/`:
+`t5-transverse-green-e15b144.xml`, `m4-product-focus-e15b144.xml`,
+`t5-transverse-red-2d097ca.xml` and
+`t5-transverse-repaired-red-fd757d5.xml`.
+
+## 2026-11-30 — M4 B integrated Windows suite
+
+Exact source `e15b144b061ad2fa56c910fe229ac3fd1ef06daf` passed the
+local Windows x64 suite on Python 3.13.15 with Qt offscreen and a
+synthetic key. Exit 0, 1,886 passed, 122 skipped, zero failures, zero
+errors and five warnings in 755.92 s (level 1). Receipts in
+`C:/Users/savar/.codex/evidence/here/m4-product-20261130/` are
+`m4-product-full-e15b144.log`, `m4-product-full-e15b144.xml`
+and `m4-product-full-e15b144.exit.txt`. Root retains the 0.5.0 version
+bump, final-source R19 run, packaging and exact-head hosted checks.
+
+## 2026-11-30 — M4 B 0.5.0 candidate and final-source R19 smoke
+
+On `688a49cb5816faa76315d60693c972bca5e02d87`, the offline lock check
+resolved 59 packages and the offline sync passed with pinned Python
+3.13.15. Editable metadata confirmed `here==0.5.0` from that checkout.
+
+Level 3 for the real Responses structured-output smoke with verified
+literal evidence on that source. The 2026-11-30 UTC R19 run passed
+setup, call and teardown with exit 0. It used synthetic text and
+`gpt-6-luna`. The provider reported 542 input tokens, 60 output tokens
+and 602 total. The smoke receipt matches the recorded SHA-256.
+
+The local level 1 suite had 1,886 passes and 122 skips on `e15b144`.
+The separate `0709cbe` type follow-up retains 104 focused passes and
+117 mypy diagnostics in both baseline and candidate, with the same
+diagnostic multiset. Exact-head hosted Windows CI, packaging and
+guarded merge remain pending.
+[Acceptance evidence](ACCEPTANCE.md#candidato-050-y-smoke-real-r19)
+
+## 2026-11-30 — M4 B merged and M4 closed at 0.5.0
+
+PR #34 merged at 18:00:40 UTC (15:00:40 Montevideo) as
+`ad110ccf8424bce9fceca25b518ab3388c738999`. Independent reviewer
+`m4_product_contract_review_sol` approved exact head
+`d852d967c1ea18a9f901751b55329181a2691b29`. Copilot was omitted under
+ruling 64. Root ran
+`gh pr merge 34 --merge --admin --match-head-commit d852d967c1ea18a9f901751b55329181a2691b29`.
+Git confirms that the reviewed head is the second parent and shares
+the merge tree.
+[PR #34](https://github.com/srodriguez-lefebre/here/pull/34)
+
+Level 1 local evidence remains pinned to `e15b144`. Level 2 hosted
+Windows CI on the reviewed head passed 1,902 tests with 106 skips and
+two warnings in 823.38 s. `uv build` produced the 0.5.0 wheel and sdist.
+The Windows package run passed and uploaded `here-0.5.0-windows-x64`
+as artifact `15405767152`, with archive digest
+`sha256:51cc3576ad6b1ec0490e6dfc4ef5b2d864bd33bb1207b57df210a54d59637459`.
+Clean-machine installation acceptance remains a separate M5 C gate.
+[Windows CI 46476864478](https://github.com/srodriguez-lefebre/here/actions/runs/46476864478) ·
+[Windows package 46476864901](https://github.com/srodriguez-lefebre/here/actions/runs/46476864901/artifacts/15405767152)
+
+Level 3 remains scoped to the real R19 provider smoke with synthetic
+text on `688a49cb5816faa76315d60693c972bca5e02d87`. The two-hour run
+remains omitted under ruling 5.
+[Acceptance audit](ACCEPTANCE.md#cierre-de-m4--050--2026-11-30)
