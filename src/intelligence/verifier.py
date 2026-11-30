@@ -15,6 +15,7 @@ from here.memory.models import EvidenceBlock as SourceBlock
 _SOURCE_FIELDS = tuple(field.name for field in fields(SourceBlock))
 _QUOTE_TRANSLATION = str.maketrans("‘’“”", "''\"\"")
 _SOURCE_PART = re.compile(r"\s+|\S")
+_CLAUSE_BOUNDARY = re.compile(r"(?<=[.!?…])(?=\s|$)|[;\r\n]+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +108,22 @@ def _has_literal(text: str, value: str) -> bool:
     return re.search(start + re.escape(value) + end, text) is not None
 
 
+def _action_clauses(action: str, blocks: tuple[EvidenceBlock, ...]) -> tuple[str, ...]:
+    # Keep the original text and trailing sentence punctuation for literal matching.
+    return tuple(
+        clause
+        for block in blocks
+        for clause in _CLAUSE_BOUNDARY.split(block.text)
+        if _has_literal(clause, action)
+    )
+
+
+def _supported_field(value: str | None, clauses: tuple[str, ...]) -> str | None:
+    if value is not None and any(_has_literal(clause, value) for clause in clauses):
+        return value
+    return None
+
+
 def _resolve(
     ids: list[str], sent_by_id: dict[str, EvidenceBlock]
 ) -> tuple[EvidenceBlock, ...] | None:
@@ -170,13 +187,14 @@ def verify(
         ):
             reasons.append("extraction_fields")
             continue
+        clauses = _action_clauses(extraction.text, blocks)
         extractions.append(
             Extraction(
                 extraction.kind,
                 extraction.text,
                 tuple(_citation(block) for block in blocks),
-                extraction.owner_text,
-                extraction.due_text,
+                _supported_field(extraction.owner_text, clauses),
+                _supported_field(extraction.due_text, clauses),
             )
         )
 
