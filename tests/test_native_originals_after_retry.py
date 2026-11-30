@@ -33,13 +33,16 @@ class OfflineCapture(FakeLive):
 
 
 @pytest.fixture
-def retried_capture(library, tmp_path, monkeypatch):
+def retried_capture(library, tmp_path, monkeypatch, request):
     memory, fixed_file, _ = library
     sessions = memory.data_dir / "sessions"
     launch, helpers = _real_child_factory(tmp_path, "normal")
     has_audio = Event()
     identities = []
     attempts = []
+    cancel_retry = getattr(request, "param", "failed") == "cancelled"
+    retry_started = Event()
+    release_retry = Event()
 
     def forbidden(*args, **kwargs):
         pytest.fail("This test must not use network transport")
@@ -48,6 +51,10 @@ def retried_capture(library, tmp_path, monkeypatch):
         assert session.sources[0].frames > 0
         attempt = f"Synthetic offline provider failure {len(attempts) + 1}"
         attempts.append(attempt)
+        if cancel_retry and len(attempts) == 2:
+            retry_started.set()
+            assert release_retry.wait(10), "Test did not release the retry provider"
+            raise InterruptedError("Synthetic provider stopped after cancellation")
         raise OSError(attempt)
 
     monkeypatch.setattr("socket.socket.connect", forbidden)
@@ -99,14 +106,24 @@ def retried_capture(library, tmp_path, monkeypatch):
     assert initial_failure.encode() in original_errors
 
     controller.retry(directory)
+    if cancel_retry:
+        try:
+            assert retry_started.wait(10), "Retry did not reach the synthetic provider"
+            controller.cancel()
+        finally:
+            release_retry.set()
     second = controller.wait_until_terminal(20)
-    assert second.worker_complete and second.state is ApplicationState.FAILED and second.recoverable
+    expected = ApplicationState.CANCELLED if cancel_retry else ApplicationState.FAILED
+    assert second.worker_complete and second.state is expected and second.recoverable
     assert second.memory_warning is None
     assert second.session_dir == directory
     assert len(attempts) == 2
-    assert errors.read_bytes() != original_errors
-    assert attempts[1].encode() in errors.read_bytes()
-    assert json.loads((directory / "session.json").read_bytes())["status"] == "failed"
+    if cancel_retry:
+        assert b"processing_cancelled" in (directory / "events.json").read_bytes()
+    else:
+        assert errors.read_bytes() != original_errors
+        assert attempts[1].encode() in errors.read_bytes()
+    assert json.loads((directory / "session.json").read_bytes())["status"] == expected.value
     assert not (directory / "memory_pending.json").exists()
 
     # The successful status-only publication leaves the immutable catalog revision intact.
@@ -126,7 +143,12 @@ def _delete(memory, identity):
     return adapter.delete_selected_meeting(identity)
 
 
-@pytest.mark.parametrize("drift", [False, True], ids=["published-retry", "drift-then-restore"])
+@pytest.mark.parametrize(
+    ("retried_capture", "drift"),
+    [("failed", False), ("failed", True), ("cancelled", False)],
+    ids=["published-retry", "drift-then-restore", "cancelled-retry"],
+    indirect=["retried_capture"],
+)
 def test_confirmed_deletion_accepts_latest_owned_status_only_publication(
     retried_capture, tmp_path, drift
 ):
