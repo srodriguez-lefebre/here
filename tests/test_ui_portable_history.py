@@ -13,7 +13,7 @@ from here.ui.contract import ApplicationUiAdapter
 from here.ui.intelligence import IntelligenceView
 from here.ui.preferences import VisualPreferences
 from PySide6.QtCore import QSettings, Qt
-from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QPushButton
+from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QPushButton, QScrollArea
 from pytestqt.qtbot import QtBot
 from test_m5_portable_answers_export import _StoredAnswer
 from test_m5_portable_answers_export import stored_answer as stored_answer
@@ -82,7 +82,15 @@ def test_question_history_shows_imported_question_and_opens_verified_citation(
             button for button in view.findChildren(QPushButton) if button.isVisible()
         ]
         (citation,) = [button for button in visible_buttons if button.text().endswith(" · 00:00")]
-        qtbot.mouseClick(citation, Qt.MouseButton.LeftButton)
+        (scroll,) = view.findChildren(QScrollArea)
+        scroll.ensureWidgetVisible(citation)
+        click_point = citation.rect().center()
+        viewport = scroll.viewport()
+        viewport_point = citation.mapTo(viewport, click_point)
+        assert viewport.rect().contains(viewport_point), (
+            f"Citation center {viewport_point} lies outside viewport {viewport.rect()}"
+        )
+        qtbot.mouseClick(citation, Qt.MouseButton.LeftButton, pos=click_point)
         assert opened == [stored_answer.citations[0]]
         assert entry.text() == draft
         assert not any(button.text().startswith("Regenerar") for button in visible_buttons)
