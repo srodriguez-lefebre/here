@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 import numpy as np
+from here.application.capture_lock import CaptureLock
 from here.application.contracts import EventListener, Unsubscribe
 from here.application.models import (
     ApplicationError,
@@ -38,7 +39,7 @@ from here.live_processing import LiveTranscriptionController
 from here.memory.database import LibraryError
 from here.memory.service import Conflict, InvalidInput, MemoryService, NotFound
 from here.output.metadata import SessionEventMetadata
-from here.output.ownership import owned_job, retain_for_job
+from here.output.ownership import LeaseBusy, owned_job, retain_for_job
 from here.output.session_writer import SessionArtifactPaths, read_session_metadata
 from here.recording.control import ControllableRecording
 from here.recording.models import CaptureFailed
@@ -65,7 +66,7 @@ def _application_error_category(error: BaseException) -> str:
         return "provider"
     if isinstance(error, InvalidInput):
         return "invalid_input"
-    if isinstance(error, (Conflict, NotFound, InvalidApplicationCommand)):
+    if isinstance(error, (Conflict, NotFound, InvalidApplicationCommand, LeaseBusy)):
         return "conflict"
     return "io"
 
@@ -208,9 +209,14 @@ class HereApplicationController:
                     f"Cannot start while application is {self._snapshot.state.value}"
                 )
             self._memory._register_sessions_root(request.output_dir)
-            audio_reservation.acquire()
             previous = self._snapshot.state
             started_at = self._clock()
+            worker = threading.Thread(
+                target=self._run_recording,
+                daemon=True,
+                name="here-application-job",
+            )
+            audio_reservation.acquire()
             self._request = request
             self._capture = None
             self._meeting_id = None
@@ -234,13 +240,9 @@ class HereApplicationController:
                 previous_state=previous,
             )
             self._append_session_event("preparing")
-            self._worker = threading.Thread(
-                target=self._run_recording,
-                daemon=True,
-                name="here-application-job",
-            )
+            self._worker = worker
         self._emit(event)
-        self._launch_worker(self._worker, release_audio=True)
+        self._launch_worker(worker, release_audio=True)
 
     def _block_sink(self, label: str, data: np.ndarray, sample_rate: int, channels: int) -> None:
         del channels
@@ -306,10 +308,12 @@ class HereApplicationController:
                     )
                 )
 
-        # Register first so native cleanup runs before the catalog owner is released.
-        retain_for_job(finish_capture)
         source_count = 2 if request.source_mode.value == "both" else 1
         try:
+            # LIFO: native cleanup, catalog ownership, then capture exclusion.
+            lease = CaptureLock(self._memory.data_dir).acquire()
+            retain_for_job(lease.release)
+            retain_for_job(finish_capture)
             if (
                 self._capture_factory is _default_capture_factory
                 or self._live_factory is _default_live_factory
@@ -436,10 +440,11 @@ class HereApplicationController:
                 self._live = None
             capture_teardown_complete = True
 
-    def _launch_worker(self, worker, *, release_audio=False):
-        # The completion observer, never Qt, joins the actual worker after its finally.
-        def completed():
-            worker.join()
+    def _launch_worker(self, worker: threading.Thread, *, release_audio: bool = False) -> None:
+        # Start the observer first so a live worker always has a completion owner.
+        launched = threading.Event()
+
+        def finish() -> None:
             with self._lock:
                 if release_audio:
                     audio_reservation.release()
@@ -449,10 +454,25 @@ class HereApplicationController:
                 )
             self._emit(event)
 
-        observer = threading.Thread(target=completed, name="here-job-completion", daemon=True)
-        self._completion = observer
-        worker.start()
-        observer.start()
+        def completed() -> None:
+            launched.wait()
+            if worker.ident is not None:
+                worker.join()
+                finish()
+
+        try:
+            observer = threading.Thread(target=completed, name="here-job-completion", daemon=True)
+            observer.start()
+            self._completion = observer
+            worker.start()
+        except Exception as exc:
+            try:
+                self._fail("worker_start", exc)
+            finally:
+                finish()
+            raise
+        finally:
+            launched.set()
 
     def _begin_processing(
         self, *, details: dict[str, str | int | float | bool | None] | None = None
