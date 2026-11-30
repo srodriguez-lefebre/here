@@ -9,6 +9,7 @@ from threading import Event, get_ident
 from types import SimpleNamespace
 
 import pytest
+from here.application import HereApplicationController
 from here.intelligence.models import (
     Answer,
     Claim,
@@ -16,10 +17,14 @@ from here.intelligence.models import (
     Extraction,
     ProviderUnavailable,
 )
+from here.intelligence.store import ProductCancellation, ProductIntelligence
 from here.memory.models import Citation, CitationTarget
+from here.memory.service import MemoryService
+from here.ui.app import HereDesktop
 from here.ui.bridge import BackgroundJobs, _DeleteAcknowledgement
+from here.ui.contract import ApplicationUiAdapter
 from here.ui.preferences import VisualPreferences
-from memory_fixtures import MEETING_ID, OTHER_MEETING_ID
+from memory_fixtures import MEETING_ID, OTHER_MEETING_ID, make_session
 from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -29,6 +34,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPlainTextEdit,
+    QTableWidget,
     QTextEdit,
 )
 
@@ -407,3 +413,111 @@ def test_historical_result_requires_explicit_regeneration(ui_intelligence, qtbot
         "¿Qué acordamos?",
         "¿Qué acordamos?",
     ]
+
+
+@pytest.mark.usefixtures("owned_desktops")
+@pytest.mark.parametrize(("operation", "label"), [("ask", "Preguntar"), ("extract", "Extraer")])
+def test_desktop_keeps_committed_result_after_late_cancel(
+    qapp, qtbot, tmp_path, monkeypatch, operation, label
+):
+    monkeypatch.setenv("HERE_DATA_DIR", str(tmp_path / "unused-default"))
+    monkeypatch.setenv("HERE_ENV_FILE", str(tmp_path / "absent.env"))
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    def reject_network(*args, **kwargs):
+        pytest.fail("Local desktop intelligence attempted network access")
+
+    monkeypatch.setattr("socket.socket.connect", reject_network)
+    memory = MemoryService(tmp_path / "injected-catalog")
+    source_text = "Hay que confirmar el montaje."
+    source = make_session(
+        tmp_path / "source",
+        meeting_id=MEETING_ID,
+        transcript_text=source_text,
+        segments=[{"text": source_text, "start": 0.0, "end": 1.0}],
+    )
+    assert memory.ingest_session(source.directory).status == "inserted"
+
+    committed, release = Event(), Event()
+    requests, results, decisions = [], [], []
+    qt_thread = get_ident()
+    original_execute = getattr(ProductIntelligence, operation)
+    original_cancel = ProductCancellation.request_cancel
+
+    def execute(product, request, token, *, progress=None):
+        requests.append((request, token, token.is_set(), get_ident()))
+        result = original_execute(product, request, token, progress=progress)
+        results.append(result)
+        if len(results) == 1:
+            committed.set()
+            if not release.wait(8):
+                raise TimeoutError("Test did not release the committed answer")
+        return result
+
+    def record_decision(token):
+        accepted = original_cancel(token)
+        decisions.append((token, accepted, get_ident()))
+        return accepted
+
+    monkeypatch.setattr(ProductIntelligence, operation, execute)
+    monkeypatch.setattr(ProductCancellation, "request_cancel", record_decision)
+    controller = HereApplicationController(memory_service=memory)
+    adapter = ApplicationUiAdapter(controller, tmp_path / "sessions")
+    settings = QSettings(str(tmp_path / "desktop.ini"), QSettings.Format.IniFormat)
+    desktop = HereDesktop(qapp, adapter, settings=settings)
+    desktop.show()
+    window = desktop.main_window
+    library = window.library
+    window.tabs.setCurrentWidget(library)
+    table = library.findChild(QTableWidget)
+    assert table is not None
+    qtbot.waitUntil(lambda: table.rowCount() == 1 and not desktop.jobs.busy)
+    table.selectRow(0)
+    if operation == "extract":
+        index = table.model().index(0, 0)
+        position = table.visualRect(index).center()
+        qtbot.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=position)
+        qtbot.mouseDClick(table.viewport(), Qt.MouseButton.LeftButton, pos=position)
+        qtbot.mouseRelease(table.viewport(), Qt.MouseButton.LeftButton, pos=position)
+        qtbot.waitUntil(lambda: not desktop.jobs.busy)
+    action = _button(library, rf"^{label}$")
+    qtbot.waitUntil(action.isEnabled)
+    qtbot.mouseClick(action, Qt.MouseButton.LeftButton)
+    view = window.tabs.currentWidget()
+    assert view is not library
+    assert window.tabs.tabText(window.tabs.currentIndex()) == label
+
+    def submit():
+        if operation == "ask":
+            _ask(qtbot, view, "montaje")
+        else:
+            qtbot.mouseClick(_button(view, r"^Extraer$"), Qt.MouseButton.LeftButton)
+
+    try:
+        submit()
+        qtbot.waitUntil(committed.is_set, timeout=4000)
+        result = results[0]
+        assert result.answer.status == "ok" and result.answer_id and not result.cached
+        ((request, token, initially_set, worker_thread),) = requests
+        assert isinstance(token, ProductCancellation) and not initially_set
+        assert worker_thread != qt_thread
+        assert request.mode == "local"
+        if operation == "ask":
+            assert request.meeting_ids == (MEETING_ID,) and not request.whole_library
+        else:
+            assert request.meeting_id == MEETING_ID
+        qtbot.mouseClick(_button(view, r"^Cancelar$"), Qt.MouseButton.LeftButton)
+        assert decisions == [(token, False, qt_thread)]
+        assert not token.is_set()
+        assert "cancelando" not in _text(view).casefold()
+    finally:
+        release.set()
+    qtbot.waitUntil(lambda: not desktop.jobs.busy, timeout=4000)
+    assert "confirmar el montaje" in _text(view).casefold()
+    assert "consulta cancelada" not in _text(view).casefold()
+
+    submit()
+    qtbot.waitUntil(lambda: len(results) == 2 and not desktop.jobs.busy, timeout=4000)
+    second_token = requests[1][1]
+    assert isinstance(second_token, ProductCancellation) and second_token is not token
+    assert requests[1][2] is False
