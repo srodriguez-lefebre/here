@@ -9,7 +9,9 @@ import time
 from collections.abc import Iterator
 from contextlib import nullcontext
 from pathlib import Path
-from threading import Event
+from queue import Queue
+from threading import Event, Thread
+from types import SimpleNamespace
 
 import pytest
 from test_application_controller import FakeCapture, FakeLive, wait_for_state
@@ -20,6 +22,7 @@ from here.application import ApplicationState, HereApplicationController, StartR
 from here.application.composition import RootAdmission, RootAdmissionError
 from here.memory.service import MemoryService
 from here.output.ownership import FileLease, LeaseBusy, retain_for_job
+from here.recording.isolated import WindowsRecordingHandle
 from here.ui.contract import ApplicationUiAdapter
 
 _TIMEOUT = 8
@@ -142,7 +145,7 @@ def test_normal_start_refuses_cross_process_holder_before_device_open(
         with pytest.raises(SystemExit) as error:
             entry()
         assert error.value.code == 1
-        assert "Recording failed" in capsys.readouterr().err
+        assert "Ya hay una grabación activa en esta biblioteca." in capsys.readouterr().err
     assert holder.poll() is None
     assert calls == [], f"{surface} reached device startup while another process held capture"
 
@@ -229,3 +232,86 @@ def test_lease_covers_native_cleanup_and_existing_root_admission(
     FileLease(_capture_path(root), timeout=0, create=False).close()
     with RootAdmission().relocation(root, target):
         pass
+
+
+@pytest.mark.parametrize("thread_name", ["here-capture-owner", "here-capture-live"])
+def test_real_handle_reaps_helper_under_capture_lease_if_thread_start_fails(
+    thread_name, tmp_path, monkeypatch
+):
+    root = tmp_path / "library"
+    sessions = tmp_path / "sessions"
+    entered_close = Event()
+    allow_close = Event()
+    escaped = Event()
+    unsettled = []
+    error = RuntimeError(f"Synthetic start failure: {thread_name}")
+
+    class Helper:
+        messages = Queue()
+        dropped = False
+        process = SimpleNamespace(poll=lambda: None, returncode=None)
+
+        def get(self, _key):
+            return None
+
+        def close(self):
+            entered_close.set()
+            assert allow_close.wait(_TIMEOUT), "fixture never released helper close"
+
+    original_start = Thread.start
+    original_run = WindowsRecordingHandle._run
+
+    def refuse_thread_start(thread):
+        if thread.name == thread_name:
+            raise error
+        original_start(thread)
+
+    def observe_owner(handle, *args):
+        try:
+            original_run(handle, *args)
+        except RuntimeError as exc:
+            # The broken live start escapes before the owner signals readiness.
+            # Save the handle so fixture teardown can unblock the application job.
+            unsettled.append((handle, exc))
+            escaped.set()
+
+    def open_devices(_request, sink):
+        return WindowsRecordingHandle(
+            "microphone",
+            sessions_root=sessions,
+            helper_factory=lambda *_: Helper(),
+            block_sink=sink,
+        )
+
+    monkeypatch.setattr(Thread, "start", refuse_thread_start)
+    monkeypatch.setattr(WindowsRecordingHandle, "_run", observe_owner)
+    core = HereApplicationController(
+        memory_service=MemoryService(root),
+        capture_factory=open_devices,
+        live_factory=lambda *_: FakeLive(),
+    )
+    core.start(StartRequest(output_dir=sessions))
+    try:
+        deadline = time.monotonic() + _TIMEOUT
+        while (
+            not entered_close.is_set()
+            and not escaped.is_set()
+            and not core.snapshot.worker_complete
+            and time.monotonic() < deadline
+        ):
+            time.sleep(0.01)
+        assert entered_close.is_set(), "Thread start failed without closing the launched helper"
+        assert not core.snapshot.worker_complete
+        _assert_busy(_capture_path(root))
+    finally:
+        allow_close.set()
+        for handle, exc in unsettled:
+            handle._error = exc
+            handle._ready.set()
+        snapshot = core.wait_until_terminal(_TIMEOUT)
+
+    assert snapshot.worker_complete
+    assert snapshot.state is ApplicationState.FAILED
+    assert snapshot.last_error is not None
+    assert snapshot.last_error.message == str(error)
+    FileLease(_capture_path(root), timeout=0, create=False).close()
