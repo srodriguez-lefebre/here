@@ -36,8 +36,8 @@ has meeting, revision and segment IDs and the revision content hash.
 against active evidence. M3 resolves historical citations independently.
 
 T2 candidate `981fb04` supplied the initial map. The coordinated checkpoint
-`a06ce01` has independent review and a passing focus (68/68), with full-suite
-verification still pending in the coordinated status.
+`a06ce01` has independent review, a passing focus (68/68) and a recorded
+Windows full run (1,772 passed, 121 skipped, zero failures).
 `IntelligenceService.ask(QuestionRequest, cancellation: Event, *, progress=None)`
 and `extract(ExtractionRequest, cancellation: Event, *, progress=None)` both return
 `Answer`. Progress is an optional `Callable[[Coverage], None]`. The local match
@@ -45,18 +45,27 @@ path retrieves once. The summary/extraction path pins the revision across batche
 renumbers evidence IDs across the collected blocks and revalidates the combined
 snapshot. Both methods return the answer alone.
 
-**Provisional T3 map.** These observations refer to candidate
-`46d740be60ac964ac4c342c4ec54a531ca422de0`. T3 review and verification are pending.
+**Provisional T3 map.** The initial map used `46d740be`. The delta in
+`81846b4c085678a7cf18407779b701980536cc04` updates the service and extraction
+observations below. The reported simulated focus passed 115 cases with the
+R19 smoke skipped. The Windows suite and independent group review are pending.
 
-- `models.py:117–149` and `verifier.py:20–45,118–185`: `Answer` contains
+- `models.py:117–149` and `verifier.py:21–46,135–203`: `Answer` contains
   `mode`, nullable `model`, `coverage`, `claims`, `extractions`, nullable `message`
   and execution `status`. A verified question yields claims with a boolean
   `uncertainty` and passive citations with exact original quotes and Unicode
   offsets. A verified extraction yields extractions with literal nullable
   `owner_text` and `due_text` and passive citations that may carry identity alone.
   `Verified` is internal. Persist and present the service's verified DTOs.
-- `retrieval.py:40–44,82–113`, `service.py:138–181,192–241` and
-  `verifier.py:31–45,110–115`: the candidate verifies against
+- `verifier.py:108–124,183–198`: supplied fields absent from the cited blocks
+  fail verification. An optional owner or due value found in cited evidence
+  survives only if it is supported in a clause containing the literal
+  extraction action. A value found only in another clause becomes null.
+  `local.py:96–104` keeps the due date null when its relative clause
+  describes the object of the task, such as a report that was sent on Friday.
+  Persist and replay those nulls through storage, Qt and CLI.
+- `retrieval.py:40–44,82–113`, `service.py:138–170,201–250` and
+  `verifier.py:32–46,127–132`: the candidate verifies against
   `GroundedRequest.blocks` and the matching `EvidenceSnapshot.blocks` in order.
   Sent IDs are unique request-local `E1`, `E2`, …, including across collection
   batches, and repair reuses the same blocks. The verifier resolves cited sent
@@ -67,18 +76,21 @@ snapshot. Both methods return the answer alone.
   `providers.py:103–118` projects each sent block to `id`, `meeting_id`,
   `revision_id`, `segment_id` and `text` for the provider. The CLI and durable
   store have their own projections.
-- `service.py:50–94,104–118,145–190`: a cancelled request yields
+- `service.py:50–94,104–118,145–199`: a cancelled request yields
   `status="cancelled"` at the service's event checks. Local stale evidence yields
   abstention. Provider `corpus_changed`, snapshot mismatch or failed source
   revalidation can yield `VerificationFailed`. The provider gets at most one
   repair for a rejected result. Configuration, refusal and transport failures
-  can yield a redacted `ProviderUnavailable`. Successful verification proceeds
-  through independent memory revalidation and a cancellation check before
-  return. A verified empty payload can return `insufficient_evidence` with model
-  and coverage. Early no-evidence abstention can return without contacting a
-  provider or resolving a model. The durable commit and cancellation
-  arbitration belong to B.
-- `providers.py:82–100,158–208`, `service.py:131,182–190` and
+  can yield a redacted `ProviderUnavailable`. A fresh R50 revalidation checks
+  the exact snapshot before the first transport and again before any repair.
+  The R50 view is released before each call. A third check runs before return
+  on the repair path, or a second on first-attempt success. Cancellation is checked
+  before and after each guard. A stale snapshot or library guard failure stops the
+  provider path with `VerificationFailed` if cancellation has not been accepted.
+  A verified empty payload can return `insufficient_evidence` with model and
+  coverage. Early no-evidence abstention can return without contacting a
+  provider or resolving a model.
+- `providers.py:82–100,158–208`, `service.py:131,176–184` and
   `tests/test_intelligence_provider_smoke.py:34–46,77–80`: the production adapter
   returns the parsed `ProviderResult` and the service reports the configured
   model. R80 selects `gpt-6-luna` by default. The smoke separately observes
@@ -87,14 +99,36 @@ snapshot. Both methods return the answer alone.
   and schema versions. B's cache key and hit indication describe reuse of a
   stored answer. Provider-reported cache usage, if wired, describes a provider call.
 
-At A PR opening, confirm the reviewed interface for the internal publication seam
-and the exact cancellation and typed error behavior. Settle which production
-metadata A provides, including nullable usage/cost, any reported cache usage,
-provider identity and prompt/schema version provenance. Keep unavailable reported
-values null. Bind the representation and replay of abstention, cache identity
-for the supported request variants, and the final CLI projection before freezing
-T4/T5. Keep the public result types. Land the documentary contract PR before B
-starts. This map records static observations.
+### Minimum internal publication contract for B
+
+- Keep public `ask` and `extract` returning `Answer`. The private handoff gives B
+  the result after A's checks, the exact in-memory `EvidenceSnapshot` and the
+  ordered block inventory. An ordered correspondence of request-local IDs to
+  snapshot blocks suffices in provider mode. Local mode needs the consumed
+  blocks. Derive the distinct durable source tuples from this input and persist
+  them atomically with the result. A owns evidence collection and verification.
+- B owns cache eligibility, lookup, cache-hit indication and the durable
+  publication decision. Use guarded retrieval inputs for lookup and revalidate
+  the exact sources and arbitrate cancellation at the write boundary for a
+  fresh save. Reuse the request and cancellation context. Confirm the private
+  hook with A so a hit can avoid transport and a miss uses the same evidence
+  for verification and publication. Scope-only meetings add no dependencies.
+- B needs stable provider/model and prompt/schema identity before lookup.
+  Use explicit provenance from the bound implementation. Leave unavailable
+  provider-reported usage, cost and provider cache counters null. If production
+  supplies those fields privately, confirm which attempts they describe.
+  The stored-answer lookup supplies B's cache-hit marker.
+
+At A PR opening, reconcile this minimum contract with the reviewed head and
+bind the final CLI projection. The open product choice is whether to keep
+ordinary abstentions transient or to retain and replay validated abstentions
+with their actual dependencies. A stale or cancelled request cannot produce a
+fresh cache entry. If retaining abstentions, the private handoff must
+distinguish local stale evidence from a current abstention even when both
+return the same public status. Define eligibility for early empty evidence and
+a verified empty provider response, and preserve `insufficient_evidence` on
+replay. Leave this choice open until the handoff.
+Land the documentary contract PR before B starts.
 
 ### Persistence
 

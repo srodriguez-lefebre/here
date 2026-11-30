@@ -36,13 +36,13 @@ dependency.
 - M3 0.4.0 (`7239ba6`, PR #30) supplies R42/R50 suppression, the R51 deletion
   lifecycle and R52 composition, the Qt deletion ACK, and passive `Citation`
   navigation. Use the same injected memory service, roots and jobs.
-- The SPEC maps T1 `429c88b`, T2 `981fb04` / `a06ce01` and provisional T3
-  `46d740be`. At A PR opening, compare this map to the exact reviewed head.
-  Bind the internal publication seam for the verified `Answer`, ephemeral
-  snapshot and sent-ID/source correspondence. Bind available provider metadata
-  and the behavior for stale sources, abstention and cancellation. Preserve
-  the public API and grounding. Land the documentary contract PR and wait for
-  root's §11 dispatch before freezing or implementing T4/T5.
+- The SPEC maps T1 `429c88b`, T2 `981fb04` / `a06ce01` and the provisional T3
+  delta from `46d740be` to `81846b4`. At A PR opening, compare this map to the
+  exact reviewed head. Bind the private handoff for `Answer`, the ephemeral
+  snapshot and the ordered block inventory, including the sent-ID/source
+  correspondence. Confirm the pre-transport cache lookup seam and metadata
+  provenance. Keep the public API and grounding. Land the documentary contract
+  PR and wait for root's §11 dispatch before freezing or implementing T4/T5.
 - Carry the fixture from `9d74e39` (`tests/fixtures/answer_dependency_cases.py`).
   Resolve its passage keys and canaries with `tests/grounded_fixtures.py`. Control
   the sent set independently of ranking. `UNCITED_CONTEXT` distinguishes an
@@ -62,6 +62,12 @@ dependency.
 - The saved dependency inventory includes uncited context and is atomic with the
   result. Trace it to all consumed or sent blocks across batches and repair.
   R42/R50 exposure, cache and history, and R51 purge consume it.
+- A keeps its fresh R50 checks before initial transport, repair and return.
+  T4 uses its own writer-side check and cancellation arbitration for durable
+  publication. A cache hit needs a guarded read and must avoid provider transport.
+- Owner and due nulls survive persistence and presentation. The provider
+  retains a supplied optional field only with same-clause support for the
+  extraction action. Local due dates attached to the object of a task stay null.
 - Cancellation accepted while a verified result waits for the writer guard,
   and the outcome when durable commit wins.
 - Historical marking when only one of several cited meetings was retried.
@@ -87,9 +93,12 @@ import activation path and state-only `finish_attempt`. Confirm final store
 interfaces and durable serialization against A before implementation. Resolve
 the cache identity for the request purpose, kinds and evidence filters in
 addition to the SPEC's cache inputs. Bind where cache lookup gets the guarded
-source inventory and configured provider identity/version inputs. Keep nullable
-provider-reported metadata distinct from a B answer-cache hit. The candidate's
-smoke usage capture supplies evidence for the smoke only.
+source inventory and configured provider identity/version inputs before
+transport. B owns the cache decision and saved-answer hit marker. Leave missing
+provider-reported usage, cost and provider cache counters null and confirm the
+scope of any privately reported counters across repair. Resolve transient versus
+durable abstentions with the SPEC's eligibility and replay rules before
+freezing the store contract.
 
 - [ ] Write failing migration tests: three tables, FKs, answer-to-claim/citation
   cascades, integrity checks and future-schema rejection.
@@ -98,7 +107,8 @@ smoke usage capture supplies evidence for the smoke only.
   historical, including when the changed revision supplied uncited context.
   The answer and dependency inventory persist atomically. Exercise the
   verified-result handoff with batched evidence and provider repair using the
-  reviewed A seam. Cover unavailable reported metadata and null preservation.
+  reviewed A seam. Cover a cache hit without transport, unavailable reported
+  metadata and replay of verified extraction nulls.
 - [ ] Write failing deletion tests: delete a cited meeting, restart, search a canary
   phrase in `answers`, `claims`, FTS, managed backups and caches, expect zero hits;
   delete during an in-flight request discards the result. Cover rollback and pending
@@ -154,8 +164,8 @@ for navigation.
 - [ ] Write failing CLI tests: missing scope exits 2; `--mode provider` without key
   exits 5 with a hint; stable JSON for both commands; citations include only the
   agreed metadata projection and exclude sensitive backend fields. Cover a claim
-  with original quote and offsets, a bare extraction citation, absent timestamps
-  and measured zero.
+  with original quote and offsets, a bare extraction citation, nullable owner
+  and due fields, absent timestamps and measured zero.
 - [ ] Implement the CLI commands as thin adapters over `IntelligenceService`.
 - [ ] Run focused Qt and CLI tests plus the full offscreen suite; self-review;
   independent agent review; commit as "intelligence: ask and extract views and CLI".
