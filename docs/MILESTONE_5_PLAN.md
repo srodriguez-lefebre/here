@@ -35,9 +35,9 @@ Lo que ya existe y M5 consume tal cual:
   en el PR #34 abierto, con revisión independiente aprobada para
   `d852d967c1ea18a9f901751b55329181a2691b29`. La evidencia local incluye
   1.886 pruebas aprobadas y 122 omitidas en `e15b144`, 104 pruebas del ajuste
-  de tipos en `0709cbe` y el smoke opt-in R19 de nivel 3 en `688a49c`. El CI
-  Windows alojado, la verificación del paquete candidato 0.5.0 y el merge
-  siguen pendientes en este checkpoint.
+  de tipos en `0709cbe` y el smoke opt-in R19 de nivel 3 en `688a49c`. La
+  verificación alojada del paquete candidato 0.5.0 pasó en el head revisado.
+  El CI Windows alojado y el merge siguen pendientes en este checkpoint.
   [PR #32](https://github.com/srodriguez-lefebre/here/pull/32)
   [PR #33](https://github.com/srodriguez-lefebre/here/pull/33)
   [PR #34](https://github.com/srodriguez-lefebre/here/pull/34)
@@ -145,10 +145,6 @@ El hito se considera terminado cuando se cumplen conjuntamente:
    con un valor canario.
 4. Cambiar la raíz de datos detiene trabajos, copia y verifica hashes, cambia la
    configuración y, ante un fallo a mitad, deja la raíz anterior intacta y vigente.
-   Si `HERE_DATA_DIR` impide activar la raíz solicitada, la operación se bloquea
-   antes de copiar o guardar. El origen se conserva también tras un traslado
-   verificado, sin limpieza automática. Las ubicaciones externas explícitas
-   mantienen la configuración y el propietario que ya tenían.
 5. Los logs rotan a 10 MiB por archivo con tres archivos, y un recorrido completo
    (grabación sintética, búsqueda, pregunta, exportación, borrado) con frases canario
    en transcript, títulos, nombres y pregunta no deja ninguna frase canario en los logs.
