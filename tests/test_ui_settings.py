@@ -5,7 +5,9 @@ import re
 from zipfile import ZipFile
 
 import pytest
+from here.application.composition import RootAdmission
 from here.application.diagnostics_export import DiagnosticsExport
+from here.config.paths import configuration_paths
 from here.config.preferences import PreferencesService
 from here.logging_setup import configure_logging
 from here.ui.gui import create_production_desktop
@@ -67,6 +69,18 @@ def _visible_labels() -> str:
     return "\n".join(fragments)
 
 
+def _isolate_settings(monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("HERE_ENV_FILE", str(tmp_path / "absent.env"))
+    monkeypatch.setenv("HERE_SETTINGS_FILE", str(tmp_path / "visual.ini"))
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    def forbidden(*_args, **_kwargs):
+        pytest.fail("Settings attempted provider or network work")
+
+    monkeypatch.setattr("socket.socket.connect", forbidden)
+    monkeypatch.setattr("here.transcription.client.OpenAI", forbidden)
+
+
 def test_settings_diagnostic_preview_cancels_or_publishes_exact_approved_members(
     monkeypatch, tmp_path, qtbot
 ):
@@ -77,16 +91,9 @@ def test_settings_diagnostic_preview_cancels_or_publishes_exact_approved_members
     (root / ".env").write_text("OPENAI_API_KEY=SYNTHETIC_PRIVATE_KEY\n", encoding="utf-8")
     monkeypatch.setenv("HERE_DATA_DIR", str(root))
     monkeypatch.setenv("TRANSCRIPTIONS_DIR", str(sessions))
-    monkeypatch.setenv("HERE_ENV_FILE", str(tmp_path / "absent.env"))
-    monkeypatch.setenv("HERE_SETTINGS_FILE", str(tmp_path / "visual.ini"))
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    _isolate_settings(monkeypatch, tmp_path)
     PreferencesService().update(accent="#19aa75")
 
-    def forbidden(*_args, **_kwargs):
-        pytest.fail("Settings attempted provider or network work")
-
-    monkeypatch.setattr("socket.socket.connect", forbidden)
-    monkeypatch.setattr("here.transcription.client.OpenAI", forbidden)
     monkeypatch.setattr(logger, "_core", type(logger._core)())
     try:
         configure_logging(root)
@@ -138,3 +145,46 @@ def test_settings_diagnostic_preview_cancels_or_publishes_exact_approved_members
         b"#19aa75",
     ):
         assert private not in payload
+
+
+@pytest.mark.parametrize("cutover", ["before-preview", "after-preview"])
+def test_settings_refuses_diagnostic_for_previous_library(monkeypatch, tmp_path, qtbot, cutover):
+    _isolate_settings(monkeypatch, tmp_path)
+    monkeypatch.delenv("HERE_DATA_DIR", raising=False)
+    monkeypatch.delenv("TRANSCRIPTIONS_DIR", raising=False)
+    source = tmp_path / "previous library"
+    target = tmp_path / "selected library"
+    source.mkdir()
+    target.mkdir()
+    prefs = PreferencesService()
+    current = prefs.update(data_dir=source)
+    assert configuration_paths().data_dir == source
+
+    destination = tmp_path / "previous-library-diagnostic.zip"
+    monkeypatch.setattr(
+        QFileDialog, "getSaveFileName", lambda *_args, **_kwargs: (str(destination), "")
+    )
+    desktop = create_production_desktop()
+    desktop.show()
+    qtbot.waitUntil(lambda: not desktop.jobs.busy)
+    _activate(qtbot, r"^(ajustes|settings)(…|\.\.\.)?$")
+
+    def preview():
+        _activate(qtbot, r"^(exportar diagn[oó]stico|export diagnostics)(…|\.\.\.)?$")
+
+    if cutover == "after-preview":
+        preview()
+        qtbot.waitUntil(lambda: "diagnostics.json" in _visible_labels() and not desktop.jobs.busy)
+
+    with RootAdmission().relocation(source, target):
+        prefs.activate_library(target, source / ".env", expected=current)
+    assert configuration_paths().data_dir == target
+
+    if cutover == "after-preview":
+        _activate(qtbot, r"^(confirmar|guardar|exportar|save|export|yes|s[ií])$")
+    else:
+        preview()
+
+    qtbot.waitUntil(lambda: not desktop.jobs.busy)
+    assert not list(tmp_path.rglob("*.zip")), "Only the current library may publish a diagnostic"
+    assert "diagnostics.json" not in _visible_labels(), "Do not expose a stale preview"
