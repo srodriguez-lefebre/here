@@ -1322,6 +1322,18 @@ Los rulings nuevos se escriben en español por el ruling 6.
     importación, y repetir los controles de dependencias R85, supresión
     tras perder el catálogo y exclusión de caché.
 
+93. **2026-11-30 — Alcance de «Borrar mis datos» después de un traslado.**
+    **Ruling:** decisión explícita del usuario: «La biblioteca activa y todas
+    sus copias administradas verificadas». «Borrar mis datos» requiere una
+    acción explícita con confirmación. Con o sin traslados, se conservan
+    las credenciales y los archivos ajenos. Antes de intervenir se verifica
+    la pertenencia de cada ubicación y de su material administrado. Las
+    ubicaciones desconocidas y las rutas externas quedan fuera del alcance.
+    La desinstalación conserva los datos. R88 y R91 siguen rigiendo la acción
+    de borrado de una reunión seleccionada.
+    **Cost if wrong:** corregir la verificación de pertenencia y repetir
+    los controles de borrado, desinstalación y preservación de datos ajenos.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
