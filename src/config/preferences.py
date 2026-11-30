@@ -1,13 +1,14 @@
 """Versioned, non-secret preferences at the fixed per-user anchor."""
 
 import os
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
 from here.output.ownership import FileLease
 from here.output.paths import (
+    reserve_artifact_path,
     session_artifact_path,
-    staged_artifact_path,
     validate_session_directory,
 )
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -70,15 +71,26 @@ class PreferencesService:
         return self._update(changes)
 
     def activate_library(
-        self, data_dir: Path, implicit_env_file: Path, *, expected: Preferences
+        self,
+        data_dir: Path,
+        implicit_env_file: Path,
+        *,
+        expected: Preferences,
+        on_commit: Callable[[], None] | None = None,
     ) -> Preferences:
-        """Publish both library paths if the stored selection still matches."""
+        """Publish both paths and call the non-raising commit hook before cleanup."""
         return self._update(
-            {"data_dir": data_dir, "implicit_env_file": implicit_env_file}, expected=expected
+            {"data_dir": data_dir, "implicit_env_file": implicit_env_file},
+            expected=expected,
+            on_commit=on_commit,
         )
 
     def _update(
-        self, changes: dict[str, object], *, expected: Preferences | None = None
+        self,
+        changes: dict[str, object],
+        *,
+        expected: Preferences | None = None,
+        on_commit: Callable[[], None] | None = None,
     ) -> Preferences:
         directory = self._path.parent
         validate_session_directory(directory)
@@ -96,12 +108,18 @@ class PreferencesService:
             except ValidationError:
                 raise ValueError("Invalid Here settings update.") from None
 
-            with staged_artifact_path(self._path) as staged:
+            staged = reserve_artifact_path(self._path, ".stage")
+            try:
                 with staged.open("w", encoding="utf-8", newline="\n") as stream:
                     stream.write(updated.model_dump_json(indent=2) + "\n")
                     stream.flush()
                     os.fsync(stream.fileno())
-                session_artifact_path(directory, self._path.name)
+                destination = session_artifact_path(directory, self._path.name)
+                staged.replace(destination)
+                if on_commit is not None:
+                    on_commit()
+            finally:
+                staged.unlink(missing_ok=True)
             return updated
         finally:
             lease.close()

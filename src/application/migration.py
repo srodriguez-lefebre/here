@@ -17,11 +17,18 @@ from uuid import uuid4
 
 from here.config.paths import _implicit_env_file, configuration_paths
 from here.config.preferences import PreferencesService
-from here.memory.artifacts import file_hash, managed_path, read_artifacts
+from here.memory.artifacts import file_hash, managed_path, read_artifacts, read_retry_artifacts
 from here.memory.database import Busy, LibraryConnection, LibraryError, _check
 from here.memory.models import IngestSource
 from here.memory.repository import MemoryRepository
-from here.memory.service import MemoryService, _deletion_registry, _is_uuid, catalog_read_view
+from here.memory.service import (
+    MemoryService,
+    _deletion_registry,
+    _is_uuid,
+    _legacy_retry_parent,
+    catalog_read_view,
+)
+from here.output.metadata import SessionMetadata
 from here.output.ownership import FileLease, LeaseBusy
 from here.output.paths import (
     _directory_identity,
@@ -194,17 +201,25 @@ def _add_managed_sessions(
         marker = session_artifact_path(directory, "memory_pending.json")
         if marker.exists():
             raise _Blocked("A native session still needs publication recovery.")
-        artifacts = read_artifacts(directory)
+        manifest = session_artifact_path(directory, "session.json")
+        declared = SessionMetadata.model_validate_json(manifest.read_text(encoding="utf-8-sig"))
+        opaque_legacy = declared.meeting_id is not None and not _is_uuid(declared.meeting_id)
+        lineage = _legacy_retry_parent(repo.library, directory, ()) if opaque_legacy else None
+        if opaque_legacy and lineage is None:
+            raise _Blocked("An opaque native origin has no verified catalog lineage.")
+        artifacts = read_retry_artifacts(directory) if opaque_legacy else read_artifacts(directory)
         registered = repo.get_ingest_source(origin, artifacts.fingerprint)
         if (
             artifacts.origin_path != origin
+            or artifacts.metadata.meeting_id != declared.meeting_id
             or registered is None
             or not _is_uuid(registered.meeting_id)
             or repo.get_meeting(registered.meeting_id) is None
             or (
-                artifacts.metadata.meeting_id is not None
+                _is_uuid(artifacts.metadata.meeting_id)
                 and artifacts.metadata.meeting_id != registered.meeting_id
             )
+            or (opaque_legacy and (lineage is None or lineage[0] != registered.meeting_id))
             or not _is_uuid(registered.revision_id)
         ):
             raise _Blocked("A managed native session could not be verified against its catalog.")
@@ -459,11 +474,17 @@ class MigrateDataRoot:
                             raise _Blocked("The active library changed during the move.")
                         _verify_published(target, result_files, original_dotenv)
                         check_cancel()
+                        def mark_activated() -> None:
+                            nonlocal activated
+                            activated = True
+                            rollback.pop_all()
+
                         PreferencesService().activate_library(
-                            target, previous_env, expected=configuration.preferences
+                            target,
+                            previous_env,
+                            expected=configuration.preferences,
+                            on_commit=mark_activated,
                         )
-                        activated = True
-                        rollback.pop_all()
             return MigrationResult("completed")
         except _Cancelled:
             return MigrationResult("cancelled")
