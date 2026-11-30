@@ -74,21 +74,27 @@ El candidato inicial de preferencias `64748b4` pasó 33 casos de nivel 2.
 El intento anterior quedó registrado por su conflicto entre dos INI de
 prueba. La revisión pidió aislar el ancla de preferencias en el smoke
 y mostrar la configuración ilegible cuando un override permite continuar.
-El chat conserva los recibos de revisión y del RED de traslado `2e92108`
-en `m5-settings-20261130-01`.
+El candidato corregido `1f5ab27` pasó 35/35 y tiene aprobación independiente.
+El RED inicial de traslado `2e92108` dio 12 fallos por el módulo ausente,
+un control aprobado y una omisión por privilegio de symlink. Ambos recibos
+están en `m5-settings-20261130-01`. El GREEN de traslado y sus correcciones
+siguen en `codex/m5-settings-relocation-green`. A tiene la ventana local.
 
 Los módulos de log y diagnóstico están en `bd6d4e7` y su conexión con las
 tres entradas normales en `94eea87`. El foco `t1-log-integration-green`
-pasó 8 casos (nivel 2). La revisión independiente pidió coordinar la
-rotación entre procesos, tolerar un directorio de logs inaccesible sin
-retomar el sink anterior y acotar archivos administrados preexistentes.
-El caso de salida de CLI quedó guardado en `335c22f`. Los RED y ajustes
-posteriores siguen en worktrees separados.
+pasó 8 casos. Los RED posteriores aislaron la rotación concurrente,
+el destino inaccesible, el límite de registros, la salida de CLI y la
+contención al arrancar. El foco `t1-log-followup-green-3168458` pasó 71
+casos sin omisiones ni errores (nivel 2), con review independiente aprobada.
+El orquestador integró el tramo y sus recibos en `codex/m5-settings`,
+head `c585ed9` también en remoto. La acción de diagnóstico en Qt y el
+canario integral todavía pertenecen al grupo M5 A.
 
-La exportación de claims tiene candidato local `9665a79`, en
-`m5-claims-export-green/here`, para revisión y ejecución. Su RED previo
-sigue atribuido a `4aaf3b2`. El orquestador asigna los turnos Windows
-a los candidatos exactos y mantiene los archivos compartidos en serie.
+La exportación de claims en `9665a79` pasó dos casos y otros diez controles
+de CLI, Qt, Markdown y reproducción (nivel 2). Su RED previo está en
+`4aaf3b2`. El RED de importación `b3715d9` tiene dos fallos causales y cero
+errores con los recibos en `m5-b-windows-foci-20261130`. El chat de M5 B
+implementa T2 en su worktree exclusivo mientras A usa Windows.
 
 ## Reanudación — 2026-11-30
 
