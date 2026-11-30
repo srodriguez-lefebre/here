@@ -952,7 +952,18 @@ class SessionProcessor:
         existing = read_session_metadata(directory)
         if existing is not None and existing.meeting_id != current.document.capture_id:
             raise UnsafeSessionPath("Destination belongs to another session")
-        directory.mkdir(parents=True, exist_ok=True)
+        try:
+            directory.mkdir(parents=True)
+        except FileExistsError:
+            validate_session_artifacts(directory)
+        else:
+            if current.document.state in {"closed", "interrupted"}:
+                try:
+                    self._memory_service()._record_capture_origin(
+                        current.document.capture_id, directory
+                    )
+                except (LibraryError, OSError, ValueError):
+                    logger.warning("Capture original custody could not be recorded")
         return current.document.started_at.strftime("%Y%m%d_%H%M%S"), directory
 
     def _capture_events(

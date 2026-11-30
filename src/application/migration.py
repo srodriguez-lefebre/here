@@ -36,7 +36,8 @@ from here.config.preferences import (
 )
 from here.memory.artifacts import file_hash, managed_path, read_artifacts, read_retry_artifacts
 from here.memory.database import Busy, LibraryConnection, LibraryError, _check
-from here.memory.models import DeletionResult, IngestSource, PendingOperation
+from here.memory.models import IngestSource, PendingOperation, SettingsDeletionResult
+from here.memory.native_originals import NativeCustody, NativeDeletion, inventory_fingerprint
 from here.memory.repository import MemoryRepository
 from here.memory.service import (
     MemoryService,
@@ -134,6 +135,16 @@ def _meeting_fingerprints(
     )
 
 
+def _move_custody(
+    move: RetainedLibrary | None, identity: str, *, destination: bool
+) -> NativeCustody | None:
+    proof = move.meeting_fingerprints.get(identity) if move is not None else None
+    if proof is None or proof.native_custody is None:
+        return None
+    relative, source_identity, destination_identity = proof.native_custody
+    return NativeCustody(relative, destination_identity if destination else source_identity)
+
+
 def _check_open_root(library: LibraryConnection, expected: RelocatedRoot) -> None:
     main = next(row[2] for row in library.execute("PRAGMA database_list") if row[1] == "main")
     if (
@@ -167,6 +178,8 @@ class _RetainedMemory(MemoryService):
         if _relocated_root(root.path) != root:
             raise LibraryError("The retained library identity has changed.")
         super().__init__(root.path)
+        self._delete_native_originals = True
+        self._relocated_native_custody = _move_custody(retained, meeting_id, destination=False)
         for sessions in retained.sessions_roots:
             self._register_sessions_root(sessions)
 
@@ -192,7 +205,10 @@ class _RetainedMemory(MemoryService):
         if not rows and (record is None or record.phase == "pending"):
             inventory = self._delete_inventory(repo, identity)
             _verify_files(self.data_dir, inventory["files"])
-            if _meeting_fingerprints(repo, identity, inventory) == proof:
+            if (
+                _meeting_fingerprints(repo, identity, inventory).catalog_fingerprints()
+                == proof.catalog_fingerprints()
+            ):
                 return
         elif record is not None and len(rows) == 1:
             operation = PendingOperation(**dict(rows[0]))
@@ -219,7 +235,8 @@ class _RetainedMemory(MemoryService):
             return (
                 record.phase == "pending"
                 and operation.phase == "prepared"
-                and _meeting_fingerprints(repo, identity, inventory) == proof
+                and _meeting_fingerprints(repo, identity, inventory).catalog_fingerprints()
+                == proof.catalog_fingerprints()
             )
         if repo.library.execute(
             "SELECT 1 FROM transcript_revisions WHERE meeting_id=? "
@@ -288,30 +305,46 @@ def _delete_active_meeting(
     memory: MemoryService,
     meeting_id: str,
     check_selection: Callable[[str], None],
-) -> DeletionResult:
+    custody: NativeCustody | None,
+) -> SettingsDeletionResult:
     # Only the hook list is operation-local. Keep the existing service behavior,
     # ownership state and derived-data purgers, and let R42 own both catalog phases.
     operation = copy(memory)
     operation.before_delete = [*memory.before_delete, check_selection]
-    return operation.delete_meeting(meeting_id)
+    operation._delete_native_originals = True
+    operation._relocated_native_custody = custody
+    result = operation.delete_meeting(meeting_id)
+    if isinstance(result, SettingsDeletionResult):
+        return result
+    return SettingsDeletionResult(
+        result.status,
+        result.meeting_id,
+        result.reason,
+        result.warnings,
+        result.error_category,
+        (memory.data_dir,) if result.status == "pending" else (),
+    )
 
 
 def _retained_cleanup_pending(
-    active: DeletionResult, unresolved_copies: int | None = None
-) -> DeletionResult:
+    active: SettingsDeletionResult, unresolved_copies: tuple[Path, ...] = ()
+) -> SettingsDeletionResult:
     warning = "Cleanup of the retained library copies remains pending."
-    if unresolved_copies is not None:
-        warning = f"Retained library copies still awaiting verified cleanup: {unresolved_copies}."
-    return DeletionResult(
+    if unresolved_copies:
+        warning = (
+            f"Retained library copies still awaiting verified cleanup: {len(unresolved_copies)}."
+        )
+    return SettingsDeletionResult(
         "pending",
         active.meeting_id,
         "retained_cleanup_pending",
         (*active.warnings, warning),
         "io",
+        (*active.pending_roots, *unresolved_copies),
     )
 
 
-def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> DeletionResult:
+def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> SettingsDeletionResult:
     """Apply an explicitly confirmed Settings deletion across the verified move chain."""
     memory._identity(meeting_id)
     preferences_service = PreferencesService()
@@ -338,6 +371,11 @@ def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> Deletion
         )
         if active_generation is not None and _relocated_root(active_root) != active_generation:
             raise LibraryError("The active library no longer matches the verified move.")
+        custody = _move_custody(
+            moves[-1] if active_generation is not None else None,
+            meeting_id,
+            destination=True,
+        )
         if active_generation is None or not eligible:
 
             def check_selection(_meeting_id: str) -> None:
@@ -347,7 +385,7 @@ def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> Deletion
                 ):
                     raise LibraryError("The verified move changed before deletion.")
 
-            return _delete_active_meeting(memory, meeting_id, check_selection)
+            return _delete_active_meeting(memory, meeting_id, check_selection, custody)
         lease_path = get_preferences_path().parent / f"relocated-delete-{meeting_id}.lock"
         reservation.callback(FileLease(lease_path).close)
         preferences = _selected_preferences(active_root)
@@ -361,6 +399,7 @@ def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> Deletion
                 memory,
                 meeting_id,
                 lambda identity: _verify_active_deletion(active_root, moves, identity),
+                custody,
             )
         except (OSError, ValueError, sqlite3.Error, LibraryError, LeaseBusy):
             _abandon_unaccepted_deletion(
@@ -372,8 +411,8 @@ def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> Deletion
                 preferences_service, preferences, active_generation, meeting_id
             ):
                 return active
-            return _retained_cleanup_pending(active)
-        if active.status != "completed":
+            return _retained_cleanup_pending(active, tuple(move.source.path for move in eligible))
+        if active.status == "pending" and active.reason == "hook_failed":
             return active
 
         return _delete_retained_copies(
@@ -388,31 +427,35 @@ def _delete_retained_copies(
     eligible: tuple[RetainedLibrary, ...],
     active_root: Path,
     meeting_id: str,
-    active: DeletionResult,
-) -> DeletionResult:
+    active: SettingsDeletionResult,
+) -> SettingsDeletionResult:
     moves = preferences.retained_moves
-    remaining = len(eligible)
+    remaining = []
     warnings = list(active.warnings)
     for retained in eligible:
+        source = retained.source.path
         try:
             _verify_active_deletion(active_root, moves, meeting_id)
-            source = retained.source.path
             with admission.relocation(source, source):
                 _verify_active_deletion(active_root, moves, meeting_id)
                 previous = _RetainedMemory(retained, meeting_id).delete_meeting(meeting_id)
         except (OSError, ValueError, sqlite3.Error, LibraryError, LeaseBusy, _Blocked):
+            remaining.append(source)
             continue
         if previous.status == "completed":
-            remaining -= 1
             warnings.extend(previous.warnings)
+        else:
+            remaining.append(source)
     if remaining:
-        return _retained_cleanup_pending(active, remaining)
+        return _retained_cleanup_pending(active, tuple(remaining))
+    if active.status != "completed":
+        return active
     try:
         _verify_active_deletion(active_root, moves, meeting_id)
         preferences_service.record_relocated_deletion(preferences, meeting_id, pending=False)
     except (OSError, ValueError, sqlite3.Error, LibraryError, LeaseBusy):
         return _retained_cleanup_pending(active)
-    return DeletionResult("completed", meeting_id, warnings=tuple(warnings))
+    return SettingsDeletionResult("completed", meeting_id, warnings=tuple(warnings))
 
 
 def _check_target(
@@ -470,8 +513,14 @@ def _record_file(
 
 
 def _source_inventory(
-    memory: MemoryService, repo: MemoryRepository, sessions_roots: tuple[Path, ...], target: Path
-) -> tuple[dict[str, str], dict[str, IngestSource], dict[str, RetainedMeeting]]:
+    memory: MemoryService,
+    repo: MemoryRepository,
+    sessions_roots: tuple[Path, ...],
+    target: Path,
+    previous: RetainedLibrary | None,
+) -> tuple[
+    dict[str, str], dict[str, IngestSource], dict[str, RetainedMeeting], dict[str, NativeCustody]
+]:
     source = repo.library.data_dir
     records, stages = _deletion_registry(source, preflight_under_lock=True)
     if (
@@ -491,12 +540,6 @@ def _source_inventory(
     files: dict[str, str] = {}
     for record in records:
         _record_file(source, files, source / ".deletions" / f"{record.meeting_id}.json")
-        for origin, _ in record.origins:
-            original = Path(origin)
-            if original.is_relative_to(source / "sessions"):
-                validate_session_directory(original)
-                if original.exists():
-                    raise _Blocked("A suppressed managed origin still needs local cleanup.")
 
     meeting_fingerprints: dict[str, RetainedMeeting] = {}
     for row in repo.library.execute("SELECT id FROM meetings ORDER BY id"):
@@ -531,7 +574,27 @@ def _source_inventory(
     tombstones = {origin for record in records for origin in record.origins}
     if any((item.origin_path, item.origin_fingerprint) in tombstones for item in aliases.values()):
         raise _Blocked("A destination origin is suppressed by the deletion registry.")
-    return files, aliases, meeting_fingerprints
+    native_custody = {}
+    for identity in meeting_fingerprints:
+        scope = memory._original_scope(
+            repo, identity, _move_custody(previous, identity, destination=True)
+        )
+        if scope is None or scope.custody is None or scope.custody.relative not in aliases:
+            continue
+        custody = scope.custody
+        alias = aliases[custody.relative]
+        hashes = memory._original_hashes(repo, identity, custody)
+        if (
+            alias.meeting_id != identity
+            or alias.origin_fingerprint != inventory_fingerprint(hashes)
+            or any(
+                files.get(f"{custody.relative}/{name}") != digest for name, digest in hashes.items()
+            )
+        ):
+            raise _Blocked("A recording differs from its verified move inventory.")
+        NativeDeletion.measure(source, custody, hashes)
+        native_custody[identity] = custody
+    return files, aliases, meeting_fingerprints, native_custody
 
 
 def _check_pending_sessions(sessions: Path) -> None:
@@ -850,8 +913,9 @@ class MigrateDataRoot:
                     for identity in suppression.suppressed_meeting_ids
                 ):
                     raise _Blocked("Suppressed catalog rows still need local cleanup.")
-                files, aliases, meeting_fingerprints = _source_inventory(
-                    self._memory, repo, sessions_roots, target
+                previous = moves[-1] if moves else None
+                files, aliases, meeting_fingerprints, native_custody = _source_inventory(
+                    self._memory, repo, sessions_roots, target, previous
                 )
                 notify(MigrationProgress("snapshot", total_files=len(files)))
 
@@ -877,13 +941,29 @@ class MigrateDataRoot:
                         notify(MigrationProgress("activate", len(files), len(files)))
                         if (
                             _relocated_root(source) != source_identity
-                            or _source_inventory(self._memory, repo, sessions_roots, target)
-                            != (files, aliases, meeting_fingerprints)
+                            or _source_inventory(
+                                self._memory, repo, sessions_roots, target, previous
+                            )
+                            != (files, aliases, meeting_fingerprints, native_custody)
                             or os.environ.get("HERE_DATA_DIR")
                         ):
                             raise _Blocked("The active library changed during the move.")
                         _verify_published(target, result_files, original_dotenv)
                         _check_retained_target(target, moves)
+                        for identity, custody in native_custody.items():
+                            target_directory = custody.directory(target)
+                            destination_identity = _directory_identity(target_directory)
+                            meeting = meeting_fingerprints[identity]
+                            meeting_fingerprints[identity] = RetainedMeeting(
+                                inventory_digest=meeting.inventory_digest,
+                                revisions_digest=meeting.revisions_digest,
+                                origins_digest=meeting.origins_digest,
+                                native_custody=(
+                                    custody.relative,
+                                    custody.identity,
+                                    destination_identity,
+                                ),
+                            )
                         retained_library = RetainedLibrary(
                             source=source_identity,
                             destination=_relocated_root(target),
