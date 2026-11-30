@@ -95,7 +95,9 @@ Visual state decisions are intentionally explicit:
   seconds, never a success or error symbol; destructive recording cancellation
   disappears immediately because it leaves no session.
 
-The accent preference is persisted through `QSettings`; overlay position is not.
+The 0.5.0 release stores the accent preference in `QSettings`.
+Development builds migrate it to the fixed preferences file during first run.
+Overlay position is ephemeral.
 Closing the main window while `snapshot.has_active_work` is true hides it while
 the overlay keeps the process reachable. Closing while idle requests full process
 exit. If work ends while the window is hidden, the process exits after the
@@ -390,6 +392,43 @@ revisions visible through suppression. It runs locally and preserves historical
 revisions and partial transcripts. Lifecycle logic stays in the memory core,
 which has no dependency on Qt or Typer.
 
+## Preferences and library root changes (M5 A T1, development)
+
+R86 keeps `%LOCALAPPDATA%\here\settings.json` fixed across library moves.
+`PreferencesService` validates the versioned non-secret preferences and serializes
+writers at that per-user anchor. A first-run Qt dialog receives effective paths
+and a Boolean credential status. Completing first run can import the prior
+QSettings accent. A nonempty `HERE_DATA_DIR` takes precedence over the persisted
+root. An unreadable file is preserved. A usable explicit root permits startup
+with safe defaults and a diagnostic.
+
+An operation resolves configuration once for nested consumers. Process values
+override the selected dotenv values. Non-secret preferences provide defaults for
+supported settings. R87 keeps the established implicit dotenv source across
+moves, including the development fallback when it was in use. `HERE_ENV_FILE`
+retains precedence as a process selector. The library copy excludes dotenv and
+credentials. The source configuration remains available after a successful move.
+
+`RootAdmission` gates root-bound work, including playback while Qt owns the WAV.
+`MigrateDataRoot` proves quiescence and stages an owned inventory and coherent
+SQLite snapshot. It verifies the destination before atomically replacing the
+fixed preference file. That replacement is the activation point. Failure or
+cancellation before activation preserves the old selection and its data.
+Successful activation retains the old root and the recorded move chain. The
+desktop drains old-root work and exits, and a subsequent startup composes
+services from the activated root. Explicit external session roots and import
+origins retain their existing ownership.
+
+R88 and R91 route a confirmed Settings deletion through the integral memory
+authority in each verified generation. Each retained copy must match the
+recorded relocation and the selected meeting's ownership evidence. Pending
+cleanup suppresses the active meeting and prevents reactivation of the affected
+retained generation. The existing paths continue to own derivative purge and
+replay. A root's physical location alone does not establish authority. Disk
+usage runs under current-root admission and reports the active catalog, managed
+audio and backups. Retention remains indefinite with manual deletion.
+[Settings contract](docs/development/M5_SETTINGS_SPEC.md)
+
 ## Library search and desktop workers
 
 `SearchService` reads the same catalog used by the
@@ -636,6 +675,18 @@ recoverable-audio filename and exception-cause guards.
 
 Windows diagnostics are intentionally separate from transcription. They inspect
 audio devices and measure signal without needing OpenAI credentials.
+
+Development GUI and console entrypoints install a root-scoped log sink after
+internal helper and smoke dispatch. The sink retains at most three files under
+`<data_dir>/logs`, up to 10 MiB each, and only writes approved structured fields.
+Console output for a result or safe failure remains at the CLI boundary.
+
+The diagnostic exporter snapshots the allowlisted metadata and redacted log
+members for preview. Saving explicitly publishes that same snapshot as a ZIP.
+The Settings workers check current-root admission before taking the snapshot
+and before writing it. The metadata carries the active root, versions and
+available device names. Session payloads, other preference values and
+credential sources remain outside the ZIP.
 
 ## Application contract
 
