@@ -70,6 +70,10 @@ class PreferencesService:
         """Merge the requested fields with the latest snapshot under the writer lease."""
         return self._update(changes)
 
+    def complete_first_run(self, accent: str) -> Preferences:
+        """Create preferences if absent, otherwise return the committed snapshot."""
+        return self._update({"accent": accent}, only_if_missing=True)
+
     def activate_library(
         self,
         data_dir: Path,
@@ -91,6 +95,7 @@ class PreferencesService:
         *,
         expected: Preferences | None = None,
         on_commit: Callable[[], None] | None = None,
+        only_if_missing: bool = False,
     ) -> Preferences:
         directory = self._path.parent
         validate_session_directory(directory)
@@ -98,6 +103,8 @@ class PreferencesService:
         lease = FileLease(directory / "settings.lock")
         try:
             current = self.load()
+            if only_if_missing and "schema_version" in current.model_fields_set:
+                return current
             if expected is not None and (current.data_dir, current.implicit_env_file) != (
                 expected.data_dir,
                 expected.implicit_env_file,

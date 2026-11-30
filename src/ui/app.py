@@ -106,7 +106,7 @@ class HereDesktop:
 
     def _complete_first_run(self) -> None:
         try:
-            stored = PreferencesService().update(accent=self.preferences.accent.name())
+            stored = PreferencesService().complete_first_run(self.preferences.accent.name())
         except (OSError, ValueError, LeaseBusy):
             QMessageBox.warning(self.main_window, "Ajustes de Here", "No se pudieron guardar.")
             if self._first_run is not None:
