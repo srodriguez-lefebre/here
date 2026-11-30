@@ -76,8 +76,13 @@ Preguntar desde una selección. Los RED transversales quedaron en `2d097ca`.
 Las correcciones en `e15b144` pasaron 13 controles dirigidos y 259 en el
 foco ampliado, con una omisión por symlinks. La revisión transversal
 aprobó ese head. La suite integrada de Windows registró 1.886 pases y
-122 omisiones, nivel 1. El grupo documentó la evidencia en `34adf85`.
-Faltan el bump a 0.5.0, R19 de release y los gates del PR.
+122 omisiones, nivel 1. `0709cbe` corrigió el tipado, pasó 104 controles
+y conservó los 117 diagnósticos de base sin nuevos. Se verificó localmente
+la instalación editable 0.5.0. El smoke R19 del candidato `688a49c` pasó
+con texto sintético y `gpt-6-luna`, nivel 3 para ese recorrido.
+El [PR #34](https://github.com/srodriguez-lefebre/here/pull/34) está abierto
+en `d852d96` con revisión independiente. CI `46476864478` y paquete Windows
+`46476864901` siguen en curso. Copilot se omite por ruling 64.
 Los recibos están en `m4-product-20261130` bajo la carpeta de evidencia.
 M5 A prepara solo el ajuste del PLAN. Por ruling 86, el usuario eligió
 mantener `%LOCALAPPDATA%\here\settings.json` fijo al mover la biblioteca.
@@ -214,7 +219,7 @@ explícitamente al reanudar.
 | M3 A | `M3_SEARCH` | [Merge #28](https://github.com/srodriguez-lefebre/here/pull/28), contrato #29 |
 | M3 B | `M3_LIBRARY` | [Merge #30](https://github.com/srodriguez-lefebre/here/pull/30), 0.4.0 |
 | M4 A | `M4_GROUNDED` | [Merge #32](https://github.com/srodriguez-lefebre/here/pull/32) `a626190`, CI y paquete exactos verdes |
-| M4 B | `M4_PRODUCT` | [Contrato #33](https://github.com/srodriguez-lefebre/here/pull/33) mergeado en `298cc4b`; T4 y preparación RED T5 activos |
+| M4 B | `M4_PRODUCT` | [PR #34](https://github.com/srodriguez-lefebre/here/pull/34) abierto en `d852d96`, candidato 0.5.0, gates remotos en curso |
 | M5 A | `M5_SETTINGS` | Preparación documental; implementación espera cierre de M4 |
 | M5 B | `M5_PORTABILITY` | Adelanto permitido de nivel 2, claims esperan M4 B |
 | M5 C | `M5_RELEASE` | Espera entregas previas y, a nivel 3, máquina Windows limpia |
@@ -248,7 +253,7 @@ suites sensibles. Migraciones, `pyproject.toml` y versiones van en serie.
 | M4 A, fixtures | `codex/m4-grounded-fixture`, `m4-grounded-fixture/here`; `codex/m4-grounded-verifier-fixtures`, `m4-grounded-verifier-fixtures/here` | `dc5e0e3` y `38bdd2e`. El chat transfirió `tests/grounded_fixtures.py` para T1. Transferir el blob final de verificador una sola vez para T3 |
 | M4 B, preparación documental | `codex/m4-product-contract-prep`, `m4-product-contract-prep/here` | `m4_answer_fixtures_sol`, `ad71d08` revisado. Handoff T1/T2 provisional, espera A exacto |
 | M4 B, contrato T3 | `codex/m4-product-contract-t3-prep`, `86e3/here` | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc`, GPT-6.2 Sol. #33 `cdeac7e`, revisión `m4_product_contract_review_sol`, merge `298cc4b` |
-| M4 B, grupo | `codex/m4-product`, `m4-product-group/here` | Mismo chat, fuente `e15b144`, suite 1.886/122 y docs `34adf85`, handoff de release en curso |
+| M4 B, grupo | `codex/m4-product`, `m4-product-group/here` | Handoff del chat M4 B a root. Suite `e15b144`, tipos `0709cbe`, R19 `688a49c`, PR #34 `d852d96` |
 | M4 B, roles RED y GREEN | `codex/m4-product-t4-red`, `m4-product-t4-red/here`; `codex/m4-product-t4-green`, `m4-product-t4-green/here`; `codex/m4-product-t5-red`, `m4-product-t5-red/here` | Chat M4 B, RED T4 `a6d23eb`, RED T5 `c3a8132`, GREEN T4 transferido |
 | M4 B, verificación T4 | `codex/m4-product-t4-validation`, `m4-product-t4-validation/here` | Chat M4 B, `6e102aa`, foco 118/1, full 1.852/122 y revisión independiente |
 | M4 B, implementación T5 | `codex/m4-product-t5-qt-green`, `m4-product-t5-qt-green/here`; `codex/m4-product-t5-cli-green`, `m4-product-t5-cli-green/here` | `m4_t5_qt_green_sol` en Qt y chat M4 B en CLI, foco tras correcciones |
@@ -266,6 +271,7 @@ suites sensibles. Migraciones, `pyproject.toml` y versiones van en serie.
 | M5 B, revisión de audio | `m5-b-audio-resumed-exact-review/here`, `HEAD` separado en `116a85b` | `m5_wav_playback_exact_review_sol`, GPT-6.2 Sol, revisión estática terminada |
 | M5 B, casos de reproducción mixta | `codex/m5-b-mixed-playback-red`, `m5-b-mixed-playback-red/here` | Chat M5 B, tests sintéticos `37e1fa7` sobre `116a85b`, un control verde y un fallo causal |
 | M5 B, GREEN de reproducción mixta | `codex/m5-b-mixed-playback-green`, `m5-b-mixed-playback-green/here` | Chat M5 B, `750e7bb` con revisión independiente y foco 2/2 en Windows |
+| M5 B, preparación de claims | `codex/m5-portability-claims-contract-prep`, `m5-portability-claims-contract-prep/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, GPT-6.2 Sol, base `750e7bb`; mapa provisional mientras corre CI de #34 |
 | M5 B, fixture legado | `codex/m5-b-cross-group-fixtures`, `m5-b-cross-group-fixtures/here` | Mismo chat, `8d70d6f`, dos revisiones sintéticas con WAV legado |
 
 Evidencia local de M3 en
