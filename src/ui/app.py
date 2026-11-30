@@ -17,7 +17,7 @@ from here.ui.first_run import FirstRunDialog
 from here.ui.main_window import MainWindow
 from here.ui.overlay import LiveLogoOverlay
 from here.ui.preferences import VisualPreferences
-from PySide6.QtCore import QSettings, Slot
+from PySide6.QtCore import QSettings, QTimer, Slot
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 
@@ -101,10 +101,16 @@ class HereDesktop:
             )
             dialog.setModal(True)
             dialog.accepted.connect(self._complete_first_run)
-            dialog.rejected.connect(self._dismiss_first_run)
+            dialog.rejected.connect(self._complete_first_run_after_close)
             self._first_run = dialog
 
+    def _complete_first_run_after_close(self) -> None:
+        # Wait for Qt's close event to finish so a failed save can reopen the dialog.
+        QTimer.singleShot(0, self._complete_first_run)
+
     def _complete_first_run(self) -> None:
+        if self._exit_intent or self._first_run is None:
+            return
         try:
             stored = PreferencesService().complete_first_run(self.preferences.accent.name())
         except (OSError, ValueError, LeaseBusy):
