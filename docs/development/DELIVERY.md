@@ -3253,3 +3253,26 @@ Level 3 remains scoped to the real R19 provider smoke with synthetic
 text on `688a49cb5816faa76315d60693c972bca5e02d87`. The two-hour run
 remains omitted under ruling 5.
 [Acceptance audit](ACCEPTANCE.md#cierre-de-m4--050--2026-11-30)
+
+## 2026-11-30 — M5 A and B contracts merged
+
+Docs-only PR #35 merged at 18:21:43 UTC as
+`b5e95dadd8bd97404e222bfe8eb8bf67035f9fe0`. Independent reviewers
+`m4_product_contract_review_sol` (M4 closure and M5 A) and
+`m5_portability_claim_contract_review_sol` (M5 B) approved exact head
+`69ed682f251ded8b8bd6787d889f11398a31aaeb`. Copilot was omitted under
+ruling 64. Root ran
+`gh pr merge 35 --merge --admin --match-head-commit 69ed682f251ded8b8bd6787d889f11398a31aaeb`.
+The reviewed head is the second parent and shares the merge tree.
+[PR #35](https://github.com/srodriguez-lefebre/here/pull/35)
+
+On that head, Windows CI passed 1,902 tests with 106 skips and two
+warnings in 677.87 s. `uv build` produced the 0.5.0 wheel and sdist.
+The Windows package run passed and uploaded `here-0.5.0-windows-x64`
+as artifact `15406074356` with archive digest
+`sha256:03ae79647cc5a689d1f025f45e159b9e386e81041e619049f7794e9b6d72564e`.
+Both runs supply synthetic level 2 evidence for the 0.5.0 source at
+the documentation checkpoint. M5 implementation and certification
+remain separate milestones in the delivery record.
+[Windows CI 46480926424](https://github.com/srodriguez-lefebre/here/actions/runs/46480926424) ·
+[Windows package 46480926409](https://github.com/srodriguez-lefebre/here/actions/runs/46480926409/artifacts/15406074356)
