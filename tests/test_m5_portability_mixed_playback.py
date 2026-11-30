@@ -90,7 +90,9 @@ def test_native_revision_plays_its_wav_after_portable_import(
     assert native_revision.raw_text == native_text
     assert mixed.meeting.active_revision_id == native_revision.id
     assert original_segment in mixed.segments
-    assert original_link in mixed.revision_audio_assets
+    assert tuple(
+        link for link in mixed.revision_audio_assets if link.revision_id == historical_revision.id
+    ) == (original_link,)
     (native_segment,) = (
         segment for segment in mixed.segments if segment.revision_id == native_revision.id
     )
@@ -124,7 +126,14 @@ def test_native_revision_plays_its_wav_after_portable_import(
         ),
         (MEETING_ID, native_revision.id, native_segment.id, native_text, 1250, 1750, "provider"),
     ]
+    if not include_audio:
+        assert original_asset in mixed.audio_assets
+        assert not (data / original_asset.relative_path).exists()
+        assert (historical.status, historical.audio_path) == ("missing", None)
+
     assert current.status == "current"
+    if not include_audio:
+        assert native_asset.id != original_asset.id
     assert current.audio_path is not None
     assert current.audio_path.is_relative_to(data)
     assert current.audio_path == data / native_asset.relative_path
