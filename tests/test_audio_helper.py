@@ -1,4 +1,6 @@
+import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -30,6 +32,52 @@ def test_helper_result_waits_for_actual_process_exit(tmp_path):
     with pytest.raises(TimeoutError):
         helper.result(0.2)
     assert helper.process.poll() is not None
+
+
+@pytest.mark.parametrize("thread_name", ["here-audio-ipc", "here-audio-control"])
+def test_helper_reaps_child_if_ipc_thread_cannot_start(tmp_path, monkeypatch, thread_name):
+    from here.audio_helper import OwnedHelper
+
+    script = tmp_path / "idle.py"
+    script.write_text("import time; time.sleep(60)")
+    processes = []
+    started_threads = []
+    original_popen = subprocess.Popen
+    original_start = threading.Thread.start
+    error = RuntimeError(f"Synthetic thread start failure: {thread_name}")
+
+    def capture_process(*args, **kwargs):
+        process = original_popen(*args, **kwargs)
+        processes.append(process)
+        return process
+
+    def start_or_refuse(thread):
+        if thread.name == thread_name:
+            raise error
+        original_start(thread)
+        if thread.name in {"here-audio-ipc", "here-audio-control"}:
+            started_threads.append(thread)
+
+    monkeypatch.setattr(subprocess, "Popen", capture_process)
+    monkeypatch.setattr(threading.Thread, "start", start_or_refuse)
+    try:
+        with pytest.raises(RuntimeError) as caught:
+            OwnedHelper("capture", {}, command=[sys.executable, str(script)])
+        assert caught.value is error
+        (process,) = processes
+        assert process.poll() is not None, "Constructor leaked its idle helper child"
+        assert all(not thread.is_alive() for thread in started_threads)
+        assert process.stdin.closed and process.stdout.closed
+    finally:
+        for process in processes:
+            if process.poll() is None:
+                process.kill()
+            process.wait(timeout=3)
+        for thread in started_threads:
+            thread.join(timeout=3)
+        for process in processes:
+            process.stdin.close()
+            process.stdout.close()
 
 
 def test_frozen_launcher_uses_internal_dispatch(monkeypatch):
