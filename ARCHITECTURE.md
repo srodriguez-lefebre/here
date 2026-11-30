@@ -530,6 +530,52 @@ call or result with a verification failure. In local mode it yields abstention.
 Cancellation takes precedence around revalidation and discards late results.
 Group B owns answer persistence and the GUI and CLI entry points.
 
+## Answer storage and reuse (M4 B, T4)
+
+`ProductIntelligence` composes the grounded service, search and `AnswerStore`
+on the same memory root. The private `_Preparation` carries the typed request
+and the budgeted retrieval, including ordered blocks, coverage and the R50
+snapshot. Provider binding adds the exact grounded request, adapter identity,
+model and explicit prompt/schema versions. Cache lookup and miss execution
+share this preparation. The private `_Execution` hands the verified `Answer`,
+its preparation and optional usage to the store. The grounded service still
+returns `Answer` through its public API.
+
+The cache key binds the request, including scope, filters, budget and mode, to
+the bound configuration, the ordered block identities
+`(meeting_id, revision_id, segment_id, content_hash)` and the delivered
+coverage (R83). Reads use an R50 view. A hit requires a completed row, valid
+inventory and resolvable citations, plus revalidation of the current
+preparation in that view. Cancellation is checked after leaving the view and
+immediately before returning a hit. Historical reads can resolve retained
+revisions. They also validate inventory and citations under R50 suppression.
+
+A successful miss enters the memory writer and revalidates the snapshot in the
+transaction before inserting the answer, claims and citations. The answer
+carries a canonical JSON inventory of distinct
+`(meeting_id, revision_id, content_hash)` tuples, including uncited context
+(R85). R82 keeps `insufficient_evidence` transient across local no-hits,
+local guard abstentions and verified empty provider results. Those outcomes
+have no stored request, dependencies, history or cache entry. For R84 the
+store records input, output, total and cached input token counts reported for
+the accepted provider attempt. Missing counts and costs without authoritative
+billing data remain null. Provider payloads stay outside the catalog.
+
+The repository invokes the request's `ProductCancellation` commit guard
+immediately before SQLite commit. If cancellation wins, the transaction rolls
+back and the caller receives a cancelled result. Once the writer claims
+commit, `request_cancel()` returns false. The T5 caller must wait for the
+actual durable result or the actual storage error before reporting an outcome.
+
+Revision activation marks dependent completed answers historical in the writer
+transaction. R51 cleanup uses SQLite JSON iteration over the source inventory
+and the citation relationship to delete whole dependent answers. Foreign-key
+cascades remove the claims and citations. The SQL covers current and historical
+answers, including uncited sources. A meeting present only in the request scope
+does not establish a dependency. Rollback and replay follow the existing
+catalog deletion protocol.
+
+
 ## Existing Audio Transcription
 
 `here trans {file}` builds the same recoverable session shape from an existing
