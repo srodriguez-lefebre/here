@@ -8,6 +8,8 @@ from fixtures.m5_settings_cases import DATA_ROOT_RELOCATION
 from here.application import ApplicationState, HereApplicationController, StartRequest
 from here.application.models import SourceMode
 from here.application.processing import SessionProcessingFailed, SessionProcessor
+from here.application.recovery import RecoveryService
+from here.memory.service import MemoryService
 from here.recording.isolated import WindowsRecordingHandle
 from here.ui.contract import ApplicationUiAdapter
 from memory_fixtures import MEETING_ID
@@ -262,3 +264,41 @@ def test_status_only_retry_respects_preexisting_transcript_ownership(
         assert not copied.exists()
         for library_root in (root, active.data_dir):
             _assert_restarted(_restart(library_root), identity, relative)
+
+
+def test_status_only_retry_replays_after_postimage_preceded_sql(recording, monkeypatch):
+    memory, _, identity, relative, _ = recording
+    root = memory.data_dir
+    directory = root / relative
+    marker = directory / "memory_pending.json"
+    revision = memory.active_revision(identity)
+
+    class ProcessDeath(BaseException):
+        pass
+
+    def fail_transcription(*args, **kwargs):
+        raise OSError("Synthetic provider failure before catalog commit")
+
+    def interrupt_before_state_write(*args, **kwargs):
+        raise ProcessDeath()
+
+    processor = SessionProcessor(
+        transcribe=fail_transcription, retry_delays=(), memory_service=memory
+    )
+    with monkeypatch.context() as patch:
+        patch.setattr(MemoryService, "finish_attempt", interrupt_before_state_write)
+        with pytest.raises(ProcessDeath):
+            processor.retry(directory)
+
+    assert json.loads((directory / "session.json").read_bytes())["status"] == "failed"
+    assert json.loads(marker.read_bytes())["intent"] == "status"
+    restarted = _restart(root)
+    RecoveryService(root / "sessions", memory_service=restarted).discover()
+    assert not marker.exists()
+    assert restarted.active_revision(identity) == revision
+
+    result = _delete(restarted, identity)
+    assert result.status == "completed", result
+    assert not (directory / "audio.wav").exists()
+    assert not (directory / "transcript.md").exists()
+    _assert_restarted(restarted, identity, relative)
