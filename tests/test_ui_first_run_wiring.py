@@ -51,7 +51,6 @@ def _first_run_dialog(qtbot) -> FirstRunDialog:
     qtbot.waitUntil(shown)
     dialogs = _visible_first_runs()
     assert len(dialogs) == 1
-    qtbot.addWidget(dialogs[0])
     return dialogs[0]
 
 
