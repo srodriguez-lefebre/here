@@ -6,8 +6,11 @@
 > independent review and evidence. Steps use checkboxes for tracking.
 
 **Status.** Provisional preparation only, pinned to `298cc4b7ee88fc32573a26a87924dabbe40813cf`.
-PR #32 delivered M4 A and PR #33 merged the contract for M4 B. At this checkpoint
-M4 B product and M4 closeout are pending. CLAUDE §11 permits this plan in parallel.
+PR #32 delivered M4 A and PR #33 merged the M4 B contract. This plan maps the
+independently approved M4 B candidate `d852d967c1ea18a9f901751b55329181a2691b29`
+from [PR #34](https://github.com/srodriguez-lefebre/here/pull/34). Hosted
+Windows CI, the `0.5.0` Windows package check and merge are pending at this
+checkpoint. CLAUDE §11 permits this plan in parallel.
 Wait for M4 closeout, review against its exact merged head, resolution of blocking
 decisions in the SPEC, and merge of the M5 A documentation adjustment under R14.
 R20 replaced R15's historical implementation pause. Root owns the handoff and
@@ -42,7 +45,10 @@ Existing dependencies suffice for this plan.
   resolution independent of the chosen library and preserve
   `HERE_ENV_FILE`, process precedence and development/frozen fallbacks.
   Keep the existing `HERE_SETTINGS_FILE` INI seam. Use R86's placement for
-  criterion 2.
+  criterion 2. If the process override prevents the requested activation,
+  stop before copying or updating preferences. Keep explicit external
+  roots and destinations with their existing owners and retain the
+  managed source after activation.
 - Keep the accepted R42/R50/R51/R52 owners and suppression, M3 SQLite v2
   generation and Python fallback, and the M3 playback/delete acknowledgement.
   A root change cannot invent ownership, run a second purge, or change a cache
@@ -64,6 +70,15 @@ Existing dependencies suffice for this plan.
   and any clean-machine or hardware certification. Keep R5's two-hour
   recording omission explicit.
 
+## M4 B handoff on the reviewed candidate
+
+| Boundary | Required regression coverage at the M5 A handoff |
+| --- | --- |
+| Configuration and composition | `ProductIntelligence` in `src/intelligence/store.py`, `ApplicationUiAdapter` in `src/ui/contract.py`, and CLI ask/extract must consume the composed `MemoryService` and current session-root context where applicable. Preserve local default, explicit provider mode and credential check, operation-scoped settings, the prepared evidence snapshot, and fresh R50 cache, pre-egress and publication checks. |
+| Store and deletion | Carry the M4 B SQLite schema and canonical R85 inventory across the R86 cutover, including uncited admitted sources. Keep R83's ordered evidence/coverage cache digest intact. Use the existing R51 purger and revision invalidation. Test historical visibility, pending suppression and eventual deletion with active, historical and cached results. Preserve R82 and R84 semantics. |
+| UI and CLI lifecycle | Use `src/ui/{app,contract,intelligence,main_window}.py` as the baseline for `BackgroundJobs`, scope cancellation, the pre-commit arbiter in `ProductCancellation`, guarded presentation and delete ACK. Drain old-root work before switching. Keep the provider notice acknowledgement in memory. Preserve CLI result JSON and error/privacy boundaries without feeding result output into diagnostics. |
+| Package | Use the `0.5.0` candidate version path in `pyproject.toml`, `uv.lock`, `scripts/{build_windows.ps1,windows_notices.py}` and `.github/workflows/windows-package.yml` as the M4 B comparison baseline. Read the eventual exact hosted package receipt for the setup and portable artifacts. T2 preserves QtMultimedia/native v2 smoke, trusted helper dispatch and the installer no-autorun contract. |
+
 ## Review focus and ownership
 
 | Boundary | Expected review and test owner |
@@ -79,7 +94,7 @@ Existing dependencies suffice for this plan.
 | T1 exclusive | `src/config/{paths,settings,preferences}.py`, `src/application/{composition,migration,diagnostics_export}.py`, `src/logging_setup.py`, `src/ui/{preferences,first_run,settings,contract}.py`. New paths are proposals. Audit application/UI error emission with each file's owner. |
 | T1 then T2, serial | `src/entrypoints.py`, `src/cli.py`, `src/ui/{app,gui,main_window}.py`. T1 owns bootstrap, non-secret configuration and log initialization. T2 owns instance, tray, login and safe exit wiring after T1 hands over the exact commit. |
 | T2 exclusive after baseline | `src/ui/tray.py`, `src/application/{controller,capture_lock}.py`, `src/windows_startup.py`, representative existing `src/recording/service.py` only if the actual shared native capture seam requires an end-to-end change. These additions are prospective. |
-| Shared dependencies and package | Use `src/output/{paths,ownership}.py`, `src/memory/{service,database,search}.py`, recording journals and M4 B's shipped boundaries without changing their ownership. Confirm package integration with Root before edits to `packaging/windows.spec`, `src/distribution.py`, scripts, CI, `pyproject.toml` or locks. M5 B owns portability writers and store-specific derivative cleanup. |
+| Shared dependencies and package | Use `src/output/{paths,ownership}.py`, `src/memory/{service,database,search}.py`, recording journals and the reviewed M4 B store/worker boundaries without changing their ownership. Confirm package integration with Root before edits to `packaging/windows.spec`, `src/distribution.py`, scripts, CI, `pyproject.toml` or locks. M5 B owns portability writers and store-specific derivative cleanup. |
 
 ## Task 1 — Preferences, first run, migration, logs and diagnostics
 
@@ -97,8 +112,10 @@ signals, plus explicit preferences and an isolated registry/INI seam for tests.
 **Tests.** Extend `tests/test_config_paths.py` and add planned
 `tests/test_config_preferences.py`, `tests/test_application_migration.py`,
 `tests/test_logging_redaction.py`, `tests/test_diagnostics_export.py`,
-`tests/test_ui_first_run.py` and `tests/test_ui_settings.py`. Once M4 B lands,
-list its exact CLI/UI test files and opt-in gates in the execution brief.
+`tests/test_ui_first_run.py` and `tests/test_ui_settings.py`. Include current
+groups from `tests/test_intelligence_store.py`, `tests/test_ui_intelligence.py`
+and `tests/test_cli.py` in the regression brief. Reconfirm node names and
+separate opt-in gates at the M4 B merge.
 
 - [ ] Pin the R86/87 bootstrap and dotenv contracts in the brief. Record the
   approved behavior with an explicit root override, the non-secret dotenv
@@ -133,9 +150,12 @@ list its exact CLI/UI test files and opt-in gates in the execution brief.
   new root selected without first run. Assert the old JSON bytes and root
   remain current after a fault before fixed-file replacement. Race an
   ordinary preference save across activation and assert the committed root
-  and unrelated edits survive the next cold start. Test `HERE_DATA_DIR`
-  override precedence and rollback separately. For R87, put a synthetic
-  dotenv only at the prior source, leave the destination without a dotenv,
+  and unrelated edits survive the next cold start. With a conflicting
+  `HERE_DATA_DIR`, assert zero writes to the destination and unchanged
+  fixed-file bytes. Assert explicit external session and CLI paths are
+  preserved and the managed source is retained after success and failure.
+  Test rollback separately. For R87, place a synthetic dotenv only at the
+  prior source, leave the destination without a dotenv,
   and assert the same configuration is selected after migration/restart.
   Exercise explicit `HERE_ENV_FILE`, process-variable precedence and
   frozen/development fallbacks with separate synthetic inputs. Exercise R42
@@ -150,8 +170,9 @@ list its exact CLI/UI test files and opt-in gates in the execution brief.
   from the accepted managed inventory and route explicit selected-meeting
   deletion through the composed `MemoryService`. Preserve pending replay and
   delete acknowledgement. Coordinate consumer invalidation and reopening
-  with the approved runtime handoff, retaining old-root rollback. Gate
-  publication on a protected quiescence protocol rather than a GUI snapshot.
+  with the approved runtime handoff. Retain the source and apply the
+  approved post-activation recovery policy. Acquire the approved
+  cross-process quiescence fence before publishing the cutover.
 - [ ] RED/GREEN for criterion 13 after the M4 B/M5 B handoff. Invoke the
   Settings deletion through the real composed owner, restart, and assert
   the transcript canary is absent from the catalog, FTS, persisted M4 B
@@ -198,7 +219,8 @@ remain the authoritative teardown contract.
   safe `Salir`; tray opt-in for Open, New recording and Exit, including exit
   during capture/processing and a drained worker with queued callbacks. Cover
   approved minimized/first-run interaction. Use fake recording/network
-  seams and check overlay and playback shutdown ordering.
+  seams and check overlay and playback shutdown ordering, late Qt job
+  results, delete ACK and cancellation around the answer commit boundary.
 - [ ] GREEN for tray and safe exit using T1 preferences and the existing
   application shutdown path. Account for active workers and tray availability
   under the approved visibility policy. Preserve Qt signals/threads and the
@@ -230,23 +252,21 @@ remain the authoritative teardown contract.
 
 ## Post-M4 B reconciliation and group gates
 
-- [ ] Pin the merged M4 B commit. Compare packaged entrypoint/Qt and native v2
-  evidence, actual config and OP-scoped settings, private ask/extract
-  preparation and cache identity, actual GUI/CLI composition and workers,
-  and answer publication/delete acknowledgement. Resolve any divergence from
-  [M4 B's contract](M4_PRODUCT_SPEC.md) before edits. Preserve R48 dependency
-  injection and all existing pre-egress/post-verification R50 views.
-- [ ] Review actual persisted claims, dependency inventory including uncited
-  sources, R51 SQL purger registration, R82 ephemeral abstentions, R83
-  ordered-evidence cache equivalence and R84 usage attribution. Confirm the
-  exact schema/artifact/backup and native owner inventory consumed by migration
-  and the final deletion canary. Obtain the M5 B/portability handoff for
-  import/export jobs, temporary ownership and pending work. Carry accepted
-  deltas forward without duplicating a migration, parser, or purge path.
+- [ ] Pin the M4 B merge commit and compare it against the reviewed #34 head
+  above. Record any delta affecting the handoff table, verify the exact
+  hosted Windows CI and package receipts (setup, portable ZIP, QtMultimedia,
+  native v2, installer startup), and confirm the authorized shared-file
+  ownership before code. Keep local full-suite, focused type and R19 smoke
+  receipts tied to their own source pins.
+- [ ] Verify the accepted schema, registered purge and artifact/backup
+  ownership against the final migration brief and deletion canary. Obtain
+  the M5 B/portability handoff for import/export jobs, temporary ownership
+  and pending work. Resolve applicable SPEC §3 decisions before their
+  dependent RED and GREEN.
 - [ ] After implementation is authorized, update the normal group documentation
-  and `ACCEPTANCE.md` as §10 and the milestone require. This preparation edits
-  only this PLAN and the companion SPEC. A successful draft or local focus
-  does not satisfy a group gate.
+  and `ACCEPTANCE.md` as §10 and the milestone require. This preparation
+  covers this PLAN, its SPEC and the milestone plan. Group gates require
+  independent review and acceptance evidence on the relevant changes.
 - [ ] Root coordinates the group PR, exact-head independent review, named
   evidence, Windows CI and applicable Windows package check, protected merge
   and DELIVERY entry per §7. R64 supersedes the Copilot step in R17/R20 for
