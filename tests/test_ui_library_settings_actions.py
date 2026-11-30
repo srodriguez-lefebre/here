@@ -58,11 +58,30 @@ def library_roots(monkeypatch, tmp_path):
     return source, intermediate, target, external
 
 
-def _open_desktop_settings(qtbot):
+def _open_desktop_settings(qtbot, action):
     desktop = create_production_desktop()
     desktop.show()
     qtbot.waitUntil(lambda: not desktop.jobs.busy)
     _activate(qtbot, r"^(ajustes|settings)(…|\.\.\.)?$")
+    assert any(
+        isinstance(widget, QAbstractButton)
+        and widget.isVisible()
+        and re.search(action, widget.text(), re.I)
+        for widget in QApplication.allWidgets()
+    ), f"Settings must expose the library action matching {action!r}"
+
+    # Opening Settings queues the first meeting page on the next Qt event turn.
+    # Idle alone can be true before that queued worker has even started.
+    qtbot.waitUntil(
+        lambda: not desktop.jobs.busy
+        and any(
+            isinstance(widget, QComboBox)
+            and widget.isVisible()
+            and widget.isEnabled()
+            and widget.findText(SELECTED) >= 0
+            for widget in QApplication.allWidgets()
+        )
+    )
     return desktop
 
 
@@ -78,7 +97,7 @@ def test_settings_move_cancel_then_accept_and_restart_on_verified_library(
     monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_a, **_kw: next(chosen))
     quit_calls = []
     monkeypatch.setattr(QApplication, "quit", lambda _app: quit_calls.append(True))
-    desktop = _open_desktop_settings(qtbot)
+    desktop = _open_desktop_settings(qtbot, MOVE)
 
     _activate(qtbot, MOVE)
     qtbot.waitUntil(lambda: not desktop.jobs.busy)
@@ -149,7 +168,7 @@ def test_settings_delete_confirms_selected_meeting_and_all_verified_copies(libra
     for root in roots:
         assert MemoryService(root).show(MEETING_ID) is not None
 
-    desktop = _open_desktop_settings(qtbot)
+    desktop = _open_desktop_settings(qtbot, DELETE)
 
     settings = QApplication.activeModalWidget()
 
@@ -169,13 +188,6 @@ def test_settings_delete_confirms_selected_meeting_and_all_verified_copies(libra
             and re.search(r"(dos|two|2) .*copias|(dos|two|2) .*copies", confirmation, re.I)
         ), f"Confirmation must identify the active library and two verified copies: {confirmation}"
 
-    # Establish the causal baseline before trying to use the meeting picker.
-    assert any(
-        isinstance(widget, QAbstractButton)
-        and widget.isVisible()
-        and re.search(DELETE, widget.text(), re.I)
-        for widget in QApplication.allWidgets()
-    ), "Settings must expose deletion of a selected meeting"
     ask_to_delete()
     _activate(qtbot, CANCEL)
     qtbot.waitUntil(lambda: not confirmation_open() and not desktop.jobs.busy)
