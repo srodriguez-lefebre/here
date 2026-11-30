@@ -56,22 +56,58 @@ Files include `packaging/windows.spec`, `packaging/installer.iss`,
 `pyproject.toml`, `docs/development/WINDOWS_DISTRIBUTION.md` and the distribution,
 version propagation and About tests.
 
-- [ ] Test deriving the release version from the project for wheel selection,
-  packaged checks, Inno, notices and the workflow. Preserve intentional
+- [ ] Write a version-propagation RED using a synthetic project version different
+  from the baseline release, in an isolated test fixture. Derive it from
+  `[project].version` in `pyproject.toml` and exercise the same inputs used
+  to select exactly one wheel and check its installed metadata
+  (`$taskWheels` and the isolated Python assertion in `build_windows.ps1`),
+  pass Inno `/DAppVersion` and resolve `AppVersion` and
+  `OutputBaseFilename` in `installer.iss`. Check the notice heading and ZIP
+  name (`prepare()` and `checksums()` in `windows_notices.py`), and the
+  installer path and upload name in the Windows package workflow. The smoke
+  report must agree with that version. The baseline repeats `0.5.0` at these
+  build and naming boundaries and Inno defaults to `0.4.0`. Preserve intentional
   references to 0.2.0 in upgrade fixtures and provenance.
-- [ ] Add the FTS5 and QtMultimedia load checks to frozen `--smoke-check`.
-  Retain its native v2, no-key and no-device contract. Keep the already shipped
-  playback plugin set and audit any new binary.
-- [ ] Test and implement `Acerca de` using package version and build provenance.
-  Verify the published channel during release prep or show the manual install
-  route. Keep automatic update, application signing and publication out of
-  the release work unless separately authorized.
+- [ ] Add frozen `--smoke-check` coverage for `checks.fts5_available` and
+  `checks.multimedia_loadable` and assert the reported package version for
+  both GUI and CLI. `packaging/windows.spec` already copies distribution
+  metadata and retains the Qt Multimedia module and playback plugins.
+  `smoke_check()` already reports the metadata version and proves native v2.
+  `Check-Bundle()` already checks the frozen no-key, no-device and native v2
+  outcomes off-repo, installed and reinstalled. Extend those checks to require
+  the expected version and the new probes. Retain the hosted DLL provenance,
+  native v2 parity and canonical fallback tests, and the existing Qt Multimedia
+  inventory test. The latter checks file presence and the inventory. Measure
+  loadability in the frozen executables, audit any new binary and keep installed
+  seek for Task 5.
+- [ ] Test and implement `Acerca de` using the installed package version and
+  the bundled build provenance. Verify source commit, build date and tool
+  versions in the display. The baseline has no About entry, no build-date
+  field in `audit()` and no `[project.urls]`. Verify the published channel
+  during release prep or show the manual install route. Keep automatic
+  update, application signing and publication out of the release work unless
+  separately authorized.
 - [ ] Under root's serial version/toolchain handoff, set 1.0.0 and build from a
   fresh locked environment. Record managed CPython 3.13.15, uv, locked
   PyInstaller 6.22.3, verified Inno Setup 6.7.0 and pinned native compiler
-  inputs. Verify the exact noneditable wheel, bundle, installer, inventory,
-  provenance and `SHA256SUMS.txt`. Run the owned test-variant smoke before
-  the delivered stable-AppId lifecycle on an isolated host/profile.
+  inputs. Verify that isolated Python imports the sole installed wheel via
+  `site-packages`, reports the expected distribution version and has no
+  editable finder. Set `HERE_WHEEL_PYTHON` to that interpreter for both
+  parametrizations of
+  `tests/test_distribution_smoke.py::test_wheel_smoke_opens_isolated_desktop_and_reaps_helper`.
+  The current package workflow does not run that node. Keep its actual
+  outcome separate from the frozen smoke receipts.
+- [ ] Verify delivery provenance and checksums. Bind `source_commit` to
+  `git rev-parse HEAD` at build time. The current package workflow explicitly
+  checks out the PR head SHA on pull requests and `github.sha` otherwise.
+  Record the checkout SHA alongside the run and artifact IDs. Compare the
+  external and bundled `build-provenance.json`, including release version,
+  wheel filename/hash and lock hash. Check the inventory against the onedir
+  payload and shipped provenance, and verify `compiler-provenance.json`
+  against the compiler used. Verify the wheel, ZIP, installer, inventory and
+  provenance against the external `SHA256SUMS.txt`. Record the hosted artifact
+  digest separately. Run the owned test-variant smoke before the delivered
+  stable-AppId lifecycle on an isolated host/profile.
 - [ ] Run the focused and full Windows suite, collect evidence and submit
   the independently reviewed task commit.
 
