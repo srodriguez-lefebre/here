@@ -1553,3 +1553,36 @@ tokens de entrada, 60 de salida y 602 en total. Recibo
 La suite completa local de nivel 1 corresponde a `e15b144` y el foco de
 tipado de nivel 2 a `0709cbe`. CI Windows, el paquete del head exacto y el
 merge siguen pendientes.
+
+## Cierre de M4 · 0.5.0 · 2026-11-30
+
+M4 cerró con el PR #34 a las 15:00:40 de Montevideo, merge
+`ad110ccf8424bce9fceca25b518ab3388c738999`. El head revisado
+`d852d967c1ea18a9f901751b55329181a2691b29` es su segundo padre y
+comparte el árbol integrado. Los checkpoints anteriores conservan
+el estado al momento de cada corrida.
+[PR #34](https://github.com/srodriguez-lefebre/here/pull/34)
+
+| Criterios | Evidencia auditada |
+| --- | --- |
+| 1–2 | Nivel 2. `t3-final-focus-81846b4` cubrió la consulta local y la resolución de citas. `t3-three-meeting-provider-acceptance-retry` citó dos de tres reuniones con un POST simulado y resolvió los tiempos cero y ausente. El foco Qt de B cubrió la navegación al detalle. |
+| 3–5 | Nivel 2. `t3-final-focus-81846b4` cubrió abstención local y con proveedor simulado, alcance explícito y límites/cobertura en 50 reuniones y 2.000 coincidencias. `m4-product-focus-e15b144` cubrió presentación pública. |
+| 6–9 | Nivel 2. `t3-final-focus-81846b4` cubrió rechazos, una reparación, aislamiento de las instrucciones, extracción conservadora y campos opcionales sustentados por la cláusula de acción. `m4-product-focus-e15b144` cubrió la presentación del fallo y la opción local. |
+| 10–11 | Nivel 2. `t4-final-focus-6e102aa` cubrió persistencia y purga, rollback y replay. `t5-transverse-green-e15b144` y `m4-product-focus-e15b144` cubrieron invalidación durante la consulta y descarte en Qt, incluso por fuentes sin cita visible. |
+| 12–14 | Nivel 2. Los focos finales de A y T4 y `t5-transverse-green-e15b144` cubrieron cancelación, historial tras cambio de revisión e identidad y cobertura de caché. |
+| 15–17 | Nivel 2. `m4-product-focus-e15b144` cubrió canarios, alcance, progreso, cancelación y navegación de citas en Qt, así como los modos, JSON y códigos de salida de CLI. `m4-product-typing-focus-0709cbe` repitió el foco afectado de CLI, persistencia y Qt. |
+| 18 | Nivel 1 local en `e15b144`, nivel 2 en CI y paquete Windows del head `d852d96`, y nivel 3 R19 en `688a49c`. |
+
+La suite local de B pasó 1.886 casos y omitió 122. CI Windows pasó
+1.902 casos, omitió 106 y registró dos avisos en 823,38 s. `uv build`
+produjo wheel y sdist 0.5.0. El paquete Windows publicado como
+`here-0.5.0-windows-x64` tiene ID `15405767152` y digest de subida
+`sha256:51cc3576ad6b1ec0490e6dfc4ef5b2d864bd33bb1207b57df210a54d59637459`.
+El digest identifica el archivo subido. La aceptación en una máquina
+Windows limpia queda pendiente para M5 C.
+[CI 46476864478](https://github.com/srodriguez-lefebre/here/actions/runs/46476864478) ·
+[Paquete 46476864901](https://github.com/srodriguez-lefebre/here/actions/runs/46476864901/artifacts/15405767152)
+
+El nivel 3 se limita al smoke real R19 de Responses con evidencia literal
+verificada y texto sintético en `688a49cb5816faa76315d60693c972bca5e02d87`.
+La prueba de dos horas permanece **omitida por ruling 5**.

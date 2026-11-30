@@ -1,10 +1,12 @@
 # Hito 4 — Inteligencia sobre la memoria
 
-M3 cerró en 0.4.0 con el merge del PR #30 (`7239ba6`). Ruling 20 autoriza M4 y
-ruling 79 fija la lectura de evidencia. M4 A mergeó en el PR #32. M4 B tiene
-suite local de nivel 1 y focos sintéticos de nivel 2. El candidato 0.5.0
-pasó el smoke real R19 de nivel 3 en la fuente final `688a49c`. CI Windows,
-el paquete del head exacto y el merge siguen pendientes.
+M4 cerró en 0.5.0 el 2026-11-30. El PR #32 entregó el núcleo M4 A y
+el PR #34 integró M4 B en `ad110cc`. La suite local acredita nivel 1.
+Los focos sintéticos, CI y el paquete Windows acreditan nivel 2.
+El smoke real R19 en `688a49c` acredita nivel 3 solo para Responses con
+texto sintético y evidencia literal verificada. La instalación en
+Windows limpio corresponde a M5 C y la prueba de dos horas permanece
+omitida por ruling 5. [Auditoría de aceptación](development/ACCEPTANCE.md#cierre-de-m4--050--2026-11-30)
 El diseño acordado se detalla en las secciones 3, 6, 8 y 9 de
 [`PRODUCT_DESIGN.md`](development/PRODUCT_DESIGN.md) (ruling 3).
 
@@ -89,8 +91,8 @@ Valen las cinco tareas de `PRODUCT_DESIGN.md` §6.
 
 | Grupo | Tareas del diseño | Documentos | Estado |
 |---|---|---|---|
-| A. Núcleo con evidencia | 1 modelos, citas y recuperación con presupuestos · 2 extracción local y abstención · 3 adaptador OpenAI, esquema y verificador | `M4_GROUNDED_SPEC.md`, `M4_GROUNDED_PLAN.md` | verificación local registrada, cierre del grupo abierto |
-| B. Persistencia, UI y CLI | 4 persistencia, invalidación y borrado concurrente · 5 UI, CLI y navegación a evidencia | `M4_PRODUCT_SPEC.md`, `M4_PRODUCT_PLAN.md` | plan escrito, sin ejecutar |
+| A. Núcleo con evidencia | 1 modelos, citas y recuperación con presupuestos · 2 extracción local y abstención · 3 adaptador OpenAI, esquema y verificador | `M4_GROUNDED_SPEC.md`, `M4_GROUNDED_PLAN.md` | mergeado en PR #32 (`a626190`) |
+| B. Persistencia, UI y CLI | 4 persistencia, invalidación y borrado concurrente · 5 UI, CLI y navegación a evidencia | `M4_PRODUCT_SPEC.md`, `M4_PRODUCT_PLAN.md` | mergeado en PR #34 (`ad110cc`), 0.5.0 |
 
 Orden obligatorio: A antes que B. B persiste y muestra lo que A produce; no se
 construye UI de citas sobre un verificador que todavía no rechaza citas inválidas.
@@ -228,7 +230,7 @@ sin omisiones (nivel 2).
 | 15 | El caso con transporte simulado comprueba los canarios de credencial, instrucciones y error de proveedor en registros y artefactos locales, incluida la base de datos. |
 | 16 | El foco Qt cubre alcance explícito, cobertura, progreso y cancelación, etiqueta de síntesis, citas con y sin tiempo y navegación al detalle. |
 | 17 | El foco CLI cubre la proyección común, los modos y códigos de salida, y el 5 por credencial ausente antes de un hit o una abstención. Qt y JSON conservan los valores opcionales y los tiempos medidos, incluido cero. |
-| 18 | Suite local de Windows de nivel 1 en `e15b144` y foco sintético de seguimiento de nivel 2 en `0709cbe`. Metadatos 0.5.0 y smoke real R19 de nivel 3 comprobados en `688a49c`. CI Windows, paquete del head exacto y merge pendientes. |
+| 18 | Nivel 1 local en `e15b144` y foco de nivel 2 en `0709cbe`. CI Windows `46476864478` y paquete `46476864901` aprobados en `d852d96` (nivel 2). Smoke real R19 de nivel 3 en `688a49c`. El PR #34 cerró M4 en 0.5.0. |
 
 ## Lo que queda pendiente de decidir
 
