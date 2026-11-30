@@ -75,23 +75,25 @@ def test_diagnostic_preview_matches_explicit_zip_and_excludes_private_data(
         log_text = archive.read(members[names.index("here.log")]).decode("utf-8")
         assert operation_id in log_text
         assert "diagnostics_export" in log_text
-        all_text = "\n".join(archive.read(name).decode("utf-8") for name in members)
-        metadata = "\n".join(
-            archive.read(name).decode("utf-8") for name in members if Path(name).name != "here.log"
+        log_members = "\n".join(
+            archive.read(name).decode("utf-8") for name in members if name != "diagnostics.json"
         )
-    assert raw_message not in all_text
-    assert historical_message not in all_text
-    for canary in REDACTION_CANARIES.values():
-        assert canary not in log_text
-    # Accept ordinary UTF-8 text or JSON escaping without fixing member filenames.
-    for expected in (
-        str(root),
-        version("here"),
-        platform.python_version(),
-        DIAGNOSTICS_DEVICE_NAME,
-    ):
-        assert expected in metadata or json.dumps(expected)[1:-1] in metadata
-    for excluded in (*REDACTION_CANARIES.values(), unrelated, "accent", "#19aa81"):
+        metadata = json.loads(archive.read("diagnostics.json"))
+
+    assert metadata == {
+        "data_dir": str(root),
+        "device_names": [DIAGNOSTICS_DEVICE_NAME],
+        "versions": {
+            "here": version("here"),
+            "python": platform.python_version(),
+            "platform": platform.system(),
+        },
+    }
+    metadata_text = json.dumps(metadata, ensure_ascii=False)
+    for excluded in (*REDACTION_CANARIES.values(), raw_message, historical_message, unrelated):
+        assert excluded not in log_members
+        assert json.dumps(excluded)[1:-1] not in log_members
         if excluded != DIAGNOSTICS_DEVICE_NAME:
-            assert excluded not in metadata
-            assert json.dumps(excluded)[1:-1] not in metadata
+            assert excluded not in metadata_text
+    assert "accent" not in metadata_text
+    assert "#19aa81" not in metadata_text
