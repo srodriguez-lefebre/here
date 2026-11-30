@@ -2091,3 +2091,19 @@ aprobada y corrige el tiempo de vida del fixture.
 El foco incluyó el control de cancelación, traslado y reinicio
 sobre la biblioteca verificada. La suite completa del candidato
 integrado sigue pendiente.
+
+### T1 · Modo de inteligencia efectivo en Preguntar y Extraer
+
+**Nivel 2, focos locales sintéticos de Qt en Windows.** Los recibos
+del directorio de M5 A fijan el lanzador aislado, los nodos y los
+árboles. Los tiempos son del resumen de pytest.
+
+| Corrida | Commit exacto / árbol | Resultado y alcance |
+| --- | --- | --- |
+| `m5-a-mode-preference-red-da2f50e` | `da2f50efbee31e17576e908b3c690b714ab94952` / `d152387bfe87c515218fce7d1e0327f3c3a1e31e` | 4 fallos causales y 5 controles pasan, 5,84 s. Las vistas ignoraban el modo proveedor de JSON, dotenv y proceso, y una vista nueva ignoraba la preferencia recién guardada. |
+| `m5-a-mode-preference-green-2e9077d` | `2e9077d1dd63fd70c81229f15d8c3ae7c0449933` / `5f3f4236be9a6b7bb3ccfccd9ffc20d26eff83cb` | 9 pases, 12,96 s. Modo local de fábrica, prioridad de configuración, apertura tras guardar, selección explícita preservada, vista previa e inyectada locales y consentimiento explícito de proveedor por sesión. |
+| `m5-a-mode-preference-ui-regressions-2e9077d` | `2e9077d1dd63fd70c81229f15d8c3ae7c0449933` / `5f3f4236be9a6b7bb3ccfccd9ffc20d26eff83cb` | 14 pases, 5,68 s. Regresión de Qt de alcance, citas, resultado histórico, cancelación, invalidación y aviso de proveedor. |
+
+Los tres recibos registran cero omisiones y cero procesos residuales.
+La revisión independiente posterior al GREEN aprobó el commit exacto.
+El foco verificado aquí usa un proveedor simulado.
