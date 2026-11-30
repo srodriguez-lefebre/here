@@ -114,10 +114,14 @@ El foco conjunto `t1-settings-baseline-7f39c7e` dio 137 pases y una omisión
 por creación de enlace simbólico, en 62,82 s (nivel 2). El wiring Qt
 `faaaeae` corregido pasó 15/15 y entró al grupo: Cerrar, Escape y
 Continuar guardan ajustes si la persistencia se verifica, y la escritura
-concurrente conserva el acento más reciente. Para R88, el candidato
-`95fc004` espera definir el alcance de copias administradas tras dos
-traslados (decisión solicitada al usuario). A puede validar el reintento y
-la prueba de inventario del origen ya autorizado. El head de A es
+concurrente conserva el acento más reciente. El usuario confirmó en R91 que
+el borrado R88 conserva la cadena de traslados y alcanza la reunión elegida
+en la raíz activa y en todas las copias administradas verificables. La
+definición está publicada en `b11d281`, rama `codex/m5-settings-r91-contract`,
+worktree `m5-settings-r91-contract/here`, con revisión independiente de
+`m4_product_contract_review_sol`. El chat de A conserva la propiedad de la
+implementación y prepara el RED de `A → B → C` sobre la evidencia de una
+mudanza. El head de A es
 `9b178dc`, que agrega las notas de aceptación de nivel 2 del baseline
 T1 y la primera ejecución integrada en Qt.
 
@@ -145,8 +149,12 @@ reuniones. El GREEN `6669688` pasó dos casos en 5,86 s (nivel 2).
 Conserva las reuniones ya publicadas y distingue `failed` de `cancelled`
 al publicar las respuestas. Recibo
 `m5-b-windows-foci-20261130/m5-b-claims-partial-report-green-6669688`.
-Queda llevar el informe parcial a CLI y Qt. El chat de B coordina un
-fixture sintético independiente.
+El head `6669688` está publicado. Queda llevar el informe parcial a CLI y Qt.
+El fixture sintético de traslado `962369e` está en
+`codex/m5-portability-relocation-fixtures`, worktree
+`m5-portability-relocation-fixtures/here`, pendiente de ejercicio en Windows.
+El chat de B prepara el foco separado de no reutilización R83 y purga R51
+de una dependencia sin cita visible.
 La auditoría estática delimitó el contrato compartido de traslado y
 portabilidad. A coordina admisión exterior y R88 en composición; B conserva
 los módulos de catálogo y ZIP. Los cruces pendientes son activos `missing`
@@ -382,7 +390,7 @@ explícitamente al reanudar.
 | M3 B | `M3_LIBRARY` | [Merge #30](https://github.com/srodriguez-lefebre/here/pull/30), 0.4.0 |
 | M4 A | `M4_GROUNDED` | [Merge #32](https://github.com/srodriguez-lefebre/here/pull/32) `a626190`, CI y paquete exactos verdes |
 | M4 B | `M4_PRODUCT` | [Merge #34](https://github.com/srodriguez-lefebre/here/pull/34), `ad110cc`, 0.5.0 |
-| M5 A | `M5_SETTINGS` | `9b178dc`, baseline y primer arranque Qt con evidencia de nivel 2. R88 y relevo a T2 pendientes |
+| M5 A | `M5_SETTINGS` | `9b178dc`, baseline y primer arranque Qt con evidencia de nivel 2. R91 autorizado. R88/R91 y relevo a T2 en curso |
 | M5 B | `M5_PORTABILITY` | `6669688`, informe parcial del core con evidencia de nivel 2. CLI y Qt pendientes |
 | M5 C | `M5_RELEASE` | Auditoría estática de versionado sobre `9e31d10`. Certificación después de A/B |
 
