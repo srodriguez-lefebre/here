@@ -32,6 +32,7 @@ from here.application import (
 )
 from here.application.diagnostics_export import DiagnosticsExport
 from here.cli import app
+from here.config.paths import get_preferences_path
 from here.intelligence.models import QuestionRequest
 from here.intelligence.store import ProductIntelligence
 from here.logging_setup import configure_logging
@@ -43,10 +44,16 @@ from here.memory.service import NotFound
 from here.output.metadata import SessionMetadata
 from here.recording import windows
 from here.transcription import client as transcription_client
+from here.ui.first_run import FirstRunDialog
+from here.ui.gui import create_production_desktop
 from loguru import logger
 from openai import OpenAI
+from PySide6.QtCore import QSettings, Qt
+from PySide6.QtWidgets import QLabel, QPushButton
+from pytestqt.qtbot import QtBot
 from typer.testing import CliRunner
 
+_LEGACY_ACCENT = "#31a09b"
 _SAMPLE_RATE = 8000
 _SYSTEM_DEVICE = "Salida sintética de bucle"
 _PARTICIPANT = "Ágata Ñandú del mirador"
@@ -136,6 +143,7 @@ def privacy_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Pa
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "localappdata"))
     monkeypatch.setenv("HERE_DATA_DIR", str(root))
     monkeypatch.setenv("HERE_ENV_FILE", str(dotenv))
+    monkeypatch.setenv("HERE_SETTINGS_FILE", str(tmp_path / "legacy.ini"))
     monkeypatch.setenv("TRANSCRIPTIONS_DIR", str(root / "sessions"))
     monkeypatch.setenv("TRANSCRIPTION_MODEL", "gpt-4o-transcribe-diarize")
     monkeypatch.setenv("CLEANUP_ENABLED", "false")
@@ -154,6 +162,44 @@ def privacy_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Pa
     finally:
         logger.complete()
         logger.remove()
+
+
+def _accept_first_run(qtbot: QtBot, tmp_path: Path, credential: str) -> tuple[Path, Path]:
+    ini = tmp_path / "legacy.ini"
+    legacy = QSettings(str(ini), QSettings.Format.IniFormat)
+    legacy.setFallbacksEnabled(False)
+    legacy.setValue("visual/accent", _LEGACY_ACCENT)
+    legacy.sync()
+    assert legacy.status() is QSettings.Status.NoError
+    assert ini.is_file() and _LEGACY_ACCENT.encode() in ini.read_bytes()
+    assert legacy.allKeys() == ["visual/accent"]
+
+    preferences = tmp_path / "localappdata" / "here" / "settings.json"
+    assert get_preferences_path() == preferences and not preferences.exists()
+    desktop = create_production_desktop()
+    try:
+        desktop.show()
+        dialog = desktop.main_window.findChild(FirstRunDialog)
+        assert dialog is not None
+        qtbot.waitUntil(dialog.isVisible)
+        labels = [label.text() for label in dialog.findChildren(QLabel)]
+        assert "Credencial de OpenAI disponible." in labels
+        assert all(credential not in label for label in labels)
+        assert not preferences.exists()
+
+        (continue_button,) = (
+            button for button in dialog.findChildren(QPushButton) if button.text() == "Continuar"
+        )
+        qtbot.mouseClick(continue_button, Qt.MouseButton.LeftButton)
+        qtbot.waitUntil(preferences.is_file)
+        assert desktop.preferences.accent.name() == _LEGACY_ACCENT
+        assert not (tmp_path / "library" / "settings.json").exists()
+    finally:
+        desktop.main_window.hide()
+        desktop.jobs.close()
+        desktop.bridge.close()
+        qtbot.waitUntil(lambda: not desktop.jobs.busy)
+    return ini, preferences
 
 
 def _assert_no_canaries(payload: bytes, *, permit_device_metadata: bool = False) -> None:
@@ -207,19 +253,23 @@ def _assert_diagnostics(root: Path, destination: Path) -> None:
                 }
 
 
+@pytest.mark.usefixtures("owned_desktops")
 @pytest.mark.skipif(sys.platform != "win32", reason="programmatic capture requires Windows")
 def test_m5_privacy_canary_record_search_ask_export_delete(
-    privacy_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    privacy_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, qtbot: QtBot
 ) -> None:
     transcript = REDACTION_CANARIES["transcript"]
     title = REDACTION_CANARIES["title"]
     question = REDACTION_CANARIES["question"]
+    credential = REDACTION_CANARIES["credential"]
+    credential_bytes = credential.encode()
+    legacy_ini, preferences_json = _accept_first_run(qtbot, tmp_path, credential)
     inputs = _install_synthetic_hardware(monkeypatch)
     uploads: list[str] = []
 
     def respond(request: httpx.Request) -> httpx.Response:
         assert request.method == "POST" and request.url.path == "/v1/audio/transcriptions"
-        assert request.headers["authorization"] == f"Bearer {REDACTION_CANARIES['credential']}"
+        assert request.headers["authorization"] == f"Bearer {credential}"
         assert b"RIFF" in request.read()
         uploads.append(request.url.path)
         return httpx.Response(
@@ -241,20 +291,22 @@ def test_m5_privacy_canary_record_search_ask_export_delete(
         )
 
     with OpenAI(
-        api_key=REDACTION_CANARIES["credential"],
+        api_key=credential,
         base_url="https://synthetic.invalid/v1",
         max_retries=0,
         http_client=httpx.Client(transport=httpx.MockTransport(respond), trust_env=False),
     ) as transcription:
 
         def connect_transcription(*, api_key: str) -> OpenAI:
-            assert api_key == REDACTION_CANARIES["credential"]
+            assert api_key == credential
             return transcription
 
         monkeypatch.setattr(transcription_client, "OpenAI", connect_transcription)
         controller = create_default_controller()
         # No test-authored log events. The capture/transcription must produce them.
-        assert not (privacy_root / "logs" / "here.log").exists()
+        logger.complete()
+        active_log = privacy_root / "logs" / "here.log"
+        log_bytes_before_capture = active_log.stat().st_size if active_log.exists() else 0
         recording = Event()
 
         def on_application_event(event: ApplicationEvent) -> None:
@@ -276,6 +328,8 @@ def test_m5_privacy_canary_record_search_ask_export_delete(
                 controller.cancel()
                 controller.wait_until_terminal(30)
 
+    logger.complete()
+    assert active_log.stat().st_size > log_bytes_before_capture
     assert uploads
     assert snapshot.state is ApplicationState.COMPLETED, snapshot.last_error
     assert snapshot.worker_complete and snapshot.memory_warning is None
@@ -355,6 +409,9 @@ def test_m5_privacy_canary_record_search_ask_export_delete(
     with ZipFile(portable_zip) as archive:
         assert archive.testzip() is None
         assert len(archive.namelist()) == summary.entry_count
+        for name in archive.namelist():
+            assert credential_bytes not in name.encode()
+            assert credential_bytes not in archive.read(name)
         for entry in summary.manifest.files:
             body = archive.read(entry.path)
             assert len(body) == entry.size and sha256(body).hexdigest() == entry.sha256
@@ -385,4 +442,11 @@ def test_m5_privacy_canary_record_search_ask_export_delete(
     assert intelligence.get_answer(result.answer_id) is None
     assert not target.audio_path.exists()
     assert portable.inspect(portable_zip).meeting_ids == (meeting_id,)
+    ini_bytes = legacy_ini.read_bytes()
+    prefs_bytes = preferences_json.read_bytes()
+    assert _LEGACY_ACCENT.encode() in ini_bytes
+    preferences = json.loads(prefs_bytes)
+    assert preferences["schema_version"] == 1
+    assert preferences["accent"] == _LEGACY_ACCENT
+    assert credential_bytes not in ini_bytes and credential_bytes not in prefs_bytes
     _assert_diagnostics(privacy_root, tmp_path / "diagnostics.zip")
