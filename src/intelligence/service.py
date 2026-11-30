@@ -115,6 +115,12 @@ class IntelligenceService:
             return None
         snapshot = replace(
             first,
+            query=replace(
+                first.query,
+                per_meeting=request.budget.per_meeting,
+                total=request.budget.total,
+                evidence_chars=request.budget.evidence_chars,
+            ),
             blocks=tuple(source_blocks),
             truncated=coverage.truncated,
             degraded=coverage.degraded,
