@@ -422,9 +422,11 @@ origins retain their existing ownership.
 R88 and R91 route a confirmed Settings deletion through the integral memory
 authority in each verified generation. Each retained copy must match the
 recorded relocation and the selected meeting's ownership evidence. Pending
-cleanup suppresses the active meeting and prevents reactivation of the affected
-retained generation. The existing paths continue to own derivative purge and
-replay. A root's physical location alone does not establish authority. Disk
+cleanup suppresses the active meeting and blocks automatic reactivation and
+reactivation through Settings for the affected retained generation. An explicit
+`HERE_DATA_DIR` override retains precedence. The existing paths own derivative
+purge and replay. A root's physical location alone does not establish authority.
+Disk
 usage runs under current-root admission and reports the active catalog, managed
 audio and backups. Retention remains indefinite with manual deletion.
 [Settings contract](docs/development/M5_SETTINGS_SPEC.md)
