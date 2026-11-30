@@ -9,7 +9,7 @@ from here.config.preferences import PreferencesService
 from here.ui.first_run import FirstRunDialog
 from here.ui.gui import create_production_desktop
 from PySide6.QtCore import QSettings, Qt
-from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QPushButton
+from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QPushButton, QStatusBar
 
 pytestmark = pytest.mark.usefixtures("owned_desktops")
 
@@ -167,6 +167,8 @@ def _visible_diagnostic() -> str:
                 fragments.append(widget.text())
             elif isinstance(widget, QMessageBox):
                 fragments.extend((widget.text(), widget.informativeText()))
+            elif isinstance(widget, QStatusBar):
+                fragments.append(widget.currentMessage())
     return "\n".join(fragments)
 
 
