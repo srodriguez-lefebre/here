@@ -522,6 +522,7 @@ def test_real_r50_checks_evidence_before_each_provider_send(
     tmp_path, provider_harness, change_at, cancel_on_change, expected_sends, expected_reads,
 ):
     root = tmp_path / "library"
+    question_text = "confirm assembly"
     source = "The meeting confirmed assembly. SYNTHETIC_PROTECTED_SOURCE"
     library, repo = _open_catalog(root)
     with closing(library):
@@ -531,7 +532,7 @@ def test_real_r50_checks_evidence_before_each_provider_send(
     factory = _Factory(root)
     search = SearchService(factory)
     snapshot = Retriever(search).retrieve(
-        models.QuestionRequest(QUESTION, meeting_ids=(meeting_id,), mode="provider")
+        models.QuestionRequest(question_text, meeting_ids=(meeting_id,), mode="provider")
     ).snapshot
     assert tuple(block.segment_id for block in snapshot.blocks) == (segment_id,)
     assert all(connection.closed for connection in factory.connections)
@@ -569,6 +570,7 @@ def test_real_r50_checks_evidence_before_each_provider_send(
     service, question, cancel, _, requests, clients = provider_harness(
         snapshot, reply, search=search,
     )
+    question = replace(question, question=question_text)
     with clients:
         if cancel_on_change or change_at is None:
             answer = service.ask(question, cancel, progress=progress)
