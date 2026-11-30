@@ -5,6 +5,7 @@ isolated environment. JUnit records model, date and usage for ACCEPTANCE.md.
 """
 
 import os
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from threading import Event
 
@@ -43,13 +44,19 @@ def test_real_provider_verifies_synthetic_evidence(monkeypatch, record_property)
                     if type(reported.get(key)) is int
                 })
 
-    with OpenAI(
-        api_key=smoke_key,
-        base_url="https://api.openai.com/v1",
-        http_client=httpx.Client(event_hooks={"response": [remember_usage]}),
-        max_retries=0,
-    ) as client:
-        monkeypatch.setattr(providers, "build_client", lambda: client)
+    with ExitStack() as clients:
+        def build_client():
+            http_client = clients.enter_context(
+                httpx.Client(trust_env=False, event_hooks={"response": [remember_usage]})
+            )
+            return clients.enter_context(OpenAI(
+                api_key=smoke_key,
+                base_url="https://api.openai.com/v1",
+                http_client=http_client,
+                max_retries=0,
+            ))
+
+        monkeypatch.setattr(providers, "build_client", build_client)
         monkeypatch.setattr(providers, "require_provider_key", lambda: smoke_key)
         provider = providers.OpenAIProvider(model=settings.INTELLIGENCE_MODEL)
         _, snapshot = evidence({"E1": SMOKE_SOURCE})
