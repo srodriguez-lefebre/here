@@ -22,7 +22,7 @@ def fixed_file(tmp_path, monkeypatch):
 
 
 def test_stored_model_respects_process_and_dotenv_precedence(fixed_file, tmp_path, monkeypatch):
-    fixed_file.parent.mkdir()
+    fixed_file.parent.mkdir(parents=True)
     fixed_file.write_text(json.dumps({"schema_version": 1, "intelligence_model": "saved-model"}))
 
     configured = settings.get_settings()
@@ -48,7 +48,7 @@ def test_bootstrap_defaults_are_keyless_and_read_only(fixed_file):
 
 
 def test_preferences_snapshot_refreshes_at_operation_boundary(fixed_file, tmp_path):
-    fixed_file.parent.mkdir()
+    fixed_file.parent.mkdir(parents=True)
     first_library = tmp_path / "first-library"
     next_library = tmp_path / "next-library"
 
@@ -112,7 +112,7 @@ def test_missing_preferences_are_read_only_and_first_save_stays_at_fixed_anchor(
 def test_unreadable_fixed_file_remains_intact(fixed_file):
     from here.config.preferences import PreferencesService, SettingsUnreadable
 
-    fixed_file.parent.mkdir()
+    fixed_file.parent.mkdir(parents=True)
     original = b'{"schema_version": 1, "accent": "#123456"}'
     fixed_file.write_bytes(original)
     service = PreferencesService()
