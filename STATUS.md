@@ -49,11 +49,15 @@ El chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc` (GPT-6.2 Sol) preparó
 el protocolo de máquina limpia y el plan M5 C en `codex/m5-release-prep`,
 worktree `m5-release-prep/here`, commit `03c6688` sobre `ad110cc`.
 El protocolo provisional recibió revisión independiente estática.
-El 0.2.0 original se verificó contra sus SHA256SUMS. El upgrade requiere
-el candidato 1.0.0 exacto y la máquina limpia de nivel 3.
-El mismo chat prepara ahora el fixture sintético de aceptación y upgrade
+El 0.2.0 retenido coincide con sus SHA256SUMS. Su procedencia `d3c4f921`
+apunta a la corrida posterior `42102224714`, no al checkout `81f749a`
+de la corrida M1 `37153737648`. El chat de Lanzamiento verifica el
+artefacto M1 `11284653479` por separado. El upgrade requiere el candidato
+1.0.0 exacto y la máquina limpia de nivel 3.
+El mismo chat preparó el fixture sintético de aceptación y upgrade
 en `codex/m5-release-acceptance-fixture`, `m5-release-acceptance-fixture/here`,
-base `b5e95da`. A y B conservan sus chats y worktrees de producto separados.
+commit `d462f1b` sobre `b5e95da`. A y B conservan sus chats y worktrees
+de producto separados.
 
 ### Reanudación tras el reinicio de la PC
 
@@ -99,7 +103,12 @@ La exportación de claims en `9665a79` pasó dos casos y otros diez controles
 de CLI, Qt, Markdown y reproducción (nivel 2). Su RED previo está en
 `4aaf3b2`. El RED de importación `b3715d9` tiene dos fallos causales y cero
 errores con los recibos en `m5-b-windows-foci-20261130`. El chat de M5 B
-implementa T2 en su worktree exclusivo mientras A usa Windows.
+revisa el GREEN `6d9e238` de T2 en su worktree exclusivo mientras A usa Windows.
+La auditoría estática delimitó el contrato compartido de traslado y
+portabilidad. A coordina admisión exterior y R88 en composición; B conserva
+los módulos de catálogo y ZIP. Los cruces pendientes son activos `missing`
+sin WAV, exportaciones pendientes y revalidación de procedencia de citas
+portables tras mover la raíz. El gate cubre el job de raíz antes del catálogo.
 
 ## Reanudación — 2026-11-30
 
