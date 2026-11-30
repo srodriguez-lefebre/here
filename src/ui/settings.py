@@ -17,7 +17,7 @@ from here.config.paths import get_data_dir
 from here.memory.models import DeletionResult, MeetingPage, MeetingQuery
 from here.ui.bridge import BackgroundJobs
 from here.ui.preferences_editor import PreferencesEditor
-from PySide6.QtCore import Qt, QTimer, Slot
+from PySide6.QtCore import Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QComboBox,
@@ -50,6 +50,8 @@ def _require_active_root(data_dir: Path) -> None:
 
 
 class SettingsDialog(QDialog):
+    closeToTraySaved = Signal(bool)
+
     def __init__(
         self,
         data_dir: Path,
@@ -80,7 +82,9 @@ class SettingsDialog(QDialog):
         location.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         location.setWordWrap(True)
         layout.addWidget(location)
-        layout.addWidget(PreferencesEditor(self))
+        editor = PreferencesEditor(self)
+        editor.closeToTraySaved.connect(self.closeToTraySaved)
+        layout.addWidget(editor)
         self._export = QPushButton("Exportar diagnóstico…", self)
         self._export.clicked.connect(self._prepare)
         layout.addWidget(self._export)

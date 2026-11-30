@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QSystemTrayIcon,
     QTabBar,
     QTabWidget,
     QToolButton,
@@ -68,6 +69,7 @@ class MainWindow(QMainWindow):
         self._preferences = preferences
         self._snapshot = controller.snapshot
         self._background_busy = False
+        self._close_to_tray = False
         self._exiting = False
         self._jobs = jobs if jobs is not None else BackgroundJobs()
         self._questions: IntelligenceView | None = None
@@ -193,7 +195,7 @@ class MainWindow(QMainWindow):
                 isinstance(controller, ApplicationUiAdapter) and controller.intelligence_available
             ),
         )
-        self.library.recording_requested.connect(self._start_from_library)
+        self.library.recording_requested.connect(self.start_new_recording)
         self.library.ask_requested.connect(self._open_questions)
         self.library.extraction_requested.connect(self._open_extraction)
         self.tabs.addTab(self.library, "Biblioteca")
@@ -359,8 +361,14 @@ class MainWindow(QMainWindow):
             self._detail_label.setText(str(exc))
             self._detail_label.show()
 
-    def _start_from_library(self):
-        if self._controller.snapshot.has_active_work or self._background_busy or self._exiting:
+    def start_new_recording(self) -> None:
+        snapshot = self._controller.snapshot
+        if (
+            snapshot.has_active_work
+            or not snapshot.worker_complete
+            or self._background_busy
+            or self._exiting
+        ):
             return
         self.tabs.setCurrentIndex(0)
         self._invoke(self._controller.start_recording)
@@ -480,7 +488,14 @@ class MainWindow(QMainWindow):
         self._color_button.setPalette(palette)
         self._color_button.setAutoFillBackground(True)
 
+    def set_close_to_tray(self, enabled: bool) -> None:
+        self._close_to_tray = enabled
+
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 (Qt override)
+        if self._close_to_tray and QSystemTrayIcon.isSystemTrayAvailable():
+            event.ignore()
+            self.hide()
+            return
         self.shutdown_intelligence()
         if self._controller.snapshot.has_active_work:
             event.ignore()
