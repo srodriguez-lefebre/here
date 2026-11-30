@@ -237,6 +237,34 @@ C publicó `4793fb8` en `codex/m5-release-prep` con revisión estática GO
 para el protocolo R91. Las pruebas de release esperan A y B y el
 candidato exacto.
 
+## Pausa solicitada — 2026-11-30, 19:35 Montevideo
+
+Los tres chats de M5 quedaron inactivos. A devolvió la ventana Windows
+con cero procesos de prueba y sus nueve worktrees limpios. El head
+publicado de `codex/m5-settings` es `0ade4d5`. Incluye el cierre medido
+de T1 y la evidencia del helper aislado de inicio, ambos de nivel 2.
+
+T2 conserva estos checkpoints locales. Los worktrees llevan el mismo
+nombre que la rama sin `codex/`, con el sufijo `/here`.
+
+| Frente | Sufijo de rama | RED | Candidato local |
+|---|---|---|---|
+| Instancia única | `m5-t2-single-instance` | `194bec8` | `f70768d` |
+| Bandeja | `m5-t2-tray` | `6f0b4ac` | `ad86343` |
+| Exclusión de captura | `m5-t2-capture` | `14d259c` | `1b07038` |
+| Inicio desde Ajustes | `m5-t2-startup-callsite` | `beffa9a` | La rama candidata conserva `beffa9a` |
+
+Los candidatos de instancia, bandeja y captura esperan ejecución y revisión.
+En el RED de inicio, Qt destruyó el editor antes de que el fixture pudiera
+comprobar la preferencia. Corregir ese fixture antes de medir el RED causal.
+Los recibos de estos cuatro focos están en `m5-settings-20261130-01`.
+Al reanudar, asignar de nuevo la ventana Windows y retomar el chat de A
+desde estos heads.
+
+B espera el merge de A en `e8d4ed5` y conserva el borrador de handoff
+`0da4c50`. C conserva la preparación `4793fb8` y espera A y B.
+El trabajo de producto de M5 sigue pendiente.
+
 ## Reanudación — 2026-11-30
 
 Se reanudó desde `15ab91c`, con `main` en `5792a08` y M3 cerrado en
