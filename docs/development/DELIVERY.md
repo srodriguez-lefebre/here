@@ -2989,3 +2989,16 @@ partial level 2 evidence.
 Hosted Windows CI and packaging on the exact head, the real R19
 provider smoke and the guarded merge remain pending.
 [Acceptance runs and receipts](ACCEPTANCE.md#seguimiento-de-revisión-de-m4-a-y-red-de-m5-b--2026-11-30)
+
+## 2026-11-30 — M4 A real provider smoke passed
+
+Level 3 for the real Responses structured-output smoke with verified
+literal evidence on `81846b4c085678a7cf18407779b701980536cc04`.
+The single opt-in R19 run on 2026-11-30 UTC passed setup, call and
+teardown with exit 0 using synthetic text and `gpt-6-luna`. The
+provider reported 542 input tokens, 60 output tokens and 602 total.
+
+The exact local suite supplies level 1 and the synthetic focus
+supplies partial level 2. Hosted Windows CI, packaging on the exact
+head and the guarded merge remain pending.
+[Acceptance runs and receipt](ACCEPTANCE.md#seguimiento-de-revisión-de-m4-a-y-red-de-m5-b--2026-11-30)
