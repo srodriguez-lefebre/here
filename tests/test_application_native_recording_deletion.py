@@ -192,7 +192,9 @@ def test_unverified_originals_identify_pending_copy_until_safe_retry(
     assert pending.pending_roots == (damaged_root,)
     assert {path: path.read_bytes() for path in changed} == changed
     restarted = _restart(active.data_dir)
+    restarted.reconcile()
     _assert_restarted(restarted, identity, relative)
+    assert {path: path.read_bytes() for path in changed} == changed
     if damaged_index == 0:
         for root in roots[1:]:
             _assert_removed(root, relative)
