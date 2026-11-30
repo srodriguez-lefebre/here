@@ -15,8 +15,9 @@ from fixtures.m5_settings_cases import DATA_ROOT_RELOCATION
 from memory_fixtures import MEETING_ID, OTHER_MEETING_ID, make_session, write_json
 from test_copilot_legacy_catalog_failure import OPAQUE_ID, _failed_session
 
+from here.application.recovery import RecoveryService
 from here.config import paths, settings
-from here.memory.artifacts import read_pending_intent
+from here.memory.artifacts import normalized_origin, read_pending_intent
 from here.memory.service import MemoryService, OwnershipBusy
 from here.output.ownership import FileLease
 
@@ -285,6 +286,40 @@ def test_pending_native_publication_in_declared_external_root_blocks_activation(
     assert result.status == "blocked"
     assert not destination.exists()
     _retained(memory, fixed_file, original)
+
+
+def test_unregistered_retryable_native_session_blocks_activation(library, tmp_path):
+    memory, fixed_file, _ = library
+    original = fixed_file.read_bytes()
+    sessions = memory.data_dir / "sessions"
+    source = _failed_session(sessions / "unregistered-retry", OTHER_MEETING_ID)
+    recovery = RecoveryService(sessions, memory_service=memory)
+    (candidate,) = [
+        found for found in recovery.discover() if found.session_dir == source.directory
+    ]
+    assert candidate.capture_id == OTHER_MEETING_ID
+    assert candidate.status == "failed"
+    assert candidate.can_retry
+    assert not (source.directory / "memory_pending.json").exists()
+    with closing(sqlite3.connect(memory.data_dir / "library.sqlite3")) as connection:
+        assert connection.execute(
+            "SELECT 1 FROM ingest_sources WHERE origin_path=? OR meeting_id=?",
+            (normalized_origin(source.directory), OTHER_MEETING_ID),
+        ).fetchone() is None
+        assert connection.execute(
+            "SELECT 1 FROM meetings WHERE id=?", (OTHER_MEETING_ID,)
+        ).fetchone() is None
+    before = {path.name: path.read_bytes() for path in source.directory.iterdir()}
+    assert before["session.json"] and before["audio.wav"]
+
+    destination = tmp_path / "destination"
+    result = _migrate(memory, fixed_file, destination)
+
+    assert {path.name: path.read_bytes() for path in source.directory.iterdir()} == before
+    assert result.status == "blocked"
+    assert not destination.exists()
+    _retained(memory, fixed_file, original)
+    assert candidate in recovery.discover()
 
 
 def test_override_blocks_before_touching_destination(library, tmp_path, monkeypatch):
