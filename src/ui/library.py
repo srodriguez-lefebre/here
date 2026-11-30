@@ -98,6 +98,7 @@ class LibraryView(QWidget):
     recording_requested = Signal()
     ask_requested = Signal(tuple)
     extraction_requested = Signal(str)
+    playback_released = Signal()
     _closing = Signal()
 
     def __init__(
@@ -208,6 +209,7 @@ class LibraryView(QWidget):
         self._current_revision.clicked.connect(self._open_current_revision)
         self._current_revision.hide()
         self._playback = PlaybackWidget(self._detail_panel)
+        self._playback.source_released.connect(self.playback_released)
         self._playback.hide()
         self._title = QLineEdit()
         self._title.setAccessibleName("Editar título de reunión")
@@ -841,6 +843,10 @@ class LibraryView(QWidget):
         self._retry.hide()
         self._more.hide()
 
+    @property
+    def playback_settled(self) -> bool:
+        return self._playback.source_settled
+
     def shutdown(self):
         if self._closed:
             return
@@ -850,4 +856,5 @@ class LibraryView(QWidget):
         self._pending_reads.clear()
         self._generation += 1
         self._debounce.stop()
-        self.close_detail()
+        self._clear_detail(release_playback=False)
+        self._playback.shutdown()

@@ -6,7 +6,7 @@ from contextlib import ExitStack
 
 from here.memory.models import CitationTarget
 from here.ui.contract import ApplicationState
-from PySide6.QtCore import QEventLoop, Qt
+from PySide6.QtCore import QEventLoop, Qt, Signal
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -32,6 +32,8 @@ def _plain_label() -> QLabel:
 
 
 class PlaybackWidget(QWidget):
+    source_released = Signal()
+
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._target: CitationTarget | None = None
@@ -64,6 +66,7 @@ class PlaybackWidget(QWidget):
             self._controller = None
         else:
             self._controller = PlaybackController(self)
+            self._controller.source_released.connect(self.source_released)
             self._controller.state_changed.connect(self._update_controls)
             self._controller.error.connect(self._show_error)
             self._controller.position_changed.connect(self._set_position)
@@ -88,6 +91,10 @@ class PlaybackWidget(QWidget):
     @property
     def failed(self) -> bool:
         return bool(self._error or self._notice)
+
+    @property
+    def source_settled(self) -> bool:
+        return self._controller is None or self._controller.source_settled
 
     def set_application_state(self, state: ApplicationState) -> None:
         if self._controller is not None:
@@ -140,6 +147,18 @@ class PlaybackWidget(QWidget):
     def closeEvent(self, event):  # noqa: N802
         self.clear()
         super().closeEvent(event)
+
+    def shutdown(self) -> None:
+        if self._controller is None:
+            self.clear()
+            return
+        from here.ui.playback import PlaybackDetachPending
+
+        try:
+            self.clear()
+        except PlaybackDetachPending:
+            # The backend owns the source until its deferred destruction.
+            self._update_controls()
 
     def _show_error(self, message: str) -> None:
         self._error = message

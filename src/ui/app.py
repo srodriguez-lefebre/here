@@ -18,7 +18,7 @@ from here.ui.main_window import MainWindow
 from here.ui.overlay import LiveLogoOverlay
 from here.ui.preferences import VisualPreferences
 from here.ui.settings import LibrarySettingsActions, SettingsDialog
-from PySide6.QtCore import QSettings, QTimer, Slot
+from PySide6.QtCore import QSettings, Qt, QTimer, Slot
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 
@@ -37,6 +37,7 @@ class HereDesktop:
         self.controller = controller
         self.jobs = BackgroundJobs()
         self._exit_intent = False
+        self._exit_started = False
         self._quit_sent = False
         self._requests = {}
         self._epoch = 0
@@ -62,6 +63,9 @@ class HereDesktop:
         self.jobs.finished.connect(self._job_finished)
         self.jobs.idleChanged.connect(self._jobs_changed)
         self.jobs.busyChanged.connect(self._jobs_changed)
+        self.main_window.library.playback_released.connect(
+            self._check_exit, Qt.ConnectionType.QueuedConnection
+        )
         self.bridge.snapshotChanged.connect(self._snapshot_changed)
         self.bridge.applicationEvent.connect(self._application_event)
         self.application.aboutToQuit.connect(self.bridge.close)
@@ -270,13 +274,19 @@ class HereDesktop:
             ApplicationState.PAUSED,
         }:
             self.controller.stop_and_process()
+        self._exit_started = True
         self._jobs_changed()
 
     def _check_exit(self):
-        if not self._exit_intent or self._quit_sent:
+        if not self._exit_started or self._quit_sent:
             return
         snapshot = self.controller.snapshot
-        if not snapshot.has_active_work and snapshot.worker_complete and not self.jobs.busy:
+        if (
+            not snapshot.has_active_work
+            and snapshot.worker_complete
+            and not self.jobs.busy
+            and self.main_window.library.playback_settled
+        ):
             self._quit_sent = True
             self.bridge.close()
             self.application.quit()

@@ -26,11 +26,16 @@ _READY_STATUSES = {
 }
 
 
+class PlaybackDetachPending(RuntimeError):
+    """The source could not be detached and is waiting for backend destruction."""
+
+
 class PlaybackController(QObject):
     position_changed = Signal(int)
     duration_changed = Signal(int)
     state_changed = Signal(str)
     error = Signal(str)
+    source_released = Signal()
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -47,6 +52,10 @@ class PlaybackController(QObject):
     @property
     def meeting_id(self) -> str | None:
         return self._meeting_id
+
+    @property
+    def source_settled(self) -> bool:
+        return self._player is None and not self._release_pending
 
     @property
     def state(self) -> str:
@@ -166,7 +175,7 @@ class PlaybackController(QObject):
 
     def _release_player(self) -> None:
         if self._release_pending:
-            raise RuntimeError("El reproductor de audio todavía se está cerrando.")
+            raise PlaybackDetachPending("El reproductor de audio todavía se está cerrando.")
         player = self._player
         release_source = self._release_source
         self._player = None
@@ -174,18 +183,23 @@ class PlaybackController(QObject):
         self._meeting_id = None
         self._pending_seek = None
         if player is not None:
+            self._release_pending = True
             try:
                 # Deletion acknowledgement relies on synchronous native release.
                 player.stop()
                 player.setSource(QUrl())
                 player.setAudioOutput(None)
-            except Exception:
-                self._release_pending = True
+            except Exception as error:
                 player.destroyed.connect(self._finish_release)
+                if isinstance(error, RuntimeError):
+                    raise PlaybackDetachPending(str(error)) from error
                 raise
             else:
-                if release_source is not None:
-                    release_source()
+                try:
+                    if release_source is not None:
+                        release_source()
+                finally:
+                    self._release_pending = False
             finally:
                 # If explicit teardown fails, the backend destruction is still
                 # responsible for releasing the admitted root.
@@ -197,6 +211,7 @@ class PlaybackController(QObject):
         self._release_pending = False
         self.position_changed.emit(0)
         self.duration_changed.emit(0)
+        self.source_released.emit()
 
     def _media_status(self, player: QMediaPlayer, status: QMediaPlayer.MediaStatus) -> None:
         if self._player is player and status == QMediaPlayer.MediaStatus.InvalidMedia:
@@ -211,9 +226,8 @@ class PlaybackController(QObject):
     def _fail(self, message: str) -> None:
         try:
             self._release_player()
-        except Exception:
-            if not self._release_pending:
-                raise
+        except PlaybackDetachPending:
+            pass
         finally:
             self._set_state("blocked" if self._capture_active else "error")
             self.error.emit(message)
