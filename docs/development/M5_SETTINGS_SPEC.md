@@ -192,18 +192,39 @@ settings bytes and old root operational, with the partial destination
 ineligible for automatic selection. After the commit, a normal cold start
 discovers the verified destination through the same fixed file. Keep the old
 root intact at cutover and after a failed move, with no automatic cleanup.
-A later confirmed meeting deletion uses the established integral deletion
-authority. Its scope across a retained source is an open criterion 13
-decision below.
+A later confirmed meeting deletion follows R88 below.
 
 R42 suppression must survive before visibility resumes. Reuse the canonical
 R50 lock-before-BEGIN view, registry parser and alias resolution. Preserve
 R51's SQL-only derived purge inside final cleanup and R52's root/native leases,
 release acknowledgement and pending replay. Settings offers disk usage for
 library, managed audio and backups and calls the same `MemoryService.delete_meeting`
-for selected meetings. Do not add a directory purge or infer authority from a
-path, filename, missing SQL row or copied marker. Retention remains indefinite
-with manual deletion.
+for selected meetings. Retention remains indefinite with manual deletion.
+
+### R88 — Deletion after a successful move
+
+When the user confirms deletion of a selected meeting in Settings, delete
+that meeting from the active library and from the retained migration source
+whose managed ownership and relation to that move Here can verify. Preserve
+the retained source at cutover and until this confirmed action. The existing
+integral deletion path owns the operation in each verified location. Apply
+R42 suppression and the guarded R50 view, R51 cleanup and R52 leases and
+replay, including R85 dependencies from both cited and uncited sources.
+
+Prove that the retained root and the meeting's material belong to the
+migration before mutating the source. A marker, path, filename or missing
+SQL row alone supplies no proof. Limit deletion to the selected meeting
+and its managed derivatives. Leave the roots themselves, unrelated data,
+external paths and the existing R87 dotenv source intact.
+
+If ownership or cleanup of a registered copy cannot be confirmed, report
+that copy as pending and retry under the existing authorities. The meeting
+stays suppressed in the active library while cleanup is pending. Keep a
+superseded generation unavailable for reactivation while ownership,
+suppression or cleanup remains unverified. Report completion and certify the criterion 13
+canary only after cleanup is verified in both managed locations. R88
+authorizes this deletion scope. Post-cutover rollback remains a separate
+open decision.
 
 ## Logs and diagnostic export
 
@@ -294,14 +315,6 @@ cross-process authority under CLAUDE §3. This draft leaves them open.
    controlled restart is authorized. Confirm single-instance namespace and
    minimized-login behavior with tray disabled, pending first run, or unavailable
    tray support. Those choices must preserve default exit and visibility.
-5. **Deletion after a successful move (criterion 13, awaiting a user
-   decision).** Determine whether a confirmed deletion also covers the
-   meeting's managed copy in the retained source and what verified
-   ownership would authorize action there. Account for the retained
-   snapshot without assuming cross-root deletion authority or allowing
-   automatic reactivation. The existing criterion and active-library
-   deletion contract still apply. The retained-source policy and its
-   acceptance scenario depend on the decision.
 
 ## Recheck after M4 B merges
 
@@ -341,8 +354,18 @@ settings.
 Select a meeting for deletion through Settings and restart. The controlled
 transcript canary must be absent from the catalog and FTS, M4 B answers and
 caches, managed export temporaries and backups under the accepted ownership
-inventory. Seed separate canaries across capture, search, ask, export and
-deletion to verify the log limits and exact diagnostic ZIP member list without
+inventory. For R88, move a synthetic library from a verifiable managed
+source, restart on the new root and confirm deletion of one meeting in
+Settings. Verify the canary is absent in both locations after completion.
+Check that an unrelated meeting, external material and the original dotenv
+source remain intact. Failure to prove ownership or to complete cleanup of
+a registered copy stays visible as pending, keeps the active meeting
+suppressed and blocks reactivation of the old generation. Exercise an
+ordinary cleanup failure followed by a retry and verify the canary only
+after the retry succeeds.
+
+Seed separate canaries across capture, search, ask, export and deletion
+to verify the log limits and exact diagnostic ZIP member list without
 leaking canaries. Exercise tray/default close, GUI restore
 race, native device lease contention and safe handoff, and frozen-only per-user
 startup. The Windows CI and package checks must run on the final exact head.
