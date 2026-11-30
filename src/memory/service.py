@@ -4668,20 +4668,44 @@ class MemoryService:
         local_origin = normalized_origin(root)
         revisions = root / "revisions"
         try:
-            group = (
-                read_portable_group(root, revision.meeting_id)
-                if session_artifact_path(root, PORTABLE_GROUP_NAME).exists()
-                else None
-            )
-            members = group.revision_ids if group is not None else ()
-            for row in (revision, owner):
+            portable_hints = set()
+            for row in (revision,) if revision.id == owner.id else (revision, owner):
                 if not isinstance(row.origin, str):
                     raise ValueError("Invalid catalog revision origin")
-                if row.id not in members and (
+                if (
                     row.origin == local_origin
                     or session_artifact_path(revisions / row.id, PORTABLE_RECEIPT_NAME).exists()
                 ):
-                    raise ValueError("Portable audio has no matching group member")
+                    portable_hints.add(row.id)
+
+            try:
+                group = (
+                    read_portable_group(root, revision.meeting_id)
+                    if session_artifact_path(root, PORTABLE_GROUP_NAME).exists()
+                    else None
+                )
+            except (OSError, ValueError, KeyError, TypeError, RecursionError):
+                if portable_hints:
+                    raise
+                # An unreadable group can coexist with independently published native audio.
+                cited_receipt = MemoryService._native_citation_receipt(revisions, revision)
+                cited_links = cited_receipt["revision_audio_assets"]
+                cited_assets = cited_receipt["audio_assets"]
+                if cited_links != [asdict(link)] or cited_assets != [asdict(asset)]:
+                    raise ValueError("Native receipt does not authorize the citation link")
+                owner_receipt = (
+                    cited_receipt
+                    if owner.id == revision.id
+                    else MemoryService._native_citation_receipt(revisions, owner)
+                )
+                MemoryService._require_citation_owner_receipt(
+                    repo, owner, link, asset, filename, owner_receipt
+                )
+                return False
+
+            members = group.revision_ids if group is not None else ()
+            if portable_hints.difference(members):
+                raise ValueError("Portable audio has no matching group member")
 
             cited_portable = revision.id in members
             if group is None or owner.id not in members:
@@ -4707,29 +4731,64 @@ class MemoryService:
         except (KeyError, TypeError, RecursionError) as exc:
             raise ValueError("Invalid portable audio proof") from exc
 
-        receipt = receipts[owner.id]
-        if (
-            receipt.snapshot["revision"]["origin"] != local_origin
-            or asdict(asset) not in receipt.snapshot["audio_assets"]
-            or receipt.hashes.get(filename) != asset.sha256
-        ):
-            raise ValueError("Portable audio owner does not authorize the catalog asset")
-        recorded_links = [
-            item
-            for item in receipt.snapshot["revision_audio_assets"]
-            if item["asset_id"] == asset.id
-        ]
-        owner_links = (
-            (link,) if owner.id == revision.id else repo.get_revision_audio_assets(owner.id)
+        MemoryService._require_citation_owner_receipt(
+            repo, owner, link, asset, filename, receipts[owner.id].snapshot
         )
-        catalog_links = [asdict(item) for item in owner_links if item.asset_id == asset.id]
-        if len(recorded_links) != 1 or catalog_links != recorded_links:
-            raise ValueError("Portable audio owner has no exact catalog link")
         if cited_portable and receipts[revision.id].snapshot["revision_audio_assets"] != [
             asdict(link)
         ]:
             raise ValueError("Portable receipt does not authorize the citation link")
         return cited_portable
+
+    @staticmethod
+    def _native_citation_receipt(revisions: Path, revision: TranscriptRevision) -> dict[str, Any]:
+        path = session_artifact_path(revisions / revision.id, "catalog.json")
+        snapshot = _receipt_envelope(json.loads(path.read_text(encoding="utf-8")))
+        version = snapshot.get("schema_version")
+        if (
+            type(version) is not int
+            or version not in {2, 3}
+            or snapshot["meeting"].get("id") != revision.meeting_id
+            or snapshot["revision"].get("meeting_id") != revision.meeting_id
+            or snapshot["revision"].get("id") != revision.id
+            or snapshot["revision"].get("origin") != revision.origin
+        ):
+            raise ValueError("Invalid native citation receipt")
+        if version == 3:
+            proof = _Publication.read(snapshot.get("publication"))
+            if (
+                not _is_uuid(snapshot.get("operation_id"))
+                or proof.revision_id != revision.id
+                or proof.origin_path != revision.origin
+            ):
+                raise ValueError("Native citation receipt provenance mismatch")
+        return snapshot
+
+    @staticmethod
+    def _require_citation_owner_receipt(
+        repo: MemoryRepository,
+        owner: TranscriptRevision,
+        link: RevisionAudioAsset,
+        asset: AudioAsset,
+        filename: str,
+        snapshot: dict[str, Any],
+    ) -> None:
+        assets = [item for item in snapshot["audio_assets"] if item.get("id") == asset.id]
+        if (
+            snapshot["revision"].get("origin") != owner.origin
+            or assets != [asdict(asset)]
+            or snapshot["hashes"].get(filename) != asset.sha256
+        ):
+            raise ValueError("Audio owner receipt does not authorize the catalog asset")
+        recorded_links = [
+            item for item in snapshot["revision_audio_assets"] if item.get("asset_id") == asset.id
+        ]
+        owner_links = (
+            (link,) if owner.id == link.revision_id else repo.get_revision_audio_assets(owner.id)
+        )
+        catalog_links = [asdict(item) for item in owner_links if item.asset_id == asset.id]
+        if len(recorded_links) != 1 or catalog_links != recorded_links:
+            raise ValueError("Audio owner receipt has no exact catalog link")
 
     def list_participants(self, meeting_id: str | None = None) -> tuple[Participant, ...]:
         if meeting_id is not None:
