@@ -1,5 +1,6 @@
 """R95 confirmed deletion with the real capture, publication and migration owners."""
 
+import json
 from contextlib import closing
 from shutil import copytree
 from threading import Event
@@ -234,4 +235,40 @@ def test_byte_identical_directory_replacement_needs_verified_custody(recording, 
     for root in roots:
         _assert_removed(root, relative)
     assert {path.name: path.read_bytes() for path in foreign.iterdir()} == snapshot
+    assert {path: path.read_bytes() for path in controls} == controls
+
+
+def test_r42_barrier_stays_minimal_and_native_cleanup_replays_after_crash(
+    recording, monkeypatch
+):
+    memory, _, identity, relative, controls = recording
+    root = memory.data_dir
+
+    class SimulatedProcessDeath(BaseException):
+        pass
+
+    def stop_after_barrier(*args):
+        raise SimulatedProcessDeath()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(MemoryService, "_prepare_delete", stop_after_barrier)
+        with pytest.raises(SimulatedProcessDeath):
+            delete_relocated_meeting(memory, identity)
+
+    record = json.loads((root / ".deletions" / f"{identity}.json").read_bytes())
+    assert record.keys() == {"schema_version", "meeting_id", "origins", "phase"}
+    assert (record["schema_version"], record["meeting_id"], record["phase"]) == (
+        1,
+        identity,
+        "pending",
+    )
+    restarted = _restart(root)
+    _hidden(restarted, identity)
+    assert all(path.read_bytes() for path in _originals(root, relative))
+
+    resumed = delete_relocated_meeting(restarted, identity)
+    assert resumed.status == "completed", resumed
+    assert resumed.pending_roots == ()
+    _assert_removed(root, relative)
+    _assert_restarted(restarted, identity, relative)
     assert {path: path.read_bytes() for path in controls} == controls
