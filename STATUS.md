@@ -18,7 +18,10 @@ de los dos focos iniciales de M5 B.
   13,16 s. Recibos en `C:/Users/savar/.codex/evidence/here/m5-b-windows-foci-20261130/`.
   El filtro automático interrumpió el turno del chat después de escribirse
   los recibos. Cero procesos propios residuales. La ventana Windows pasó
-  a M4 A. M5 B continúa con la validación defensiva de procedencia del audio.
+  a M4 A. El filtro volvió a interrumpir el turno durante la corrección
+  de compatibilidad de audio. Se conservan el candidato `945d54e` y un
+  cambio parcial local en `src/memory/service.py`. La revisión señaló
+  una regresión para historial mixto; el candidato queda sin aprobar.
 - **M4 B, datos preparados.** `9d74e39` en `codex/m4-product-fixtures`,
   worktree `m4-product-fixtures/here`, aporta datos de contexto sin cita,
   dependencia de múltiples reuniones, cambio de revisión y canarios. La
@@ -121,7 +124,7 @@ suites sensibles. Migraciones, `pyproject.toml` y versiones van en serie.
 | M5 B, traslado sobre 0.4.0 | `codex/m5-b-post-m3-integration`, `m5-b-post-m3-integration/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, `ff6805d` sobre `7239ba6`, R50 integrado hasta `baf2000` |
 | M5 B, RED de cruces | `codex/m5-b-m3-cross-group-red`, `m5-b-m3-cross-group-red/here`; `codex/m5-b-read-preflight-red`, `m5-b-read-preflight-red/here` | Chat M5 B, RED medidos `15b5048` y `35c1fa0` sobre `ff6805d` |
 | M5 B, GREEN de R50 | `codex/m5-b-read-preflight-green`, `m5-b-read-preflight-green/here` | Chat M5 B, `baf2000`, revisión aprobada y 5/5 nivel 2 |
-| M5 B, autoridad de audio importado | `codex/m5-b-imported-citation-authority-red`, `m5-b-imported-citation-authority-red/here`; `codex/m5-b-imported-citation-audio-green`, `m5-b-imported-citation-audio-green/here` | Chat M5 B, `67e93bb` y `ec9a7b1`; reasignar `service.py` y `artifacts.py` en serie al retomar |
+| M5 B, autoridad de audio importado | `codex/m5-b-imported-citation-authority-red`, `m5-b-imported-citation-authority-red/here`; `codex/m5-b-imported-citation-audio-green`, `m5-b-imported-citation-audio-green/here` | Chat M5 B, `67e93bb` medido y `945d54e` con cambio parcial local; filtro interrumpió la corrección antes de la nueva revisión |
 | M5 B, fixture legado | `codex/m5-b-cross-group-fixtures`, `m5-b-cross-group-fixtures/here` | Mismo chat, `8d70d6f`, dos revisiones sintéticas con WAV legado |
 
 Evidencia local de M3 en
