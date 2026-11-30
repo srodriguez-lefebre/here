@@ -6,6 +6,26 @@ la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 
 ## M4 cerrado en 0.5.0 · M5 A en curso
 
+### Reanudación del 30 de noviembre después de la pausa de las 19:35
+
+El orquestador retomó desde `9c3c587`. `main` está en `b5e95da` y el
+grupo A en `0ade4d5`. Los tres chats trabajan con GPT-6.2 Sol.
+
+| Trabajo | Chat responsable | Rama y worktree (bajo `C:/Users/savar/.codex/worktrees/`) | Próximo recibo |
+| --- | --- | --- | --- |
+| M5 A, runtime Windows | `01a1af04-e779-7363-be61-c840651b0b18` | `codex/m5-settings`, `m5-settings-group/here` y los cuatro pares de ramas T2 del checkpoint de las 19:35 | A recuperó la ventana Windows. Verifica instancia `f70768d`, bandeja `ad86343` y captura `1b07038`. El autor del test de inicio corrige primero el fixture `beffa9a`. |
+| M5 B, fixture de privacidad | `01a1af04-b158-75a2-8933-98783880f3e8` | Producto `codex/m5-b-post-m3-integration`, `m5-b-post-m3-integration/here` en `e8d4ed5`. Fixture asignado a `codex/m5-privacy-canary-fixture`, `m5-privacy-canary-fixture/here` | Prepara `tests/test_m5_privacy_canary.py` para el recorrido del criterio 5. La verificación integrada requiere la composición de A y el exportador de B. |
+| M5 A, verificación de paquete | `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc` | Frente asignado `codex/m5-a-t2-packaged-runtime`, `m5-a-t2-packaged-runtime/here`, desde `0ade4d5` | Prepara el RED de recursos Qt para instancia y bandeja. Coordina el foco Windows con A. La preparación de M5 C sigue en `codex/m5-release-prep`, `m5-release-prep/here`, `4793fb8`. |
+
+La documentación de uso y arquitectura de T1 corresponde a
+`m4_a_architecture_docs_sol` en `codex/m5-a-product-docs`,
+`m5-a-product-docs/here`. El ledger de evidencia corresponde a
+`m5_logging_evidence_sol` en `codex/m5-a-checkpoint-ledger`,
+`m5-a-checkpoint-ledger/here`. Ambos parten de `0ade4d5`.
+Los 241 casos aprobados y una omisión del foco integrado de T1 aportan
+nivel 2. La suite completa, la revisión del grupo y los gates de M5 A
+siguen pendientes.
+
 El [PR #34](https://github.com/srodriguez-lefebre/here/pull/34) se mergeó
 a las 15:00:40 Montevideo en `ad110ccf8424bce9fceca25b518ab3388c738999`.
 La suite local de nivel 1 pasó 1.886 casos y omitió 122 sobre `e15b144`.
