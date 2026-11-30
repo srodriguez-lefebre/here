@@ -24,6 +24,8 @@ from memory_fixtures import (
     make_session,
     write_json,
 )
+from test_intelligence_store import memory as memory
+from test_intelligence_store import transport as transport
 
 
 def _service(root, *, sessions_root=None):
