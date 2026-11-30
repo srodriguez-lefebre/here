@@ -1,6 +1,6 @@
 # What's new
 
-## Ask your meeting library and follow the evidence
+## 0.5.0 — Ask your meeting library and follow the evidence
 
 Use **Preguntar** in **Biblioteca** to ask about selected meetings or
 explicitly search the whole library. Choose **Extraer** in a meeting detail
