@@ -2,7 +2,8 @@
 
 M3 cerró en 0.4.0 con el merge del PR #30 (`7239ba6`). Ruling 20 autoriza M4 y
 ruling 79 fija la lectura de evidencia. El candidato de M4 A contiene las tres
-tareas del núcleo. La aceptación del grupo sigue abierta, con nivel 2 parcial.
+tareas del núcleo. La verificación local de A está registrada. CI Windows, el
+paquete y el merge siguen abiertos.
 El diseño acordado se detalla en las secciones 3, 6, 8 y 9 de
 [`PRODUCT_DESIGN.md`](development/PRODUCT_DESIGN.md) (ruling 3).
 
@@ -87,7 +88,7 @@ Valen las cinco tareas de `PRODUCT_DESIGN.md` §6.
 
 | Grupo | Tareas del diseño | Documentos | Estado |
 |---|---|---|---|
-| A. Núcleo con evidencia | 1 modelos, citas y recuperación con presupuestos · 2 extracción local y abstención · 3 adaptador OpenAI, esquema y verificador | `M4_GROUNDED_SPEC.md`, `M4_GROUNDED_PLAN.md` | núcleo en el candidato, aceptación abierta |
+| A. Núcleo con evidencia | 1 modelos, citas y recuperación con presupuestos · 2 extracción local y abstención · 3 adaptador OpenAI, esquema y verificador | `M4_GROUNDED_SPEC.md`, `M4_GROUNDED_PLAN.md` | verificación local registrada, cierre del grupo abierto |
 | B. Persistencia, UI y CLI | 4 persistencia, invalidación y borrado concurrente · 5 UI, CLI y navegación a evidencia | `M4_PRODUCT_SPEC.md`, `M4_PRODUCT_PLAN.md` | plan escrito, sin ejecutar |
 
 Orden obligatorio: A antes que B. B persiste y muestra lo que A produce; no se
@@ -96,7 +97,7 @@ construye UI de citas sobre un verificador que todavía no rechaza citas inváli
 ## Decisiones acordadas
 
 - El ruling 80 del 2026-11-30 fija `gpt-6-luna` como valor por defecto de
-  `INTELLIGENCE_MODEL`. El smoke con proveedor real sigue pendiente.
+  `INTELLIGENCE_MODEL`. El smoke con proveedor real pasó con texto sintético.
 - Modo por defecto: local. El modo proveedor requiere credencial disponible y elección
   explícita; sin credencial, navegación y modo local siguen funcionando.
 - Presupuestos por defecto: 6 segmentos por reunión y 24 en total por consulta,
@@ -175,32 +176,37 @@ El hito se considera terminado cuando se cumplen conjuntamente:
 
 ### Estado de los criterios del grupo A al 2026-11-30
 
-T2 alcanzó nivel 1 en Windows sobre `a06ce01` con 1.772 pases y 121
-omisiones. Los focos de T1 (`429c88b`, 311 pases) y T2 (`a06ce01`, 68 pases)
-aportan evidencia sintética de nivel 2. El foco de T3 sobre `46d740b` dio
-104 pases y una omisión del smoke real. Ese candidato fue reemplazado tras
-la revisión transversal. La corrección de revalidación previa al envío (P1)
-pasó los 38 casos del foco y recibió aprobación estática independiente. La suite sobre la fuente final
-integrada sigue pendiente. [Corridas y fuentes exactas](development/ACCEPTANCE.md#checkpoint-local-de-m4-a--2026-11-30)
+La fuente `81846b4c085678a7cf18407779b701980536cc04` recibió revisión
+independiente y alcanzó nivel 1 con la suite local de Windows. Pasaron
+1.819 casos, con 122 omisiones y cero fallos o errores. El foco de nivel 2
+tuvo 115 pases y una omisión del smoke R19. Por separado, el smoke R19
+alcanzó nivel 3 para texto sintético con `gpt-6-luna`. El proveedor informó
+542 tokens de entrada y 60 de salida.
+[Corridas y fuentes exactas](development/ACCEPTANCE.md#checkpoint-local-de-m4-a--2026-11-30)
 
-| Criterio | Cobertura y trabajo pendiente |
+El control suplementario de nivel 2
+`t3-three-meeting-provider-acceptance-retry` registró un pase sobre la misma fuente.
+Su JUnit registra tres reuniones elegibles, dos distintas con citas
+resueltas y un POST simulado. Comprueba tiempo medido de cero y tiempo
+ausente. La primera corrida tuvo un problema de recolección del harness
+externo. La repetición corrigió la ruta del runner sobre la misma fuente.
+
+| Criterio | Evidencia local y trabajo pendiente |
 |---|---|
-| 1 | T2 consulta tres reuniones y devuelve citas de dos en modo local. Queda acreditar el criterio con el transporte simulado de T3. |
-| 2 | T1 cubre revalidación. T2 resuelve citas locales y comprueba título, fecha y tiempo medido o ausente. Quedan la resolución de citas del proveedor y la navegación pública en B. |
-| 3 | T2 cubre la abstención local. Queda verificar el recorrido proveedor sobre el candidato final. |
-| 4 | T1 cubre el corpus de 50 reuniones y 2.000 coincidencias, límites y cobertura de los bloques seleccionados. Quedan su correspondencia con el payload del proveedor y la cobertura visible en B. |
-| 5 | T1 cubre el alcance explícito y el rechazo de la selección vacía. El mensaje al usuario corresponde a B. |
-| 6 | El candidato incluye esquema estricto, verificador y una reparación como máximo. Quedan la verificación sobre el candidato final por caso y la presentación del fallo y la opción local en B. |
-| 7 | El candidato separa instrucciones y datos. Queda verificar la inyección sintética con transporte simulado sobre el candidato final. |
-| 8 | T2 cubre negación, hipótesis, dueño ausente y fecha literal. La corrección local conserva el plazo directo y deja nula la fecha de una cláusula relativa al objeto de la tarea. |
-| 9 | El verificador conserva la acción literal y deja nulos el dueño o la fecha si solo aparecen fuera de su cláusula. Rechaza valores suministrados que no figuran en la evidencia citada. Queda la comprobación sobre el candidato final. |
-| 12 | T2 cubre la cancelación local. La corrección de revalidación prioriza la cancelación. Quedan la verificación del recorrido proveedor sobre el candidato final y el estado visible en B. |
+| 1 | El caso local consulta tres reuniones y cita dos. El control suplementario reproduce el caso en modo proveedor con transporte simulado. |
+| 2 | El caso local resuelve citas y comprueba título, fecha y tiempo medido o ausente. El control suplementario resuelve dos citas del proveedor y comprueba ambos casos de tiempo. El foco cubre revalidación antes de enviar, al reparar y antes de publicar. La navegación pública corresponde a B. |
+| 3 | Los casos local y proveedor comprueban abstención sin claims cuando falta evidencia. En modo proveedor, el transporte simulado queda sin llamadas. |
+| 4 | Las pruebas de recuperación cubren el corpus de 50 reuniones y 2.000 coincidencias, los límites y la cobertura de los bloques seleccionados. El caso simulado del proveedor comprueba cobertura e IDs enviados con dos bloques. La presentación pública de cobertura corresponde a B. |
+| 5 | Las pruebas de modelos cubren el rechazo del alcance vacío o ambiguo y la selección explícita de toda la biblioteca. El mensaje público corresponde a B. |
+| 6 | El verificador y el esquema rechazan IDs ajenos, citas vacías o sin coincidencia, timestamps suministrados por el modelo y campos sobredimensionados. El transporte simulado comprueba una sola reparación y el fallo tipado tras un segundo rechazo. La presentación del fallo y de la opción local corresponde a B. |
+| 7 | La prueba sintética de inyección comprueba que el texto del transcript conserva su papel de dato y que las instrucciones, el esquema y el transporte permanecen bajo control de la aplicación. |
+| 8 | La extracción local cubre negación, hipótesis y dueño ausente. Conserva el plazo literal de la acción y deja nula una fecha que describe el objeto de la tarea. |
+| 9 | Las pruebas del verificador conservan la acción literal y los valores respaldados en su cláusula, dejan nulos los valores que solo aparecen fuera de ella y rechazan los valores ausentes de la evidencia citada. |
+| 12 | Los casos locales y de proveedor simulado comprueban cancelación sin resultado tardío. El foco comprueba la cancelación antes de enviar y después de recibir la respuesta. El estado visible corresponde a B. |
 
-Para el nivel 1 falta una suite local completa de Windows en verde sobre la
-fuente integrada. Para completar el nivel 2 del grupo faltan la verificación
-sintética integrada y CI Windows sobre el head exacto. El nivel 3 requiere el
-smoke opt-in con proveedor real y texto sintético. El cierre del grupo requiere además la revisión independiente
-integrada y el merge. La persistencia y el acceso desde GUI y CLI corresponden a B.
+Siguen pendientes CI y empaquetado de Windows sobre el head exacto del PR,
+y el merge de A. La persistencia, la invalidación y el borrado de respuestas,
+la navegación pública y el acceso desde GUI y CLI corresponden al grupo B.
 
 ## Lo que queda pendiente de decidir
 
