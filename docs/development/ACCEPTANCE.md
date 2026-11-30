@@ -1833,3 +1833,21 @@ El foco final `t1-qt-settings-candidate-bf7ddf7` pasó 26 pruebas en
 de R91 para el material heredado, la desvinculación diferida de Qt tras
 el traslado y la conservación de cambios en campos distintos al guardar
 desde dos editores. La verificación en disco tiene evidencia separada.
+
+### Precheck de arranque con preferencias ilegibles
+
+**Nivel 2, foco local sintético.** Los recibos
+`m5-settings-20261130-01/t1-startup-precheck-red-b957fdc` y
+`m5-settings-20261130-01/t1-startup-precheck-green-cf25ebb` conservan el
+resultado del precheck. El RED en
+`b957fdc3286fec8b581a000306a9814dc4b2f71e` dio tres fallos causales y
+un control aprobado en 4,19 s. El GREEN en
+`cf25ebbec05c97987237a950e96a976274e3c42c` pasó 35/35 en 6,38 s.
+`m4_product_contract_review_sol` dio GO estático sobre ese commit exacto.
+
+El parser de preferencias y el sink usan los mismos niveles de log
+válidos. Un valor desconocido deja los bytes del archivo intactos.
+Con un override válido, CLI y `record` continúan con valores seguros
+y emiten el diagnóstico en stderr, conservando la salida del comando
+y su código de salida. El canario integral de privacidad queda
+pendiente.
