@@ -14,7 +14,7 @@ from here.ui.fake_controller import FakeApplicationController
 from here.ui.first_run import FirstRunDialog
 from here.ui.preferences_editor import PreferencesEditor
 from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QCheckBox, QPushButton, QSystemTrayIcon
+from PySide6.QtWidgets import QCheckBox, QLabel, QPushButton, QSystemTrayIcon
 
 pytestmark = pytest.mark.usefixtures("owned_desktops")
 
@@ -42,11 +42,14 @@ def desktop_factory(qapp, qtbot, tmp_path, monkeypatch, tray_platform):
     quit_calls = []
     monkeypatch.setattr(qapp, "quit", lambda: quit_calls.append(True))
 
-    def create(*, residence=False, first_run=False):
+    def create(*, residence=False, first_run=False, guard_root=False):
         root = tmp_path / "library"
         core = FakeApplicationController()
         settings = QSettings(str(tmp_path / "legacy.ini"), QSettings.Format.IniFormat)
-        desktop = HereDesktop(qapp, ApplicationUiAdapter(core, root), settings=settings)
+        if guard_root:
+            monkeypatch.setenv("HERE_DATA_DIR", str(root))
+        adapter = ApplicationUiAdapter(core, root, active_root=root if guard_root else None)
+        desktop = HereDesktop(qapp, adapter, settings=settings)
         qtbot.waitUntil(lambda: not desktop.jobs.busy)
         preferences = (
             Preferences(close_to_tray=residence)
@@ -131,6 +134,27 @@ def test_tray_remains_available_after_hidden_processing_finishes(
     _trigger(tray_platform, "Abrir")
     assert desktop.main_window.isVisible()
     assert core.command_log == []
+
+
+def test_hidden_tray_new_surfaces_root_admission_error(
+    desktop_factory, tray_platform, tmp_path, monkeypatch
+):
+    core, desktop, quit_calls = desktop_factory(residence=True, guard_root=True)
+    window = desktop.main_window
+    desktop.show()
+    window.close()
+    assert not window.isVisible()
+    monkeypatch.setenv("HERE_DATA_DIR", str(tmp_path / "moved-library"))
+
+    _trigger(tray_platform, "Nueva grabación")
+
+    assert core.command_log == []
+    assert not quit_calls
+    assert window.isVisible(), "Tray refusal must bring the error into view"
+    assert any(
+        label.isVisible() and "La ubicación de la biblioteca cambió." in label.text()
+        for label in window.findChildren(QLabel)
+    ), "The visible window must preserve the existing root-admission diagnostic"
 
 
 @pytest.mark.parametrize("initial", [ApplicationState.RECORDING, ApplicationState.PROCESSING])
