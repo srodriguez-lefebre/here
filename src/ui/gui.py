@@ -86,11 +86,14 @@ def main() -> int:
         desktop = create_production_desktop()
     except (SettingsUnreadable, RootAdmissionError) as error:
         return show_startup_error(error)
+    instance = _startup_instance.get()
+    if instance is not None and isinstance(desktop, HereDesktop):
+        desktop.on_exit_started(instance.stop_accepting_restore)
     if "--minimized" in sys.argv[1:]:
         desktop.show(minimized=True)
     else:
         desktop.show()
-    if instance := _startup_instance.get():
+    if instance is not None:
         instance.on_restore(desktop.restore_main_window)
     return int(application.exec())
 

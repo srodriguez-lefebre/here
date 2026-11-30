@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
@@ -38,6 +39,7 @@ class HereDesktop:
         self.controller = controller
         self.jobs = BackgroundJobs()
         self._exit_intent = False
+        self._on_exit_started: Callable[[], None] | None = None
         self._exit_started = False
         self._quit_sent = False
         self._requests = {}
@@ -322,10 +324,17 @@ class HereDesktop:
             # delivery already sees a terminal state.
             self._epoch += 1
 
+    def on_exit_started(self, callback: Callable[[], None]) -> None:
+        self._on_exit_started = callback
+        if self._exit_intent:
+            callback()
+
     @Slot()
     def request_exit(self):
         if self._exit_intent:
             return
+        if self._on_exit_started is not None:
+            self._on_exit_started()
         self._exit_intent = True
         self._hide_tray()
         self._dismiss_first_run()
