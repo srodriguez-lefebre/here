@@ -10,10 +10,19 @@ El usuario reactivó los hitos desde el checkpoint remoto `32fd6d4`.
 `main` se verificó en `5792a080544688e7d7da59056128748c28f276b7`.
 Los dos chats existentes retoman sus worktrees con GPT-6.2 Sol.
 M4 A integra T1 en `codex/m4-grounded` y recibe la ventana Windows después
-de los dos focos iniciales de M5 B. M5 B comprueba `baf2000` y el RED
-`67e93bb` en serie y continúa la autoridad de audio importado. Preparación
-de fixtures M4 B en `codex/m4-product-fixtures`, `m4-product-fixtures/here`,
-desde `c9cb0d9`, a cargo de `m4_answer_fixtures_sol`.
+de los dos focos iniciales de M5 B.
+
+- **M5 B, nivel 2.** R50 `baf2000` pasó 5/5 en 18,71 s, sin skips. El
+  orquestador avanzó `codex/m5-b-post-m3-integration` hasta ese commit.
+  El RED de audio `67e93bb` registró un pase y tres fallos causales en
+  13,16 s. Recibos en `C:/Users/savar/.codex/evidence/here/m5-b-windows-foci-20261130/`.
+  El filtro automático interrumpió el turno del chat después de escribirse
+  los recibos. Cero procesos propios residuales. La ventana Windows pasó
+  a M4 A. M5 B continúa con la validación defensiva de procedencia del audio.
+- **M4 B, datos preparados.** `9d74e39` en `codex/m4-product-fixtures`,
+  worktree `m4-product-fixtures/here`, aporta datos de contexto sin cita,
+  dependencia de múltiples reuniones, cambio de revisión y canarios. La
+  verificación es estática. Responsable `m4_answer_fixtures_sol`.
 
 ## Pausa anterior — 2026-11-27, 14:43 Montevideo
 
@@ -104,9 +113,9 @@ suites sensibles. Migraciones, `pyproject.toml` y versiones van en serie.
 | M4 B, preparación documental | `codex/m4-product-contract-prep`, `m4-product-contract-prep/here` | `m3_b_native_handoff_docs_sol`, `041c892`, revisión estática independiente. Sin producto |
 | M5 B, core y adaptadores | `codex/m5-portability-adapter-integration`, `m5-portability-adapter-integration/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, GPT-6.2 Sol, checkpoint `5f6324f` |
 | M5 B, mapa de traslado | `codex/m5-b-post-m3-prep`, `m5-b-post-m3-prep/here` | Mismo chat, `c643b1e`, cruces R50 y claims |
-| M5 B, traslado sobre 0.4.0 | `codex/m5-b-post-m3-integration`, `m5-b-post-m3-integration/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, `ff6805d` revisado estáticamente sobre `7239ba6` |
+| M5 B, traslado sobre 0.4.0 | `codex/m5-b-post-m3-integration`, `m5-b-post-m3-integration/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, `ff6805d` sobre `7239ba6`, R50 integrado hasta `baf2000` |
 | M5 B, RED de cruces | `codex/m5-b-m3-cross-group-red`, `m5-b-m3-cross-group-red/here`; `codex/m5-b-read-preflight-red`, `m5-b-read-preflight-red/here` | Chat M5 B, RED medidos `15b5048` y `35c1fa0` sobre `ff6805d` |
-| M5 B, GREEN de R50 | `codex/m5-b-read-preflight-green`, `m5-b-read-preflight-green/here` | Chat M5 B, `baf2000`, revisión estática aprobada y corrida pendiente |
+| M5 B, GREEN de R50 | `codex/m5-b-read-preflight-green`, `m5-b-read-preflight-green/here` | Chat M5 B, `baf2000`, revisión aprobada y 5/5 nivel 2 |
 | M5 B, autoridad de audio importado | `codex/m5-b-imported-citation-authority-red`, `m5-b-imported-citation-authority-red/here`; `codex/m5-b-imported-citation-audio-green`, `m5-b-imported-citation-audio-green/here` | Chat M5 B, `67e93bb` y `ec9a7b1`; reasignar `service.py` y `artifacts.py` en serie al retomar |
 | M5 B, fixture legado | `codex/m5-b-cross-group-fixtures`, `m5-b-cross-group-fixtures/here` | Mismo chat, `8d70d6f`, dos revisiones sintéticas con WAV legado |
 
