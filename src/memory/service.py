@@ -437,8 +437,10 @@ def _valid_import_payload_role(parts: tuple[str, ...], meeting_ids: frozenset[st
             return identity in meeting_ids and re.fullmatch(r"[1-9][0-9]{0,18}", number) is not None
         case ("meetings", identity, "audio", name):
             return identity in meeting_ids and name.endswith(".wav") and _is_uuid(name[:-4])
+        case ("answers", name):
+            return name.endswith(".json") and _is_uuid(name[:-5])
         case _:
-            return False  # Answer payloads are gated on the M4 B handoff.
+            return False
 
 
 @dataclass(slots=True)
@@ -1703,14 +1705,22 @@ class MemoryService:
             for identity in sorted(plans):
                 self._retain_native_owners(identity, owners)
                 self._retain_catalog_owner(identity, owners)
-            with _catalog_snapshot_locked(repo.library):
+            with _catalog_snapshot_locked(repo.library) as suppression:
                 for bundle in batch.meetings:
                     outcome = self._portable_import_outcome(repo, bundle, batch)
                     if outcome is not None:
                         outcomes[outcome.meeting_id] = outcome
-            blocked = any(
-                outcome.status in {"conflict", "rejected"} for outcome in outcomes.values()
-            )
+                preflight_blocked = any(
+                    outcome.status in {"conflict", "rejected"} for outcome in outcomes.values()
+                )
+                if not preflight_blocked:
+                    suppressed = frozenset(suppression.suppressed_meeting_ids)
+                    for answer in batch.answers:
+                        if cancelled():
+                            raise ImportCancelled("Portable import cancelled")
+                        if repo.portable_answer_status(answer, suppressed) == "conflict":
+                            raise Conflict("Portable answer identity already in use")
+            blocked = preflight_blocked
             for bundle in batch.meetings:
                 identity = bundle.detail.meeting.id
                 if identity in outcomes:
@@ -1737,11 +1747,62 @@ class MemoryService:
                 else:
                     outcomes[identity] = _PortableMeetingOutcome(identity, "inserted", warning)
                     blocked = bool(warning)
+            if not preflight_blocked:
+                self._publish_portable_answers(repo, batch, outcomes, cancelled)
             return ImportReport(
                 tuple(outcomes[identity] for identity in plans if identity in outcomes),
                 pending_recovery_ids=tuple(pending_recovery_ids),
                 manifest_order=tuple(plans) if pending_recovery_ids else (),
             )
+
+    def _publish_portable_answers(
+        self,
+        repo: MemoryRepository,
+        batch: _ValidatedPortableImport,
+        outcomes: dict[str, _PortableMeetingOutcome],
+        cancelled: Callable[[], bool],
+    ) -> None:
+        from here.memory.portable_import import ImportCancelled
+
+        if not batch.answers or cancelled():
+            return
+        confirmed = {
+            item.meeting_id
+            for item in outcomes.values()
+            if item.status in {"inserted", "unchanged"} and not item.reason
+        }
+        candidates = tuple(
+            answer
+            for answer in batch.answers
+            if all(meeting in confirmed for meeting, _, _ in answer.source_inventory)
+        )
+        if not candidates:
+            return
+
+        def check_cancelled() -> None:
+            if cancelled():
+                raise ImportCancelled("Portable answer publication cancelled")
+
+        try:
+            with repo.transaction():
+                records = _catalog_records(repo)
+                suppressed = frozenset(_suppressed_meeting_ids(repo.library, records))
+                created_at = datetime.now(timezone.utc).isoformat()
+                for answer in candidates:
+                    check_cancelled()
+                    for identity in {meeting for meeting, _, _ in answer.source_inventory}:
+                        self._require_portable_commit_sealed(repo, identity)
+                    if not repo.portable_answer_evidence_available(answer, suppressed):
+                        raise IntegrityFailure("Portable answer evidence is unavailable")
+                    status = repo.portable_answer_status(answer, suppressed)
+                    if status == "conflict":
+                        raise Conflict("Portable answer identity already in use")
+                    if status == "new":
+                        repo.insert_portable_answer(answer, created_at)
+                repo._guard_commit(check_cancelled)
+        except ImportCancelled:
+            # Meetings have independent commit boundaries and keep their outcomes.
+            return
 
     def _publish_portable_meeting(
         self,

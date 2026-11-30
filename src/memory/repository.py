@@ -85,6 +85,17 @@ class _PortableAnswerCoverage:
 
 _PortableSourceInventory = tuple[tuple[str, str, str], ...]
 
+# Imported scopes contain one boolean: whether the original question was present.
+_PORTABLE_ANSWER_SCOPE_KEY = "portable_v1"
+_PORTABLE_ANSWER_FIELDS = """
+    id, mode, coverage_json, source_inventory_json,
+    CASE
+        WHEN json_type(scope_json,'$.portable_v1')='false' THEN NULL
+        WHEN question='' AND json_type(scope_json,'$.meeting_id') IS NOT NULL THEN NULL
+        ELSE question
+    END AS question
+"""
+
 
 @dataclass(frozen=True, slots=True)
 class _PortableAnswer:
@@ -342,13 +353,9 @@ class MemoryRepository:
         answers = []
         omitted = []
         selected = set(ids)
-        # The native store records an empty question for an extraction. Consult
-        # the request discriminator without loading or projecting its scope.
         rows = self.library.execute(
-            """
-            SELECT id, mode, coverage_json, source_inventory_json,
-                   CASE WHEN question='' AND json_type(scope_json,'$.meeting_id') IS NOT NULL
-                        THEN NULL ELSE question END AS question
+            f"""
+            SELECT {_PORTABLE_ANSWER_FIELDS}
             FROM answers
             WHERE status IN ('completed','historical') AND EXISTS (
                 SELECT 1 FROM json_each(answers.source_inventory_json) AS source
@@ -361,35 +368,146 @@ class MemoryRepository:
             (json.dumps(ids),),
         )
         for row in rows:
-            identity, question = row["id"], row["question"]
-            if (
-                not isinstance(identity, str)
-                or not _is_uuid(identity)
-                or (question is not None and not isinstance(question, str))
-            ):
+            answer = self._project_portable_answer(row, suppressed)
+            if answer is None:
                 continue
-            try:
-                inventory = _portable_source_inventory(json.loads(row["source_inventory_json"]))
-                coverage = _portable_answer_coverage(json.loads(row["coverage_json"]))
-            except (ValueError, TypeError, RecursionError):
-                continue
-            if (
-                inventory is None
-                or coverage is None
-                or not self._portable_sources_available(inventory, suppressed)
-            ):
-                continue
-            sources = {(meeting_id, revision_id) for meeting_id, revision_id, _ in inventory}
-            claims = self._portable_answer_claims(identity, sources)
-            if not claims:
-                continue
-            if any(meeting_id not in selected for meeting_id, _ in sources):
-                omitted.append(identity)
+            if any(meeting not in selected for meeting, _, _ in answer.source_inventory):
+                omitted.append(answer.id)
             else:
-                answers.append(
-                    _PortableAnswer(identity, question, row["mode"], coverage, inventory, claims)
-                )
+                answers.append(answer)
         return tuple(answers), tuple(omitted)
+
+    def _project_portable_answer(
+        self, row: sqlite3.Row, suppressed: frozenset[str]
+    ) -> _PortableAnswer | None:
+        identity, question = row["id"], row["question"]
+        if (
+            not isinstance(identity, str)
+            or not _is_uuid(identity)
+            or (question is not None and not isinstance(question, str))
+        ):
+            return None
+        try:
+            inventory = _portable_source_inventory(json.loads(row["source_inventory_json"]))
+            coverage = _portable_answer_coverage(json.loads(row["coverage_json"]))
+        except (ValueError, TypeError, RecursionError):
+            return None
+        if (
+            inventory is None
+            or coverage is None
+            or not self._portable_sources_available(inventory, suppressed)
+        ):
+            return None
+        sources = {(meeting, revision) for meeting, revision, _ in inventory}
+        claims = self._portable_answer_claims(identity, sources)
+        if not claims:
+            return None
+        return _PortableAnswer(identity, question, row["mode"], coverage, inventory, claims)
+
+    def portable_answer_status(
+        self, answer: _PortableAnswer, suppressed: frozenset[str]
+    ) -> Literal["new", "unchanged", "conflict"]:
+        """Compare the durable projection, including claim identities and ordinal order."""
+        if not self.connection.in_transaction:
+            raise IntegrityFailure("Portable answers require an explicit catalog transaction")
+        row = self.library.execute(
+            f"SELECT status, {_PORTABLE_ANSWER_FIELDS} FROM answers WHERE id=?",
+            (answer.id,),
+        ).fetchone()
+        if row is not None:
+            if (
+                row["status"] in {"completed", "historical"}
+                and self._project_portable_answer(row, suppressed) == answer
+            ):
+                return "unchanged"
+            return "conflict"
+        if any(
+            self.library.execute("SELECT 1 FROM claims WHERE id=?", (claim.id,)).fetchone()
+            for claim in answer.claims
+        ):
+            return "conflict"
+        return "new"
+
+    def portable_answer_evidence_available(
+        self, answer: _PortableAnswer, suppressed: frozenset[str]
+    ) -> bool:
+        self._require_transaction()
+        if not self._portable_sources_available(answer.source_inventory, suppressed):
+            return False
+        for claim in answer.claims:
+            for citation in claim.citations:
+                row = self.library.execute(
+                    "SELECT text FROM segments WHERE revision_id=? AND id=?",
+                    (citation.revision_id, citation.segment_id),
+                ).fetchone()
+                if (
+                    row is None
+                    or not isinstance(row["text"], str)
+                    or not _citation_matches_text(citation, row["text"])
+                ):
+                    return False
+        return True
+
+    def insert_portable_answer(self, answer: _PortableAnswer, created_at: str) -> None:
+        """Write the checked display record and its relationships in the owner's transaction."""
+        self._require_transaction()
+        self.library.execute(
+            """
+            INSERT INTO answers (
+                id,question,mode,prompt_version,schema_version,scope_json,coverage_json,
+                source_inventory_json,status,created_at,cache_key
+            ) VALUES (?,?,?,'','',?,?,?,'historical',?,'')
+            """,
+            (
+                answer.id,
+                answer.question if answer.question is not None else "",
+                answer.mode,
+                json.dumps({_PORTABLE_ANSWER_SCOPE_KEY: answer.question is not None}),
+                json.dumps(asdict(answer.coverage)),
+                json.dumps(answer.source_inventory),
+                created_at,
+            ),
+        )
+        self.connection.executemany(
+            """
+            INSERT INTO claims (id,answer_id,kind,text,owner_text,due_text,uncertainty,ordinal)
+            VALUES (?,?,?,?,?,?,?,?)
+            """,
+            [
+                (
+                    claim.id,
+                    answer.id,
+                    claim.kind,
+                    claim.text,
+                    claim.owner_text,
+                    claim.due_text,
+                    int(claim.uncertainty),
+                    claim.ordinal,
+                )
+                for claim in answer.claims
+            ],
+        )
+        self.connection.executemany(
+            """
+            INSERT INTO claim_citations (
+                claim_id,meeting_id,revision_id,segment_id,quote,start_char,end_char,ordinal
+            ) VALUES (?,?,?,?,?,?,?,?)
+            """,
+            [
+                (
+                    claim.id,
+                    citation.meeting_id,
+                    citation.revision_id,
+                    citation.segment_id,
+                    citation.quote,
+                    citation.start_char,
+                    citation.end_char,
+                    citation.ordinal,
+                )
+                for claim in answer.claims
+                for citation in claim.citations
+            ],
+        )
 
     def _portable_sources_available(
         self, inventory: _PortableSourceInventory, suppressed: frozenset[str]

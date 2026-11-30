@@ -32,7 +32,16 @@ from here.memory.models import (
     TranscriptRevision,
 )
 from here.memory.portable_package import InvalidPackage
-from here.memory.repository import _PortableLifecycleEvent, _PortableMeetingRows
+from here.memory.repository import (
+    _citation_matches_text,
+    _portable_source_inventory,
+    _PortableAnswer,
+    _PortableAnswerCoverage,
+    _PortableClaim,
+    _PortableClaimCitation,
+    _PortableLifecycleEvent,
+    _PortableMeetingRows,
+)
 from here.output.paths import UnsafeSessionPath, validate_artifact_filename
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -83,6 +92,7 @@ class _ValidatedPortableImport:
     manifest_sha256: str
     include_audio: bool
     meetings: tuple[_PortableImportedMeeting, ...]
+    answers: tuple[_PortableAnswer, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +112,43 @@ class ImportReport:
 
 class _PortableDocument(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
+
+
+class _AnswerCoverageDocument(_PortableDocument):
+    segments: _Nonnegative
+    meetings: _Nonnegative
+    truncated: bool
+    degraded: bool
+
+
+class _AnswerCitationDocument(_PortableDocument):
+    ordinal: _Nonnegative
+    meeting_id: _Id
+    revision_id: _Id
+    segment_id: _Id
+    quote: str | None
+    start_char: _Nonnegative | None
+    end_char: _Nonnegative | None
+
+
+class _AnswerClaimDocument(_PortableDocument):
+    id: _Id
+    ordinal: _Nonnegative
+    kind: Literal["evidence", "fact", "synthesis", "uncertainty", "decision", "task", "blocker"]
+    text: str
+    owner_text: str | None
+    due_text: str | None
+    uncertainty: bool
+    citations: list[_AnswerCitationDocument] = Field(min_length=1)
+
+
+class _AnswerDocument(_PortableDocument):
+    id: _Id
+    question: str | None = None
+    mode: Literal["local", "provider"]
+    coverage: _AnswerCoverageDocument
+    source_inventory: list[list[str]]
+    claims: list[_AnswerClaimDocument] = Field(min_length=1)
 
 
 class _EventPayload(BaseModel):
@@ -214,8 +261,6 @@ _Row = TypeVar("_Row")
 
 
 def import_inventory(manifest: Manifest) -> _PortableImportInventory:
-    if manifest.answer_ids:
-        raise InvalidPackage("This version cannot yet import portable answers")
     return _PortableImportInventory(
         manifest.meeting_ids,
         tuple(_PortableImportFile(file.path, file.size, file.sha256) for file in manifest.files),
@@ -592,6 +637,90 @@ def _check_unique(items: Iterable[_Row], identity: Callable[[_Row], str]) -> Non
         seen.add(key)
 
 
+def _read_answers(
+    directory: Path,
+    answer_ids: tuple[str, ...],
+    meetings: list[_PortableImportedMeeting],
+    cancelled: Callable[[], bool],
+) -> tuple[_PortableAnswer, ...]:
+    if not answer_ids:
+        return ()
+    sources = {
+        (revision.meeting_id, revision.id, revision.content_hash)
+        for bundle in meetings
+        for revision in bundle.detail.revisions
+    }
+    segments = {
+        (segment.revision_id, segment.id): segment.text
+        for bundle in meetings
+        for segment in bundle.detail.segments
+    }
+    answers = []
+    for identity in answer_ids:
+        _check_cancelled(cancelled)
+        value = _read_json(directory, f"answers/{identity}.json")
+        if isinstance(value, dict):
+            value.setdefault("question", None)
+        answer = _document(_AnswerDocument, value)
+        inventory = _portable_source_inventory(answer.source_inventory)
+        if answer.id != identity or inventory is None or not sources.issuperset(inventory):
+            raise InvalidPackage("Portable answer does not match its staged evidence")
+        _check_utf8(answer.question)
+        answer_sources = {(meeting, revision) for meeting, revision, _ in inventory}
+        claims = tuple(
+            _read_answer_claim(claim, ordinal, answer_sources, segments, cancelled)
+            for ordinal, claim in enumerate(answer.claims)
+        )
+        answers.append(
+            _PortableAnswer(
+                identity,
+                answer.question,
+                answer.mode,
+                _PortableAnswerCoverage(**answer.coverage.model_dump()),
+                inventory,
+                claims,
+            )
+        )
+    _check_unique((claim for answer in answers for claim in answer.claims), lambda row: row.id)
+    return tuple(answers)
+
+
+def _read_answer_claim(
+    claim: _AnswerClaimDocument,
+    ordinal: int,
+    sources: set[tuple[str, str]],
+    segments: dict[tuple[str, str], str],
+    cancelled: Callable[[], bool],
+) -> _PortableClaim:
+    if claim.ordinal != ordinal:
+        raise InvalidPackage("Portable answer has invalid claim order")
+    _check_utf8(claim.text, claim.owner_text, claim.due_text)
+    citations = []
+    for position, row in enumerate(claim.citations):
+        _check_cancelled(cancelled)
+        _check_utf8(row.quote)
+        citation = _PortableClaimCitation(**row.model_dump())
+        text = segments.get((citation.revision_id, citation.segment_id))
+        if (
+            citation.ordinal != position
+            or (citation.meeting_id, citation.revision_id) not in sources
+            or text is None
+            or not _citation_matches_text(citation, text)
+        ):
+            raise InvalidPackage("Portable answer has an invalid citation")
+        citations.append(citation)
+    return _PortableClaim(
+        claim.id,
+        ordinal,
+        claim.kind,
+        claim.text,
+        claim.owner_text,
+        claim.due_text,
+        claim.uncertainty,
+        tuple(citations),
+    )
+
+
 def validate_staged_import(
     stage: _PortableImportStage,
     manifest: Manifest,
@@ -640,12 +769,14 @@ def validate_staged_import(
         path for path in entries if path.endswith(".wav")
     }:
         raise InvalidPackage("Portable audio payloads must match exactly the selected assets")
+    answers = _read_answers(directory, manifest.answer_ids, meetings, cancelled)
     _check_cancelled(cancelled)
     return _ValidatedPortableImport(
         stage,
         hashlib.sha256(manifest_bytes).hexdigest(),
         manifest.audio_included,
         tuple(meetings),
+        answers,
     )
 
 
