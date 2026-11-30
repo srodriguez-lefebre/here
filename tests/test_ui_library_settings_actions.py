@@ -2,6 +2,8 @@
 
 import json
 import re
+import sqlite3
+from contextlib import closing
 from datetime import datetime, timedelta
 from threading import Event
 
@@ -169,6 +171,27 @@ def _confirmation_text(dialog) -> str:
     return "\n".join(label.text() for label in dialog.findChildren(QLabel) if label.isVisible())
 
 
+def _catalog_rows(root, sql, parameters=()):
+    with closing(sqlite3.connect((root / "library.sqlite3").as_uri() + "?mode=ro", uri=True)) as db:
+        return db.execute(sql, parameters).fetchall()
+
+
+def _published_files(root, meeting_id):
+    detail = MemoryService(root).get_meeting(meeting_id)
+    wavs = {root / asset.relative_path for asset in detail.audio_assets}
+    assert wavs
+    transcripts = set()
+    for directory in {wav.parent for wav in wavs}:
+        receipt = json.loads((directory / "catalog.json").read_text(encoding="utf-8"))
+        assert receipt["meeting"]["id"] == meeting_id
+        transcripts.update(
+            directory / name for name in ("raw_transcript.txt", "transcript.txt")
+            if name in receipt["hashes"]
+        )
+    assert transcripts
+    return {path: path.read_bytes() for path in wavs | transcripts}
+
+
 def test_settings_delete_confirms_selected_meeting_and_all_verified_copies(library_roots, qtbot):
     source, intermediate, target, external = library_roots
     for old, new in ((source, intermediate), (intermediate, target)):
@@ -176,8 +199,23 @@ def test_settings_delete_confirms_selected_meeting_and_all_verified_copies(libra
         assert result.status == "completed", result
     roots = (source, intermediate, target)
     original_env = (source / ".env").read_bytes()
+    selected_publications = {root: _published_files(root, MEETING_ID) for root in roots}
+    other_publications = {root: _published_files(root, OTHER_MEETING_ID) for root in roots}
+    origin_wavs = {
+        root: (root / "sessions" / "selected" / "audio.wav").read_bytes()
+        for root in roots
+    }
+    registered_origins = {
+        root: _catalog_rows(
+            root,
+            "SELECT origin_path,origin_fingerprint FROM ingest_sources WHERE meeting_id=?",
+            (MEETING_ID,),
+        )
+        for root in roots
+    }
+    assert all(registered_origins.values())
     for root in roots:
-        assert MemoryService(root).show(MEETING_ID) is not None
+        assert _catalog_rows(root, "SELECT 1 FROM segments_fts WHERE meeting_id=?", (MEETING_ID,))
 
     desktop = _open_desktop_settings(qtbot, DELETE)
 
@@ -204,17 +242,32 @@ def test_settings_delete_confirms_selected_meeting_and_all_verified_copies(libra
     qtbot.waitUntil(lambda: not confirmation_open() and not desktop.jobs.busy)
     for root in roots:
         assert MemoryService(root).show(MEETING_ID) is not None
-        assert (root / "sessions" / "selected" / "audio.wav").is_file()
+        assert all(path.read_bytes() == content for path, content in selected_publications[root].items())
 
     ask_to_delete()
     _activate(qtbot, CONFIRM)
     qtbot.waitUntil(lambda: not confirmation_open() and not desktop.jobs.busy)
     for root in roots:
         assert root.is_dir()
-        assert MemoryService(root).show(MEETING_ID) is None
-        assert not (root / "sessions" / "selected" / "audio.wav").exists()
-        assert MemoryService(root).show(OTHER_MEETING_ID) is not None
-        assert (root / "sessions" / "unrelated" / "audio.wav").is_file()
+        memory = MemoryService(root)
+        assert memory.show(MEETING_ID) is None
+        assert not _catalog_rows(
+            root, "SELECT 1 FROM segments_fts WHERE meeting_id=?", (MEETING_ID,)
+        )
+        assert all(not path.exists() for path in selected_publications[root])
+        for pair in registered_origins[root]:
+            assert _catalog_rows(
+                root,
+                "SELECT 1 FROM deleted_origins WHERE origin_path=? AND origin_fingerprint=?",
+                pair,
+            )
+        native_origin = root / "sessions" / "selected"
+        assert (native_origin / "audio.wav").read_bytes() == origin_wavs[root]
+        rejected = memory.ingest_session(native_origin)
+        assert (rejected.status, rejected.error_category) == ("rejected", "conflict")
+        assert memory.show(MEETING_ID) is None
+        assert memory.show(OTHER_MEETING_ID) is not None
+        assert all(path.read_bytes() == content for path, content in other_publications[root].items())
     assert (source / ".env").read_bytes() == original_env
     assert external.read_bytes() == b"unrelated external data"
 
