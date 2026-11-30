@@ -1240,6 +1240,17 @@ Los rulings nuevos se escriben en español por el ruling 6.
     **Cost if wrong:** adaptar la migración y la recuperación de la raíz
     activa, y repetir las pruebas de arranque.
 
+87. **2026-11-30 — Continuidad de la fuente dotenv al mover la biblioteca.**
+    **Ruling:** por decisión explícita del usuario del 2026-11-30, mover
+    la biblioteca desde Ajustes conserva la fuente `.env` que Here
+    usaba antes del traslado. Un `HERE_ENV_FILE` explícito mantiene
+    su precedencia. El arranque conserva la precedencia y la búsqueda
+    de respaldo de dotenv vigentes. La nueva raíz de la biblioteca
+    queda fuera de esa resolución y el traslado excluye la copia de
+    credenciales.
+    **Cost if wrong:** recuperar la continuidad de la configuración
+    del proveedor y repetir las pruebas de migración y reinicio.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
