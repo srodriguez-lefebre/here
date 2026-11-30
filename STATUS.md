@@ -33,9 +33,12 @@ de los dos focos iniciales de M5 B.
   Los cuatro casos que agotaron plazos pasaron al repetir los mismos
   nodos, sobre el mismo commit, en `t1-full-deadline-replay` (4/4).
   La corrida completa conserva su resultado original.
-  T2 tuvo 22 fallos RED iniciales y cinco fallos RED suplementarios.
-  El foco sobre `760bf71` pasó 66/66, nivel 2, en `t2-fixed-focus`.
-  T3 preparó el RED estático `886e395`. Ruling 80 eligió `gpt-6-luna` para
+  T2 tuvo 22 fallos RED iniciales y cinco fallos RED suplementarios. Su
+  foco final `t2-final-focus` pasó 68/68 sobre `a06ce01`, nivel 2, con
+  revisión independiente aprobada. Suite completa en curso sobre ese SHA.
+  El RED simulado de T3 registró 17 fallos, 13 errores esperados y una
+  omisión opt-in sobre la base T2. T3 tiene escritores separados y
+  `service.py` asignado tras el traspaso de T2. Ruling 80 eligió `gpt-6-luna` para
   inteligencia en modo proveedor, con Responses Structured Outputs, y se
   registró en `c53d30f`. El arnés R19 `run-provider-smoke.py` espera la
   implementación. Tiene revisión estática y siete casos sintéticos del
@@ -125,8 +128,8 @@ suites sensibles. Migraciones, `pyproject.toml` y versiones van en serie.
 | M4 A, contrato | `codex/m4-grounded-accepted-handoff`, `m4-grounded-accepted-handoff/here` | Orquestador, docs `m3_b_native_handoff_docs_sol`; base `7239ba6` y preparación `f10c3ec` |
 | M4 A, grupo | `codex/m4-grounded`, `m4-grounded-group/here` | Chat `01a1af04-e779-7363-be61-c840651b0b18`, GPT-6.2 Sol, T1 `429c88b` sobre `5792a08`, responsable de T1–T3 |
 | M4 A, RED T1 | `codex/m4-grounded-models-red`, `m4-grounded-models-red/here`; `codex/m4-grounded-retrieval-red`, `m4-grounded-retrieval-red/here` | Chat M4 A, escritores separados. `dc94be6` y `86d8c89` |
-| M4 A, candidatos T1 | `codex/m4-t1-intelligence-green`, `m4-t1-intelligence-green/here`; `codex/m4-t1-memory-green`, `m4-t1-memory-green/here` | Chat M4 A, escritores separados. `2c3f2a7` y `8246910`, integración y corrida pendientes |
-| M4 A, T2 candidato | `codex/m4-t2-integration`, `m4-t2-integration/here` | Chat M4 A, foco 66/66 en `760bf71`; suite completa pendiente |
+| M4 A, candidatos T1 originales | `codex/m4-t1-intelligence-green`, `m4-t1-intelligence-green/here`; `codex/m4-t1-memory-green`, `m4-t1-memory-green/here` | Chat M4 A, `2c3f2a7` y `8246910` ya trasladados al grupo |
+| M4 A, T2 candidato | `codex/m4-t2-integration`, `m4-t2-integration/here` | Chat M4 A, foco 68/68 y review en `a06ce01`; suite completa en curso |
 | M4, ledger de contrato y modelo | `codex/m4-delivery-ledger`, `m4-delivery-ledger/here` | `c53d30f`, orquestador |
 | M4 A, fixtures | `codex/m4-grounded-fixture`, `m4-grounded-fixture/here`; `codex/m4-grounded-verifier-fixtures`, `m4-grounded-verifier-fixtures/here` | `dc5e0e3` y `38bdd2e`. El chat transfirió `tests/grounded_fixtures.py` para T1. Transferir el blob final de verificador una sola vez para T3 |
 | M4 B, preparación documental | `codex/m4-product-contract-prep`, `m4-product-contract-prep/here` | `m4_answer_fixtures_sol`, `ad71d08` revisado. Handoff T1/T2 provisional, espera A exacto |
