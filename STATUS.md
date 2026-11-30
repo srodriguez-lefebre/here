@@ -28,8 +28,10 @@ de los dos focos iniciales de M5 B.
   verificación es estática. Responsable `m4_answer_fixtures_sol`.
 - **M4 A, nivel 2.** T1 `429c88b` pasó 311 focos, sin fallos ni skips,
   incluidos los casos de 1.201 términos recuperados con parámetros planos.
-  Full Windows en curso sobre ese mismo commit, con tres fallos iniciales
-  en captura/recovery por comparar contra la base. T2 tiene 22 fallos RED
+  Full Windows `t1-full` sobre ese mismo commit dio 1.737 pases, 121 skips,
+  tres fallos y un error en 2.083,56 s. Los 37 casos nuevos de T1 pasaron.
+  Los cuatro casos pendientes agotaron plazos de captura/recovery. Se
+  repiten sólo esos nodos como diagnóstico. T2 tiene 22 fallos RED
   medidos y su escritor GREEN trabaja aparte en `m4-t2-local-green/here`.
   T3 preparó el RED estático `886e395`. Ruling 80 eligió `gpt-6-luna` para
   inteligencia en modo proveedor, con Responses Structured Outputs, y se
