@@ -10,7 +10,8 @@ Se reanudó desde `15ab91c`, con `main` en `5792a08` y M3 cerrado en
 0.4.0. El chat M4 A tiene la ventana Windows para `t2-full-resumed-02`
 sobre `a06ce01`. La corrida anterior sigue registrada como interrumpida.
 T2 conserva su foco 68/68 de nivel 2 y la suite nueva sigue en curso.
-El mismo chat integra T3 en su worktree separado mientras corre T2.
+El mismo chat integra y revisa T3 en su worktree separado mientras corre T2.
+El checkpoint de evidencia de T1, T2 y RED T3 quedó en `1508aa8`.
 
 `m5_wav_playback_exact_review_sol` revisó `116a85b` en su propio worktree.
 La revisión estática no encontró bloqueantes en el diff y señaló la
@@ -19,8 +20,9 @@ importadas. También identificó un caso preexistente en el que una revisión
 nativa puede reutilizar un activo sin bytes por hash aunque aporte el WAV.
 El chat M5 B prepara fixtures sintéticos en un worktree separado. El
 nivel 2 de este candidato sigue pendiente. Claims espera a M4 B.
-La preparación de M4 B sigue sujeta al contrato revisado de M4 A y
-a la apertura de su PR.
+El chat nuevo de M4 B prepara el ajuste documental de T3 sobre `ad71d08`.
+La implementación de M4 B espera el PR revisado de M4 A y el merge
+del ajuste documental.
 
 ## Pausa solicitada — 2026-11-30, 11:52 Montevideo
 
@@ -173,9 +175,10 @@ suites sensibles. Migraciones, `pyproject.toml` y versiones van en serie.
 | M4 A, T2 roles | `codex/m4-t2-local-red`, `m4-t2-local-red/here`; `codex/m4-t2-local-green`, `m4-t2-local-green/here` | Chat M4 A, `aebcef4` y `07390c2` |
 | M4 A, T3 integración y SDK | `codex/m4-t3-integration`, `m4-t3-integration/here`; `codex/m4-t3-sdk-green`, `m4-t3-sdk-green/here` | Chat M4 A, `5ed87f4`; falta integración de servicio y verificador |
 | M4 A, T3 otros roles | `codex/m4-t3-provider-red`, `m4-t3-provider-red/here`; `codex/m4-t3-verifier-green`, `m4-t3-verifier-green/here` | Chat M4 A, `b6f68b5` y `3c550d0` |
-| M4, ledger de contrato y modelo | `codex/m4-delivery-ledger`, `m4-delivery-ledger/here` | `c53d30f`, orquestador |
+| M4, ledger de contrato, modelo y evidencia | `codex/m4-delivery-ledger`, `m4-delivery-ledger/here` | Orquestador, docs `m4_grounded_checkpoint_docs_sol`, `1508aa8` |
 | M4 A, fixtures | `codex/m4-grounded-fixture`, `m4-grounded-fixture/here`; `codex/m4-grounded-verifier-fixtures`, `m4-grounded-verifier-fixtures/here` | `dc5e0e3` y `38bdd2e`. El chat transfirió `tests/grounded_fixtures.py` para T1. Transferir el blob final de verificador una sola vez para T3 |
 | M4 B, preparación documental | `codex/m4-product-contract-prep`, `m4-product-contract-prep/here` | `m4_answer_fixtures_sol`, `ad71d08` revisado. Handoff T1/T2 provisional, espera A exacto |
+| M4 B, contrato T3 y futuro grupo | `codex/m4-product-contract-t3-prep`, `86e3/here` | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc`, GPT-6.2 Sol. Base documental `ad71d08`. Por ahora solo preparación del plan |
 | M5 B, core y adaptadores | `codex/m5-portability-adapter-integration`, `m5-portability-adapter-integration/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, GPT-6.2 Sol, checkpoint `5f6324f` |
 | M5 B, mapa de traslado | `codex/m5-b-post-m3-prep`, `m5-b-post-m3-prep/here` | Mismo chat, `c643b1e`, cruces R50 y claims |
 | M5 B, traslado sobre 0.4.0 | `codex/m5-b-post-m3-integration`, `m5-b-post-m3-integration/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, `ff6805d` sobre `7239ba6`, R50 integrado hasta `baf2000` |
