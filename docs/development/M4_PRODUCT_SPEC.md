@@ -174,9 +174,11 @@ raw source text beyond the intended result, and secrets out of CLI JSON.
   uncited source purges the entire answer and its derivatives.
 - Deletion during an in-flight request discards the result; the UI shows no text from
   that meeting afterwards.
-- Cache key changes when any cited revision's `content_hash` changes; a retry marks
-  prior answers `historical`; the UI shows the badge and regenerates only on explicit
-  action.
+- The cache key changes when the `content_hash` of any evidence dependency changes,
+  including a source supplied as context without a citation. A retry of a dependency
+  marks affected answers `historical`. A retry of a meeting selected only in scope
+  leaves the cache key and historical status unchanged. The UI shows the badge and
+  regenerates only on explicit action.
 - A synthetic canary key and canary prompt phrase are absent from the database, logs
   and artifacts after a provider-mode run with mock transport.
 - Qt tests: scope control never defaults to whole library; provider notice shown once
