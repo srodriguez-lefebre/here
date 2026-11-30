@@ -4,6 +4,37 @@ Actualizado el 2026-11-30. Leé `CLAUDE.md`, este archivo,
 `docs/MASTER_PLAN.md` y el SPEC y PLAN del grupo activo. Los rulings y
 la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 
+## M4 cerrado en 0.5.0 · siguiente, contrato documental de M5
+
+El [PR #34](https://github.com/srodriguez-lefebre/here/pull/34) se mergeó
+a las 15:00:40 Montevideo en `ad110ccf8424bce9fceca25b518ab3388c738999`.
+La suite local de nivel 1 pasó 1.886 casos y omitió 122 sobre `e15b144`.
+Windows CI `46476864478` pasó 1.902 casos y omitió 106 en `d852d96`, head
+revisado. Paquete Windows `46476864901`, también nivel 2 y sobre el mismo
+head, publicó el artefacto `15405767152`. Copilot se omitió por ruling 64.
+El smoke R19 de nivel 3 corresponde al proveedor real con texto sintético
+en `688a49c`. La instalación en máquina limpia y el upgrade siguen en M5 C.
+La prueba de dos horas sigue **omitida por ruling 5**.
+
+El registro del cierre y los rulings R88/R89 se guardaron en `132c41e`.
+Los contratos M5 A y B, el cierre de M4 y el nuevo STATUS se integraron en
+`codex/m5-settings-contract`, worktree `m5-settings-contract/here`, head
+`69ed682`, aprobado por `m4_product_contract_review_sol` y
+`m5_portability_claim_contract_review_sol`. El [PR #35](https://github.com/srodriguez-lefebre/here/pull/35)
+está abierto. CI `46480926424` y paquete `46480926409` corren en ese head.
+Copilot se omite por R64. Tras esos gates y el merge, despachar M5 A T1
+a su chat con el fixture `62a3742`, y el adaptador de claims de M5 B al
+chat de portabilidad con `750e7bb`, contrato `9f842f4` y fixture `e2f1058`.
+Conservar el solapamiento en archivos independientes. Los cruces en CLI,
+repositorio y servicio de memoria, contrato Qt y biblioteca Qt se integran
+con un solo escritor por archivo. El orden de gates no cambia.
+
+El chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc` (GPT-6.2 Sol) prepara
+el protocolo de máquina limpia y el plan M5 C en `codex/m5-release-prep`,
+worktree `m5-release-prep/here`, sobre `ad110cc`. Solo documentación.
+El 0.2.0 original se verificó contra sus SHA256SUMS. El upgrade requiere
+el candidato 1.0.0 exacto y la máquina limpia de nivel 3.
+
 ## Reanudación — 2026-11-30
 
 Se reanudó desde `15ab91c`, con `main` en `5792a08` y M3 cerrado en
@@ -32,7 +63,7 @@ y otro ausente. El [PR #32](https://github.com/srodriguez-lefebre/here/pull/32)
 se mergeó en `a626190` a las 13:34:55 Montevideo, desde el head revisado
 `c4ce3b2`. Su fuente, pruebas e insumos de build coinciden con `81846b4`.
 CI Windows `46461413383` y paquete `46461413282` quedaron verdes, nivel 2.
-Copilot se omitió por ruling 64. M4 B y la versión 0.5.0 siguen pendientes.
+Copilot se omitió por ruling 64. M4 B seguía pendiente en ese checkpoint.
 
 `m5_wav_playback_exact_review_sol` revisó `116a85b` en su propio worktree.
 La revisión estática no encontró bloqueantes en el diff y señaló la
@@ -47,7 +78,7 @@ en `codex/m5-b-post-m3-integration`. La ventana volvió a M4 A.
 El foco adicional `m5-b-valid-portability-cross-group-750e7bb` pasó dos
 casos sobre la misma fuente, búsqueda tras importación y citas de dos
 revisiones legacy. `m5-b-valid-portability-adapters-750e7bb` pasó ocho
-casos de CLI, Qt y Markdown, también nivel 2. Claims espera a M4 B.
+casos de CLI, Qt y Markdown, también nivel 2. Claims esperaba a M4 B.
 El ajuste documental de M4 B [PR #33](https://github.com/srodriguez-lefebre/here/pull/33)
 se mergeó en `298cc4b` a las 13:39:40 Montevideo, desde `cdeac7e`
 revisado. CI Windows `46462020369` y paquete `46462020238` verdes, nivel 2
@@ -80,10 +111,9 @@ aprobó ese head. La suite integrada de Windows registró 1.886 pases y
 y conservó los 117 diagnósticos de base sin nuevos. Se verificó localmente
 la instalación editable 0.5.0. El smoke R19 del candidato `688a49c` pasó
 con texto sintético y `gpt-6-luna`, nivel 3 para ese recorrido.
-El [PR #34](https://github.com/srodriguez-lefebre/here/pull/34) está abierto
-en `d852d96` con revisión independiente. El paquete Windows `46476864901`
-pasó en ese head (nivel 2), con el artefacto `15405767152`. CI `46476864478`
-sigue en curso. Copilot se omite por ruling 64.
+El [PR #34](https://github.com/srodriguez-lefebre/here/pull/34) se abrió
+en `d852d96` con revisión independiente. El cierre posterior se registra
+al inicio de este archivo.
 Los recibos están en `m4-product-20261130` bajo la carpeta de evidencia.
 M5 A prepara solo el ajuste del PLAN. Por ruling 86, el usuario eligió
 mantener `%LOCALAPPDATA%\here\settings.json` fijo al mover la biblioteca.
@@ -229,9 +259,9 @@ explícitamente al reanudar.
 | M3 A | `M3_SEARCH` | [Merge #28](https://github.com/srodriguez-lefebre/here/pull/28), contrato #29 |
 | M3 B | `M3_LIBRARY` | [Merge #30](https://github.com/srodriguez-lefebre/here/pull/30), 0.4.0 |
 | M4 A | `M4_GROUNDED` | [Merge #32](https://github.com/srodriguez-lefebre/here/pull/32) `a626190`, CI y paquete exactos verdes |
-| M4 B | `M4_PRODUCT` | [PR #34](https://github.com/srodriguez-lefebre/here/pull/34) abierto en `d852d96`, candidato 0.5.0, gates remotos en curso |
-| M5 A | `M5_SETTINGS` | Preparación documental; implementación espera cierre de M4 |
-| M5 B | `M5_PORTABILITY` | Adelanto permitido de nivel 2, claims esperan M4 B |
+| M4 B | `M4_PRODUCT` | [Merge #34](https://github.com/srodriguez-lefebre/here/pull/34), `ad110cc`, 0.5.0 |
+| M5 A | `M5_SETTINGS` | Contrato post-M4, implementación espera su merge documental |
+| M5 B | `M5_PORTABILITY` | Core y adaptadores `750e7bb`, claims esperan el merge documental |
 | M5 C | `M5_RELEASE` | Espera entregas previas y, a nivel 3, máquina Windows limpia |
 
 ## Ramas, chats y reanudación
