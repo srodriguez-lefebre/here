@@ -233,9 +233,10 @@ baseline for node names and record opt-in evidence separately.
 - [x] Run named local focused and regression checks at the exact T1 commit.
   Future focus starts with
   `uv run --no-sync pytest -vv tests/test_config_paths.py tests/test_config_preferences.py tests/test_application_migration.py tests/test_logging_redaction.py tests/test_diagnostics_export.py tests/test_ui_first_run.py tests/test_ui_settings.py`.
-  Log original RED causes, GREEN counts, scoped lint/type deltas and the
-  independent review of T1. Return the shared files and exact owner/root
-  interface to T2. Record separate unresolved fixtures or M4 B contracts.
+  Log original RED causes, GREEN counts and the independent review of T1.
+  Return the shared files and exact owner/root interface to T2. Record
+  separate unresolved fixtures or M4 B contracts.
+- [ ] Record the scoped T1 lint and type-check deltas.
 
 ## Task 2 — Tray, GUI instance, capture lock, startup and safe exit
 
