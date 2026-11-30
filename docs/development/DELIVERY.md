@@ -1166,6 +1166,16 @@ Los rulings nuevos se escriben en español por el ruling 6.
     Corregir esta elección requeriría repetir el foco de transporte
     simulado y el smoke opt-in sobre un modelo compatible.
 
+81. **2026-11-30 — Campos opcionales de extracción en M4 A.** **Ruling:** en
+    modo proveedor, se conserva el dueño o plazo opcional solo si su texto
+    literal está ligado a la misma cláusula de acción. Si el literal solo
+    aparece en otro contexto citado, el campo queda nulo. Si el literal no
+    está en las fuentes citadas, se mantiene el rechazo. En modo local,
+    una fecha en una cláusula relativa que describe el objeto de la
+    acción deja el plazo nulo. **Cost if wrong:** ajustar las reglas de
+    asociación y sus pruebas para recuperar los campos omitidos con
+    respaldo literal.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -2903,3 +2913,31 @@ Independent review approved the integrated T3 candidate
 is still in progress. The integrated full suite, exact-head Windows CI,
 real provider smoke and guarded merge remain pending. The two-hour run
 remains omitted under ruling 5.
+
+## 2026-11-30 — M4 A group review findings and M5 B mixed playback RED
+
+Partial level 2. On `46d740be60ac964ac4c342c4ec54a531ca422de0`,
+the T3 focus passed 104 tests and skipped the R19 smoke. The full run
+was superseded at 10% during the group review, with exit −1 and no
+JUnit. Reviewer `m4_grounded_group_review_sol` requested changes for
+one P1 and two P2 findings.
+
+For P1 the service must use a fresh R50 view before the first provider
+call, before any repair call and before publication. It releases the
+view during transport. This clarifies the existing privacy boundary.
+Four causal tests failed on `32714be7ebb7e02a2d555f44212acac6f2bf0a34`.
+The correction at `ae5151ec20d6fccb293948986fbc6de19ff31394` passed all
+38 focused tests and received independent static approval. The P2 RED
+at `550d219d1ae0c49673b8602643e012045880960d` yielded four expected
+failures and three passing controls for the extraction defaults in
+ruling 81.
+
+The integrated full suite and review, real provider smoke, exact-head
+Windows CI and guarded merge remain pending. The two-hour run remains
+omitted under ruling 5.
+
+M5 B mixed-playback RED at `37e1fa7ba8f090aa3b8ed1126184a71dc79e60af`
+recorded one causal failure and one passing control. After text-only
+import the new native revision's citation returned `missing`.
+Claim-level and product verification remain open.
+[Acceptance runs and receipts](ACCEPTANCE.md#seguimiento-de-revisión-de-m4-a-y-red-de-m5-b--2026-11-30)
