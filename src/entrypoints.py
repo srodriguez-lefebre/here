@@ -1,5 +1,9 @@
 """Console/frozen entry seam: dispatch trusted helpers before product bootstrap."""
 
+import sys
+from collections.abc import Callable
+from contextlib import ExitStack
+
 from here.audio_helper import dispatch_internal_helper
 
 
@@ -14,6 +18,32 @@ def _configure_product_logging() -> None:
         # Let the selected application entry point report its startup error.
         return
     configure_logging(paths.data_dir, paths.preferences.log_level)
+
+
+def _run_console_job(callback: Callable[[], None]) -> None:
+    from here.application.composition import RootAdmission
+    from here.config.paths import _operation_paths, configuration_paths, get_data_dir
+    from here.logging_setup import configure_logging
+    from here.output.ownership import LeaseBusy
+
+    root = get_data_dir()
+    with ExitStack() as job:
+        try:
+            job.enter_context(RootAdmission().work(root))
+        except LeaseBusy:
+            sys.stderr.write("The library is busy. Retry after the current operation completes.\n")
+            raise SystemExit(1) from None
+
+        # A relocation may have committed before we enrolled on the old root.
+        # Recheck without looking for dotenv under that root.
+        if get_data_dir() != root:
+            sys.stderr.write("The library location changed. Retry the command.\n")
+            raise SystemExit(1)
+        paths = configuration_paths()
+        token = _operation_paths.set(paths)
+        job.callback(_operation_paths.reset, token)
+        configure_logging(paths.data_dir, paths.preferences.log_level)
+        callback()
 
 
 def gui_main() -> int:
@@ -44,8 +74,7 @@ def cli_main() -> None:
     from here.cli import app
 
     with ApplicationMutex():
-        _configure_product_logging()
-        app()
+        _run_console_job(app)
 
 
 def record_main() -> None:
@@ -54,5 +83,4 @@ def record_main() -> None:
         raise SystemExit(result)
     from here.cli import record_app
 
-    _configure_product_logging()
-    record_app()
+    _run_console_job(record_app)
