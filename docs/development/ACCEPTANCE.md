@@ -1920,3 +1920,47 @@ entre comillas seguida de `--minimized`, la conservación de entradas
 ajenas y el rechazo de alta en desarrollo sin escrituras. El criterio 9
 sigue pendiente de integrar el helper con Ajustes y el arranque de la
 aplicación, y de verificar el paquete Windows.
+
+
+### T2 · Bandeja, instancia, captura e inicio de sesión
+
+**Nivel 2, focos locales sintéticos de ramas aisladas.** Los tiempos de
+la tabla provienen de JUnit. Cada ID identifica un directorio bajo
+`C:/Users/savar/.codex/evidence/here/m5-settings-20261130-01/` con
+`receipt.json`, `pytest.xml` y `pytest.log`. El recibo fija el worktree,
+los nodos, la versión de Python, el árbol y el código de salida. Las
+corridas usaron CPython 3.13.15 en Windows, Qt offscreen, raíces
+temporales y dotenv ausente para el proceso base o sintético por caso.
+El SHA-256 del lanzador de estos focos fue
+`988f0ee297f13e1fa3cd9ff3a0044d7f67fa44db551a7301bb35af6c41f045c8`.
+
+| Corrida | Commit exacto / árbol | Resultado y alcance |
+| --- | --- | --- |
+| `t2-single-instance-red-194bec8` | `194bec83eba9b3e29b3127d0e96c24ef93ad9e36` / `8c1159821d3dba3559972bf6f5bbd68d20001e2f` | 2 fallos causales y 3 controles pasan, 40,196 s. Dos lanzamientos simultáneos componían sendos escritorios y la instancia secundaria iniciaba el bootstrap pese a que la primaria seguía viva. |
+| `t2-single-instance-green-f70768d` | `f70768d4949d728ffddaa21977ddf3574b25e942` / `854547c08e5db08e2aaa8c96ffeba8d71da1b2af` | 13 pases provisionales, 48,382 s. Instancia, entrypoint, logging y diagnóstico de arranque. |
+| `t2-single-slow-red-542c89e` | `542c89e8dff3369b0d318373f1b17bd5c35e3998` / `039b8a1482d52f50f07c07968ecd644abc9371c9` | 1 fallo causal, 19,421 s. Con la composición primaria detenida en una barrera de prueba, el bucle Qt de la GUI aún no corría. El lanzamiento secundario agotó el plazo IPC de 8 s y salió con código 1. |
+| `t2-tray-red-6f0b4ac` | `6f0b4ace1ed429d56c632c5958664111a018e606` / `1ac6bcb22bd138a2116fe0273a94f0d798ebeed6` | 6 fallos causales y 4 controles pasan, 5,759 s. Faltaban icono, preferencia y residencia al cerrar en reposo o terminar trabajo oculto. El caso residente de `--minimized` seguía mostrando la ventana. |
+| `t2-tray-error-red-5a50b6f` | `5a50b6f586b890a30cd7e01bd1834b41a65013b2` / `55cf106141e95bf61c84052a958b8cc79b84ea69` | 1 fallo causal, 4,970 s. Nueva grabación invocada desde la bandeja dejaba oculto el error de admisión de raíz. |
+| `t2-capture-red-14d259c` | `14d259cfecffbeffdfc3a04b5341ea33f9885dae` / `94025ca0b6e287ef53e360aafeb8ea11f8e62e11` | 6 fallos causales, 5,357 s. GUI, CLI y `record` alcanzaban la apertura simulada de dispositivos con otro proceso titular. El flujo no señalaba la exclusión esperada ni generaba la reserva canónica para verificar su vigencia durante la limpieza nativa. |
+| `t2-capture-green-1b07038` | `1b070388e71d5685674b17d63135226db372e5c1` / `e2cf08ee4bfc62085f1abdf52156803a0341d378` | 50 pases provisionales, 22,715 s. Bloqueo de captura, controlador y admisión de raíz de aplicación y runtime. |
+| `t2-startup-callsite-red-beffa9a` | `beffa9af2a3b22a423f4dc4f9f8823f0efbb67b7` / `705032a838f921f7597039ebf29261b4196f4b06` | 2 fallos de fixture, 4,173 s. El editor Qt ya había sido destruido cuando el test buscó el control. |
+| `t2-startup-callsite-red-aed3859` | `aed3859cef15e953906f8be443f2eed2d137007f` / `65041672c2e5aee09abe4ee411efabed505193df` | 2 fallos causales tras corregir el fixture, 5,444 s. Ajustes carecía del control de inicio opcional tanto en modo congelado simulado como en desarrollo. |
+
+La revisión estática de instancia aprobó
+`83a4f169ecc764819fca651cd8178f3887b1d032`. El listener acepta y
+confirma la intención desde un QThread independiente y encola la
+restauración en el hilo GUI. La revisión estática de bandeja aprobó
+`6e2e81ab9e9d3cb619b439ac1c67493bac118794` para mostrar el rechazo
+de admisión tras un corte. Los hallazgos sobre captura e inicio de sesión
+aún esperan su reproducción focal. En captura, un fallo al iniciar el
+hilo dueño o consumidor puede dejar un helper vivo o sin señal, y la
+contención en CLI requiere un diagnóstico controlado. En Ajustes, la
+visibilidad del control usaba el booleano guardado en vez del estado
+efectivo y la compensación de un fallo de JSON podía reescribir el
+comando anterior.
+
+Las corridas de la tabla registraron cero errores de colección y cero
+omisiones. Los pases provisionales corresponden a los candidatos aislados
+indicados. Quedan pendientes el foco y la suite del head integrado,
+su revisión independiente y los gates de CI y paquete Windows. El
+canario integral con exportación portable corresponde a la integración A+B.
