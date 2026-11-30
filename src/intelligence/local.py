@@ -48,6 +48,10 @@ _DUE = re.compile(
     r"mañana|tomorrow)\b(?=[.!?]?\s*$)",
     re.IGNORECASE,
 )
+_SCHEDULE_MODIFIER = re.compile(
+    r"\b(?:scheduled|planned|programad[oa]s?|previst[oa]s?)\s*$",
+    re.IGNORECASE,
+)
 
 
 def _cite(block: EvidenceBlock, start: int, end: int) -> Citation:
@@ -87,7 +91,9 @@ def _owner_text(text: str) -> str | None:
 
 def _due_text(text: str) -> str | None:
     match = _DUE.search(text)
-    return match.group() if match else None
+    if match is None or _SCHEDULE_MODIFIER.search(text, 0, match.start()):
+        return None
+    return match.group()
 
 
 def detect_candidates(
