@@ -139,6 +139,26 @@ def test_first_run_imports_legacy_accent_once_and_restart_uses_json(
     assert PreferencesService().load().accent == legacy_accent
 
 
+def test_first_run_acceptance_preserves_preferences_saved_while_dialog_open(
+    isolated_desktop, qtbot
+):
+    _, _, legacy = isolated_desktop
+    legacy.setValue("visual/accent", "#31a09b")
+    legacy.sync()
+    prefs = get_preferences_path()
+
+    desktop = _show_desktop()
+    dialog = _first_run_dialog(qtbot)
+    assert not prefs.exists()
+    current = PreferencesService().update(accent="#fe9940", log_level="DEBUG")
+    saved = prefs.read_bytes()
+
+    _accept(qtbot, dialog)
+    assert prefs.read_bytes() == saved
+    assert desktop.preferences.accent.name() == current.accent
+    qtbot.waitUntil(lambda: not desktop.jobs.busy)
+
+
 def _visible_diagnostic() -> str:
     fragments = []
     for widget in QApplication.allWidgets():
