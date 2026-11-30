@@ -40,6 +40,7 @@ from here.intelligence.models import (
 )
 from here.intelligence.store import ProductCancellation, ProductIntelligence, ProductPresentation
 from here.live_processing import LiveTranscriptionController
+from here.logging_setup import redact
 from here.memory.database import LibraryError, open_library
 from here.memory.models import (
     Citation,
@@ -737,11 +738,15 @@ def _format_signal_result(result: SignalTestResult) -> str:
     )
 
 
-def _run_audio_diagnostic(action: Callable[[], str]) -> None:
+_MISSING_TRANSCRIPTION_CREDENTIAL = "Configure OPENAI_API_KEY to transcribe audio."
+
+
+def _run_audio_diagnostic(action: Callable[[], str], *, failure_message: str) -> None:
     try:
         typer.echo(action())
-    except RuntimeError as exc:
-        logger.error(str(exc))
+    except (OSError, RuntimeError) as exc:
+        logger.bind(stage="capture", error_type=redact(exc)).error("Audio diagnostic failed")
+        typer.echo(failure_message, err=True)
         raise typer.Exit(code=1) from exc
 
 
@@ -852,13 +857,18 @@ def _run_recording(
             finish_recording()
         except Exception:
             logger.bind(stage="capture").exception("Failed to clean up the active recording")
-        logger.bind(stage="capture").exception("Recording failed")
-        error = controller.snapshot.last_error
-        message = (
-            CAPTURE_BUSY_MESSAGE
-            if error is not None and error.error_type == CaptureBusy.__name__
-            else "Recording failed."
-        )
+        error_type = getattr(controller.snapshot.last_error, "error_type", None)
+        log_error_type = redact(exc)
+        if error_type == CaptureBusy.__name__:
+            message = CAPTURE_BUSY_MESSAGE
+        elif error_type == ProviderConfigurationError.__name__ or isinstance(
+            exc, ProviderConfigurationError
+        ):
+            log_error_type = ProviderConfigurationError.__name__
+            message = _MISSING_TRANSCRIPTION_CREDENTIAL
+        else:
+            message = "Recording failed."
+        logger.bind(stage="capture", error_type=log_error_type).error("Recording failed")
         typer.echo(message, err=True)
         raise typer.Exit(code=1) from exc
 
@@ -966,7 +976,10 @@ def devices() -> None:
     def _show_devices() -> str:
         return "\n".join(_format_device_info(device) for device in get_windows_audio_devices())
 
-    _run_audio_diagnostic(_show_devices)
+    _run_audio_diagnostic(
+        _show_devices,
+        failure_message="Audio device lookup failed. Check Windows sound settings.",
+    )
 
 
 @app.command("trans")
@@ -978,8 +991,13 @@ def trans(
     try:
         _transcribe_audio_path(audio_file, _resolve_target_dir(output_dir))
     except Exception as exc:
-        logger.bind(stage="transcription").exception("Transcription failed")
-        typer.echo("Transcription failed.", err=True)
+        logger.bind(stage="transcription", error_type=redact(exc)).error("Transcription failed")
+        message = (
+            _MISSING_TRANSCRIPTION_CREDENTIAL
+            if isinstance(exc, ProviderConfigurationError)
+            else "Transcription failed."
+        )
+        typer.echo(message, err=True)
         raise typer.Exit(code=1) from exc
 
 
@@ -995,7 +1013,8 @@ def test_mic(
     _run_audio_diagnostic(
         lambda: _format_signal_result(
             test_windows_audio_signal("microphone", duration_seconds=duration)
-        )
+        ),
+        failure_message="Microphone test failed. Check the Windows default input device.",
     )
 
 
@@ -1011,7 +1030,8 @@ def test_os(
     _run_audio_diagnostic(
         lambda: _format_signal_result(
             test_windows_audio_signal("system audio", duration_seconds=duration)
-        )
+        ),
+        failure_message="System audio test failed. Check the Windows default playback device.",
     )
 
 
