@@ -68,17 +68,32 @@ def gui_main() -> int:
     from here.application.composition import RootAdmissionError
     from here.config.preferences import SettingsUnreadable
     from here.ui import gui
+    from here.ui.single_instance import SingleInstance, SingleInstanceError
 
-    with ApplicationMutex():
+    with ApplicationMutex(), ExitStack() as startup:
+        # Hold the application through the entire election and desktop lifetime.
+        _application = gui.application_instance(sys.argv)
+        instance = SingleInstance()
+        startup.callback(instance.close)
+        try:
+            if not instance.try_claim():
+                return 0
+        except SingleInstanceError as error:
+            sys.stderr.write(f"{error}\n")
+            return 1
+        except (OSError, ValueError):
+            sys.stderr.write("No se pudo verificar la instancia local de Here.\n")
+            return 1
+
         try:
             root = _configure_product_logging()
         except (RootAdmissionError, SettingsUnreadable) as error:
             return gui.show_startup_error(error)
         token = gui._logged_startup_root.set(root)
-        try:
-            return gui.main()
-        finally:
-            gui._logged_startup_root.reset(token)
+        startup.callback(gui._logged_startup_root.reset, token)
+        instance_token = gui._startup_instance.set(instance)
+        startup.callback(gui._startup_instance.reset, instance_token)
+        return gui.main()
 
 
 def cli_main() -> None:
