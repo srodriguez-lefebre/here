@@ -14,10 +14,11 @@ DEADLINE_SECONDS = 20
 
 _CHILD = r"""
 import sys
+import time
 import types
 from pathlib import Path
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QThread, QTimer
 from PySide6.QtWidgets import QApplication
 
 source, sandbox, root, name, mode = sys.argv[1:]
@@ -46,11 +47,18 @@ class Desktop:
         event("shown")
 
     def restore_main_window(self):
+        assert QThread.currentThread() == QApplication.instance().thread()
         event("restored")
 
 
 def compose():
     event("composed")
+    if mode == "slow-compose":
+        deadline = time.monotonic() + 20
+        while not (sandbox / "release-compose").exists():
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Desktop composition barrier")
+            time.sleep(0.01)
     timer = QTimer(QApplication.instance())
     timer.timeout.connect(
         lambda: QApplication.instance().quit() if (sandbox / "stop").exists() else None
@@ -90,8 +98,6 @@ if mode == "query":
 
 if mode == "gui":
     # Synchronize outside Qt. Both processes have imported the same production entrypoint.
-    import time
-
     event("ready")
     deadline = time.monotonic() + 20
     while not (sandbox / "go").exists():
@@ -230,6 +236,25 @@ def test_gui_claim_recovers_after_primary_dies(launches: Launches):
     )
     launches.stop()
     assert replacement.wait(timeout=DEADLINE_SECONDS) == 0
+
+
+def test_secondary_exits_with_restore_queued_during_primary_composition(launches: Launches):
+    launches.release()
+    primary = launches.start("primary", "slow-compose")
+    launches.wait_for(lambda: launches.event("primary", "composed"), "gated primary composition")
+    secondary = launches.start("secondary")
+    assert secondary.wait(timeout=DEADLINE_SECONDS) == 0
+    assert primary.poll() is None
+    assert not launches.event("primary", "shown")
+    assert not launches.event("primary", "restored")
+    assert not launches.event("secondary", "bootstrapped")
+    assert not launches.event("secondary", "composed")
+
+    (launches.sandbox / "release-compose").touch()
+    launches.wait_for(lambda: launches.event("primary", "restored"), "queued restore on Qt thread")
+    assert launches.event("primary", "shown")
+    launches.stop()
+    assert primary.wait(timeout=DEADLINE_SECONDS) == 0
 
 
 @pytest.mark.parametrize(("mode", "expected"), [("helper", 27), ("smoke", 28), ("query", 0)])
