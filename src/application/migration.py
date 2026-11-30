@@ -13,11 +13,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
 from typing import Literal
+from uuid import uuid4
 
 from here.config.paths import _implicit_env_file, configuration_paths
 from here.config.preferences import PreferencesService
 from here.memory.artifacts import file_hash, managed_path, read_artifacts
 from here.memory.database import Busy, LibraryConnection, LibraryError, _check
+from here.memory.models import IngestSource
 from here.memory.repository import MemoryRepository
 from here.memory.service import MemoryService, _deletion_registry, _is_uuid, catalog_read_view
 from here.output.ownership import FileLease, LeaseBusy
@@ -28,7 +30,7 @@ from here.output.paths import (
     validate_session_directory,
 )
 
-Admission = Callable[[Path], AbstractContextManager[None]]
+Admission = Callable[[Path, Path], AbstractContextManager[None]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,8 +99,8 @@ def _record_file(
 
 
 def _source_inventory(
-    memory: MemoryService, repo: MemoryRepository, sessions_roots: tuple[Path, ...]
-) -> dict[str, str]:
+    memory: MemoryService, repo: MemoryRepository, sessions_roots: tuple[Path, ...], target: Path
+) -> tuple[dict[str, str], dict[str, IngestSource]]:
     source = repo.library.data_dir
     records, stages = _deletion_registry(source, preflight_under_lock=True)
     if (
@@ -144,12 +146,17 @@ def _source_inventory(
     for path in repo.library.managed_backup_paths():
         _record_file(source, files, path)
 
-    _add_managed_sessions(source, repo, files)
-    return files
+    for sessions in sessions_roots:
+        _check_pending_sessions(sessions)
+
+    aliases = _add_managed_sessions(source, repo, files, target)
+    tombstones = {origin for record in records for origin in record.origins}
+    if any((item.origin_path, item.origin_fingerprint) in tombstones for item in aliases.values()):
+        raise _Blocked("A destination origin is suppressed by the deletion registry.")
+    return files, aliases
 
 
-def _add_managed_sessions(source: Path, repo: MemoryRepository, files: dict[str, str]) -> None:
-    sessions = source / "sessions"
+def _check_pending_sessions(sessions: Path) -> None:
     validate_session_directory(sessions)
     if not sessions.exists():
         return
@@ -164,35 +171,83 @@ def _add_managed_sessions(source: Path, repo: MemoryRepository, files: dict[str,
             if marker.exists():
                 raise _Blocked("A native session still needs publication recovery.")
 
-    registrations: dict[str, set[tuple[str, str]]] = {}
-    for origin, identity, fingerprint in repo.library.execute(
-        "SELECT origin_path,meeting_id,origin_fingerprint FROM ingest_sources ORDER BY origin_path"
-    ):
-        relative = Path(origin)
-        if not relative.is_absolute() or not relative.is_relative_to(sessions):
-            continue
-        relative = relative.relative_to(sessions)
-        if not relative.parts or relative.parts[0].startswith("."):
-            continue
-        registrations.setdefault(origin, set()).add((identity, fingerprint))
 
-    for origin, identities in registrations.items():
-        relative = Path(origin).relative_to(source).as_posix()
+def _add_managed_sessions(
+    source: Path, repo: MemoryRepository, files: dict[str, str], target: Path
+) -> dict[str, IngestSource]:
+    sessions = source / "sessions"
+    aliases: dict[str, IngestSource] = {}
+    origins = repo.library.execute(
+        "SELECT DISTINCT origin_path FROM ingest_sources ORDER BY origin_path"
+    )
+    for (origin,) in origins:
+        directory = Path(origin)
+        if not directory.is_absolute() or not directory.is_relative_to(sessions):
+            continue
+        relative_session = directory.relative_to(sessions)
+        if not relative_session.parts or relative_session.parts[0].startswith("."):
+            continue
+        relative = directory.relative_to(source).as_posix()
         directory = managed_path(source, relative, directory=True)
         if not directory.exists():
-            # Catalog provenance can outlive a removed native origin.
-            continue
+            continue  # Catalog provenance can outlive a removed native origin.
         marker = session_artifact_path(directory, "memory_pending.json")
         if marker.exists():
             raise _Blocked("A native session still needs publication recovery.")
         artifacts = read_artifacts(directory)
+        registered = repo.get_ingest_source(origin, artifacts.fingerprint)
         if (
             artifacts.origin_path != origin
-            or (artifacts.metadata.meeting_id, artifacts.fingerprint) not in identities
+            or registered is None
+            or not _is_uuid(registered.meeting_id)
+            or repo.get_meeting(registered.meeting_id) is None
+            or (
+                artifacts.metadata.meeting_id is not None
+                and artifacts.metadata.meeting_id != registered.meeting_id
+            )
+            or not _is_uuid(registered.revision_id)
         ):
             raise _Blocked("A managed native session could not be verified against its catalog.")
+        assert registered.revision_id is not None
+        revision = repo.get_revision(registered.revision_id)
+        if revision is None or revision.meeting_id != registered.meeting_id:
+            raise _Blocked("A managed native session has no verified publication revision.")
+        destination = managed_path(target, relative, directory=True)
+        aliases[relative] = IngestSource(
+            registered.id,
+            os.path.normcase(str(destination)),
+            registered.origin_fingerprint,
+            registered.meeting_id,
+            registered.revision_id,
+        )
         for name, digest in artifacts.files:
             _record_file(source, files, directory / name, digest)
+    return aliases
+
+
+def _install_aliases(repo: MemoryRepository, aliases: dict[str, IngestSource]) -> None:
+    with repo.transaction():
+        for alias in aliases.values():
+            owners = repo.library.execute(
+                "SELECT DISTINCT meeting_id FROM ingest_sources WHERE origin_path=?",
+                (alias.origin_path,),
+            )
+            if any(owner[0] != alias.meeting_id for owner in owners):
+                raise _Blocked("A destination native origin already belongs to another meeting.")
+            existing = repo.get_ingest_source(alias.origin_path, alias.origin_fingerprint)
+            if existing is not None:
+                if existing.revision_id != alias.revision_id:
+                    raise _Blocked("A destination native origin has conflicting revision lineage.")
+                continue
+            repo.insert_ingest_source(
+                IngestSource(
+                    str(uuid4()),
+                    alias.origin_path,
+                    alias.origin_fingerprint,
+                    alias.meeting_id,
+                    alias.revision_id,
+                )
+            )
 
 
 def _sync_file(path: Path) -> None:
@@ -211,19 +266,56 @@ def _sync_directory(path: Path) -> None:
 
 
 def _verify_files(root: Path, files: dict[str, str]) -> None:
-    if any(file_hash(managed_path(root, relative)) != digest for relative, digest in files.items()):
-        raise _Blocked("Copied library files could not be verified.")
+    for relative, digest in files.items():
+        if file_hash(managed_path(root, relative)) != digest:
+            raise _Blocked("Copied library files could not be verified.")
 
 
-def _backup(source: LibraryConnection, destination: Path, check_cancel: Callable[[], None]) -> None:
+def _dotenv_identity(root: Path) -> tuple[int, int] | None:
+    try:
+        info = session_artifact_path(root, ".env").lstat()
+        return info.st_dev, info.st_ino
+    except FileNotFoundError:
+        return None
+
+
+def _verify_published(
+    target: Path, files: dict[str, str], original_dotenv: tuple[int, int] | None
+) -> None:
+    entries: dict[Path, set[str]] = {target: set()}
+    for relative in files:
+        path = target / relative
+        while path != target:
+            entries.setdefault(path.parent, set()).add(path.name)
+            path = path.parent
+    if original_dotenv is not None:
+        entries[target].add(".env")
+    for directory, expected in entries.items():
+        validate_session_directory(directory)
+        if {entry.name for entry in directory.iterdir()} != expected:
+            raise _Blocked("The destination contains unexpected entries.")
+    if _dotenv_identity(target) != original_dotenv:
+        raise _Blocked("The destination dotenv changed during relocation.")
+    _verify_files(target, files)
+
+
+def _backup(
+    source: LibraryConnection,
+    destination: Path,
+    check_cancel: Callable[[], None],
+    aliases: dict[str, IngestSource],
+) -> None:
     def backup_progress(status: int, _remaining: int, _total: int) -> None:
         check_cancel()
         if status in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
             raise _Blocked("The catalog could not be snapshotted while it was busy.")
 
-    with closing(sqlite3.connect(destination)) as target:
+    with closing(sqlite3.connect(destination, isolation_level=None)) as target:
         source.connection.backup(target, pages=128, progress=backup_progress)
         target.execute("PRAGMA journal_mode=DELETE")
+        target.execute("PRAGMA foreign_keys=ON")
+        target.row_factory = sqlite3.Row
+        _install_aliases(MemoryRepository(LibraryConnection(target, destination.parent)), aliases)
         _check(target)
     _sync_file(destination)
 
@@ -309,7 +401,9 @@ class MigrateDataRoot:
             if admission is None:
                 raise _Blocked("Local library work could not be drained.")
 
-            with admission(source), ExitStack() as owners:
+            with admission(source, target), ExitStack() as owners:
+                _check_target(source, _directory(target), installed)
+                original_dotenv = _dotenv_identity(target)
                 previous_env = _implicit_env_file(source, configuration.preferences).absolute()
                 source_identity = _directory_identity(source)
                 database = managed_path(source, "library.sqlite3")
@@ -333,13 +427,13 @@ class MigrateDataRoot:
                     for identity in suppression.suppressed_meeting_ids
                 ):
                     raise _Blocked("Suppressed catalog rows still need local cleanup.")
-                files = _source_inventory(self._memory, repo, sessions_roots)
+                files, aliases = _source_inventory(self._memory, repo, sessions_roots, target)
                 notify(MigrationProgress("snapshot", total_files=len(files)))
 
                 with TemporaryDirectory(prefix=".here-move-", dir=target.parent) as work:
                     stage = Path(work)
                     staged_database = stage / database.name
-                    _backup(library, staged_database, check_cancel)
+                    _backup(library, staged_database, check_cancel, aliases)
                     for index, (relative, digest) in enumerate(files.items(), start=1):
                         copy = managed_path(stage, relative)
                         copy.parent.mkdir(parents=True, exist_ok=True)
@@ -356,13 +450,14 @@ class MigrateDataRoot:
                     with ExitStack() as rollback:
                         _publish(target, stage, result_files, rollback)
                         notify(MigrationProgress("activate", len(files), len(files)))
-                        _verify_files(target, result_files)
                         if (
                             _directory_identity(source) != source_identity
-                            or _source_inventory(self._memory, repo, sessions_roots) != files
+                            or _source_inventory(self._memory, repo, sessions_roots, target)
+                            != (files, aliases)
                             or os.environ.get("HERE_DATA_DIR")
                         ):
                             raise _Blocked("The active library changed during the move.")
+                        _verify_published(target, result_files, original_dotenv)
                         check_cancel()
                         PreferencesService().activate_library(
                             target, previous_env, expected=configuration.preferences
