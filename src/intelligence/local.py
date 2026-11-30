@@ -27,7 +27,9 @@ _PATTERNS: dict[ExtractionKind, re.Pattern[str]] = {
         r"^(?:acordamos|decidimos|se aprobó|we agreed|we decided|it was approved)\s+\w",
         re.IGNORECASE,
     ),
-    "task": re.compile(r"\b(?:hay que|tiene que|debe|must|will do)\s+\w", re.IGNORECASE),
+    "task": re.compile(
+        r"\b(?:hay que|tiene que|debe|must|will do)\s+(?P<action>\w)", re.IGNORECASE
+    ),
     "blocker": re.compile(
         r"\b(?:está(?:n)? bloquead[oa]s?\b|(?:is|are) blocked\b|"
         r"blocker\s*:\s*\w|waiting on\s+\w)",
@@ -52,6 +54,8 @@ _SCHEDULE_MODIFIER = re.compile(
     r"\b(?:scheduled|planned|programad[oa]s?|previst[oa]s?)\s*$",
     re.IGNORECASE,
 )
+
+_RELATIVE_CLAUSE = re.compile(r"\w+\s+\S.*?\s+(?:que|that|which|who)\s+\w", re.IGNORECASE)
 
 
 def _cite(block: EvidenceBlock, start: int, end: int) -> Citation:
@@ -92,6 +96,10 @@ def _owner_text(text: str) -> str | None:
 def _due_text(text: str) -> str | None:
     match = _DUE.search(text)
     if match is None or _SCHEDULE_MODIFIER.search(text, 0, match.start()):
+        return None
+    task = _PATTERNS["task"].search(text, 0, match.start())
+    # Start at the action to exclude the que in hay que and tiene que.
+    if task and _RELATIVE_CLAUSE.match(text, task.start("action"), match.start()):
         return None
     return match.group()
 
