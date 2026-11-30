@@ -138,13 +138,19 @@ confirmó cuatro fallos (`t1-r91-selection-review-red-6ec837d`). El foco
 de producto que `0721ed0`.
 
 La admisión Qt `c0cf633` pasó 51/51, nivel 2 parcial
-(`t1-qt-admission-green-c0cf633`), con revisión pendiente por la lease
-de raíz durante reproducción. A conserva la ventana Windows para
-`fd29e9f` y los hallazgos de cierre y reproducción. El primer foco
-`t1-qt-library-actions-candidate-fd29e9f` dio dos pases y tres fallos.
-A tiene escritura exclusiva en `library.py`, `playback.py` y
-`playback_widget.py`. B los consulta en solo lectura. Los recibos están
-en `m5-settings-20261130-01`.
+(`t1-qt-admission-green-c0cf633`). Tras los hallazgos de cierre y
+reproducción, las acciones de Ajustes `838d576` pasaron 6/6
+(`t1-qt-library-actions-review-green-838d576`) y la admisión de
+reproducción `f57c5bb` pasó el foco de revisión 74/74
+(`t1-qt-playback-admission-green-f57c5bb`), ambos de nivel 2.
+El candidato integrado `bf7ddf7` pasó 26/26 en
+`t1-qt-settings-candidate-bf7ddf7`, nivel 2, con revalidación de R91,
+preferencias concurrentes y cierre diferido de Qt. A conserva Windows.
+`m4_product_contract_review_sol` y `m4_a_architecture_docs_sol` hacen
+la precomprobación transversal sobre ese commit exacto. Uso de disco
+es el último tramo de T1. A tiene escritura exclusiva en `library.py`,
+`playback.py` y `playback_widget.py`. B consulta esos archivos en solo
+lectura. Los recibos están en `m5-settings-20261130-01`.
 
 El RED de inicio opt-in T2 `b3b21c0` registró dos fallos causales por
 ausencia de `here.windows_startup`, cero errores y 0,65 s con registro
@@ -182,14 +188,21 @@ estática. En el head remoto `2ffcc6c`, B registró el foco R92 de
 `7088af6`: 2/2 en 8,986 s, nivel 2, sin fallos ni omisiones
 (`m5-b-windows-foci-20261130/m5-b-portable-answer-recovery-r92-7088af6`).
 El ruling `d1f4cda` está publicado y recibió GO estático. Se integra en
-la documentación de B después de A. B prepara el control con caída real.
+la documentación de B después de A. El control de caída real del proceso
+importador en `fa12620` pasó 1/1 en 10,163 s, nivel 2
+(`m5-b-windows-foci-20261130/m5-b-portable-answers-crash-fa12620`).
+B lo documentó en el head remoto `e8d4ed5`. Quedan pendientes los
+adaptadores y la integración con el cambio de raíz.
 La auditoría estática delimitó el contrato compartido de traslado y
 portabilidad. A coordina admisión exterior y R88 en composición; B conserva
 los módulos de catálogo y ZIP. Los cruces pendientes son activos `missing`
 sin WAV, exportaciones pendientes y revalidación de procedencia de citas
 portables tras mover la raíz. El gate cubre el job de raíz antes del catálogo.
 El canario integral del criterio 5 espera A y B porque la rama de A carece
-del exportador portable. Cada retiro pasa por el dueño del artefacto.
+del exportador portable. El alcance M2 se limita a lo publicado cuyo
+inventario se compruebe. En un origen externo corresponde la supresión.
+La ruta por sí sola no da autoridad para borrar. Cada retiro pasa por
+el dueño del artefacto.
 
 C publicó `4793fb8` en `codex/m5-release-prep` con revisión estática GO
 para el protocolo R91. Las pruebas de release esperan A y B y el
@@ -420,8 +433,8 @@ explícitamente al reanudar.
 | M3 B | `M3_LIBRARY` | [Merge #30](https://github.com/srodriguez-lefebre/here/pull/30), 0.4.0 |
 | M4 A | `M4_GROUNDED` | [Merge #32](https://github.com/srodriguez-lefebre/here/pull/32) `a626190`, CI y paquete exactos verdes |
 | M4 B | `M4_PRODUCT` | [Merge #34](https://github.com/srodriguez-lefebre/here/pull/34), `ad110cc`, 0.5.0 |
-| M5 A | `M5_SETTINGS` | `b11d281` en remoto. R88 y R91 con focos de nivel 2. Focos locales de selección y admisión Qt. Revisión de cierre/reproducción y relevo a T2 pendientes |
-| M5 B | `M5_PORTABILITY` | `2ffcc6c` en remoto, foco R92 nivel 2. Caída real, CLI y Qt pendientes |
+| M5 A | `M5_SETTINGS` | `bf7ddf7` integrado localmente, foco nivel 2. Uso de disco y revisión transversal antes del relevo a T2 |
+| M5 B | `M5_PORTABILITY` | `e8d4ed5` en remoto, caída real R92 nivel 2. Adaptadores y cambio de raíz pendientes |
 | M5 C | `M5_RELEASE` | `4793fb8` publicado, revisión estática GO. Espera A y B |
 
 ## Ramas, chats y reanudación
