@@ -1586,3 +1586,33 @@ Windows limpia queda pendiente para M5 C.
 El nivel 3 se limita al smoke real R19 de Responses con evidencia literal
 verificada y texto sintético en `688a49cb5816faa76315d60693c972bca5e02d87`.
 La prueba de dos horas permanece **omitida por ruling 5**.
+
+## Checkpoint de M5 A T1 · Arranque y preferencias · 2026-11-30
+
+**Nivel 2, foco local sintético.** En Windows con Python 3.13.15,
+Qt offscreen y raíces temporales, se ejecutaron `test_config_paths.py`
+y `test_config_preferences.py`. La fuente exacta fue
+`64748b49e538cc7b9f3c6eb73078a75d9d6992fb`, árbol
+`76b48dd9ec87939462da831b7e2fee4ce6c5418e`. El foco cubrió la selección
+de raíz desde preferencias fijas (R86), el arranque sin clave, la
+precedencia de configuración y la continuidad de dotenv desde la
+biblioteca anterior y desde el fallback de desarrollo (R87). Cada
+prueba que necesitó dotenv creó su propio archivo sintético.
+
+| Corrida | Resultado |
+| --- | --- |
+| `t1-bootstrap-causal-red-4a10a76` | Siete fallos de preparación al crear directorios y cuatro controles aprobados. |
+| `t1-bootstrap-causal-red-c487341` | Con la preparación corregida, siete fallos causales y cuatro controles aprobados. Los fallos cubren selección de raíz guardada, bloqueo ante preferencias inválidas, conservación de la fuente dotenv, precedencia del modelo y actualización de preferencias al iniciar una operación. |
+| `t1-bootstrap-green-64748b4` | 32 pases y un fallo del arnés al detectar una instancia duplicada por el aislamiento de QSettings. |
+| `t1-bootstrap-green-isolated-64748b4` | Con QSettings aislado en el lanzador y el mismo árbol de código, 33 pases, cero fallos, errores u omisiones, salida 0, 5,22 s de pytest y 7,41 s de reloj. |
+
+Cada corrida conserva `receipt.json`, `pytest.xml` y `pytest.log` bajo
+`C:/Users/savar/.codex/evidence/here/m5-settings-20261130-01/`.
+
+**Revisión de fuente pendiente de resolución.** La revisión de
+`64748b4` pidió aislar el anclaje de preferencias en
+`src/distribution.py::_isolated_environment` (P1, a cargo de Root)
+y emitir un diagnóstico claro sobre el manifiesto aun cuando haya
+una raíz habilitada por override (P2). La integración queda pendiente
+de esos cambios. La suite completa, CI, paquete y certificación en
+hardware quedan fuera de este foco.
