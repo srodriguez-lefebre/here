@@ -222,13 +222,15 @@ def test_ask_requires_explicit_scope_and_starts_in_local_mode(ui_intelligence, q
     qtbot.mouseClick(scope, Qt.MouseButton.LeftButton)
     _ask(qtbot, view)
     qtbot.waitUntil(lambda: _ORIGINAL in _text(view))
-    (request, worker_thread), = adapter.asked
+    ((request, worker_thread),) = adapter.asked
     assert request.whole_library and request.meeting_ids == ()
     assert request.mode == "local" and worker_thread != qt_thread
 
 
 @pytest.mark.parametrize("measured", [True, False], ids=["measured-zero", "absent"])
-def test_synthesis_citation_keeps_passive_identity_and_real_timing(ui_intelligence, qtbot, measured):
+def test_synthesis_citation_keeps_passive_identity_and_real_timing(
+    ui_intelligence, qtbot, measured
+):
     create, adapter, _, opened = ui_intelligence
     if not measured:
         adapter.target = replace(adapter.target, start_ms=None, end_ms=None, timing_source="absent")
@@ -237,7 +239,9 @@ def test_synthesis_citation_keeps_passive_identity_and_real_timing(ui_intelligen
     qtbot.waitUntil(lambda: _ORIGINAL in _text(view))
     qtbot.waitUntil(lambda: "Planificación de Ágata" in _text(view))
     qtbot.waitUntil(
-        lambda: bool(re.search(r"0+:00\b" if measured else r"Sin marca de tiempo", _text(view), re.I))
+        lambda: bool(
+            re.search(r"0+:00\b" if measured else r"Sin marca de tiempo", _text(view), re.I)
+        )
     )
     assert "síntesis" in _text(view).casefold()
     assert "fragmento" in _text(view).casefold()
@@ -252,7 +256,7 @@ def test_extract_defaults_to_three_kinds_on_the_selected_meeting(ui_intelligence
     qt_thread = get_ident()
     qtbot.mouseClick(_button(view, r"^\s*extraer\b"), Qt.MouseButton.LeftButton)
     qtbot.waitUntil(lambda: "Confirmar montaje." in _text(view))
-    (request, worker_thread), = adapter.extracted
+    ((request, worker_thread),) = adapter.extracted
     assert request.meeting_id == MEETING_ID
     assert set(request.kinds) == {"task", "decision", "blocker"}
     assert request.mode == "local" and worker_thread != qt_thread
@@ -400,5 +404,6 @@ def test_historical_result_requires_explicit_regeneration(ui_intelligence, qtbot
     qtbot.mouseClick(_button(view, r"regenerar"), Qt.MouseButton.LeftButton)
     qtbot.waitUntil(lambda: "Documento regenerado." in _text(view))
     assert [request.question for request, _ in adapter.asked] == [
-        "¿Qué acordamos?", "¿Qué acordamos?"
+        "¿Qué acordamos?",
+        "¿Qué acordamos?",
     ]

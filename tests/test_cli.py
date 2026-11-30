@@ -989,27 +989,35 @@ def intelligence_cli(tmp_path, monkeypatch):
         wire = json.loads(json.loads(request.content)["input"])
         sent.append(wire)
         if wire["extraction_kinds"]:
-            block = next(block for block in wire["evidence"] if block["text"] == _INTELLIGENCE_SECOND)
+            block = next(
+                block for block in wire["evidence"] if block["text"] == _INTELLIGENCE_SECOND
+            )
             payload = {
                 "claims": [],
-                "extractions": [{
-                    "kind": "task",
-                    "text": _INTELLIGENCE_SECOND,
-                    "evidence_ids": [block["id"]],
-                    "owner_text": None,
-                    "due_text": None,
-                }],
+                "extractions": [
+                    {
+                        "kind": "task",
+                        "text": _INTELLIGENCE_SECOND,
+                        "evidence_ids": [block["id"]],
+                        "owner_text": None,
+                        "due_text": None,
+                    }
+                ],
             }
         else:
-            block = next(block for block in wire["evidence"] if block["text"] == _INTELLIGENCE_FIRST)
+            block = next(
+                block for block in wire["evidence"] if block["text"] == _INTELLIGENCE_FIRST
+            )
             payload = {
-                "claims": [{
-                    "kind": "synthesis",
-                    "text": "Síntesis sobre el montaje.",
-                    "evidence_ids": [block["id"]],
-                    "quotes": [_INTELLIGENCE_QUOTE],
-                    "uncertainty": False,
-                }],
+                "claims": [
+                    {
+                        "kind": "synthesis",
+                        "text": "Síntesis sobre el montaje.",
+                        "evidence_ids": [block["id"]],
+                        "quotes": [_INTELLIGENCE_QUOTE],
+                        "uncertainty": False,
+                    }
+                ],
                 "extractions": [],
             }
         response = response_body(payload)
@@ -1050,9 +1058,7 @@ def intelligence_cli(tmp_path, monkeypatch):
 
 def _intelligence_arguments(command, meeting_id, *, question="montaje"):
     return (
-        ["ask", question, "--meeting", meeting_id]
-        if command == "ask"
-        else ["extract", meeting_id]
+        ["ask", question, "--meeting", meeting_id] if command == "ask" else ["extract", meeting_id]
     )
 
 
@@ -1134,8 +1140,16 @@ def test_intelligence_cli_shares_json_allowlist_and_preserves_evidence_values(
     monkeypatch.setenv("OPENAI_API_KEY", "synthetic-test-key")
     answer = _intelligence_result(_intelligence_arguments("ask", meeting_id))
     extracted = _intelligence_result(_intelligence_arguments("extract", meeting_id))
-    expected_keys = {"mode", "model", "status", "message", "cached", "coverage", "claims",
-                     "extractions"}
+    expected_keys = {
+        "mode",
+        "model",
+        "status",
+        "message",
+        "cached",
+        "coverage",
+        "claims",
+        "extractions",
+    }
     for result in (answer, extracted):
         assert set(result) == expected_keys
         assert result["mode"] == "provider"
@@ -1146,21 +1160,31 @@ def test_intelligence_cli_shares_json_allowlist_and_preserves_evidence_values(
         assert result["coverage"].keys() == {"segments", "meetings", "truncated", "degraded"}
         assert result["coverage"]["meetings"] == 1
 
-    claim, = answer["claims"]
-    item, = extracted["extractions"]
+    (claim,) = answer["claims"]
+    (item,) = extracted["extractions"]
     assert answer["extractions"] == extracted["claims"] == []
     assert set(claim) == {"kind", "text", "uncertainty", "citations"}
     assert claim["kind"] == "synthesis" and claim["uncertainty"] is False
     assert set(item) == {"kind", "text", "owner_text", "due_text", "citations"}
     assert item["kind"] == "task" and item["owner_text"] is item["due_text"] is None
 
-    measured, = claim["citations"]
-    untimed, = item["citations"]
+    (measured,) = claim["citations"]
+    (untimed,) = item["citations"]
     detail = memory.show(meeting_id)["meeting"]
     for citation in (measured, untimed):
         assert set(citation) == {
-            "meeting_id", "revision_id", "segment_id", "quote", "start_char", "end_char",
-            "title", "started_at", "start_ms", "end_ms", "timing_source", "status",
+            "meeting_id",
+            "revision_id",
+            "segment_id",
+            "quote",
+            "start_char",
+            "end_char",
+            "title",
+            "started_at",
+            "start_ms",
+            "end_ms",
+            "timing_source",
+            "status",
         }
         assert citation["meeting_id"] == detail["id"]
         assert citation["revision_id"] == detail["active_revision_id"]
@@ -1169,10 +1193,14 @@ def test_intelligence_cli_shares_json_allowlist_and_preserves_evidence_values(
         assert citation["status"] == "current"
     assert measured["segment_id"] == sent[0]["evidence"][0]["segment_id"]
     assert (measured["quote"], measured["start_char"], measured["end_char"]) == (
-        "Confirmar el montaje.", 9, 30
+        "Confirmar el montaje.",
+        9,
+        30,
     )
     assert (measured["start_ms"], measured["end_ms"], measured["timing_source"]) == (
-        0, 1000, "provider"
+        0,
+        1000,
+        "provider",
     )
     assert untimed["segment_id"] != measured["segment_id"]
     assert untimed["quote"] is untimed["start_char"] is untimed["end_char"] is None
