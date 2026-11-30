@@ -1,11 +1,10 @@
 # Hito 4 — Inteligencia sobre la memoria
 
-Estado: M3 cerró en 0.4.0 con el merge del PR #30 (`7239ba6`). Ruling 20 autoriza
-M4 y ruling 79 fija la lectura de evidencia. La implementación de M4 A arranca
-tras el merge de este PR de contratos y el despacho del orquestador. El
-diseño detallado está en [`development/PRODUCT_DESIGN.md`](development/PRODUCT_DESIGN.md),
-secciones 3, 6, 8 y 9, que es decisión tomada (ruling 3). Este plan no lo repite: fija
-alcance, orden, criterios verificables y lo que queda fuera.
+M3 cerró en 0.4.0 con el merge del PR #30 (`7239ba6`). Ruling 20 autoriza M4 y
+ruling 79 fija la lectura de evidencia. El candidato de M4 A contiene las tres
+tareas del núcleo. La aceptación del grupo sigue abierta, con nivel 2 parcial.
+El diseño acordado se detalla en las secciones 3, 6, 8 y 9 de
+[`PRODUCT_DESIGN.md`](development/PRODUCT_DESIGN.md) (ruling 3).
 
 ## Propósito
 
@@ -34,7 +33,7 @@ Lo que M4 consume del catálogo de M2 y la navegación de M3 0.4.0:
 - Cliente OpenAI ya construido en `src/transcription/client.py` (`build_client`,
   `require_provider_key`) y un modelo de texto en uso, `CLEANUP_MODEL`.
 
-Lo que falta y M4 construye:
+M4 abarca estas capacidades.
 
 - Un servicio de inteligencia con dos modos explícitos: evidencia local sin red y
   proveedor con salida estructurada.
@@ -88,7 +87,7 @@ Valen las cinco tareas de `PRODUCT_DESIGN.md` §6.
 
 | Grupo | Tareas del diseño | Documentos | Estado |
 |---|---|---|---|
-| A. Núcleo con evidencia | 1 modelos, citas y recuperación con presupuestos · 2 extracción local y abstención · 3 adaptador OpenAI, esquema y verificador | `M4_GROUNDED_SPEC.md`, `M4_GROUNDED_PLAN.md` | plan escrito, sin ejecutar |
+| A. Núcleo con evidencia | 1 modelos, citas y recuperación con presupuestos · 2 extracción local y abstención · 3 adaptador OpenAI, esquema y verificador | `M4_GROUNDED_SPEC.md`, `M4_GROUNDED_PLAN.md` | núcleo en el candidato, aceptación abierta |
 | B. Persistencia, UI y CLI | 4 persistencia, invalidación y borrado concurrente · 5 UI, CLI y navegación a evidencia | `M4_PRODUCT_SPEC.md`, `M4_PRODUCT_PLAN.md` | plan escrito, sin ejecutar |
 
 Orden obligatorio: A antes que B. B persiste y muestra lo que A produce; no se
@@ -96,9 +95,9 @@ construye UI de citas sobre un verificador que todavía no rechaza citas inváli
 
 ## Decisiones acordadas
 
-- Modelo: `INTELLIGENCE_MODEL` se decide al implementar M4 y se registra como ruling
-  con modelo y fecha (ruling 7). `CLEANUP_MODEL` (`gpt-4.1-mini`) es el único modelo
-  de texto en uso hoy y nada obliga a reutilizarlo.
+- El candidato de A usa `gpt-6-luna` como valor por defecto de
+  `INTELLIGENCE_MODEL`. Queda documentarlo con modelo y fecha en el ledger (ruling
+  7) y verificarlo con el proveedor real.
 - Modo por defecto: local. El modo proveedor requiere credencial disponible y elección
   explícita; sin credencial, navegación y modo local siguen funcionando.
 - Presupuestos por defecto: 6 segmentos por reunión y 24 en total por consulta,
@@ -174,6 +173,32 @@ El hito se considera terminado cuando se cumplen conjuntamente:
     `HERE_PROVIDER_SMOKE_KEY` y documentada en `ACCEPTANCE.md` con modelo, fecha y
     uso informado, sin guardar la clave; `README.md`,
     `ARCHITECTURE.md`, este plan y `WHATS_NEW.md` reflejan lo implementado.
+
+### Estado de los criterios del grupo A al 2026-11-30
+
+El checkpoint de nivel 2 parcial en Windows registra 311 pases en el foco de
+T1 (`429c88b`) y 68 en el de T2 (`a06ce01`), con datos sintéticos. T3 tiene
+un RED histórico anterior a su implementación. Las filas de M4 siguen
+abiertas. [Corridas y fuentes exactas](development/ACCEPTANCE.md#checkpoint-local-de-m4-a--2026-11-30)
+
+| Criterio | Cobertura y trabajo pendiente |
+|---|---|
+| 1 | T2 consulta tres reuniones y devuelve citas de dos en modo local. Queda acreditar el criterio con el transporte simulado de T3. |
+| 2 | T1 cubre revalidación. T2 resuelve citas locales y comprueba título, fecha y tiempo medido o ausente. Quedan la resolución de citas del proveedor y la navegación pública en B. |
+| 3 | T2 cubre la abstención local. Queda verificar el recorrido proveedor. |
+| 4 | T1 cubre el corpus de 50 reuniones y 2.000 coincidencias, límites y cobertura de los bloques seleccionados. Quedan su correspondencia con el payload del proveedor y la cobertura visible en B. |
+| 5 | T1 cubre el alcance explícito y el rechazo de la selección vacía. El mensaje al usuario corresponde a B. |
+| 6 | El candidato incluye esquema estricto, verificador y una reparación como máximo. Quedan el GREEN de T3 por caso y la presentación del fallo y la opción local en B. |
+| 7 | El candidato separa instrucciones y datos. Queda verificar la inyección sintética con transporte simulado en T3. |
+| 8 | T2 cubre negación, hipótesis, dueño ausente y fecha literal en la extracción local conservadora. |
+| 9 | El candidato admite valores nulos y exige que el dueño y la fecha suministrados aparezcan literalmente en la evidencia citada. Queda la comprobación sintética de T3. |
+| 12 | T2 cubre la cancelación local. Quedan la verificación sintética de T3 antes de llamar y al recibir una respuesta, y el estado visible en B. |
+
+Para el nivel 1 falta una suite local completa de Windows en verde sobre la
+fuente integrada. Para el nivel 2 del grupo faltan el GREEN de T3 y CI Windows
+sobre el head exacto. El nivel 3 requiere el smoke opt-in con proveedor real y
+texto sintético. El cierre del grupo requiere además la revisión independiente
+integrada y el merge. La persistencia y el acceso desde GUI y CLI corresponden a B.
 
 ## Lo que queda pendiente de decidir
 
