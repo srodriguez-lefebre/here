@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import cast
 
-from here.application import ApplicationController
+from here.application import ApplicationController, InvalidApplicationCommand
 from here.config.paths import ConfigurationPaths
 from here.config.preferences import PreferencesService
 from here.memory.database import LibraryError
@@ -267,15 +267,21 @@ class HereDesktop:
         self.main_window.shutdown_intelligence()
         self.main_window.library.shutdown()
         self.jobs.close()
-        snapshot = self.controller.snapshot
-        if snapshot.state in {
+        stoppable = {
             ApplicationState.PREPARING,
             ApplicationState.RECORDING,
             ApplicationState.PAUSED,
-        }:
-            self.controller.stop_and_process()
+        }
         self._exit_started = True
-        self._jobs_changed()
+        try:
+            if self.controller.snapshot.state in stoppable:
+                self.controller.stop_and_process()
+        except InvalidApplicationCommand:
+            # The capture worker can leave a stoppable state before stop takes its lock.
+            if self.controller.snapshot.state in stoppable:
+                raise
+        finally:
+            self._jobs_changed()
 
     def _check_exit(self):
         if not self._exit_started or self._quit_sent:
