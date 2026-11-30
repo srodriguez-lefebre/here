@@ -413,6 +413,12 @@ selection. `HERE_ENV_FILE` retains precedence as a process selector.
 The library copy excludes dotenv and
 credentials. The source configuration remains available after a successful move.
 
+Under R96, an installed launch uses the user `.env` if a historical
+development preference records only the dotenv path. An explicit
+`HERE_ENV_FILE` can select that path. Startup preserves the settings bytes
+and resolves the source without inspecting the previous library or migrating
+the reference.
+
 `RootAdmission` gates root-bound work, including playback while Qt owns the WAV.
 `MigrateDataRoot` proves quiescence and stages an owned inventory and coherent
 SQLite snapshot. It verifies the destination before atomically replacing the
