@@ -1,126 +1,272 @@
-# M5 settings and runtime specification
+# M5 settings and Windows runtime specification
 
-Status: written 2026-11-05, not in execution (ruling 15). Implementation starts only on
-an explicit user instruction after M4 closes. Governing design: `PRODUCT_DESIGN.md`
-§7 "Ajustes, primera ejecución y privacidad" and "Segundo plano e integración
-Windows", a taken decision (ruling 3). Spanish plan and acceptance criteria:
-`../MILESTONE_5_PLAN.md`, criteria 1–9 and 13.
+Provisional preparation against `main` at
+`298cc4b7ee88fc32573a26a87924dabbe40813cf`. PR #32 delivered M4 A and PR #33
+merged the M4 B documentary contract. M4 B product and the M4 milestone closeout
+are pending at this base. CLAUDE §11 permits this documentation work in parallel.
+Implementation waits for M4 closeout, reconciliation against its merged source,
+and merge of the M5 A documentary adjustment under R14. R20 superseded the
+planning-only pause in R15. See [milestone criteria 1–9 and 13](../MILESTONE_5_PLAN.md)
+and [the product design](PRODUCT_DESIGN.md#7-hito-5--producto-cotidiano).
 
-## Intent
+## Intent and scope
 
-Make the application explainable and controllable without a credential: one versioned
-settings file, a first run that says where data lives and what uses the network,
-redacted logs, an explicit diagnostics export, a data-root migration that cannot lose
-the library, and the Windows integration the daily product needs (optional tray,
-single instance, capture lock, opt-in startup, safe exit). Nothing here adds a
-service, a resident process by default, or any network traffic.
+Make local storage, network use and Windows background behavior visible and
+controllable. The existing M5 design covers versioned non-secret preferences,
+first run, a verified root change, disk usage and integral deletion, local logs
+and opt-in diagnostics, and the Windows tray, instance, capture and startup
+controls. Preserve the existing capture, overlay, recovery, search, playback and
+grounded-intelligence contracts. M5 B owns the portable package and M5 C owns
+release certification and the milestone version. This preparation adds no
+implementation or acceptance evidence.
 
-## Decisions
+## Verified baseline
 
-### Settings file
+| Surface | Behavior at the preparation base |
+| --- | --- |
+| Storage selection | `src/config/paths.py` chooses a nonempty process `HERE_DATA_DIR` with `expanduser()`, otherwise `%LOCALAPPDATA%\here` or the Windows home fallback if the environment value is empty. XDG and the home fallback remain available for non-product test environments. The normal Windows default is independent of CWD. Current explicit relative path overrides retain their path semantics. |
+| Environment selection | One file from explicit `HERE_ENV_FILE` when present, including current empty and missing override behavior. Otherwise use the selected root's `.env` when present or when frozen. A development build may fall back to the repository-root `.env`, independent of CWD. `Settings` accepts process environment over that file. The default `TRANSCRIPTIONS_DIR` is `<data_dir>/sessions`; process or dotenv overrides and explicit CLI destinations may select another location. |
+| Settings and secrets | `src/config/settings.py` reads `OPENAI_API_KEY` as optional `SecretStr` and requires it only at existing explicit provider boundaries. Operation-scoped `settings_operation` shares configuration across nested reads and refreshes for a new operation. The factory intelligence mode is `local`, the provider model is `gpt-6-luna` under R80, and the adapter sets effort `none` for that model. M4 A gates provider egress and result publication with fresh R50 validation. Changing a preference grants no provider consent. |
+| Presentation preferences | `VisualPreferences` uses `QSettings("here", "here")`, key `visual/accent`, default `#6c63ff`. GUI `HERE_SETTINGS_FILE` selects the existing QSettings INI seam used by synthetic and packaged checks. Its presence currently says nothing about a JSON store, first-run completion or the library root. Overlay position remains ephemeral. |
+| Shared catalog | `create_default_controller(memory_service=...)` and the default processor share the accepted memory owner. `ApplicationUiAdapter` obtains that owner or the explicitly injected backend. Search connections use its `data_dir`, and recovery receives the same memory owner together with the actual session root. CLI surfaces also compose memory and recovery from their configured paths. R48 protects injected roots and rejects opportunistic fallback to another catalog. |
+| Desktop lifecycle | `MainWindow.closeEvent` hides active work and sends idle close to `HereDesktop.request_exit()`. Hidden terminal work exits after the overlay indicator. Explicit `Salir` invokes stop-and-process where applicable, drains tracked background jobs and waits for `worker_complete` before quit. The bridge, delete ACK and playback shutdown already own their teardown. |
+| Windows packaging | `gui_main` and `cli_main` dispatch the trusted audio helper and `--smoke-check` before product bootstrap, then hold `ApplicationMutex` from `src/distribution.py` for Inno's lifetime exclusion. `record_main` dispatches the trusted helper and delegates to `record_app` directly. The installer lifetime guard permits concurrent launches. GUI instance IPC has a separate role. The PyInstaller onedir installer and portable bundle include QtMultimedia and validated WAV playback, Qt platform resources, audited inventory and native SQLite v2 acceleration from R75/R76. The canonical Python path remains available, including in the wheel. The frozen smoke and installer assert no install-created `here` Run value or Startup shortcut, and no hardware or provider activity in smoke. |
 
-Non-secret settings live in `<data_dir>/settings.json` with `schema_version`,
-`data_dir` (null means the default from `here.config.paths.get_data_dir()`), `accent`,
+## Preferences and first run
+
+R86 fixes the Windows per-user preference location at
+`%LOCALAPPDATA%\here\settings.json`. It remains there after a data-root change.
+R86 supersedes the earlier placement clause in milestone criterion 2. Read
+the fixed file before composing root-bound services. A nonempty process
+`HERE_DATA_DIR` keeps its existing authority as the explicit runtime override.
+Otherwise use the stored `data_dir`, with null selecting the current platform
+default. The JSON location is independent of the active library and the
+legacy INI selector. Keep implicit application paths independent of CWD.
+
+The versioned file contains `schema_version`, `data_dir`, `accent`,
 `close_to_tray=false`, `launch_at_login=false`, `intelligence_mode="local"`,
-`intelligence_model` (null until M4's ruling names one), `log_level="INFO"` and
-`retention="manual"`. Writes use temporary file + flush + fsync + replace in the same
-directory (`src/output/paths.py` helpers). A corrupt or future-version file yields a
-typed `SettingsUnreadable` error, keeps the previous file untouched and starts with
-defaults for the session; nothing overwrites it silently.
+`intelligence_model`, `log_level="INFO"` and `retention="manual"`. A missing model
+selection uses the R80 default. Store only non-secret preferences in this file.
+Configured non-secret preferences and legacy provider settings must resolve once
+for each explicit operation, including lookup, generation, repair and persistence
+where M4 B uses that operation. Existing explicit model overrides and the R80
+request shape remain supported.
 
-`here.config.settings.Settings` keeps reading `.env` and process environment for the
-credential and the model names; the settings file never stores `OPENAI_API_KEY`, and
-no code path copies a credential into settings, `QSettings`, exports or diagnostics.
-`VisualPreferences` in `src/ui/preferences.py` reads `accent` from the settings
-service; the existing `QSettings` value migrates once on first M5 start and is then
-unused. The settings service lives in `src/config/preferences.py`, imports no Qt.
+R87 preserves the dotenv source in use across an explicit library move and
+restart. Keep the pre-move implicit lookup basis independent of the selected
+library. An explicitly present `HERE_ENV_FILE` keeps priority, including the
+current handling of empty or missing explicit choices. Process environment
+continues to override values from the selected file. Preserve development's
+repository-root fallback and frozen's user-file-only behavior against the
+preserved lookup basis, independent of CWD. Keep the ability to reload source
+values for a new operation. The move copies no dotenv file or credential.
+The lookup retains no dotenv contents. Keep credential values out of
+settings, logs and receipts.
 
-### First run and explanation
+Write an owned temporary sibling, flush and fsync it, and replace on the same
+volume. All writers to the fixed file, including migration and ordinary accent
+or settings saves, must coordinate across roots with a per-user write owner
+or equivalent revalidation. A stale preference snapshot must never restore
+the old `data_dir` or discard unrelated committed preference updates.
+Use the existing path validation/staging conventions for managed writes.
+`src/output/paths.py` supplies guards and staging, while an ordinary text write
+through it supplies no fsync guarantee. `PreferencesService` stays Qt-free.
+Invalid JSON, inaccessible settings and future schema versions surface
+`SettingsUnreadable`, retain the original bytes and use safe session defaults
+for preferences. The startup outcome for an unreadable root selection remains
+an explicit decision below. First run is driven by absence of the fixed file.
+A successful root move does not repeat first run. On first
+successful creation, import the valid legacy QSettings accent once in the Qt
+adapter and persist the non-secret value in JSON. A failed save can be retried
+without consuming the migration. A valid JSON accent takes precedence on restart
+and subsequent changes save it in JSON. Keep the legacy INI isolation seam
+pending the compatibility decision below. It remains distinct from R86.
 
-A first-run page in the Qt window (shown when no settings file exists) states the
-data root, that recording and local recovery need no network, that transcription and
-provider-mode intelligence send audio or text to OpenAI only on explicit actions, and
-how to place a credential in the user `.env`. It shows "credential configured" or
-"not configured", never the value. Dismissing it writes the settings file.
+The first-run page describes the effective library and session paths, local
+recording and recovery, and the existing explicit operations that send audio
+or text to OpenAI. Credential status is available/absent only. Dismissing first
+run persists settings. The library, local intelligence, recovery and
+diagnostics must start without credentials. Provider-bound transcription,
+retry and intelligence retain their current explicit credential checks. No new
+credential editor or automatic provider activity belongs to this group.
 
-### Data root migration
+## Data-root migration, recovery and deletion
 
-Changing `data_dir` is an explicit use case, `MigrateDataRoot`, not a side effect of
-a text box. It refuses while any capture, processing, import, export or deletion runs;
-copies the library and managed meetings to the new root with SHA-256 verification;
-switches the setting only after verification; keeps the old root intact until the
-user confirms deletion through the ordinary integral deletion of M2. Any failure
-leaves the old root current. Installed program directories, network and synced
-folders are allowed only with a visible warning.
+`MigrateDataRoot` is an explicit application operation with progress and
+cancellation. Under the approved ownership protocol, it first blocks new
+conflicting operations and proves quiescence of capture, processing, recovery
+publication, import, export and deletion before the copy. A GUI busy snapshot
+alone cannot establish that across CLI processes. Resolve source/destination
+authority and aliases before accessing content. Preserve the accepted ordering
+for catalog and native owners, Windows redirect and hardlink checks, and the
+existing policy for unknown or externally owned material. Filesystem checks
+without the corresponding ownership proof are insufficient. Positive path
+validation uses `src/output/paths.py` and accepted catalog/native boundaries.
 
-### Disk usage and deletion
+Move the library as one verified generation. Use a coherent SQLite snapshot
+under accepted catalog ownership that accounts for WAL or rollback journaling.
+The managed inventory must preserve identities, revisions, active selections,
+timestamps, participants, audio links, backups, the `.deletions` registry and
+its exact-origin evidence, and recovery staging/markers required by the final
+accepted ownership rules. Preserve relative managed references and known
+external provenance. Pending operations and unrecognized material need the
+explicit migration contract below. Revalidate the staged target and its hashes
+before atomically replacing the fixed R86 file with the verified `data_dir`.
+This write is the durable activation for launches without an explicit root
+override. Exclude the fixed settings file from the copy even when it lies
+inside the source root. The migrated library receives neither a settings
+copy nor credentials. A pre-cutover failure or cancellation keeps the original
+settings bytes and old root operational, with the partial destination
+ineligible for automatic selection. After the commit, a normal cold start
+discovers the verified destination through the same fixed file. Keep the old
+root intact at cutover. Any deletion remains a separate confirmed use of the
+established integral deletion authority.
 
-The settings page shows library size, managed audio size and backup size, and offers
-"delete selected meetings" that calls `MemoryService.delete_meeting` from M2. No new
-deletion path.
+R42 suppression must survive before visibility resumes. Reuse the canonical
+R50 lock-before-BEGIN view, registry parser and alias resolution. Preserve
+R51's SQL-only derived purge inside final cleanup and R52's root/native leases,
+release acknowledgement and pending replay. Settings offers disk usage for
+library, managed audio and backups and calls the same `MemoryService.delete_meeting`
+for selected meetings. Do not add a directory purge or infer authority from a
+path, filename, missing SQL row or copied marker. Retention remains indefinite
+with manual deletion.
 
-### Logs and diagnostics
+## Logs and diagnostic export
 
-The GUI and CLI entrypoints (`src/entrypoints.py`) configure one `loguru` sink at
-`<data_dir>/logs/here.log`, rotation 10 MiB, retention three files, level from
-settings. Log records carry operation ids, stages, error types and aggregate metrics
-only. A `redact()` helper sanitizes exception messages and causes before logging;
-existing `str(exc)` logging in `src/cli.py`, `src/application/` and `src/ui/` is
-audited and routed through it. Diagnostics export is an explicit action that writes a
-ZIP of logs, settings with `data_dir` only, versions and device names, lists its
-contents on screen first, and never includes sessions, `.env`, credentials or
-transcript text.
+Configure the product GUI and CLI log boundary once, including standalone
+`record_main`, after the dispatch paths that each entry uses. The planned
+sink is `<data_dir>/logs/here.log` with INFO default and the M5 limit of
+10 MiB per file and three files. Use operation IDs, stage, error type and
+bounded aggregates. Sanitize exception messages and causes, including captures
+from existing CLI, application and UI logging paths. Transcript, questions,
+prompt data, participant/title strings, headers, file paths from untrusted
+errors and credentials must not reach the logs. Preserve intentional CLI
+output contracts separately from the logging sink. Root changes must not
+produce duplicate sinks or route new operation logs to an old root.
 
-### Tray, single instance, capture lock, startup, exit
+Diagnostic ZIP creation is an explicit action with a preview of the exact
+contents. The existing scope is redacted logs, the data-root field only from
+settings, versions and device names. Exclude sessions, provider data, `.env`
+and credentials. Apply the same diagnostics and log policy to M4 B's eventual
+ask/extract paths. M5 B portable exports have their own accepted manifest and
+keep this diagnostic archive separate.
 
-- Tray is opt-in (`close_to_tray`). When on, closing hides to a tray icon with Open,
-  New recording and Exit; the overlay still marks active work. When off, M1 semantics
-  stay: idle close exits, active close hides, terminal indicator then exit.
-- Single GUI instance through `QLocalServer`/`QLocalSocket` in `src/ui/app.py`: a
-  second launch asks the first to restore its window and exits with code 0.
-- Capture lock at `<data_dir>/.locks/capture.lock` using an OS file lock
-  (`msvcrt.locking` on Windows) in `src/application/capture_lock.py`; GUI and CLI
-  acquire it before opening devices and release it after capture closes. Query and
-  memory commands never take it.
-- Startup opt-in writes one `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
-  value named `here` with the quoted frozen executable path and `--minimized`;
-  turning it off removes the value; a non-frozen build refuses with a message.
-  `scripts/smoke_windows.ps1` already asserts no startup entry exists after install;
-  that assertion stays.
-- Exit with active work runs the existing `Salir` stop-and-save path; tray Exit uses
-  the same path.
+## Windows runtime
+
+- `close_to_tray=false` retains idle exit, hide during active work and hidden
+  terminal exit after the overlay. `true` keeps the app available via Open,
+  New recording and Exit in the tray. Work remains visible through the current
+  overlay. Exit from any surface reuses `HereDesktop.request_exit()` and its
+  worker-complete, background-job, playback and cancellation ordering.
+- A GUI-only `QLocalServer`/`QLocalSocket` instance owner restores the existing
+  window for a second launch, including launch contention, and the second GUI
+  returns success. The current Inno mutex and trusted helper dispatch retain
+  their separate roles. CLI queries continue to coexist. Restore IPC carries
+  only restore intent and cannot start recording or provider work.
+- The documented capture-lock default is `<data_dir>/.locks/capture.lock` with
+  an OS file lease, using the current `src/output/ownership.py` primitives
+  where compatible. The public GUI and CLI recording paths converge at
+  controller `start`, including the standalone `record` entry. Hold the shared
+  lease before opening devices and until capture resources close or the owned
+  helper is reaped. File existence is insufficient to establish a live holder.
+  Existing `.capture_owners/<capture_id>.lock` and catalog owners still protect
+  individual recoverable content and publication. The recording exclusion
+  has no authority over delete, import, migration or recovery. Queries take
+  no capture lease.
+- `launch_at_login` remains off by default and reversible. The planned opt-in
+  is one current-user `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+  value `here` containing the quoted frozen executable path and `--minimized`.
+  Development builds refuse registration. Install and ordinary startup stay
+  opt-in, the existing no-autorun smoke remains, and login never starts
+  recording or contacts the provider. Preserve QtMultimedia, R75/R76 native
+  provenance/fallback and packaged helper/smoke ordering when introducing
+  QtNetwork or tray support.
+
+## Decisions to resolve before dependent implementation
+
+These decisions affect placement, retention, privacy, visible behavior or
+cross-process authority under CLAUDE §3. This draft leaves them open.
+
+1. **Bootstrap and override interactions.** R86 establishes the fixed file
+   and leaves existing override precedence in force. Confirm how an explicit
+   migration request behaves while `HERE_DATA_DIR` pins this process, and how
+   to handle an inaccessible or corrupt root selection without opening a
+   second library. Preserve current relative override semantics unless
+   separately approved. Clarify fixed-anchor behavior when Windows supplies
+   an empty per-user environment value using the existing per-user path
+   resolver as the baseline. Isolate frozen and automated checks from the real
+   profile with a temporary per-user anchor, independently of the test data
+   root or INI override.
+2. **Configuration handoff on root change.** R87 preserves the pre-move
+   dotenv resolution separately from the library root. Confirm how to carry
+   the non-secret lookup basis through restart and rollback within the accepted
+   format, including a formerly explicit `HERE_ENV_FILE` that is absent in a
+   later process. Resolve how process/dotenv and JSON non-secret intelligence
+   preferences interact and how the existing INI override participates in
+   one-time accent migration. Keep credential values out of any copy or
+   provenance, and preserve consent and operation pinning.
+3. **Inventory, access and rollback.** Confirm which registered session material
+   follows the catalog when `TRANSCRIPTIONS_DIR` or an explicit CLI destination
+   is outside the root. Set the policy for unknown entries, pending operation
+   replay or refusal, rollback authority/retention and any later cleanup of the
+   old root. Resolve the earlier settings SPEC's warning-only installed-path
+   sentence against the Product Design's prohibition on the installed directory
+   as a writable data root. Keep UNC/synced warning policy distinct from
+   safety validation and the ability to verify ownership. Preserve suppression
+   on either recoverable generation. A per-meeting delete action grants no
+   entire-root deletion authority.
+4. **Concurrency and startup behavior.** Agree on the cross-process fence,
+   enrollment of CLI/GUI and import/export owners, order relative to existing
+   leases, and handling of already-running or older binaries that cannot
+   honor the fence. Confirm how switching the loaded desktop to the new root
+   invalidates old workers/playback and whether in-process reopening or a
+   controlled restart is authorized. Confirm single-instance namespace and
+   minimized-login behavior with tray disabled, pending first run, or unavailable
+   tray support. Those choices must preserve default exit and visibility.
+
+## Recheck after M4 B merges
+
+Reconcile these contracts on the merged M4 B implementation before opening
+M5 A execution. Re-pin the actual `Settings`/operation snapshot and UI/CLI mode
+selection, shared memory/search/intelligence/recovery composition and roots,
+worker drain, cache-hit and pre-send validation, and no implicit provider call.
+Map the shipped answers/claims/revision-inventory schema and the R51 registration,
+R82 transient abstention, R83 exact ordered evidence and coverage, and R84 nullable
+per-accepted-attempt usage. Verify purge and hidden pending state after restart,
+including uncited context, backups and recognized derivatives. Reconfirm actual
+packaged Qt and native SQLite smoke, initializer, installer lifetime and no
+automatic startup. M5 C owns final installer/update certification.
 
 ## Acceptance
 
-- Settings round-trip through the service with atomic writes; corrupt and
-  future-version files raise `SettingsUnreadable`, leave the file unchanged and start
-  with defaults.
-- A canary credential in `.env` and environment never appears in `settings.json`,
-  `QSettings`, exports, diagnostics ZIP or logs after a full synthetic run.
-- First-run page appears only without a settings file; dismissing it writes the file;
-  the credential status is shown without its value.
-- `MigrateDataRoot` copies and verifies; a fault injected after copying some files
-  leaves the old root current and the new root incomplete but harmless; it refuses
-  while a fake capture is active.
-- Log rotation produces at most three files of at most 10 MiB; a run seeded with
-  canary phrases in transcript, titles, names and questions leaves no canary in logs.
-- Diagnostics ZIP contains exactly the listed items.
-- Tray on/off behaviors, second-instance restore, capture lock contention between a
-  CLI process and the GUI, and startup registry value creation/removal are covered by
-  Qt offscreen and subprocess tests on Windows; the dev build refuses startup opt-in.
-- Full Windows CI suite passes with a synthetic key, temporary roots and no display.
+Use synthetic data, Qt offscreen and separate temporary settings/roots, registry
+and subprocess fixtures. Verify legacy environment precedence, CWD/frozen
+isolation, unreadable-file preservation, one-time accent migration, keyless
+first run and explicit credential status. Verify the fixed R86 file at the
+same path before and after cutover from the default root, with no copy at the
+destination. Restart in a new process and CWD, test the still-explicit env
+override separately, and inject failure before fixed-file replacement. Race
+a second settings writer across cutover and verify that both the activated
+root and unrelated preference edits survive. Test R87 continuity with a
+synthetic dotenv present only at the prior source, an absent destination
+dotenv, and a fresh process after migration. Check process-variable and
+explicit-file precedence and frozen/development boundary behavior separately.
+Exercise rollback at each boundary and redirect/collision/active-owner rejection.
 
-## Boundaries
-
-No credential editor UI (configuration by `.env` remains; a status-only view is
-allowed). No automatic retention. No Windows service. No tray by default. No
-telemetry. No change to capture, overlay, catalog, search or intelligence behavior.
+Select a meeting for deletion through Settings and restart. The controlled
+transcript canary must be absent from the catalog and FTS, M4 B answers and
+caches, managed export temporaries and backups under the accepted ownership
+inventory. Seed separate canaries across capture, search, ask, export and
+deletion to verify the log limits and exact diagnostic ZIP member list without
+leaking canaries. Exercise tray/default close, GUI restore
+race, native device lease contention and safe handoff, and frozen-only per-user
+startup. The Windows CI and package checks must run on the final exact head.
 
 ## Technical references
 
-- [QLocalServer](https://doc.qt.io/qtforpython-6/PySide6/QtNetwork/QLocalServer.html):
-  single-instance IPC.
-- [loguru rotation and retention](https://loguru.readthedocs.io/en/stable/api/logger.html#file):
-  size-based rotation and file count.
-- [Run registry key](https://learn.microsoft.com/windows/win32/setupapi/run-and-runonce-registry-keys):
-  per-user startup without privileges.
+- [QLocalServer](https://doc.qt.io/qtforpython-6/PySide6/QtNetwork/QLocalServer.html)
+  for the planned single-instance IPC.
+- [Loguru file sinks](https://loguru.readthedocs.io/en/stable/api/logger.html#file)
+  for size rotation and retention.
+- [Windows Run registry keys](https://learn.microsoft.com/windows/win32/setupapi/run-and-runonce-registry-keys)
+  for per-user startup.
