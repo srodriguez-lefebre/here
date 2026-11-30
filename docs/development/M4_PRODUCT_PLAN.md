@@ -37,22 +37,22 @@ dependency.
   lifecycle and R52 composition, the Qt deletion ACK, and passive `Citation`
   navigation. Use the same injected memory service, roots and jobs.
 - The SPEC maps T1 `429c88b`, T2 `981fb04` / `a06ce01` and the provisional T3
-  delta from `46d740be` to `81846b4`. At A PR opening, compare this map to the
-  exact reviewed head. Bind the private handoff for `Answer`, the ephemeral
-  snapshot and the ordered block inventory, including the sent-ID/source
-  correspondence. Confirm the pre-transport cache lookup seam and metadata
-  provenance. Keep the public API and grounding. Land the documentary contract
-  PR and wait for root's §11 dispatch before freezing or implementing T4/T5.
-- Carry the fixture from `9d74e39` (`tests/fixtures/answer_dependency_cases.py`).
-  Resolve its passage keys and canaries with `tests/grounded_fixtures.py`. Control
+  delta from `46d740be` to `81846b4`. At A PR opening, compare the specified
+  private preparation and result contract to the exact reviewed head. Keep the
+  public API and grounding. Land the documentary contract PR and wait for
+  root's §11 dispatch before freezing or implementing T4/T5.
+- Carry `tests/fixtures/answer_dependency_cases.py` from `0ce18f0`, which extends
+  `9d74e39` with `IDENTICAL_CONTENT_DISPLACEMENT` for R83. Resolve the other
+  passage keys and canaries with `tests/grounded_fixtures.py`. Control
   the sent set independently of ranking. `UNCITED_CONTEXT` distinguishes an
   uncited source from a meeting only in the requested scope. `MULTI_MEETING`
   covers shared-revision deduplication, and `BLUE_RETRY_REPLACEMENT` changes the
   source hash while preserving cited text. Obtain IDs and hashes through memory.
 - T4 owns schema, storage and cleanup. T5 consumes the T4 store, cache, guarded
   publication and invalidation interfaces. Root serializes the migration, shared
-  `service.py` integration with A and the 0.5.0 bump. M5 B claims/answers remain a
-  future consumer of accepted R51 cleanup and storage contracts.
+  `service.py` and `providers.py` integration with A and the 0.5.0 bump. M5 B
+  claims/answers remain a future consumer of accepted R51 cleanup and storage
+  contracts.
 
 ## Review focus
 
@@ -72,13 +72,14 @@ dependency.
   and the outcome when durable commit wins.
 - Historical marking when only one of several cited meetings was retried.
 - Canary leakage into logs through `str(exc)` on provider errors.
-- CLI scope parsing, typed errors and explicit JSON allowlists for both commands.
+- CLI scope parsing, typed errors and the shared JSON allowlist for both commands.
 
 ### Task 4: Persistence, cache and invalidation
 
 **Files:** `src/memory/database.py` (migration), `src/memory/models.py`,
 `src/memory/repository.py`, `src/memory/service.py` (existing R51 purger binding),
-`src/intelligence/store.py`, `src/intelligence/service.py`; tests in
+`src/intelligence/store.py`, `src/intelligence/service.py` and the private
+adapter metadata projection in `src/intelligence/providers.py`; tests in
 `tests/test_intelligence_store.py`, `tests/test_memory_service.py`.
 
 **Interfaces:** `AnswerStore.save(answer) -> AnswerRecord`, `find_cached(cache_key)`,
@@ -90,18 +91,18 @@ as well as ask and extract. Cache/history reads use `catalog_read_view`. Writer 
 repository transaction. Bind historical marking to effective activation at
 `_ingest_session` / `MemoryRepository.activate_revision`; account for the separate
 import activation path and state-only `finish_attempt`. Confirm final store
-interfaces and durable serialization against A before implementation. Resolve
-the cache identity for the request purpose, kinds and evidence filters in
-addition to the SPEC's cache inputs. Bind where cache lookup gets the guarded
-ordered block sequence, coverage and configured provider identity/version inputs
-before transport. Enforce exact block identity, hash, ordering and coverage
-equivalence in the key or before serving a hit. Preserve the distinct durable
-revision inventory for purge and invalidation. B owns the cache decision and
-saved-answer hit marker. Leave missing provider-reported usage, cost and
-provider cache counters null and confirm the scope of any privately reported
-counters across repair. R82 confines
-`insufficient_evidence` to the current query. The existing `Answer` reaches
-the caller without a durable write or cache entry.
+interfaces and durable serialization against A before implementation.
+Derive the key from the request inputs, including purpose, kinds and filters,
+and the provider/model identity and explicit prompt/schema versions bound in
+preparation. Use the same `RetrievalResult` and optional `GroundedRequest` for
+R83 lookup and for miss execution. Enforce exact block identity, hash, ordering
+and coverage equivalence in the key or before serving a hit. Keep the distinct
+durable revision inventory for purge and invalidation. Save the checked
+`Answer` and inventory together after writer-side revalidation and cancellation
+arbitration. Persist only the nullable usage counters from the response that
+produced the verified result. R82 confines `insufficient_evidence` to the
+current query. The existing `Answer` reaches the caller without a durable write
+or cache entry.
 
 - [ ] Write failing migration tests: three tables, FKs, answer-to-claim/citation
   cascades, integrity checks and future-schema rejection.
@@ -110,8 +111,11 @@ the caller without a durable write or cache entry.
   revision supplied uncited context.
   The answer and dependency inventory persist atomically. Exercise the
   verified-result handoff with batched evidence and provider repair using the
-  reviewed A seam. Cover unavailable reported metadata and replay of verified
-  extraction nulls.
+  reviewed A seam. Verify that lookup, transport and repair use the same
+  prepared blocks and pinned configuration. Check that changes to the bound
+  provider, model or version inputs miss. Verify accepted-attempt usage on
+  direct success and repair, reported zero, missing fields, and replay of
+  verified extraction nulls.
 - [ ] Write failing R83 tests with the request inputs and configuration fixed.
   Let current R50 retrieval select a block from a different active meeting with
   the same revision content hash and distinct meeting, revision and segment IDs.
@@ -166,10 +170,9 @@ the controller's memory and catalog root. `HereDesktop` in `src/ui/app.py` share
 Preserve the bounded worker ACK and Qt-thread invalidation, and route passive
 citations through `LibraryView.open_target`. Lease `app.py` and `library.py` if
 wiring changes. In `src/cli.py`, reuse `emit`, `_meetings_failure`,
-`_resolve_meeting` and `_meeting_search` as applicable. Bind typed errors and the
-SPEC's candidate JSON projection against the reviewed A contract. Project fields
-before calling the emitter. `CitationTarget` remains available in-process
-for navigation.
+`_resolve_meeting` and `_meeting_search` as applicable. Preserve the typed
+errors and use the SPEC's single JSON projection before calling the emitter.
+`CitationTarget` remains available in-process for navigation.
 
 - [ ] Write failing Qt tests: scope never defaults to whole library; provider notice
   once per session; cancellation ends cancelled; synthesis label visible; citation
@@ -181,9 +184,10 @@ for navigation.
 - [ ] Write failing CLI tests: missing scope exits 2; `--mode provider` without key
   exits 5 with a hint on both a cache miss and an otherwise eligible hit. Verify
   the missing-key path exposes no cached answer and issues no provider request.
-  Cover stable JSON for both commands and the agreed citation metadata allowlist.
-  Include a claim with original quote and offsets, a bare extraction citation,
-  nullable owner and due fields, absent timestamps and measured zero.
+  Assert identical result keys across both commands, with `Answer.status`
+  and the boolean `cached` marker. Include a claim with original quote and
+  offsets, a bare extraction citation, nullable owner and due fields, absent
+  timestamps and measured zero. Assert that backend fields are absent.
 - [ ] Implement the CLI commands as thin adapters over `IntelligenceService`.
 - [ ] Run focused Qt and CLI tests plus the full offscreen suite; self-review;
   independent agent review; commit as "intelligence: ask and extract views and CLI".

@@ -48,8 +48,10 @@ snapshot. Both methods return the answer alone.
 **Provisional T3 map.** The initial map used `46d740be`. The delta in
 `81846b4c085678a7cf18407779b701980536cc04` updates the service and extraction
 observations below. The reported simulated focus passed 115 cases with the
-R19 smoke skipped. The candidate received independent cross-cutting approval.
-The full Windows suite and the final A head remain pending.
+R19 smoke skipped. The candidate received independent cross-cutting approval,
+and the coordinated handoff records 1,819 passes and 122 skips in the local
+Windows full run and a separate passing R19 smoke. The three-meeting control,
+A PR and final A head remain pending.
 
 - `models.py:117–149` and `verifier.py:21–46,135–203`: `Answer` contains
   `mode`, nullable `model`, `coverage`, `claims`, `extractions`, nullable `message`
@@ -100,28 +102,62 @@ The full Windows suite and the final A head remain pending.
   and schema versions. B's cache key and hit indication describe reuse of a
   stored answer. Provider-reported cache usage, if wired, describes a provider call.
 
-### Minimum internal publication contract for B
+### Private preparation and publication contract for B
 
-- Keep public `ask` and `extract` returning `Answer`. The private handoff gives B
-  the result after A's checks, the exact in-memory `EvidenceSnapshot` and the
-  ordered block inventory. An ordered correspondence of request-local IDs to
-  snapshot blocks suffices in provider mode. Local mode needs the consumed
-  blocks. Derive the distinct durable source tuples from this input and persist
-  them atomically with the result. A owns evidence collection and verification.
-- B owns cache eligibility, lookup, cache-hit indication and the durable
-  publication decision. Use guarded retrieval inputs for lookup and revalidate
-  the exact sources and arbitrate cancellation at the write boundary for a
-  fresh save. Reuse the request and cancellation context. Confirm the private
-  hook with A so a hit can avoid transport and a miss uses the same evidence
-  for verification and publication. Scope-only meetings add no dependencies.
-- B needs stable provider/model and prompt/schema identity before lookup.
-  Use explicit provenance from the bound implementation. Leave unavailable
-  provider-reported usage, cost and provider cache counters null. If production
-  supplies those fields privately, confirm which attempts they describe.
-  The stored-answer lookup supplies B's cache-hit marker.
+1. Prepare from the existing `QuestionRequest | ExtractionRequest`,
+   cancellation `Event` and optional `Callable[[Coverage], None]`. A collects
+   evidence once into `RetrievalResult` with ordered `EvidenceBlock` records,
+   `Coverage` and the exact memory `EvidenceSnapshot`. For a provider request
+   eligible for lookup, prepare its `GroundedRequest` over those same ordered
+   blocks and bind the invocation's provider configuration. The block IDs carry
+   the correspondence to the ordered snapshot. A preparation contains the
+   original typed request, `RetrievalResult`, optional `GroundedRequest` and
+   bound configuration identity. Keep it in memory for the invocation.
+   An early outcome returns its existing `Answer` directly. Typed errors keep
+   their existing behavior.
+2. B checks cancellation, the explicit mode and the required provider
+   credential before serving a hit. Use the preparation for the guarded R83
+   cache lookup and release the R50 view before any transport or writer operation.
+   On a miss, execute that same preparation. Local execution consumes its
+   blocks. Provider execution uses its `GroundedRequest` for initial transport
+   and changes only the repair guidance on repair. A retains its fresh R50 checks,
+   then verifies the `ProviderResult` against the sent blocks and snapshot.
+3. Execution takes the preparation and the original cancellation `Event`.
+   Its private result carries the checked `Answer`, the same preparation
+   and nullable provider usage. B derives the durable revision inventory from
+   the prepared blocks, including uncited context. For a fresh durable result,
+   revalidate the exact sources inside the serialized writer operation and
+   arbitrate cancellation before committing the answer and inventory atomically.
+   Fresh and cached results share the public `Answer` shape. Only the B
+   presentation layer receives the cache-hit marker. Keep the snapshot and
+   request-local IDs out of `Answer`.
 
-At A PR opening, reconcile this minimum contract with the final reviewed head
-and bind the final CLI projection. Land the documentary contract PR before B starts.
+Capture provider identity and the resolved model once during preparation using
+the operation-scoped settings and the configured adapter. Reuse the same bound
+configuration for lookup, generation, repair and persistence, without rereading
+model configuration after preparation. Define explicit stable version
+identifiers at the owners of the base instructions and repair
+guidance, and of the `ProviderResult` schema. Advance the corresponding
+identifier when its contract changes. Keep local mode independent of provider
+configuration, with null provider and model and explicit versions for local
+answer behavior and shape. Keep credentials out of cache identity and persisted
+metadata.
+
+Project usage in the SDK adapter from the official `response.usage` fields
+`input_tokens`, `output_tokens`, `total_tokens` and
+`input_tokens_details.cached_tokens`. Pass those nullable counts beside the
+parsed result on the private execution path, leaving the public provider
+protocol and `ProviderResult` schema intact. Persist only counters for the
+attempt whose output produced the verified answer, including the repair attempt
+when it produced that answer. Preserve reported zero and use null for each
+missing value. A cache hit makes no new provider call and reports no new usage.
+Leave cost null unless the provider supplies an authoritative cost value.
+Keep token counts as usage and omit price estimates.
+Keep raw wire payloads, SDK responses and headers out of the handoff and storage.
+[OpenAI Responses usage fields](https://developers.openai.com/api/reference/resources/responses/methods/create)
+
+Reconcile this private contract against the final reviewed A head when its PR
+opens. Land the documentary contract PR before B starts.
 
 ### Persistence
 
@@ -244,23 +280,27 @@ found or conflict, 4 integrity or IO, 5 provider unavailable or verification fai
 For `--mode provider`, check for the credential before serving a cached answer.
 A missing credential yields exit 5 with a configuration hint even when the
 request has an otherwise eligible cache hit.
-Bind the JSON allowlist at the A handoff. The candidate fields below map to
-`src/intelligence/models.py:116–149` and `src/memory/models.py:286–309` on the
-provisional T3 head. Confirm the exact output keys, null handling and any
-B-owned status or cache fields before freezing the CLI tests.
 
-| Value | Candidate allowlist |
+Use this single JSON projection for result output from both commands. The
+fields map to `src/intelligence/models.py:116–149` and
+`src/memory/models.py:286–309`, with the cache-hit marker supplied by B.
+
+| Value | JSON fields |
 | --- | --- |
-| Result | `mode`, `model`, `status`, `message`, `coverage`, `claims`, `extractions` |
+| Result | `mode`, `model`, `status`, `message`, `cached`, `coverage`, `claims`, `extractions` |
 | Coverage | `segments`, `meetings`, `truncated`, `degraded` |
 | Claim | `kind`, `text`, `uncertainty`, `citations` |
 | Extraction | `kind`, `text`, `owner_text`, `due_text`, `citations` |
-| Citation | Full `meeting_id`, `revision_id`, `segment_id`, optional `quote`, `start_char`, `end_char` from the passive reference, and `title`, `started_at`, `start_ms`, `end_ms`, `timing_source`, `status` from guarded memory resolution |
+| Citation | Full `meeting_id`, `revision_id`, `segment_id`, nullable `quote`, `start_char`, `end_char` from the passive reference, and `title`, `started_at`, `start_ms`, `end_ms`, `timing_source`, `status` from guarded memory resolution |
 
-Preserve missing timestamps and measured zero. Project fields explicitly before
-passing the result to the CLI emitter. Keep the full `CitationTarget` in-process
-for navigation. Keep backend paths, full resolved segment text, internal
-snapshots, sent IDs, raw provider payloads and secrets out of CLI JSON.
+Use `Answer.status` at the top level and the resolved `CitationTarget.status`
+inside citations. `cached` is always boolean and is true only for a served B
+cache hit. Emit every listed key, keep empty collections as arrays and preserve
+nulls, measured zero and original Unicode quote offsets. Project fields
+explicitly before passing the result to the CLI emitter. Keep the full
+`CitationTarget` in-process for navigation. Keep backend paths, full resolved
+segment text, internal snapshots, sent IDs, provider usage, raw payloads and
+secrets out of CLI JSON.
 
 ## Acceptance
 
