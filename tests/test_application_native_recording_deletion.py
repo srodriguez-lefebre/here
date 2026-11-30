@@ -207,3 +207,29 @@ def test_unverified_originals_identify_pending_copy_until_safe_retry(
     later = _move(restarted, fixed_file, tmp_path / "library-after-retry")
     _assert_restarted(later, identity, relative)
     assert {path: path.read_bytes() for path in controls} == controls
+
+
+def test_byte_identical_directory_replacement_needs_verified_custody(recording, tmp_path):
+    _, _, identity, relative, controls = recording
+    active, roots = _chain(recording, tmp_path, 2)
+    replaced = roots[1] / relative
+    genuine = tmp_path / "retained-original"
+    replaced.rename(genuine)
+    copytree(genuine, replaced)
+    snapshot = {path.name: path.read_bytes() for path in replaced.iterdir()}
+
+    pending = delete_relocated_meeting(active, identity)
+    assert pending.status == "pending"
+    assert pending.pending_roots == (roots[1],)
+    assert {path.name: path.read_bytes() for path in replaced.iterdir()} == snapshot
+
+    foreign = tmp_path / "replacement-control"
+    replaced.rename(foreign)
+    genuine.rename(replaced)
+    restarted = _restart(active.data_dir)
+    retried = delete_relocated_meeting(restarted, identity)
+    assert retried.status == "completed", retried
+    for root in roots:
+        _assert_removed(root, relative)
+    assert {path.name: path.read_bytes() for path in foreign.iterdir()} == snapshot
+    assert {path: path.read_bytes() for path in controls} == controls
