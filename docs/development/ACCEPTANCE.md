@@ -1398,3 +1398,29 @@ recibió aprobación independiente. Su verificación automatizada sigue en
 curso. Para M4 A quedan pendientes la suite completa integrada, CI
 Windows y el merge. El smoke con proveedor real sigue pendiente para
 nivel 3. La prueba de dos horas permanece **omitida por ruling 5**.
+
+## Seguimiento de revisión de M4 A y RED de M5 B · 2026-11-30
+
+**Nivel 2 parcial en Windows con datos sintéticos.** La revisión del grupo
+identificó un P1 de revalidación R50 antes del primer envío al proveedor y
+de cada reparación, y dos P2 sobre metadatos opcionales ligados a la
+acción y fechas locales que describen el objeto.
+
+| Corrida | Fuente exacta | Resultado |
+| --- | --- | --- |
+| `t3-focus-resumed` | `46d740be60ac964ac4c342c4ec54a531ca422de0` | 104 pases y una omisión del smoke R19 en 8,18 s. |
+| `t3-full-resumed-02` | `46d740be60ac964ac4c342c4ec54a531ca422de0` | Detenida al 10 % al sustituir el candidato por el hallazgo P1. Salida −1, sin JUnit. |
+| `t3-p1-egress-red-causal` | `32714be7ebb7e02a2d555f44212acac6f2bf0a34` | Cuatro fallos causales del P1 en 3,56 s. |
+| `t3-p1-egress-focus` | `ae5151ec20d6fccb293948986fbc6de19ff31394` | 38 pases en 5,22 s y aprobación estática independiente de la corrección P1. |
+| `t3-extraction-review-red` | `550d219d1ae0c49673b8602643e012045880960d` | Cuatro fallos esperados de los P2 y tres controles positivos en 2,22 s. |
+
+Los recibos están en `C:/Users/savar/.codex/evidence/here/m4-grounded-20261130-01/`.
+Quedan pendientes la suite completa y la revisión de la integración final
+del grupo, el smoke real R19, CI Windows sobre el head exacto y el merge.
+
+**M5 B, RED sintético.** En `37e1fa7ba8f090aa3b8ed1126184a71dc79e60af`,
+`m5-b-mixed-playback-red-37e1fa7` registró un fallo causal y un control
+positivo en 5,84 s. La cita de la revisión nativa posterior a una
+importación de solo texto resolvió a `missing` donde se esperaba
+`current`. Claims y aceptación de producto siguen abiertos. Recibo,
+JUnit y logs en `C:/Users/savar/.codex/evidence/here/m5-b-windows-foci-20261130/`.
