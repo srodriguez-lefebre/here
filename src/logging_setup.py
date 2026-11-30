@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 import re
-from contextlib import suppress
+from contextlib import closing, suppress
 from datetime import timezone
 from pathlib import Path
 from threading import Lock
 from typing import TYPE_CHECKING
 
+from here.output.ownership import FileLease, LeaseBusy
 from here.output.paths import UnsafeSessionPath, session_artifact_path, validate_session_directory
 from loguru import logger
 
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
 MAX_LOG_BYTES = 10 * 1024 * 1024
 _LOG_NAMES = ("here.log", "here.1.log", "here.2.log")
 _LOCK = Lock()
+_LOG_IO_ERRORS = (OSError, UnsafeSessionPath, LeaseBusy)
 _LEVELS = {
     "TRACE",
     "DEBUG",
@@ -127,9 +129,14 @@ def _encode(fields: dict) -> bytes:
     return (json.dumps(fields, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii")
 
 
+def _lease_path(data_dir: Path) -> Path:
+    return data_dir / ".locks" / "product-log.lock"
+
+
 class _ProductSink:
-    def __init__(self, directory: Path) -> None:
-        self.directory = directory
+    def __init__(self, data_dir: Path) -> None:
+        self.directory = data_dir / "logs"
+        self.lease = _lease_path(data_dir)
 
     def __call__(self, message: Message) -> None:
         record = message.record
@@ -145,7 +152,7 @@ class _ProductSink:
 
         # Loguru's internal sink error reporter can print the original record.
         # Drop an event when its destination is unavailable or unsafe.
-        with suppress(OSError, UnsafeSessionPath):
+        with suppress(*_LOG_IO_ERRORS), closing(FileLease(self.lease, timeout=0, create=False)):
             self._append(line)
 
     def _append(self, line: bytes) -> None:
@@ -163,18 +170,29 @@ class _ProductSink:
 
 def configure_logging(data_dir: Path, level: str = "INFO") -> None:
     """Replace the previous Loguru boundary and synchronously drain its handlers."""
-    directory = Path(data_dir).absolute() / "logs"
+    if level not in _LEVELS:
+        raise ValueError("Unsupported log level")
+    data_dir = Path(data_dir).absolute()
+    directory = data_dir / "logs"
+    lease = _lease_path(data_dir)
     with _LOCK:
-        validate_session_directory(directory)
-        directory.mkdir(parents=True, exist_ok=True)
-        for name in _LOG_NAMES:
-            session_artifact_path(directory, name)
-        if level not in _LEVELS:
-            raise ValueError("Unsupported log level")
         logger.remove()
+        try:
+            validate_session_directory(lease.parent)
+            lease.parent.mkdir(parents=True, exist_ok=True)
+            with closing(FileLease(lease, timeout=0)):
+                validate_session_directory(directory)
+                directory.mkdir(parents=True, exist_ok=True)
+                managed = [session_artifact_path(directory, name) for name in _LOG_NAMES]
+                for path in managed:
+                    if path.exists() and path.stat().st_size > MAX_LOG_BYTES:
+                        path.unlink()
+        except _LOG_IO_ERRORS:
+            return
+
         # A callable formatter avoids automatic rendering of exception details.
         logger.add(
-            _ProductSink(directory),
+            _ProductSink(data_dir),
             level=level,
             format=lambda _: "",
             backtrace=False,
@@ -183,17 +201,29 @@ def configure_logging(data_dir: Path, level: str = "INFO") -> None:
         )
 
 
+def _read_log_members(data_dir: Path) -> dict[str, bytes]:
+    # An absent lease prevents a coordinated snapshot.
+    # Opening it without create also keeps a preview free of filesystem writes.
+    snapshot = {}
+    with closing(FileLease(_lease_path(data_dir), timeout=0, create=False)):
+        for name in _LOG_NAMES:
+            try:
+                path = session_artifact_path(data_dir / "logs", name)
+                with path.open("rb") as log:
+                    snapshot[name] = log.read(MAX_LOG_BYTES + 1)
+            except (OSError, UnsafeSessionPath):
+                continue
+    return snapshot
+
+
 def sanitized_log_members(data_dir: Path) -> dict[str, bytes]:
     """Snapshot only complete, validated records from the product log names."""
-    directory = data_dir / "logs"
+    try:
+        snapshot = _read_log_members(data_dir)
+    except _LOG_IO_ERRORS:
+        return {}
     members = {}
-    for name in _LOG_NAMES:
-        try:
-            path = session_artifact_path(directory, name)
-            with path.open("rb") as log:
-                data = log.read(MAX_LOG_BYTES + 1)
-        except (OSError, ValueError):
-            continue
+    for name, data in snapshot.items():
         if len(data) > MAX_LOG_BYTES:
             continue
         lines = []
