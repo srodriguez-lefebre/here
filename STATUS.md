@@ -111,9 +111,15 @@ estado de la credencial sin mostrar el valor. Root integró el widget,
 tests y recibos en `7f39c7e`. El RED Qt `fbff35a` registra cinco fallos
 causales de conexión al arranque y cuatro controles aprobados (nivel 2).
 El foco conjunto `t1-settings-baseline-7f39c7e` dio 137 pases y una omisión
-por creación de enlace simbólico, en 62,82 s (nivel 2). El chat A trabaja
-en esa conexión y el borrado R88. El cierre manual del aviso completa
-la primera ejecución, según el SPEC, si la persistencia se verifica.
+por creación de enlace simbólico, en 62,82 s (nivel 2). El wiring Qt
+`faaaeae` corregido pasó 15/15 y entró al grupo: Cerrar, Escape y
+Continuar guardan ajustes si la persistencia se verifica, y la escritura
+concurrente conserva el acento más reciente. Para R88, el candidato
+`95fc004` espera definir el alcance de copias administradas tras dos
+traslados (decisión solicitada al usuario). A puede validar el reintento y
+la prueba de inventario del origen ya autorizado. T2 tiene el RED
+estático del inicio opt-in `b3b21c0` con registro simulado, pendiente de
+ejecución y del relevo del baseline T1.
 
 La exportación de claims en `9665a79` pasó dos casos y otros diez controles
 de CLI, Qt, Markdown y reproducción (nivel 2). Su RED previo está en
@@ -127,9 +133,10 @@ falló porque el historial omitía la pregunta original. Tras corregir el
 fixture de scroll de `ded4aa2`, el foco `c40967e` pasó cuatro casos sin
 omisiones (nivel 2). Se integró y publicó en la rama de M5 B. La prueba
 abrió la pregunta importada y su cita y mantuvo tres controles nativos.
-El checkpoint documental B `26adaf0` entró en su rama remota. B prepara
-el informe parcial de importación sin repetir el historial. A tiene
-Windows para probar el guardado al cerrar el aviso inicial y el borrado R88.
+El checkpoint documental B `26adaf0` entró en su rama remota. El RED de
+informe parcial `bc62b96` confirmó dos fallos causales tras commits de
+reuniones. B implementa esa corrección, A tiene Windows para el siguiente
+foco de traslado y autorización R88.
 La auditoría estática delimitó el contrato compartido de traslado y
 portabilidad. A coordina admisión exterior y R88 en composición; B conserva
 los módulos de catálogo y ZIP. Los cruces pendientes son activos `missing`
