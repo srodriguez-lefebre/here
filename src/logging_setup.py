@@ -137,6 +137,7 @@ class _ProductSink:
     def __init__(self, data_dir: Path) -> None:
         self.directory = data_dir / "logs"
         self.lease = _lease_path(data_dir)
+        self.needs_prune = True
 
     def __call__(self, message: Message) -> None:
         record = message.record
@@ -153,7 +154,16 @@ class _ProductSink:
         # Loguru's internal sink error reporter can print the original record.
         # Drop an event when its destination is unavailable or unsafe.
         with suppress(*_LOG_IO_ERRORS), closing(FileLease(self.lease, timeout=0, create=False)):
+            if self.needs_prune:
+                self.prune()
             self._append(line)
+
+    def prune(self) -> None:
+        managed = [session_artifact_path(self.directory, name) for name in _LOG_NAMES]
+        for path in managed:
+            if path.exists() and path.stat().st_size > MAX_LOG_BYTES:
+                path.unlink()
+        self.needs_prune = False
 
     def _append(self, line: bytes) -> None:
         active = session_artifact_path(self.directory, _LOG_NAMES[0])
@@ -173,26 +183,27 @@ def configure_logging(data_dir: Path, level: str = "INFO") -> None:
     if level not in _LEVELS:
         raise ValueError("Unsupported log level")
     data_dir = Path(data_dir).absolute()
-    directory = data_dir / "logs"
-    lease = _lease_path(data_dir)
+    sink = _ProductSink(data_dir)
     with _LOCK:
         logger.remove()
         try:
-            validate_session_directory(lease.parent)
-            lease.parent.mkdir(parents=True, exist_ok=True)
-            with closing(FileLease(lease, timeout=0)):
-                validate_session_directory(directory)
-                directory.mkdir(parents=True, exist_ok=True)
-                managed = [session_artifact_path(directory, name) for name in _LOG_NAMES]
-                for path in managed:
-                    if path.exists() and path.stat().st_size > MAX_LOG_BYTES:
-                        path.unlink()
-        except _LOG_IO_ERRORS:
+            validate_session_directory(sink.directory)
+            sink.directory.mkdir(parents=True, exist_ok=True)
+            validate_session_directory(sink.lease.parent)
+            sink.lease.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                with closing(FileLease(sink.lease, timeout=0)):
+                    sink.prune()
+            except LeaseBusy:
+                # Validate the destination now; the first acquired write will prune.
+                for name in _LOG_NAMES:
+                    session_artifact_path(sink.directory, name)
+        except (OSError, UnsafeSessionPath):
             return
 
         # A callable formatter avoids automatic rendering of exception details.
         logger.add(
-            _ProductSink(data_dir),
+            sink,
             level=level,
             format=lambda _: "",
             backtrace=False,
