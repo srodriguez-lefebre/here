@@ -166,11 +166,12 @@ root composition requires the M5 A handoff.
   their local representation and history state, using the existing schema
   if it can represent that distinction.
 - **Publication and recovery.** M4 B owns the three tables, commit guard and
-  R51 purge. M5 B owns placement in the existing import flow. Agree on the
-  commit and replay boundary after all dependencies are durable (inserted or
-  unchanged), including partial meeting publication, cancellation, crash,
-  retry and catalog loss. Any local evidence added for answer recovery needs
-  a suppression-safe lifecycle and purge contract.
+  R51 purge. M5 B owns placement in the existing import flow. The
+  commit boundary follows durable publication of all dependencies (inserted or
+  unchanged). Under R92, total catalog loss reconstructs meetings from managed
+  receipts. Eligible answers are restored only by explicit reimport of the ZIP,
+  subject to current dependency and suppression checks. Local recovery uses
+  the existing database for answer data, with no separate durable copy.
 - **Root composition.** M5 A owns the configured root, quiescence and verified
   migration. Compose `MemoryService`, `AnswerStore` and `PortabilityService`
   on that root. R86 keeps preferences in `%LOCALAPPDATA%\here\settings.json`.
@@ -201,14 +202,15 @@ Receipts are `m5-b-claims-export-t1-red-4aaf3b2.xml` and
 | `bc62b96` | Partial report RED recorded two expected failures after meeting commits in 5.784 s, with zero harness errors. | `m5-b-claims-partial-report-red-bc62b96.xml` |
 | `6669688` | 2/2 in 5.823 s. A storage failure or cancellation during answer publication rolls back the answer transaction and preserves committed meetings and their outcomes. The core `ImportReport.answer_publication` distinguishes `failed` from `cancelled`. Reviewed by `m5_claims_partial_report_t2_review_sol`. | `m5-b-claims-partial-report-green-6669688.xml` |
 | `9a14311` | 2/2 in 6.216 s. Test-only controls of behavior already present in `6669688`, reviewed by `m5_portable_answer_lifecycle_review_sol`. Under R83, a fresh equivalent query creates a local answer and later cache lookups reuse that local answer. The imported answer remains consultable. Under R51 and R85, deletion of an uncited dependency leaves `answers`, `claims` and `claim_citations` empty in the test catalog. The inventory is stored in `answers.source_inventory_json`. Passive citations to surviving meetings still resolve. | `m5-b-portable-answer-lifecycle-9a14311.xml` |
+| `7088af6591aaf2fdd021f7f5e9ae01f969c129df` | R92 2/2 in 8.986 s with zero failures, errors or skips. Synthetic catalog loss via the test rebuild helper restores meetings from receipts. Explicit ZIP reimport restores an eligible answer outside the cache. Rebuilt suppression keeps a deleted uncited dependency and its answer out. Independently reviewed by `m5_portable_answer_recovery_review_sol`. | `m5-b-portable-answer-recovery-r92-7088af6.xml` |
 
 R89 carries the recorded question with eligible answers after full R85 closure,
 including uncited sources. Qt displays it for consultation with verified citations.
 A fresh query still requires explicit user action.
 
 CLI and Qt still need to expose partial answer publication while preserving the
-meeting report. Crash, catalog rebuild and answer replay after catalog loss remain
-pending.
+meeting report. The R92 focus used synthetic catalog loss. Real-process crash
+checks and rebuild at the remaining receipt and group-proof boundaries are pending.
 
 The M5 A handoff must admit each portable job before application and catalog
 access and hold admission through cleanup. Transfer must preserve audio assets
