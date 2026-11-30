@@ -134,3 +134,30 @@ def test_relative_date_describing_task_object_is_not_a_due_date(passages, text):
 
     assert item.owner_text == "Ada"
     assert item.due_text is None
+
+
+@pytest.mark.parametrize(
+    ("excerpt", "expected_due"),
+    (
+        pytest.param("Ana debe revisar el acta que venció el viernes.", None, id="es-object"),
+        pytest.param("Ana debe revisar el acta el viernes.", "el viernes", id="es-task"),
+        pytest.param("Ana must review the minutes that expired on Friday.", None, id="en-object"),
+        pytest.param("Ana must review the minutes on Friday.", "on Friday", id="en-task"),
+    ),
+)
+def test_local_task_due_date_belongs_to_the_action(passages, excerpt, expected_due):
+    from here.intelligence.local import detect_candidates
+
+    source = replace(passages["amber_task"], text=f"Sí. {excerpt}")
+    (item,) = detect_candidates((source,), ("task",))
+
+    assert item.kind == "task"
+    assert item.text == excerpt
+    assert item.owner_text == "Ana"
+    (citation,) = item.citations
+    assert citation.meeting_id == source.meeting_id
+    assert citation.revision_id == source.revision_id
+    assert citation.segment_id == source.segment_id
+    assert citation.quote == excerpt
+    assert (citation.start_char, citation.end_char) == (4, len(source.text))
+    assert item.due_text == expected_due
