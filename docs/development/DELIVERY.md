@@ -1176,6 +1176,15 @@ Los rulings nuevos se escriben en español por el ruling 6.
     asociación y sus pruebas para recuperar los campos omitidos con
     respaldo literal.
 
+82. **2026-11-30 — Abstenciones transitorias en M4 B.** **Ruling:** por
+    decisión explícita del usuario del 2026-11-30, `insufficient_evidence`
+    se muestra en la consulta activa. La abstención queda fuera de la
+    persistencia de respuestas, preguntas y dependencias, del historial y
+    de la reutilización desde caché. El contrato público de `Answer` se
+    conserva. Los resultados `ok` mantienen su ciclo de vida persistente.
+    **Cost if wrong:** definir la retención y visibilidad históricas de las
+    abstenciones y adaptar persistencia, invalidación y pruebas de M4 B.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -2940,4 +2949,16 @@ M5 B mixed-playback RED at `37e1fa7ba8f090aa3b8ed1126184a71dc79e60af`
 recorded one causal failure and one passing control. After text-only
 import the new native revision's citation returned `missing`.
 Claim-level and product verification remain open.
+[Acceptance runs and receipts](ACCEPTANCE.md#seguimiento-de-revisión-de-m4-a-y-red-de-m5-b--2026-11-30)
+
+## 2026-11-30 — M4 A integrated focus and exact-source review approved
+
+Partial level 2. The synthetic Windows run `t3-final-focus-81846b4`
+passed 115 tests and skipped the opt-in R19 smoke in 8.50 seconds on
+`81846b4c085678a7cf18407779b701980536cc04`. JUnit and both logs match
+the exit receipt hashes. `m4_grounded_group_review_sol` independently
+approved that exact source with all three group findings addressed.
+
+The exact-source full suite is running. The real provider smoke,
+hosted Windows CI and guarded merge remain pending.
 [Acceptance runs and receipts](ACCEPTANCE.md#seguimiento-de-revisión-de-m4-a-y-red-de-m5-b--2026-11-30)
