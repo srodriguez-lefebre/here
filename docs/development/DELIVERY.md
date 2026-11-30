@@ -3026,3 +3026,19 @@ seconds with zero failures, errors or skips. The tree matches Git and
 the result agrees with stdout. The receipt supplies paths without hashes.
 The other acceptance rows and claim verification remain pending.
 [Acceptance runs and receipts](ACCEPTANCE.md#seguimiento-de-revisión-de-m4-a-y-red-de-m5-b--2026-11-30)
+
+## 2026-11-30 — M4 A synthetic three-meeting provider acceptance
+
+Level 2 for criterion 1's mocked provider path and criterion 2's source
+resolution. The external synthetic run
+`t3-three-meeting-provider-acceptance-retry` passed on
+`81846b4c085678a7cf18407779b701980536cc04` in 3.69 seconds. One mock
+POST produced citations to two of three eligible meetings. The real
+`MemoryService` resolved both to exact evidence and preserved measured
+zero and absent timing. The approved script, prior receipt and retry
+artifacts match the retry receipt hashes. The original run exited 4
+during collection after Windows path parsing.
+
+The exact level 1 suite and level 3 R19 result remain on record.
+Hosted Windows CI, packaging and guarded merge remain pending.
+[Acceptance runs and receipts](ACCEPTANCE.md#seguimiento-de-revisión-de-m4-a-y-red-de-m5-b--2026-11-30)

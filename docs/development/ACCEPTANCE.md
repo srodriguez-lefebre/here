@@ -1433,6 +1433,17 @@ tokens de entrada, 60 de salida y 602 en total. El recibo
 Su SHA-256 es
 `D132B906D73C12C147CCBC6C75A4E72A9319F3E4408F7A01B3256A90C79E7761`.
 
+**M4 A, nivel 2 · Criterios 1 (proveedor simulado) y 2 (resolución de citas).**
+`t3-three-meeting-provider-acceptance-retry` ejecutó un caso sintético
+externo sobre `81846b4c085678a7cf18407779b701980536cc04`, árbol
+`44b799c6935799a663a51a64dd39c1a67270ca9b`. Pasó en 3,69 s con código
+de salida 0 y sin omisiones, fallos ni errores. De tres reuniones
+elegibles citó dos distintas, con un POST simulado. `MemoryService`
+resolvió las citas a la evidencia exacta y verificó un tiempo de inicio
+medido en cero y un inicio ausente. El primer intento terminó durante la
+recolección con código 4 por el parseo de una ruta de Windows. Ambos
+recibos y el script revisado están en el directorio indicado arriba.
+
 **M5 B, RED sintético.** En `37e1fa7ba8f090aa3b8ed1126184a71dc79e60af`,
 `m5-b-mixed-playback-red-37e1fa7` registró un fallo causal y un control
 positivo en 5,84 s. La cita de la revisión nativa posterior a una
