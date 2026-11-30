@@ -8,27 +8,29 @@ la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 
 ### Punto de reanudación del 30 de noviembre, revisión de M5 A
 
-La integración local de A está en `49d72ee`, rama `codex/m5-t2-integration`,
-worktree `m5-t2-integration/here`. Incluye el foco de runtime `6f104c1`,
-el contrato `629c884` y los rulings 92 a 95. El PR de grupo y sus gates
+La integración local de A alcanzó `dd7dd0e`, rama `codex/m5-t2-integration`,
+worktree `m5-t2-integration/here`. Incluye el runtime `6f104c1`, los
+rulings 92 a 96 y cuatro correcciones de la revisión. El PR de grupo y sus gates
 siguen pendientes. Los cuatro chats usan GPT-6.2 Sol y el orquestador asigna
 una sola ventana Windows para los focos y el full.
 
 | Responsable | Rama y worktree | Trabajo abierto y evidencia |
 | --- | --- | --- |
-| Chat A `01a1af04-e779-7363-be61-c840651b0b18` | `codex/m5-t2-integration`, `m5-t2-integration/here`. Para ubicación, `codex/m5-settings-move-location-red` y `-green`, worktrees homónimos | Integra el grupo. El selector de traslado reprodujo seis fallos de aviso UNC/sincronización y pasó dos controles locales en `8105bfd`. Tiene `src/ui/settings.py` hasta el relevo a R95. |
-| Chat B `01a1af04-b158-75a2-8933-98783880f3e8` | `codex/m5-a-mode-preference-red` y `-green`, worktrees homónimos. Los fixtures de B viven en `codex/m5-privacy-canary-fixture` y `codex/m5-selected-delete-canary-fixture` | Corrige la preferencia de modo en Preguntar y Extraer. Los canarios de B `c7c5c22` y `accab21` tienen revisión estática; su corrida requiere A+B. |
-| Chat C `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc` | `codex/m5-a-cli-diagnostic-feedback` y `-red`, worktrees homónimos. Kit de release en `codex/m5-release-prep` | El RED `c72819a` reprodujo cinco diagnósticos de CLI ausentes y pasó cinco controles. Candidato `2328acc` en `src/cli.py`, pendiente de foco. |
-| Chat de borrado nativo `01a22ec0-e793-7043-ac0e-df2c72e3cfba` | `codex/m5-a-native-delete-red` y `-green`, worktrees homónimos | R95 incluye los originales de una grabación creada por Here en `sessions` dentro de todas las raíces verificadas. El test `20ed6de` distingue grabaciones propias y carpetas importadas. Si falta prueba de pertenencia en una copia, Ajustes debe identificarla como pendiente. |
-| Orquestador, autor RED `m5_env_red_sol` | `codex/m5-a-r94-red` y `-green`, worktrees homónimos | En `5e41e2f`, ocho casos reprodujeron la lectura del `.env` de desarrollo al pasar a frozen y pasaron tres controles. El caso histórico adicional `b5f7693` reprodujo el defecto y pasó un control. Sólo datos sintéticos. |
+| Chat A `01a1af04-e779-7363-be61-c840651b0b18` | `codex/m5-t2-integration`, `m5-t2-integration/here`. Para ubicación, `codex/m5-settings-move-location-red` y `-green`, worktrees homónimos | El selector reprodujo seis fallos en `8105bfd`. El primer candidato pasó 8/9 por la pérdida del widget padre en el fixture. Con ese fixture corregido, `9079a9e` pasó 9/9, nivel 2. El archivo Qt pasó a R95. |
+| Chat B `01a1af04-b158-75a2-8933-98783880f3e8` | `codex/m5-a-mode-preference-red` y `-green`, worktrees homónimos. Los fixtures de B viven en `codex/m5-privacy-canary-fixture` y `codex/m5-selected-delete-canary-fixture` | Preguntar y Extraer aprobaron 9/9 casos y 14/14 regresiones Qt en `2e9077d`, nivel 2, con revisión independiente. Los canarios de B `c7c5c22` y `accab21` esperan A+B. Contrato B preparado en `d4d8850`; R95 queda local. |
+| Chat C `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc` | `codex/m5-a-cli-diagnostic-feedback` y `-red`, worktrees homónimos. Kit de release en `codex/m5-release-prep` | El RED `c72819a` reprodujo cinco diagnósticos ausentes. El GREEN `2328acc` pasó 23/23 con sink real y entradas sintéticas, nivel 2. El protocolo de máquina limpia `8ae1ee5` incluye los originales de captura y sus controles por generación. |
+| Chat de borrado nativo `01a22ec0-e793-7043-ac0e-df2c72e3cfba` | `codex/m5-a-native-delete-red`, `-green`, `-qt` y `-focus`, en sus worktrees separados | `46a5669` reprodujo cuatro fallos y preservó el importado de control. `86b65c6` reprodujo el aviso sin identificación de la copia pendiente. Foco GREEN de R95 en curso. Guarda el registro mínimo de supresión de R51. |
+| Orquestador, autor RED `m5_env_red_sol` | `codex/m5-a-r94-red` y `-green`, worktrees homónimos | Los RED `5e41e2f`, `b5f7693` y `dae53e0` reprodujeron las selecciones incorrectas. `558dae0` pasó 58/58 en 21,935 s de JUnit, revisión GO y nivel 2 de fuente Windows con modo frozen simulado. |
 
 Las corridas RED documentan defectos reproducidos. La revisión independiente
 de grupo `61571b9` pidió cinco correcciones. El nuevo foco, el full definitivo,
 la nueva revisión y CI/paquete Windows corresponden al head que las reúna.
-R94 regula dotenv al pasar de desarrollo a instalado. R95 regula la reunión
-seleccionada y conserva las carpetas importadas y los archivos ajenos. Los
-registros R93 a R95 están publicados en `codex/m5-library-erasure-r93`
-(`9029b48`). La prueba en máquina limpia sigue para el artefacto de M5 C.
+R94 regula dotenv al pasar de desarrollo a instalado. R96 usa el `.env` de
+usuario para la ruta histórica sin procedencia verificable. El arranque deja
+intactos los ajustes y evita inspeccionar la biblioteca anterior. `HERE_ENV_FILE`
+conserva prioridad. R95 regula la reunión seleccionada y conserva las carpetas
+importadas y los archivos ajenos. La prueba en máquina limpia sigue para el
+artefacto de M5 C. La última base de grupo publicada fue `49d72ee`.
 
 ### Reanudación del 30 de noviembre después de la pausa de las 19:35
 
