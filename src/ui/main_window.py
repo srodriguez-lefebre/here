@@ -2,8 +2,16 @@
 
 from __future__ import annotations
 
+from here.intelligence.store import ProductCancellation
+from here.memory.models import Citation
 from here.ui.bridge import BackgroundJobs
-from here.ui.contract import ApplicationSnapshot, ApplicationState, VisualController
+from here.ui.contract import (
+    ApplicationSnapshot,
+    ApplicationState,
+    ApplicationUiAdapter,
+    VisualController,
+)
+from here.ui.intelligence import ExtractionView, IntelligenceView
 from here.ui.library import LibraryView
 from here.ui.preferences import VisualPreferences
 from PySide6.QtCore import Qt, Signal, Slot
@@ -17,7 +25,9 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QTabBar,
     QTabWidget,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -59,6 +69,11 @@ class MainWindow(QMainWindow):
         self._snapshot = controller.snapshot
         self._background_busy = False
         self._exiting = False
+        self._jobs = jobs if jobs is not None else BackgroundJobs()
+        self._questions: IntelligenceView | None = None
+        self._extraction: ExtractionView | None = None
+        self._delete_jobs: set[int] = set()
+        self._jobs.settled.connect(self._deletion_settled)
 
         self.setWindowTitle("here")
         self.setMinimumWidth(430)
@@ -171,8 +186,16 @@ class MainWindow(QMainWindow):
         self.tabs = QTabWidget()
         self.tabs.setAccessibleName("Captura y biblioteca")
         self.tabs.addTab(central, "Captura")
-        self.library = LibraryView(controller, jobs if jobs is not None else BackgroundJobs())
+        self.library = LibraryView(
+            controller,
+            self._jobs,
+            intelligence_available=(
+                isinstance(controller, ApplicationUiAdapter) and controller.intelligence_available
+            ),
+        )
         self.library.recording_requested.connect(self._start_from_library)
+        self.library.ask_requested.connect(self._open_questions)
+        self.library.extraction_requested.connect(self._open_extraction)
         self.tabs.addTab(self.library, "Biblioteca")
         self.setCentralWidget(self.tabs)
         for label in central.findChildren(QLabel):
@@ -181,6 +204,90 @@ class MainWindow(QMainWindow):
         self._preferences.accentChanged.connect(self._update_accent_button)
         self._update_accent_button(self._preferences.accent)
         self.set_snapshot(self._snapshot)
+
+    def _open_questions(self, meeting_ids: tuple[str, ...]) -> None:
+        if self._delete_jobs or not isinstance(self._controller, ApplicationUiAdapter):
+            return
+        if self._questions is None:
+            self._questions = IntelligenceView(
+                self._controller,
+                self._jobs,
+                self._open_citation,
+                meeting_ids=meeting_ids,
+                preferences=self._preferences,
+                cancellation_factory=ProductCancellation,
+            )
+            self._add_intelligence_tab(self._questions, "Preguntar")
+        else:
+            self._questions.set_meetings(meeting_ids)
+            self.tabs.setCurrentWidget(self._questions)
+
+    def _open_extraction(self, meeting_id: str) -> None:
+        if self._delete_jobs or not isinstance(self._controller, ApplicationUiAdapter):
+            return
+        if self._extraction is not None:
+            self._close_intelligence_tab(self._extraction)
+        self._extraction = ExtractionView(
+            self._controller,
+            self._jobs,
+            self._open_citation,
+            meeting_id=meeting_id,
+            preferences=self._preferences,
+            cancellation_factory=ProductCancellation,
+        )
+        self._add_intelligence_tab(self._extraction, "Extraer")
+
+    def _add_intelligence_tab(self, view: IntelligenceView | ExtractionView, title: str) -> None:
+        index = self.tabs.addTab(view, title)
+        close = QToolButton(self.tabs)
+        close.setText("×")
+        close.setAccessibleName(f"Cerrar {title}")
+        close.clicked.connect(lambda: self._close_intelligence_tab(view))
+        self.tabs.tabBar().setTabButton(index, QTabBar.ButtonPosition.RightSide, close)
+        self.tabs.setCurrentIndex(index)
+
+    def _close_intelligence_tab(self, view: IntelligenceView | ExtractionView) -> None:
+        view.close()
+        self.tabs.removeTab(self.tabs.indexOf(view))
+        if view is self._questions:
+            self._questions = None
+        if view is self._extraction:
+            self._extraction = None
+        view.deleteLater()
+
+    def _open_citation(self, citation: Citation) -> None:
+        if not self._delete_jobs:
+            self.tabs.setCurrentWidget(self.library)
+            self.library.open_target(citation)
+
+    def refresh_intelligence(self) -> None:
+        if not self._delete_jobs:
+            for view in (self._questions, self._extraction):
+                if view is not None:
+                    view.catalog_changed()
+
+    def pause_for_delete(self, request_id: int, meeting_id: str) -> None:
+        self.library._pause_for_delete(request_id, meeting_id)
+        self._delete_jobs.add(request_id)
+        for view in (self._questions, self._extraction):
+            if view is not None:
+                view.setEnabled(False)
+                view.pause_for_delete(meeting_id)
+
+    @Slot(int)
+    def _deletion_settled(self, request_id: int) -> None:
+        if request_id not in self._delete_jobs:
+            return
+        self._delete_jobs.remove(request_id)
+        if not self._delete_jobs:
+            for view in (self._questions, self._extraction):
+                if view is not None:
+                    view.setEnabled(True)
+
+    def shutdown_intelligence(self) -> None:
+        for view in (self._questions, self._extraction):
+            if view is not None:
+                self._close_intelligence_tab(view)
 
     @property
     def snapshot(self) -> ApplicationSnapshot:
@@ -374,6 +481,7 @@ class MainWindow(QMainWindow):
         self._color_button.setAutoFillBackground(True)
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 (Qt override)
+        self.shutdown_intelligence()
         if self._controller.snapshot.has_active_work:
             event.ignore()
             self.hide()

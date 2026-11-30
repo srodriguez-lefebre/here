@@ -9,7 +9,9 @@ import os
 import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
+from threading import Event
 from uuid import UUID
 
 import pytest
@@ -22,6 +24,8 @@ from memory_fixtures import (
     make_session,
     write_json,
 )
+from test_intelligence_store import memory as memory
+from test_intelligence_store import transport as transport
 
 
 def _service(root, *, sessions_root=None):
@@ -394,3 +398,132 @@ def test_startup_reconcile_marks_abandoned_recording_interrupted_without_network
             == "interrupted"
         )
         assert connection.execute("SELECT COUNT(*) FROM transcript_revisions").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("dependency", ["cited", "uncited"])
+def test_t4_r51_deletion_purges_entire_answer_and_managed_canary_after_restart(
+    memory,
+    transport,
+    monkeypatch,
+    dependency,
+):
+    from grounded_fixtures import make_grounded_corpus
+    from test_intelligence_store import (
+        MULTI_MEETING,
+        UNCITED_CONTEXT,
+        _base_answer,
+        _counts,
+        _database,
+    )
+
+    case = MULTI_MEETING if dependency == "cited" else UNCITED_CONTEXT
+    canary = make_grounded_corpus()["synthetic_redaction_canaries"]["deleted_source_phrase"]
+    product, request, first, calls, _ = _base_answer(
+        memory,
+        transport,
+        monkeypatch,
+        case,
+        answer_text=canary,
+    )
+    assert first.answer.claims[0].text == canary
+    assert product.ask(request, Event()).cached
+    blue = request.meeting_ids[1]
+    assert (blue in {c.meeting_id for c in first.answer.claims[0].citations}) == (
+        dependency == "cited"
+    )
+    if dependency == "uncited":
+        violet = request.meeting_ids[2]
+        assert memory.delete_meeting(violet).status == "completed"
+        assert product.ask(request, Event()).cached
+
+    backup = memory.data_dir / "backups" / "library-synthetic.sqlite3"
+    backup.parent.mkdir(exist_ok=True)
+    with _database(memory) as connection, closing(sqlite3.connect(backup)) as copy:
+        connection.backup(copy)
+    assert canary.encode() in backup.read_bytes()
+
+    # A newly composed memory owner must purge derived rows even before an ask.
+    reopened = _service(memory.data_dir, sessions_root=memory.data_dir.parent / "origins")
+    assert reopened.delete_meeting(blue).status == "completed"
+    reopened = _service(memory.data_dir, sessions_root=memory.data_dir.parent / "origins")
+    reopened.reconcile()
+    with _database(reopened) as connection:
+        assert _counts(connection) == {"answers": 0, "claims": 0, "claim_citations": 0}
+        assert (
+            connection.execute(
+                "SELECT 1 FROM segments_fts WHERE text LIKE ?", (f"%{canary}%",)
+            ).fetchall()
+            == []
+        )
+    assert not backup.exists()
+    for path in reopened.data_dir.rglob("*"):
+        if path.is_file():
+            assert canary.encode() not in path.read_bytes(), path
+    assert len(calls) == 1
+
+
+def test_t4_r51_rollback_and_pending_replay_hide_an_old_cache_hit(memory, transport):
+    from here.intelligence.models import QuestionRequest
+    from test_intelligence_store import (
+        _claim,
+        _counts,
+        _database,
+        _ingest,
+        _product,
+        _provider,
+    )
+
+    _ingest(memory, "one", MEETING_ID, ["Synthetic copper canary begins."])
+    calls = transport(lambda _, payload, __: _claim(payload["evidence"]))
+    product = _product(memory, provider=_provider())
+    request = QuestionRequest("copper", whole_library=True, mode="provider")
+    assert product.ask(request, Event()).answer.status == "ok"
+    assert product.ask(request, Event()).cached
+    fail_observed = []
+
+    def fail_after_product_purge(repo, identity):
+        assert repo.connection.in_transaction and identity == MEETING_ID
+        counts = _counts(repo.connection)
+        fail_observed.append(counts)
+        raise sqlite3.OperationalError("synthetic R51 cleanup cutpoint")
+
+    memory._derived_row_purgers.append(fail_after_product_purge)
+    assert memory.delete_meeting(MEETING_ID).status == "pending"
+    assert fail_observed == [{"answers": 0, "claims": 0, "claim_citations": 0}]
+    with _database(memory) as connection:
+        assert _counts(connection) == {"answers": 1, "claims": 1, "claim_citations": 1}
+        assert connection.execute("SELECT id FROM meetings").fetchone()[0] == MEETING_ID
+
+    while_pending = product.ask(request, Event())
+    assert while_pending.answer.status == "insufficient_evidence" and not while_pending.cached
+    assert len(calls) == 1
+    reopened = _service(memory.data_dir, sessions_root=memory.data_dir.parent / "origins")
+    reopened.reconcile()
+    with _database(reopened) as connection:
+        assert _counts(connection) == {"answers": 0, "claims": 0, "claim_citations": 0}
+        assert connection.execute("SELECT id FROM meetings").fetchall() == []
+
+
+def test_t4_r51_delete_during_provider_discards_late_answer(memory, transport):
+    from here.intelligence.models import QuestionRequest, VerificationFailed
+    from test_intelligence_store import (
+        _answers,
+        _claim,
+        _ingest,
+        _product,
+        _provider,
+    )
+
+    _ingest(memory, "one", MEETING_ID, ["Synthetic copper canary begins."])
+
+    def delete_then_reply(_, payload, __):
+        assert memory.delete_meeting(MEETING_ID).status == "completed"
+        return _claim(payload["evidence"])
+
+    calls = transport(delete_then_reply)
+    product = _product(memory, provider=_provider())
+    request = QuestionRequest("copper", whole_library=True, mode="provider")
+    with pytest.raises(VerificationFailed):
+        product.ask(request, Event())
+    assert _answers(memory) == []
+    assert len(calls) == 1

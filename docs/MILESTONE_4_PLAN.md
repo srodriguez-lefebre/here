@@ -1,9 +1,10 @@
 # Hito 4 — Inteligencia sobre la memoria
 
 M3 cerró en 0.4.0 con el merge del PR #30 (`7239ba6`). Ruling 20 autoriza M4 y
-ruling 79 fija la lectura de evidencia. El candidato de M4 A contiene las tres
-tareas del núcleo. La verificación local de A está registrada. CI Windows, el
-paquete y el merge siguen abiertos.
+ruling 79 fija la lectura de evidencia. M4 A mergeó en el PR #32. M4 B tiene
+suite local de nivel 1 y focos sintéticos de nivel 2. El candidato 0.5.0
+pasó el smoke real R19 de nivel 3 en la fuente final `688a49c`. CI Windows,
+el paquete del head exacto y el merge siguen pendientes.
 El diseño acordado se detalla en las secciones 3, 6, 8 y 9 de
 [`PRODUCT_DESIGN.md`](development/PRODUCT_DESIGN.md) (ruling 3).
 
@@ -207,6 +208,27 @@ externo. La repetición corrigió la ruta del runner sobre la misma fuente.
 Siguen pendientes CI y empaquetado de Windows sobre el head exacto del PR,
 y el merge de A. La persistencia, la invalidación y el borrado de respuestas,
 la navegación pública y el acceso desde GUI y CLI corresponden al grupo B.
+
+### Estado de los criterios del grupo B al 2026-11-30
+
+El candidato integrado `e15b144b061ad2fa56c910fe229ac3fd1ef06daf`
+recibió revisión independiente. La suite local de Windows dio 1.886
+pases, 122 omisiones, cero fallos y cero errores (nivel 1). El foco
+ampliado dio 259 pases y una omisión, y el transversal dio 13 pases
+sin omisiones (nivel 2).
+[Corridas y recibos](development/ACCEPTANCE.md#checkpoint-de-m4-b-t5--2026-11-30)
+
+| Criterio | Evidencia local y trabajo pendiente |
+|---|---|
+| 10 | Los casos sintéticos comprueban persistencia atómica y purga de respuestas, claims y citas dependientes, incluso con fuentes sin cita. Cubren rollback, replay y preservación de reuniones que solo figuraban en el alcance. |
+| 11 | El ACK de borrado invalida consultas y presentación en Qt. El foco transversal comprueba que una fuente borrada, incluso sin cita visible, invalida el resultado antes de presentarlo. |
+| 12 | El foco comprueba cancelación aceptada sin publicación, también durante la espera de una guarda R50 de caché, y rollback si gana antes del corte del commit. Si el escritor ya ganó el corte, Qt conserva el resultado durable o el error de almacenamiento. |
+| 13 | Las pruebas comprueban el estado histórico al activar otra revisión y el badge con regeneración explícita. El foco transversal comprueba la actualización si el catálogo cambia durante un resultado pendiente. |
+| 14 | Los controles de caché comprueban configuración, identidades ordenadas de los bloques y cobertura. Incluyen hashes iguales con IDs diferentes y un acierto para evidencia realmente equivalente. |
+| 15 | El caso con transporte simulado comprueba los canarios de credencial, instrucciones y error de proveedor en registros y artefactos locales, incluida la base de datos. |
+| 16 | El foco Qt cubre alcance explícito, cobertura, progreso y cancelación, etiqueta de síntesis, citas con y sin tiempo y navegación al detalle. |
+| 17 | El foco CLI cubre la proyección común, los modos y códigos de salida, y el 5 por credencial ausente antes de un hit o una abstención. Qt y JSON conservan los valores opcionales y los tiempos medidos, incluido cero. |
+| 18 | Suite local de Windows de nivel 1 en `e15b144` y foco sintético de seguimiento de nivel 2 en `0709cbe`. Metadatos 0.5.0 y smoke real R19 de nivel 3 comprobados en `688a49c`. CI Windows, paquete del head exacto y merge pendientes. |
 
 ## Lo que queda pendiente de decidir
 

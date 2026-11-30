@@ -94,9 +94,18 @@ class LibraryView(QWidget):
     meeting_selected = Signal(str)
     segment_selected = Signal(object)
     recording_requested = Signal()
+    ask_requested = Signal(tuple)
+    extraction_requested = Signal(str)
     _closing = Signal()
 
-    def __init__(self, controller: VisualController, jobs: BackgroundJobs, parent=None):
+    def __init__(
+        self,
+        controller: VisualController,
+        jobs: BackgroundJobs,
+        parent=None,
+        *,
+        intelligence_available: bool = False,
+    ):
         super().__init__(parent)
         self._controller = controller
         self._jobs = jobs
@@ -165,7 +174,12 @@ class LibraryView(QWidget):
             ["Título / coincidencia", "Fecha", "Duración", "Estado", "Audio", "Transcripción"]
         )
         self._results.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self._results.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        selection_mode = (
+            QAbstractItemView.SelectionMode.ExtendedSelection
+            if intelligence_available
+            else QAbstractItemView.SelectionMode.SingleSelection
+        )
+        self._results.setSelectionMode(selection_mode)
         self._results.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._results.setTabKeyNavigation(False)
         self._results.horizontalHeader().setStretchLastSection(True)
@@ -173,6 +187,9 @@ class LibraryView(QWidget):
         self._more = QPushButton("Cargar más")
         self._more.setAccessibleName("Cargar más resultados")
         self._more.clicked.connect(self._continue)
+        self._ask = QPushButton("Preguntar")
+        self._ask.clicked.connect(self._ask_selected)
+        self._ask.setVisible(intelligence_available)
 
         self._detail_panel = QWidget()
         detail_layout = QVBoxLayout(self._detail_panel)
@@ -207,6 +224,11 @@ class LibraryView(QWidget):
         detail_layout.addWidget(self._revision_badge)
         detail_layout.addWidget(self._current_revision)
         detail_layout.addWidget(self._playback)
+        self._extract = QPushButton("Extraer")
+        self._extract.clicked.connect(self._extract_detail)
+        self._extract.setVisible(intelligence_available)
+        self._extract.setEnabled(False)
+        detail_layout.addWidget(self._extract)
         detail_layout.addWidget(self._close)
         self._detail_panel.hide()
 
@@ -222,6 +244,7 @@ class LibraryView(QWidget):
             layout.addWidget(control)
             control.hide()
         layout.addWidget(self._results)
+        layout.addWidget(self._ask)
         layout.addWidget(self._more)
         layout.addWidget(self._detail_panel)
         self._more.hide()
@@ -233,9 +256,11 @@ class LibraryView(QWidget):
             self._participant,
             self._partial,
             self._results,
+            self._ask,
             self._transcript,
             self._title,
             self._save,
+            self._extract,
             self._close,
             self._more,
         )
@@ -553,6 +578,20 @@ class LibraryView(QWidget):
         self._record.setVisible(not self._items and not filtered)
         self._clear.setVisible(not self._items and filtered)
 
+    def _ask_selected(self) -> None:
+        if self._closed or self._deletion_jobs:
+            return
+        rows = sorted(index.row() for index in self._results.selectionModel().selectedRows())
+        identities = (
+            item.meeting_id if isinstance(item, SearchHit) else item.meeting.id
+            for item in (self._items[row] for row in rows if row < len(self._items))
+        )
+        self.ask_requested.emit(tuple(dict.fromkeys(identities)))
+
+    def _extract_detail(self) -> None:
+        if not self._closed and not self._deletion_jobs and self._detail is not None:
+            self.extraction_requested.emit(self._detail.meeting.id)
+
     def _open_row(self, row, _column=0):
         if 0 <= row < len(self._items):
             item = self._items[row]
@@ -602,6 +641,7 @@ class LibraryView(QWidget):
         self._title.setText(detail.meeting.title)
         self._title.setEnabled(True)
         self._save.setEnabled(True)
+        self._extract.setEnabled(True)
         messages = [self._detail_notice] if self._detail_notice else []
         messages.extend(str(warning) for warning in detail.warnings)
         self._detail_message.setText("\n".join(messages))
@@ -726,6 +766,7 @@ class LibraryView(QWidget):
             self._requests.pop(kind, None)
         self._reset_target(release_playback=release_playback)
         self._detail = None
+        self._extract.setEnabled(False)
         self._detail_notice = ""
         self._speaker_names.clear()
         self._participants.clear()

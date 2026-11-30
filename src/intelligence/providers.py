@@ -41,6 +41,8 @@ _REPAIR_REASONS = {
     "extraction_fields": "Copy extraction text, owner and due text from the cited evidence.",
 }
 _GENERIC_REPAIR = "The previous result failed verification. Use only supported evidence."
+_PROMPT_VERSION = "openai-grounded-1"
+_SCHEMA_VERSION = "provider-result-1"
 
 
 def _bounded_text(limit: int) -> Callable[[str], str]:
@@ -100,6 +102,20 @@ class IntelligenceProvider(Protocol):
     def generate(self, request: GroundedRequest, cancellation: Event) -> ProviderResult: ...
 
 
+@dataclass(frozen=True, slots=True)
+class _Usage:
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    total_tokens: int | None = None
+    cached_input_tokens: int | None = None
+    cost: float | None = None
+
+
+def _reported_count(owner: object, field: str) -> int | None:
+    count = getattr(owner, field, None)
+    return count if type(count) is int and count >= 0 else None
+
+
 def _input_data(request: GroundedRequest) -> str:
     data = {
         "question": request.question,
@@ -140,15 +156,23 @@ class OpenAIProvider:
         return model.strip()
 
     def generate(self, request: GroundedRequest, cancellation: Event) -> ProviderResult:
+        return self._generate_with_usage(request, cancellation)[0]
+
+    def _generate_with_usage(
+        self, request: GroundedRequest, cancellation: Event, *, model: str | None = None
+    ) -> tuple[ProviderResult, _Usage]:
         _check_cancelled(cancellation)
         try:
-            model = self.model
+            if model is None:
+                model = self.model
             if not model:
                 raise ProviderUnavailable("No model is configured for intelligence")
             require_provider_key()
         except (ProviderConfigurationError, ValidationError):
             _check_cancelled(cancellation)
-            raise ProviderUnavailable("Intelligence provider configuration is unavailable") from None
+            raise ProviderUnavailable(
+                "Intelligence provider configuration is unavailable"
+            ) from None
 
         try:
             payload = _input_data(request)
@@ -188,7 +212,10 @@ class OpenAIProvider:
         ):
             raise ProviderUnavailable("The intelligence provider declined the request")
         if response.status == "incomplete":
-            if response.incomplete_details and response.incomplete_details.reason == "content_filter":
+            if (
+                response.incomplete_details
+                and response.incomplete_details.reason == "content_filter"
+            ):
                 raise ProviderUnavailable("The intelligence provider declined the request")
             raise VerificationFailed("The intelligence provider returned incomplete output")
         if response.status != "completed":
@@ -203,6 +230,15 @@ class OpenAIProvider:
             if part.type == "output_text"
         )
         try:
-            return ProviderResult.model_validate_json(final_text)
+            result = ProviderResult.model_validate_json(final_text)
         except ValidationError:
             raise VerificationFailed("The intelligence provider returned invalid output") from None
+        usage = getattr(response, "usage", None)
+        return result, _Usage(
+            input_tokens=_reported_count(usage, "input_tokens"),
+            output_tokens=_reported_count(usage, "output_tokens"),
+            total_tokens=_reported_count(usage, "total_tokens"),
+            cached_input_tokens=_reported_count(
+                getattr(usage, "input_tokens_details", None), "cached_tokens"
+            ),
+        )

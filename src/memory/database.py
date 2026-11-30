@@ -142,6 +142,50 @@ CREATE TABLE revision_audio_assets (
 MIGRATIONS = (
     Migration(1, "initial_catalog", _INITIAL_SQL),
     Migration(2, "revision_audio_assets", _REVISION_AUDIO_SQL),
+    Migration(
+        3,
+        "grounded_answers",
+        """
+CREATE TABLE answers (
+    id TEXT PRIMARY KEY NOT NULL, question TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK (mode IN ('local','provider')),
+    provider TEXT, model TEXT, prompt_version TEXT NOT NULL, schema_version TEXT NOT NULL,
+    scope_json TEXT NOT NULL CHECK (json_valid(scope_json)),
+    coverage_json TEXT NOT NULL CHECK (json_valid(coverage_json)),
+    source_inventory_json TEXT NOT NULL CHECK (
+        json_valid(source_inventory_json) AND json_type(source_inventory_json)='array'
+        AND json_array_length(source_inventory_json)>0
+    ),
+    status TEXT NOT NULL CHECK (status IN ('completed','cancelled','failed','historical')),
+    message TEXT, created_at TEXT NOT NULL, cache_key TEXT NOT NULL,
+    input_tokens INTEGER CHECK (input_tokens>=0),
+    output_tokens INTEGER CHECK (output_tokens>=0),
+    total_tokens INTEGER CHECK (total_tokens>=0),
+    cached_input_tokens INTEGER CHECK (cached_input_tokens>=0),
+    cost REAL CHECK (cost>=0)
+);
+CREATE INDEX answers_cache ON answers(cache_key) WHERE status='completed';
+CREATE TABLE claims (
+    id TEXT PRIMARY KEY NOT NULL, answer_id TEXT NOT NULL REFERENCES answers(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN (
+        'evidence','fact','synthesis','uncertainty','decision','task','blocker'
+    )),
+    text TEXT NOT NULL, owner_text TEXT, due_text TEXT,
+    uncertainty INTEGER NOT NULL CHECK (uncertainty IN (0,1)),
+    ordinal INTEGER NOT NULL CHECK (ordinal>=0), UNIQUE (answer_id, ordinal)
+);
+CREATE TABLE claim_citations (
+    claim_id TEXT NOT NULL REFERENCES claims(id) ON DELETE CASCADE,
+    meeting_id TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+    revision_id TEXT NOT NULL REFERENCES transcript_revisions(id) ON DELETE CASCADE,
+    segment_id TEXT NOT NULL REFERENCES segments(id) ON DELETE CASCADE,
+    quote TEXT, start_char INTEGER, end_char INTEGER,
+    ordinal INTEGER NOT NULL CHECK (ordinal>=0), PRIMARY KEY (claim_id, ordinal),
+    FOREIGN KEY (meeting_id, revision_id) REFERENCES transcript_revisions(meeting_id, id)
+);
+CREATE INDEX claim_citations_meeting ON claim_citations(meeting_id);
+""",
+    ),
 )
 BUSY_TIMEOUT_MS = 250
 

@@ -21,10 +21,33 @@ from here.application.processing import SessionProcessor, selected_retry
 from here.application.recovery import RecoveryService
 from here.audio.mix import materialize_normalized_session
 from here.config.paths import get_data_dir
-from here.config.settings import get_settings, settings_operation
+from here.config.settings import (
+    ProviderConfigurationError,
+    get_settings,
+    require_provider_key,
+    settings_operation,
+)
+from here.intelligence.models import (
+    Answer,
+    Claim,
+    Extraction,
+    ExtractionRequest,
+    Mode,
+    ProviderUnavailable,
+    QuestionRequest,
+    VerificationFailed,
+)
+from here.intelligence.store import ProductCancellation, ProductIntelligence, ProductPresentation
 from here.live_processing import LiveTranscriptionController
 from here.memory.database import LibraryError, open_library
-from here.memory.models import Citation, MeetingPatch, MeetingQuery, MeetingStatus, SearchQuery
+from here.memory.models import (
+    Citation,
+    CitationTarget,
+    MeetingPatch,
+    MeetingQuery,
+    MeetingStatus,
+    SearchQuery,
+)
 from here.memory.search import SearchService
 from here.memory.service import Conflict, InvalidInput, MemoryService, NotFound
 from here.output.metadata import (
@@ -50,6 +73,7 @@ from here.recording.diagnostics import (
 from here.transcriber import transcribe_recording_session
 from here.transcription.client import TranscriptionResult
 from loguru import logger
+from pydantic import ValidationError
 
 app = typer.Typer()
 record_app = typer.Typer(invoke_without_command=True)
@@ -249,7 +273,7 @@ def _meetings_failure(
 
 
 @contextmanager
-def _meetings_errors(json_output: bool) -> Iterator[None]:
+def _meetings_errors(json_output: bool, *, io_error: str | None = None) -> Iterator[None]:
     try:
         yield
     except InvalidInput as exc:
@@ -257,7 +281,7 @@ def _meetings_errors(json_output: bool) -> Iterator[None]:
     except (Conflict, NotFound, InvalidApplicationCommand) as exc:
         _meetings_failure(str(exc), "conflict", json_output)
     except (LibraryError, OSError, UnsafeSessionPath) as exc:
-        _meetings_failure(str(exc), "io", json_output)
+        _meetings_failure(io_error if io_error is not None else str(exc), "io", json_output)
 
 
 def _resolve_meeting(memory: MemoryService, identity: str, json_output: bool) -> str:
@@ -296,7 +320,165 @@ def _meeting_search(memory: MemoryService) -> SearchService:
     return SearchService(lambda: open_library(memory.data_dir), reindexer=memory.reindex)
 
 
+def _intelligence_mode(mode: str) -> Mode:
+    if mode not in ("local", "provider"):
+        raise InvalidInput("Choose local or provider mode")
+    return cast(Mode, mode)
+
+
+def _intelligence_json(
+    answer: Answer, cached: bool, resolve: Callable[[Citation], CitationTarget]
+) -> dict[str, object]:
+    def citation_fields(citation: Citation) -> dict[str, object]:
+        target = resolve(citation)
+        return {
+            "meeting_id": citation.meeting_id,
+            "revision_id": citation.revision_id,
+            "segment_id": citation.segment_id,
+            "quote": citation.quote,
+            "start_char": citation.start_char,
+            "end_char": citation.end_char,
+            "title": target.title,
+            "started_at": target.started_at,
+            "start_ms": target.start_ms,
+            "end_ms": target.end_ms,
+            "timing_source": target.timing_source,
+            "status": target.status,
+        }
+
+    return {
+        "mode": answer.mode,
+        "model": answer.model,
+        "status": answer.status,
+        "message": answer.message,
+        "cached": cached,
+        "coverage": {
+            "segments": answer.coverage.segments,
+            "meetings": answer.coverage.meetings,
+            "truncated": answer.coverage.truncated,
+            "degraded": answer.coverage.degraded,
+        },
+        "claims": [
+            {
+                "kind": claim.kind,
+                "text": claim.text,
+                "uncertainty": claim.uncertainty,
+                "citations": [citation_fields(citation) for citation in claim.citations],
+            }
+            for claim in answer.claims
+        ],
+        "extractions": [
+            {
+                "kind": item.kind,
+                "text": item.text,
+                "owner_text": item.owner_text,
+                "due_text": item.due_text,
+                "citations": [citation_fields(citation) for citation in item.citations],
+            }
+            for item in answer.extractions
+        ],
+    }
+
+
 JsonOption = Annotated[bool, typer.Option("--json", help="Write stable JSON to stdout.")]
+
+
+def _intelligence_text(presentation: ProductPresentation) -> str:
+    answer = presentation.result.answer
+    coverage = answer.coverage
+    lines = [f"Consulted {coverage.segments} segments from {coverage.meetings} meetings."]
+    if coverage.truncated:
+        lines.append("Evidence coverage was truncated.")
+    if coverage.degraded:
+        lines.append("Search used limited retrieval.")
+    if presentation.result.cached:
+        lines.append("Reused a saved answer.")
+    if answer.message is not None:
+        lines.append(answer.message)
+    items: tuple[Claim | Extraction, ...] = (*answer.claims, *answer.extractions)
+    for item in items:
+        lines.append(f"\n{item.kind.capitalize()}: {item.text}")
+        for citation in item.citations:
+            target = presentation.targets[citation]
+            title = target.title or "Untitled meeting"
+            timing = f" at {target.start_ms} ms" if target.start_ms is not None else ""
+            lines.append(f"  {title}{timing} [{citation.meeting_id}/{citation.segment_id}]")
+            if citation.quote is not None:
+                lines.append(f"    {citation.quote}")
+    return "\n".join(lines)
+
+
+_INTELLIGENCE_IO_ERROR = "Could not read or save the local answer."
+
+
+def _run_intelligence_cli(
+    memory: MemoryService, request: QuestionRequest | ExtractionRequest, json_output: bool
+) -> None:
+    def execute() -> ProductPresentation | None:
+        if request.mode == "provider":
+            require_provider_key()
+        product = ProductIntelligence(memory)
+        cancellation = ProductCancellation()
+        if isinstance(request, QuestionRequest):
+            result = product.ask(request, cancellation)
+        else:
+            result = product.extract(request, cancellation)
+        return product.present(result)
+
+    try:
+        presentation = settings_operation(execute)() if request.mode == "provider" else execute()
+    except ProviderConfigurationError:
+        _meetings_failure("Configure OPENAI_API_KEY to use provider mode.", "provider", json_output)
+    except ValidationError:
+        _meetings_failure("Provider configuration is unavailable.", "provider", json_output)
+    except (ProviderUnavailable, VerificationFailed) as exc:
+        _meetings_failure(str(exc), "provider", json_output)
+    if presentation is None or presentation.result.historical:
+        raise Conflict("The answer sources changed before the result could be shown.")
+    if json_output:
+        result = presentation.result
+        emit(
+            _intelligence_json(result.answer, result.cached, presentation.targets.__getitem__), True
+        )
+    else:
+        typer.echo(_intelligence_text(presentation))
+
+
+@app.command("ask")
+def ask(
+    question: str,
+    meetings: Annotated[list[str] | None, typer.Option("--meeting")] = None,
+    whole_library: Annotated[bool, typer.Option("--all")] = False,
+    mode: Annotated[str, typer.Option("--mode", help="Choose local or provider mode.")] = "local",
+    json_output: JsonOption = False,
+) -> None:
+    """Ask a question about selected meetings or the entire library."""
+    with _meetings_errors(json_output, io_error=_INTELLIGENCE_IO_ERROR):
+        request_mode = _intelligence_mode(mode)
+        if bool(meetings) == whole_library:
+            raise InvalidInput("Choose --meeting or explicitly select --all")
+        memory = MemoryService(get_data_dir())
+        scope = tuple(
+            dict.fromkeys(
+                _resolve_meeting(memory, identity, json_output) for identity in meetings or ()
+            )
+        )
+        request = QuestionRequest(question, scope, whole_library, mode=request_mode)
+        _run_intelligence_cli(memory, request, json_output)
+
+
+@app.command("extract")
+def extract(
+    meeting_id: str,
+    mode: Annotated[str, typer.Option("--mode", help="Choose local or provider mode.")] = "local",
+    json_output: JsonOption = False,
+) -> None:
+    """Extract grounded decisions, tasks and blockers from one meeting."""
+    with _meetings_errors(json_output, io_error=_INTELLIGENCE_IO_ERROR):
+        request_mode = _intelligence_mode(mode)
+        memory = MemoryService(get_data_dir())
+        identity = _resolve_meeting(memory, meeting_id, json_output)
+        _run_intelligence_cli(memory, ExtractionRequest(identity, mode=request_mode), json_output)
 
 
 @meetings_app.command("list")

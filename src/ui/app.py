@@ -58,6 +58,7 @@ class HereDesktop:
         self.bridge.snapshotChanged.connect(self._snapshot_changed)
         self.bridge.applicationEvent.connect(self._application_event)
         self.application.aboutToQuit.connect(self.bridge.close)
+        self.application.aboutToQuit.connect(self.main_window.shutdown_intelligence)
         self.application.aboutToQuit.connect(self.jobs.close)
         self.application.aboutToQuit.connect(self.main_window.library.shutdown)
         self._connect_delete_acknowledgement(controller)
@@ -73,7 +74,7 @@ class HereDesktop:
         if isinstance(memory, MemoryService):
             view = self.main_window.library
             acknowledgement = _DeleteAcknowledgement(
-                self.jobs, memory.before_delete, view._pause_for_delete, view
+                self.jobs, memory.before_delete, self.main_window.pause_for_delete, view
             )
             view._closing.connect(acknowledgement.close)
 
@@ -144,6 +145,7 @@ class HereDesktop:
             return
         if event.kind is EventKind.MEMORY_INGESTED:
             self.main_window.library.invalidate_catalog()
+            self.main_window.refresh_intelligence()
         elif event.kind is EventKind.WORKER_COMPLETED:
             self._discover()
         elif event.kind is EventKind.STATE_CHANGED and event.state is ApplicationState.PREPARING:
@@ -157,6 +159,7 @@ class HereDesktop:
             return
         self._exit_intent = True
         self._epoch += 1
+        self.main_window.shutdown_intelligence()
         self.main_window.library.shutdown()
         self.jobs.close()
         snapshot = self.controller.snapshot

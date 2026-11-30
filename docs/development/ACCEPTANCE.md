@@ -1460,3 +1460,96 @@ fallos, errores ni omisiones, en 3,592 s. El árbol coincide con Git y los
 resultados coinciden con stdout. El recibo identifica los artefactos por
 ruta y carece de hashes de referencia. Las demás filas y la verificación
 de claims siguen pendientes.
+
+## Checkpoint de M4 B T4 · 2026-11-30
+
+**Nivel 1, persistencia y caché de T4.** La suite completa local de
+Windows sobre el candidato aislado `6e102aabb4bc2a0455b2060c33f405b2dc4eb2d2`
+terminó con 1.852 pases, 122 omisiones, cero fallos, cero errores y cinco
+advertencias en 775,20 s. La fuente y las pruebas de T4 coinciden con la
+integración `7adffb3af17d4f114faebedbb189963210b10d59`, aprobada en
+revisión independiente por `m4_t4_review_sol`.
+
+**Nivel 2, foco sintético de T4.** El mismo candidato pasó 118 casos y
+omitió uno por falta de privilegio para enlaces simbólicos, en 153,12 s.
+El alcance incluye persistencia atómica, revalidación R50 para reutilización
+e historial, purga R51 de respuestas con fuentes incluso sin cita y los
+dos lados del punto de corte de cancelación del writer. El RED ampliado
+en `1148eb9` registró 31 fallos causales y cero errores. El RED del
+punto de corte en `c188d5a` registró dos fallos causales.
+
+Los recibos `t4-final-focus-6e102aa.xml`, `t4-full-6e102aa.xml`,
+`t4-full-6e102aa.log`, `t4-full-6e102aa.exit.txt`,
+`t4-final-red-1148eb9.xml` y `t4-cancel-cutover-red-c188d5a.xml`
+están en `C:/Users/savar/.codex/evidence/here/m4-product-20261130/`.
+T5 y los cambios transversales posteriores de presentación quedan fuera
+de la suite de T4. La aceptación de producto de M4 sigue abierta. La
+certificación de proveedor R19 corresponde a la corrida registrada de M4 A.
+
+## Checkpoint de M4 B T5 · 2026-11-30
+
+**Nivel 1, suite local integrada de M4 B.** En Windows x64 con Python
+3.13.15, Qt offscreen y clave sintética, el head exacto
+`e15b144b061ad2fa56c910fe229ac3fd1ef06daf` terminó con exit 0,
+1.886 pases, 122 omisiones, cero fallos, cero errores y cinco
+advertencias en 755,92 s. Los recibos `m4-product-full-e15b144.log`,
+`m4-product-full-e15b144.xml` y `m4-product-full-e15b144.exit.txt`
+están en `C:/Users/savar/.codex/evidence/here/m4-product-20261130/`.
+
+**Nivel 2, focos sintéticos de Qt, CLI y presentación.** Sobre
+`e15b144b061ad2fa56c910fe229ac3fd1ef06daf`, el GREEN transversal pasó
+13 casos, sin fallos ni omisiones, en 21,04 s de reloj. El foco ampliado
+pasó 259 casos, omitió uno por falta de privilegio para enlaces
+simbólicos y registró cero fallos, en 87,63 s de reloj.
+`m4_t5_review_sol` y `m4_product_contract_review_sol` aprobaron el
+head exacto en revisión independiente.
+
+El primer RED transversal en `2d097ca` registró 13 fallos, incluidos
+cuatro con problemas de fixtures. Con los fixtures corregidos,
+`fd757d5` registró dos fallos causales y dos controles aprobados.
+Los recibos `t5-transverse-red-2d097ca.xml`,
+`t5-transverse-repaired-red-fd757d5.xml`, `t5-transverse-green-e15b144.xml`
+y `m4-product-focus-e15b144.xml` están en
+`C:/Users/savar/.codex/evidence/here/m4-product-20261130/`.
+
+El foco cubre la conservación de campos opcionales en Qt y JSON,
+incluidas marcas ausentes y medidas en cero (R81). El checkpoint de
+0.5.0 y el smoke R19 de la fuente final se registran más abajo.
+
+### Seguimiento de tipos sobre `0709cbe`
+
+El ajuste de tipos en `0709cbede8a2440446c419400655a161fd98f16b`
+se limita a `src/cli.py`, `src/intelligence/store.py` y
+`src/ui/intelligence.py`. `m4_t5_review_sol` aprobó la fuente exacta.
+Ruff y diff-check pasaron. Mypy con el layout mapeado registró
+117 diagnósticos tanto en la base `7701250` como en el candidato,
+con el mismo multiconjunto y cero diagnósticos nuevos o retirados.
+El script reproducible `compare-mypy-layout.ps1` y el resultado
+`mypy-comparison-0709cbe.json` están en la carpeta de recibos.
+
+**Nivel 2, foco exacto de Windows.** Los módulos `test_cli`,
+`test_intelligence_store` y `test_ui_intelligence` dieron 104 pases,
+cero omisiones, cero fallos y cero errores en 39,71 s, exit 0.
+Los recibos `m4-product-typing-focus-0709cbe.xml` y
+`m4-product-typing-focus-0709cbe.exit.txt` están en
+`C:/Users/savar/.codex/evidence/here/m4-product-20261130/`.
+La suite completa de nivel 1 corresponde a `e15b144`.
+
+### Candidato 0.5.0 y smoke real R19
+
+En la fuente `688a49cb5816faa76315d60693c972bca5e02d87`,
+`uv lock --offline --check` pasó con 59 paquetes. La sincronización
+offline con Python 3.13.15 pasó y los metadatos de la instalación
+editable confirmaron `here==0.5.0` y el checkout exacto.
+
+**Nivel 3, proveedor real.** El 2026-11-30 (UTC), el smoke opt-in R19
+sobre esa fuente pasó preparación, ejecución y cierre con salida 0.
+Verificó la salida estructurada de Responses y la evidencia literal con
+`gpt-6-luna`, usando solo texto sintético. El proveedor informó 542
+tokens de entrada, 60 de salida y 602 en total. Recibo
+`m4-product-r19-688a49c.json` en el directorio indicado arriba, SHA-256
+`DDB0673F844761D7184E911BFBDA80F0D42E306BC50FAFDD47E4F4A6693CE2D5`.
+
+La suite completa local de nivel 1 corresponde a `e15b144` y el foco de
+tipado de nivel 2 a `0709cbe`. CI Windows, el paquete del head exacto y el
+merge siguen pendientes.
