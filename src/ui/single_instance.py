@@ -145,7 +145,7 @@ class SingleInstance(QThread):
                 return b""
             if not socket.bytesAvailable():
                 socket.waitForReadyRead(remaining_ms())
-            return socket.read(2).data()
+            return bytes(socket.read(2).data())
         finally:
             socket.abort()
 
