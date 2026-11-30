@@ -8,6 +8,39 @@ from pathlib import Path
 import pytest
 
 
+def test_smoke_environment_isolates_and_restores_preferences_anchor(tmp_path, monkeypatch):
+    from here.config.paths import get_preferences_path
+    from here.config.settings import get_settings
+    from here.distribution import _isolated_environment
+
+    canary = '{"schema_version":1,"intelligence_mode":"provider","intelligence_model":"canary"}'
+    anchors = {
+        "LOCALAPPDATA": tmp_path / "existing local app data",
+        "XDG_DATA_HOME": tmp_path / "existing XDG data",
+    }
+    for name, anchor in anchors.items():
+        monkeypatch.setenv(name, str(anchor))
+        (anchor / "here").mkdir(parents=True)
+        (anchor / "here" / "settings.json").write_text(canary, encoding="utf-8")
+
+    for name in tuple(os.environ):
+        if name.upper() in {"OPENAI_API_KEY", "INTELLIGENCE_MODE", "INTELLIGENCE_MODEL"}:
+            monkeypatch.delenv(name)
+
+    scratch = tmp_path / "smoke scratch"
+    scratch.mkdir()
+    with _isolated_environment(scratch):
+        assert get_preferences_path().is_relative_to(scratch)
+        settings = get_settings()
+        assert settings.INTELLIGENCE_MODE == "local"
+        assert settings.INTELLIGENCE_MODEL == "gpt-6-luna"
+        assert settings.OPENAI_API_KEY is None
+
+    for name, anchor in anchors.items():
+        assert os.environ[name] == str(anchor)
+        assert (anchor / "here" / "settings.json").read_text(encoding="utf-8") == canary
+
+
 def test_native_search_smoke_queries_one_real_active_hit(tmp_path, monkeypatch):
     from here.distribution import _native_search_proof
     from here.memory.models import SearchPage
