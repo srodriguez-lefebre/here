@@ -10,6 +10,7 @@ from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from threading import Event, Lock
+from typing import cast
 from uuid import uuid4
 
 from here.intelligence.models import (
@@ -218,7 +219,11 @@ class AnswerStore:
             if current is None:
                 return None
             targets: dict[Citation, CitationTarget] = {}
-            for item in (*current.answer.claims, *current.answer.extractions):
+            items: tuple[Claim | Extraction, ...] = (
+                *current.answer.claims,
+                *current.answer.extractions,
+            )
+            for item in items:
                 for citation in item.citations:
                     if citation in targets:
                         continue
@@ -424,7 +429,8 @@ class AnswerStore:
             (block.meeting_id, block.revision_id, block.segment_id)
             for block in prepared.retrieval.snapshot.blocks
         }
-        for ordinal, claim in enumerate((*answer.claims, *answer.extractions)):
+        items: tuple[Claim | Extraction, ...] = (*answer.claims, *answer.extractions)
+        for ordinal, claim in enumerate(items):
             claim_id = str(uuid4())
             is_claim = isinstance(claim, Claim)
             repo.library.execute(
@@ -436,9 +442,9 @@ class AnswerStore:
                     answer_id,
                     claim.kind,
                     claim.text,
-                    None if is_claim else claim.owner_text,
-                    None if is_claim else claim.due_text,
-                    int(claim.uncertainty) if is_claim else 0,
+                    None if is_claim else cast(Extraction, claim).owner_text,
+                    None if is_claim else cast(Extraction, claim).due_text,
+                    int(cast(Claim, claim).uncertainty) if is_claim else 0,
                     ordinal,
                 ),
             )

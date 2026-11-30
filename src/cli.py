@@ -29,6 +29,8 @@ from here.config.settings import (
 )
 from here.intelligence.models import (
     Answer,
+    Claim,
+    Extraction,
     ExtractionRequest,
     Mode,
     ProviderUnavailable,
@@ -393,7 +395,8 @@ def _intelligence_text(presentation: ProductPresentation) -> str:
         lines.append("Reused a saved answer.")
     if answer.message is not None:
         lines.append(answer.message)
-    for item in (*answer.claims, *answer.extractions):
+    items: tuple[Claim | Extraction, ...] = (*answer.claims, *answer.extractions)
+    for item in items:
         lines.append(f"\n{item.kind.capitalize()}: {item.text}")
         for citation in item.citations:
             target = presentation.targets[citation]

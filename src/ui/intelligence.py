@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from queue import Empty, SimpleQueue
 from threading import Event
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, cast
 
 from here.intelligence.models import (
     Claim,
@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLayoutItem,
     QLineEdit,
     QMessageBox,
     QPushButton,
@@ -119,12 +120,15 @@ def _request_mentions(request: _Request, meeting_id: str) -> bool:
 def _prepare_presentation(
     controller: _Controller, result: ProductResult, cancellation: Event
 ) -> _Presentation | ProductPresentation | None:
-    present = getattr(controller, "present_intelligence", None)
+    present: Callable[[ProductResult], ProductPresentation | None] | None = getattr(
+        controller, "present_intelligence", None
+    )
     if callable(present):
         return present(result)
     targets: dict[Citation, CitationTarget] = {}
     if result.answer.status == "ok":
-        for item in (*result.answer.claims, *result.answer.extractions):
+        items: tuple[Claim | Extraction, ...] = (*result.answer.claims, *result.answer.extractions)
+        for item in items:
             for citation in item.citations:
                 if cancellation.is_set():
                     return _Presentation(result, {})
@@ -381,7 +385,9 @@ class _GroundedView(QWidget):
 
     def _refresh_pending_result(self, pending: _Pending, result: ProductResult) -> bool:
         answer_id = result.answer_id
-        load = getattr(self._controller, "get_answer", None)
+        load: Callable[[str], ProductResult | None] | None = getattr(
+            self._controller, "get_answer", None
+        )
         if result.answer.status != "ok" or answer_id is None or not callable(load):
             return False
 
@@ -445,7 +451,8 @@ class _GroundedView(QWidget):
                 self._regenerate_button.show()
         self._status.setText(text)
 
-        for item in (*answer.claims, *answer.extractions):
+        items: tuple[Claim | Extraction, ...] = (*answer.claims, *answer.extractions)
+        for item in items:
             title = _KIND_LABELS[item.kind]
             if isinstance(item, Extraction) and answer.mode == "local":
                 title += " · Candidato detectado"
@@ -484,7 +491,8 @@ class _GroundedView(QWidget):
         self._use_local.hide()
         self._status.clear()
         while self._cards.count() > 1:
-            card = self._cards.takeAt(0).widget()
+            entry = cast(QLayoutItem, self._cards.takeAt(0))
+            card = cast(QWidget, entry.widget())
             card.hide()
             card.setParent(None)
             card.deleteLater()
