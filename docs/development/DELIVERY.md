@@ -1155,6 +1155,17 @@ Los rulings nuevos se escriben en español por el ruling 6.
     **Cost if wrong:** ajustar el contrato interno y repetir recuperación,
     cobertura y revalidación sobre el corpus de aceptación.
 
+80. **2026-11-30 — Modelo de inteligencia de M4 A.** El valor por defecto
+    de `INTELLIGENCE_MODEL` es `gpt-6-luna`. Tiene Responses y Structured
+    Outputs. El adaptador configura esfuerzo `none` para este modelo y
+    mantiene el límite de salida del presupuesto. El modo local sigue
+    predeterminado. OpenAI recomienda Luna como reemplazo de GPT-4.1 mini,
+    cuyo retiro anunció para el 14 de enero de 2027.
+    [Modelo](https://developers.openai.com/api/docs/models/gpt-6-luna)
+    [Calendario de retiros](https://developers.openai.com/api/docs/deprecations)
+    Corregir esta elección requeriría repetir el foco de transporte
+    simulado y el smoke opt-in sobre un modelo compatible.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -2843,3 +2854,18 @@ Root used `gh pr merge 31 --merge --admin --match-head-commit f900d1101bc2004fa6
 and verified the reviewed second parent and unchanged merge tree.
 The first implementation work is independent T1 RED on this base.
 The separate M5 B chat continues the authorized pre-claims integration.
+
+## 2026-11-30 — M5 B preflight verified and audio review pending
+
+Level 2. `m5-b-r50-green-baf2000` passed five cases in 18.71 seconds on
+`baf2000bd9eb99b46c3213e51208d47f3147020f`, preserving existing import
+write behavior. Root fast-forwarded `codex/m5-b-post-m3-integration` to
+that commit. `m5-b-audio-authority-red-67e93bb` recorded one passing
+control and three expected failures in 13.16 seconds. Both receipts are
+in `C:/Users/savar/.codex/evidence/here/m5-b-windows-foci-20261130/`.
+
+A separate static review of candidate `945d54e` found a mixed-history
+compatibility regression. The automated cybersecurity filter interrupted
+the chat while the compatibility correction was under way. The branch
+and partial local edit are retained. Audio verification and the M5 B
+claims handoff remain open.
