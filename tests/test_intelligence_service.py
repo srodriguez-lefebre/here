@@ -282,3 +282,38 @@ def test_summary_continues_past_an_entire_batch_of_oversized_segments(tmp_path, 
     assert claim.text == fitting
     (citation,) = claim.citations
     assert citation.segment_id == segments[-2]
+
+
+def test_summary_revalidates_combined_evidence_with_original_budget(tmp_path, monkeypatch):
+    texts = tuple(f"Fragmento {i}." for i in range(9))
+    budget = Budget(per_meeting=9, total=9, evidence_chars=500)
+    library, repo = _open_catalog(tmp_path)
+    with closing(library):
+        meeting, revision, segments = _publish(repo, 46, texts=texts)
+
+    revalidated = []
+    original = Retriever.revalidate
+
+    def observe(retriever, snapshot):
+        revalidated.append(snapshot)
+        return original(retriever, snapshot)
+
+    monkeypatch.setattr(Retriever, "revalidate", observe)
+    answer = _service(tmp_path).ask(
+        QuestionRequest("", meeting_ids=(meeting,), purpose="summary", budget=budget),
+        Event(),
+    )
+
+    assert answer.status == "ok"
+    assert answer.coverage.segments == 9
+    assert not answer.coverage.truncated
+    assert tuple(claim.text for claim in answer.claims) == texts
+    (snapshot,) = revalidated
+    query = snapshot.query
+    assert (query.per_meeting, query.total, query.evidence_chars) == (
+        budget.per_meeting,
+        budget.total,
+        budget.evidence_chars,
+    )
+    assert tuple(block.segment_id for block in snapshot.blocks) == segments
+    assert {block.revision_id for block in snapshot.blocks} == {revision}
