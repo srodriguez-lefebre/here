@@ -43,7 +43,7 @@ implementation check. The static comparison uses reviewed M2 B source `ec57204`.
 | Portion | Allowed dependency boundary | Evidence still required |
 |---|---|---|
 | Archive/meeting core | After M2 B MERGE, accepted contract PR and root handoff/GO | Hostile ZIP checks, snapshot/version refusal, identity/hash round-trip and M2 crash reconciliation |
-| Claims and answers | M4 B actual accepted data/verification/publication contract | Complete R85 dependency closure, ID-only omission, verified citations and durable import |
+| Claims and answers | M4 B actual accepted data/verification/publication contract | R42/R50 visibility, complete R85 closure, R89 question text, verified citations and durable import |
 | Search and seek after import | Actual M3 search and library/citation resolver handoff | Imported revisions searchable and exact linked audio seekable |
 | Qt/CLI and Markdown detail adapters | Actual M3 library, worker and meetings-command ownership | Existing UI/CLI progress, cancel, reports and exit-code tests |
 | Settings/root integration | M5 A actual root/settings handoff where used | Same configured MemoryService/root and safe root-change integration |
@@ -130,22 +130,33 @@ or changes the full-suite, privacy, p95/heartbeat or milestone acceptance gates.
 This delta extends the coordination map at
 `c643b1e:docs/development/M5_B_POST_M3_PREP.md`. On `750e7bb`, export writes
 empty `answer_ids` and `omitted`, and import rejects inventories with answers.
-Compare PR #34's reviewed reference `d852d967c1ea18a9f901751b55329181a2691b29`
-with the accepted merge before root assigns source leases or claims evidence.
+PR #34's reviewed reference `d852d967c1ea18a9f901751b55329181a2691b29` has
+a green package check and pending Windows CI. Compare it with the accepted
+merge before root assigns source leases or claims evidence.
 
-- **Export projection.** M4 B confirms store and DTO semantics. M5 B maps them
-  to the existing format-1 manifest and answer path under its lease. Agree on
-  an allowlist and how to redact or exclude scope and metadata that can expose
-  outside IDs or text. Settle which R84 usage and cost fields are portable.
-  R84 measures only the accepted provider attempt, including a repair if it
-  produced the accepted result. Preserve reported zero and null for missing
-  values. Cost is nullable and requires a provider-reported actual amount.
+- **Export projection.** M4 B confirms store semantics. M5 B maps durable
+  rows to the existing format-1 manifest and answer path in the already-open
+  R50 view. Preserve persisted IDs, ordinals and the R85 inventory, rechecking
+  the projection before publication. Start from visible records with a
+  selected source. Exclude unavailable dependencies without exposing IDs.
+  Reserve ID-only omission for visible answers whose valid dependencies
+  extend beyond the selection. Audio omission alone leaves text evidence
+  eligible. Keep request-scope IDs within verified sources and exclude cache
+  keys, R84 usage and cost, provider prompts, payloads and configuration.
+- **Question text.** R89 carries the exact recorded original question only
+  with an eligible answer after R42/R50 and full R85 closure. Keep it for
+  display. A new query requires an explicit request through M4 B. Omit question
+  text with omitted answers and preserve absence for results with no question.
 - **Verification and collisions.** M3 owns exact citation identity, Unicode
-  offsets and timing under R42/R50. M4 B and M5 B agree on historical
-  verification, staged and local dependency checks, identity and collision
-  equivalence for answer and claim IDs, and idempotent reimport. M4 B marks a
-  completed answer historical on activation of another revision of an inventory
-  source. Agree on initial imported history state and local R83 eligibility.
+  offsets and timing under R42/R50. M4 B and M5 B agree on verification of
+  historical citations. Check staged evidence, then revalidate inventory and
+  citations against durable local records in the writer transaction,
+  including unchanged meetings. Identical portable answer content means
+  unchanged. A conflicting ID preserves local content. Resolve claim-ID
+  collisions within the accepted persistence contract. Imported answers are
+  consultable with citations and ineligible for R83 cache reuse. Agree on
+  their local representation and history state, using the existing schema
+  if it can represent that distinction.
 - **Publication and recovery.** M4 B owns the three tables, commit guard and
   R51 purge. M5 B owns placement in the existing import flow. Agree on the
   commit and replay boundary after all dependencies are durable (inserted or
@@ -158,9 +169,10 @@ with the accepted merge before root assigns source leases or claims evidence.
   R87 preserves the prior dotenv source with explicit `HERE_ENV_FILE`
   precedence. Both settings and credentials stay outside the ZIP.
 
-Root coordinates the shared-file leases and the future evidence. Verify R68
-symmetrically with answer JSON included in the 32 MiB budget, plus the existing
-8 MiB manifest, 10,000 entries, 20 GiB and 100:1 limits.
+Root coordinates shared-file leases and future evidence. Verify R68 before
+loading full JSON on import and before publishing export. Count answer JSON
+and the manifest against the 32 MiB budget and retain the 8 MiB manifest,
+10,000 entries, 20 GiB and 100:1 limits.
 
 ## Review focus
 
@@ -184,8 +196,10 @@ symmetrically with answer JSON included in the 32 MiB budget, plus the existing
   continued rebuild of ordinary M2 receipts and resistance to retry spoofing.
 - Preflight conflicts across the whole batch, no-audio reimport equivalence,
   complete histories on recovery and deletion, and retained unknown stage content.
-- Answers with cited or uncited dependencies outside the package, ID-only omission,
-  and complete source membership and citation validation before publication.
+- Answer visibility and cited or uncited dependencies. Confirm ID-only omission
+  for valid dependencies outside the selection and complete exclusion for
+  unavailable dependencies. Verify question text, staged and durable citation
+  checks, idempotence, conflict preservation and local cache exclusion.
 
 ### Task 1: Export
 
@@ -214,8 +228,9 @@ locally validated managed audio references.
   completion (temporary name during write); cancellation removes the temporary file;
   no database, WAL, backup, `.env`, log or settings canary inside the archive.
 - [ ] Write failing tests: free-space refusal with audio; `Conflict` when a meeting's
-  `row_version` changes between snapshot and publish; an answer with any R85 source
-  outside the package is omitted and listed by ID only.
+  `row_version` changes between snapshot and publish. For export candidates,
+  assert ID-only omission for valid dependencies outside the selection and
+  zero exposure for unavailable dependencies.
 - [ ] Implement `Manifest`, snapshot read, streamed audio copy, temp + rename.
 - [ ] Write failing Qt and CLI tests: Export selected with audio checkbox on a worker
   with progress and cancel; `here meetings export` exit codes and `--no-audio`.
@@ -260,7 +275,9 @@ and facade and run their source edits in sequence under root's file leases.
 - [ ] Write failing round-trip tests: export → import into a fresh root preserves ids,
   legacy ids, revisions, segments, participants, assignments, answers, audio hashes;
   search and seek work on the imported meeting; identical reimport is `unchanged`;
-  modified revision is `conflict` with the library untouched.
+  modified revision is `conflict` with the library untouched. For answers,
+  cover durable validation of new and unchanged dependencies, identical
+  reimport, conflicting IDs, and consultation with citations outside the cache.
 - [ ] Implement streamed extraction with hash verification, relation validation in
   staging, and publication through M2 `pending_operations` one meeting per
   transaction, recording the package fingerprint in `ingest_sources`.
