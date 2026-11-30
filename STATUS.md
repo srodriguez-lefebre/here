@@ -27,7 +27,7 @@ El código integrado en `81846b4` pasó 115 pruebas con transporte simulado,
 incluidos los siete casos de extracción, y omitió el smoke R19. La revisión
 transversal aprobó ese código. Su full de Windows corre con el chat M4 A.
 El worktree `m4-a-pr-assembly/here` integra la documentación disponible en
-`d4d8b8e` sin cambios de código respecto de `81846b4`.
+`c48cb19` sin cambios de código respecto de `81846b4`.
 
 `m5_wav_playback_exact_review_sol` revisó `116a85b` en su propio worktree.
 La revisión estática no encontró bloqueantes en el diff y señaló la
@@ -36,11 +36,12 @@ importadas. También identificó un caso preexistente en el que una revisión
 nativa puede reutilizar un activo sin bytes por hash aunque aporte el WAV.
 El chat de M2 B, reutilizado para M5 B, ejecutó los dos casos sintéticos de
 `37e1fa7`. Pasó el control con WAV importado y falló la cita nueva tras
-importar solo texto. El GREEN se prepara con la ventana de Windows ya
-devuelta. Queda pendiente probar la corrección de M5 B.
+importar solo texto. El GREEN `750e7bb` tiene revisión estática independiente.
+La ventana de Windows volvió a M4 A. Falta el foco exacto de M5 B.
 Claims espera a M4 B.
-El chat nuevo de M4 B guardó `d85da11`, mapa provisional de T3 sobre
-`ad71d08`, para reconciliarlo con el head revisado de M4 A.
+El chat nuevo de M4 B guardó `6c45607`, con los guardas de `81846b4`
+y el ruling 82. El usuario decidió que las abstenciones se muestran
+durante la consulta y quedan sin persistencia ni caché.
 La implementación de M4 B espera el PR revisado de M4 A y el merge
 del ajuste documental.
 
@@ -195,16 +196,16 @@ suites sensibles. Migraciones, `pyproject.toml` y versiones van en serie.
 | M4 A, T2 roles | `codex/m4-t2-local-red`, `m4-t2-local-red/here`; `codex/m4-t2-local-green`, `m4-t2-local-green/here` | Chat M4 A, `aebcef4` y `07390c2` |
 | M4 A, T3 integración y SDK | `codex/m4-t3-integration`, `m4-t3-integration/here`; `codex/m4-t3-sdk-green`, `m4-t3-sdk-green/here` | Chat M4 A, foco 104 pases en `46d740b`; full interrumpido por hallazgo transversal |
 | M4 A, T3 otros roles | `codex/m4-t3-provider-red`, `m4-t3-provider-red/here`; `codex/m4-t3-verifier-green`, `m4-t3-verifier-green/here` | Chat M4 A, `b6f68b5` y `3c550d0` |
-| M4, ledger de contrato, modelo y evidencia | `codex/m4-delivery-ledger`, `m4-delivery-ledger/here` | Orquestador, docs `m4_grounded_checkpoint_docs_sol`, `48f818e` |
+| M4, ledger de contrato, modelo y evidencia | `codex/m4-delivery-ledger`, `m4-delivery-ledger/here` | Orquestador, docs `m4_grounded_checkpoint_docs_sol`, `44ee076` |
 | M4 A, arquitectura y documento del hito | `codex/m4-a-architecture-closeout`, `m4-a-architecture-closeout/here` | Docs `m4_a_architecture_docs_sol`, `d2af34e`, trasladado al candidato |
 | M4 A, revisión transversal | `m4-grounded-group-exact-review/here`, `HEAD` separado | `m4_grounded_group_review_sol`, cambios pedidos en `46d740b`, fuente corregida `81846b4` aprobada |
 | M4 A, RED de extracción | `codex/m4-local-due-review-red`, `m4-local-due-review-red/here`; `codex/m4-extraction-field-review-red`, `m4-extraction-field-review-red/here` | `m4_local_due_red_sol` y `m4_provider_field_red_sol`, `48b4dd1` y `46bb61f` |
 | M4 A, verificación RED de extracción | `codex/m4-extraction-review-red-integration`, `m4-extraction-review-red-integration/here` | Chat M4 A, `550d219`, cuatro fallos causales y tres controles verdes |
 | M4 A, GREEN de extracción | `codex/m4-local-due-review-green`, `m4-local-due-review-green/here`; `codex/m4-extraction-field-review-green`, `m4-extraction-field-review-green/here` | `m4_local_due_green_sol` y `m4_provider_field_green_sol`, `c2b5ff8` y `e11467a` |
-| M4 A, candidato para el PR | `codex/m4-a-pr-assembly`, `m4-a-pr-assembly/here` | Orquestador, fuente `81846b4`, docs `d4d8b8e`, suite y smoke pendientes |
+| M4 A, candidato para el PR | `codex/m4-a-pr-assembly`, `m4-a-pr-assembly/here` | Orquestador, fuente `81846b4`, docs `c48cb19`, suite y smoke pendientes |
 | M4 A, fixtures | `codex/m4-grounded-fixture`, `m4-grounded-fixture/here`; `codex/m4-grounded-verifier-fixtures`, `m4-grounded-verifier-fixtures/here` | `dc5e0e3` y `38bdd2e`. El chat transfirió `tests/grounded_fixtures.py` para T1. Transferir el blob final de verificador una sola vez para T3 |
 | M4 B, preparación documental | `codex/m4-product-contract-prep`, `m4-product-contract-prep/here` | `m4_answer_fixtures_sol`, `ad71d08` revisado. Handoff T1/T2 provisional, espera A exacto |
-| M4 B, contrato T3 y futuro grupo | `codex/m4-product-contract-t3-prep`, `86e3/here` | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc`, GPT-6.2 Sol. Preparación documental `d85da11` sobre `ad71d08` |
+| M4 B, contrato T3 y futuro grupo | `codex/m4-product-contract-t3-prep`, `86e3/here` | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc`, GPT-6.2 Sol. Preparación documental `6c45607` sobre `ad71d08` |
 | M5 B, core y adaptadores | `codex/m5-portability-adapter-integration`, `m5-portability-adapter-integration/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, GPT-6.2 Sol, checkpoint `5f6324f` |
 | M5 B, mapa de traslado | `codex/m5-b-post-m3-prep`, `m5-b-post-m3-prep/here` | Mismo chat, `c643b1e`, cruces R50 y claims |
 | M5 B, traslado sobre 0.4.0 | `codex/m5-b-post-m3-integration`, `m5-b-post-m3-integration/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, `ff6805d` sobre `7239ba6`, R50 integrado hasta `baf2000` |
@@ -213,6 +214,7 @@ suites sensibles. Migraciones, `pyproject.toml` y versiones van en serie.
 | M5 B, autoridad de audio importado | `codex/m5-b-imported-citation-authority-red`, `m5-b-imported-citation-authority-red/here`; `codex/m5-b-imported-citation-audio-green`, `m5-b-imported-citation-audio-green/here` | Chat M5 B, `67e93bb` medido y `116a85b` revisado. Corresponden a árboles distintos. Corrida en `116a85b` pendiente |
 | M5 B, revisión de audio | `m5-b-audio-resumed-exact-review/here`, `HEAD` separado en `116a85b` | `m5_wav_playback_exact_review_sol`, GPT-6.2 Sol, revisión estática terminada |
 | M5 B, casos de reproducción mixta | `codex/m5-b-mixed-playback-red`, `m5-b-mixed-playback-red/here` | Chat M5 B, tests sintéticos `37e1fa7` sobre `116a85b`, un control verde y un fallo causal |
+| M5 B, GREEN de reproducción mixta | `codex/m5-b-mixed-playback-green`, `m5-b-mixed-playback-green/here` | Chat M5 B, `750e7bb` aprobado en revisión estática, falta foco exacto |
 | M5 B, fixture legado | `codex/m5-b-cross-group-fixtures`, `m5-b-cross-group-fixtures/here` | Mismo chat, `8d70d6f`, dos revisiones sintéticas con WAV legado |
 
 Evidencia local de M3 en
