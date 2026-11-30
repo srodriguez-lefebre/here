@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from contextlib import closing
+from contextlib import ExitStack, closing
 from dataclasses import replace
 from threading import Event
 
@@ -92,12 +92,16 @@ def provider_harness(monkeypatch):
                 200, json=response_body(result),
             )
 
-        client = OpenAI(
-            api_key="sk-synthetic-test",
-            base_url="https://provider.invalid/v1",
-            http_client=httpx.Client(transport=httpx.MockTransport(handle)),
-        )
-        monkeypatch.setattr(providers, "build_client", lambda: client)
+        clients = ExitStack()
+
+        def build_client():
+            return clients.enter_context(OpenAI(
+                api_key="sk-synthetic-test",
+                base_url="https://provider.invalid/v1",
+                http_client=httpx.Client(transport=httpx.MockTransport(handle)),
+            ))
+
+        monkeypatch.setattr(providers, "build_client", build_client)
         # Explicit configuration keeps tests independent of the model ruling.
         monkeypatch.setattr(providers, "require_provider_key", lambda: "sk-synthetic-test")
         provider = providers.OpenAIProvider(model=MODEL)
@@ -108,7 +112,7 @@ def provider_harness(monkeypatch):
             mode="provider",
             budget=models.Budget(output_tokens=321),
         )
-        return service, question, cancellation, search, requests, client
+        return service, question, cancellation, search, requests, clients
 
     return build
 
@@ -293,3 +297,62 @@ def test_real_guard_reopens_after_provider_and_rejects_pending_meeting(
     assert len(requests) == 1
     assert len(factory.connections) == 2
     assert all(connection.closed for connection in factory.connections)
+
+def test_provider_extracts_literal_fields_from_only_the_selected_meeting(
+    tmp_path, provider_harness,
+):
+    root = tmp_path / "library"
+    source = "Lucía tiene que confirmar el montaje el viernes."
+    unused_text = "UNSELECTED_SENTINEL: el montaje corresponde a otra reunión."
+    library, repo = _open_catalog(root)
+    with closing(library):
+        meeting_id, revision_id, (segment_id,) = _publish(repo, 1, texts=(source,))
+        unused_meeting_id, _, _ = _publish(repo, 2, texts=(unused_text,))
+
+    request = models.ExtractionRequest(meeting_id, kinds=("task",), mode="provider")
+    factory = _Factory(root)
+    search = SearchService(factory)
+    snapshot = Retriever(search).retrieve(request).snapshot
+    assert tuple(block.segment_id for block in snapshot.blocks) == (segment_id,)
+    factory.connections.clear()
+
+    payload = {
+        "claims": [],
+        "extractions": [{
+            "kind": "task",
+            "text": "confirmar el montaje",
+            "evidence_ids": ["E1"],
+            "owner_text": "Lucía",
+            "due_text": "el viernes",
+        }],
+    }
+
+    def reply(search, cancellation, request_no):
+        assert len(factory.connections) == 1
+        assert factory.connections[0].closed
+        return payload
+
+    service, _, cancel, _, requests, clients = provider_harness(snapshot, reply, search=search)
+    with clients:
+        answer = service.extract(request, cancel)
+
+    assert answer.mode == "provider"
+    assert answer.status == "ok"
+    assert answer.coverage == models.Coverage(segments=1, meetings=1)
+    extraction, = answer.extractions
+    assert extraction.kind == "task"
+    assert extraction.owner_text == "Lucía"
+    assert extraction.due_text == "el viernes"
+    citation, = extraction.citations
+    assert (citation.meeting_id, citation.revision_id, citation.segment_id) == (
+        meeting_id, revision_id, segment_id,
+    )
+    assert len(factory.connections) == 2
+    assert all(connection.closed for connection in factory.connections)
+
+    body, = requests
+    wire = json.dumps(body, ensure_ascii=False)
+    assert source in wire
+    assert meeting_id in wire
+    assert unused_meeting_id not in wire
+    assert "UNSELECTED_SENTINEL" not in wire
