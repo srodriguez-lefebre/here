@@ -2015,3 +2015,22 @@ anteriores conservan sus propios resultados y commits.
 La suite completa espera los ajustes transversales y su candidato
 exacto. El gate hospedado de CI y paquete, y el canario de borrado
 integral con portabilidad de B, requieren sus propios recibos.
+
+### T1 · Diagnóstico seguro en CLI
+
+**Nivel 2, focos locales sintéticos con el sink R90 real.** El RED
+`t1-cli-diagnostic-red-c72819a` tuvo cinco fallos causales y cinco
+controles pasaron en 5,12 s de pytest. La enumeración de dispositivos
+y las pruebas de micrófono y audio del sistema no emitían un diagnóstico
+en stderr. `record` y `trans` emitían un error genérico ante la falta
+de credencial. El commit fue `c72819a91cbecb574a7df9d94396970cca05e9b2`,
+árbol `1d1429741ffda28fbca8091921f502865cfd3dcb`.
+
+El GREEN `t1-cli-diagnostic-green-2328acc` pasó 23 casos en 7,58 s,
+salida 0, en `2328acceed1547a270563efbc45a14af687082fe`, árbol
+`209853ccbc5e9b4feb54c81cd2413ee5ff138499`, con revisión independiente
+aprobada. El foco ejercitó el mensaje stderr seguro por operación, la
+falta de credencial simulada, la salida intencional de CLI y el drenaje
+del worker. Los recibos fijan la fuente exacta, CPython 3.13.15, Qt
+offscreen y dispositivos simulados. El cambio se incorporó al candidato
+`c9f7bc0`.
