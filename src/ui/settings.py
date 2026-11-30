@@ -1,25 +1,42 @@
-"""Settings controls for preparing and saving a local diagnostic snapshot."""
+"""Settings controls for local diagnostics and library administration."""
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
+from threading import Event
 from typing import cast
 
 from here.application.composition import RootAdmission
 from here.application.diagnostics_export import DiagnosticsExport
+from here.application.migration import MigrationProgress, MigrationResult
 from here.config.paths import get_data_dir
+from here.memory.models import DeletionResult, MeetingPage, MeetingQuery
 from here.ui.bridge import BackgroundJobs
-from PySide6.QtCore import Qt, Slot
+from PySide6.QtCore import Qt, QTimer, Slot
 from PySide6.QtWidgets import (
+    QComboBox,
     QDialog,
     QFileDialog,
     QLabel,
     QListWidget,
+    QProgressBar,
     QPushButton,
     QVBoxLayout,
     QWidget,
 )
+
+
+@dataclass(frozen=True)
+class LibrarySettingsActions:
+    prepare_move: Callable[[], bool]
+    move: Callable[[Path, Callable[[MigrationProgress], None], Event], MigrationResult]
+    list_meetings: Callable[[MeetingQuery], MeetingPage]
+    deletion_state: Callable[[], tuple[dict[str, int], tuple[str, ...]]]
+    delete: Callable[[str], DeletionResult]
+    restart: Callable[[], None]
 
 
 def _require_active_root(data_dir: Path) -> None:
@@ -36,6 +53,7 @@ class SettingsDialog(QDialog):
         *,
         device_names: Callable[[], tuple[str, ...]],
         parent: QWidget,
+        library_actions: LibrarySettingsActions | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Ajustes de Here")
@@ -43,8 +61,11 @@ class SettingsDialog(QDialog):
         self._data_dir = data_dir
         self._jobs = jobs
         self._device_names = device_names
+        self._actions = library_actions
         self._request: int | None = None
         self._closed = False
+        self._preparing_choice = False
+        self._restarting = False
         self.finished.connect(self._mark_closed)
 
         layout = QVBoxLayout(self)
@@ -58,17 +79,266 @@ class SettingsDialog(QDialog):
         layout.addWidget(self._export)
         self._status = QLabel(self)
         layout.addWidget(self._status)
+        if library_actions is not None:
+            self._add_library_controls(layout)
+            self._jobs.busyChanged.connect(self._busy_changed)
         close_button = QPushButton("Cerrar", self)
         close_button.clicked.connect(self.reject)
+        self._close_button = close_button
         layout.addWidget(close_button)
         self._jobs.finished.connect(self._finished)
 
     @Slot()
     def _mark_closed(self) -> None:
         self._closed = True
+        if self._actions is not None:
+            self._cancel_move()
+
+    def _add_library_controls(self, layout: QVBoxLayout) -> None:
+        self._next_meetings: str | None = None
+        self._retained_counts: dict[str, int] = {}
+        self._meeting_rows: dict[str, int] = {}
+        self._move_button = QPushButton("Mover biblioteca…", self)
+        self._move_button.clicked.connect(self._move_library)
+        layout.addWidget(self._move_button)
+        self._move_updates: deque[MigrationProgress] = deque(maxlen=1)
+        self._cancel_event: Event | None = None
+        self._progress_timer = QTimer(self)
+        self._progress_timer.setInterval(75)
+        self._progress_timer.timeout.connect(self._show_move_progress)
+        self._progress_bar = QProgressBar(self)
+        self._progress_bar.setAccessibleName("Progreso del traslado")
+        self._progress_bar.hide()
+        layout.addWidget(self._progress_bar)
+        self._cancel_button = QPushButton("Cancelar traslado", self)
+        self._cancel_button.clicked.connect(self._cancel_move)
+        self._cancel_button.hide()
+        layout.addWidget(self._cancel_button)
+
+        self._meetings = QComboBox(self)
+        self._meetings.setAccessibleName("Reunión para eliminar")
+        self._meetings.addItem("Elegí una reunión")
+        self._meetings.currentIndexChanged.connect(self._meeting_changed)
+        layout.addWidget(self._meetings)
+        self._meeting_description = QLabel(self)
+        self._meeting_description.setTextFormat(Qt.TextFormat.PlainText)
+        self._meeting_description.setWordWrap(True)
+        layout.addWidget(self._meeting_description)
+        self._more_meetings = QPushButton("Cargar más reuniones", self)
+        self._more_meetings.clicked.connect(self._load_next_meetings)
+        layout.addWidget(self._more_meetings)
+        self._delete_button = QPushButton("Eliminar reunión…", self)
+        self._delete_button.clicked.connect(self._confirm_delete)
+        layout.addWidget(self._delete_button)
+        self._delete_button.setEnabled(False)
+        self._more_meetings.hide()
+        QTimer.singleShot(0, self._load_first_meetings)
+
+    @Slot(bool)
+    def _busy_changed(self, _busy: bool) -> None:
+        self._update_actions()
+
+    def _update_actions(self) -> None:
+        if self._actions is None:
+            return
+        available = not (
+            self._jobs.busy or self._preparing_choice or self._restarting or self._closed
+        )
+        self._move_button.setEnabled(available)
+        self._meetings.setEnabled(available)
+        self._more_meetings.setVisible(self._next_meetings is not None)
+        self._more_meetings.setEnabled(available)
+        self._delete_button.setEnabled(available and self._meetings.currentData() is not None)
+
+    @Slot()
+    def _load_first_meetings(self) -> None:
+        self._load_meetings(None)
+
+    @Slot()
+    def _load_next_meetings(self) -> None:
+        if self._next_meetings is not None:
+            self._load_meetings(self._next_meetings)
+
+    def _load_meetings(self, cursor: str | None) -> None:
+        actions = self._actions
+        if actions is None or self._closed:
+            return
+
+        def load() -> tuple[MeetingPage, dict[str, int], tuple[str, ...]]:
+            page = actions.list_meetings(MeetingQuery(cursor=cursor, include_partial=True))
+            counts, pending = actions.deletion_state()
+            return page, counts, pending
+
+        self._request = self._jobs.submit("settings-meetings", load)
+
+    @Slot()
+    def _meeting_changed(self) -> None:
+        details = self._meetings.currentData(Qt.ItemDataRole.ToolTipRole)
+        self._meeting_description.setText(details or "")
+        self._update_actions()
+
+    def _show_meetings(
+        self, page: MeetingPage, counts: dict[str, int], pending: tuple[str, ...]
+    ) -> None:
+        self._next_meetings = page.next_cursor
+        self._retained_counts = counts
+        for summary in page.items:
+            meeting = summary.meeting
+            when = meeting.started_at or meeting.created_at
+            self._add_meeting(
+                meeting.id, meeting.title or "Reunión sin título", f"{when} · {meeting.id}"
+            )
+        for meeting_id in pending:
+            if meeting_id not in self._meeting_rows:
+                self._add_meeting(meeting_id, "Eliminación pendiente", meeting_id)
+        self._update_actions()
+
+    def _add_meeting(self, meeting_id: str, title: str, details: str) -> None:
+        row = self._meeting_rows.get(meeting_id)
+        if row is None:
+            row = self._meetings.count()
+            self._meeting_rows[meeting_id] = row
+            self._meetings.addItem(title, meeting_id)
+        else:
+            self._meetings.setItemText(row, title)
+        self._meetings.setItemData(row, details, Qt.ItemDataRole.ToolTipRole)
+
+    @Slot()
+    def _move_library(self) -> None:
+        actions = self._actions
+        if actions is None or self._jobs.busy:
+            return
+        selected = QFileDialog.getExistingDirectory(
+            self, "Elegir nueva carpeta de la biblioteca", str(self._data_dir.parent)
+        )
+        if self._closed or not selected:
+            return
+        if self._jobs.busy or not actions.prepare_move():
+            self._status.setText("Esperá a que termine la operación en curso.")
+            return
+        destination = Path(selected)
+        cancellation = Event()
+        self._cancel_event = cancellation
+        self._move_updates.clear()
+        progress = self._move_updates.append
+        self._status.setText("Preparando traslado…")
+        self._progress_bar.setRange(0, 0)
+        self._progress_bar.show()
+        self._cancel_button.setEnabled(True)
+        self._cancel_button.show()
+        self._close_button.setEnabled(False)
+        self._progress_timer.start()
+        self._request = self._jobs.submit(
+            "settings-move", lambda: actions.move(destination, progress, cancellation)
+        )
+
+    @Slot()
+    def _cancel_move(self) -> None:
+        if self._cancel_event is not None:
+            self._cancel_event.set()
+            self._cancel_button.setEnabled(False)
+            self._status.setText("Cancelando traslado…")
+
+    @Slot()
+    def _show_move_progress(self) -> None:
+        if not self._move_updates or (
+            self._cancel_event is not None and self._cancel_event.is_set()
+        ):
+            return
+        progress = self._move_updates.pop()
+        phase = {
+            "snapshot": "Preparando archivos…",
+            "copy": "Copiando archivos…",
+            "verify": "Verificando la copia…",
+            "activate": "Activando la biblioteca nueva…",
+        }
+        self._status.setText(phase[progress.phase])
+        self._progress_bar.setRange(0, progress.total_files)
+        self._progress_bar.setValue(progress.completed_files)
+
+    def _finish_move(self, result: MigrationResult | None) -> None:
+        self._progress_timer.stop()
+        self._progress_bar.hide()
+        self._cancel_button.hide()
+        self._cancel_event = None
+        self._close_button.setEnabled(True)
+        if result is not None and result.status == "completed" and self._actions is not None:
+            self._restarting = True
+            self._status.setText("Biblioteca trasladada. Volvé a abrir Here para usarla.")
+            self._actions.restart()
+        elif result is not None and result.status == "cancelled":
+            self._status.setText("Traslado cancelado. Se conserva la biblioteca actual.")
+        elif result is not None and result.status == "blocked":
+            self._status.setText(
+                "El traslado está bloqueado. Revisá la carpeta y el trabajo activo."
+            )
+        else:
+            self._status.setText("No se pudo trasladar la biblioteca.")
+
+    @Slot()
+    def _confirm_delete(self) -> None:
+        actions = self._actions
+        meeting_id = self._meetings.currentData()
+        if actions is None or meeting_id is None or self._jobs.busy:
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Confirmar eliminación")
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        layout = QVBoxLayout(dialog)
+        label = QLabel(dialog)
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        label.setWordWrap(True)
+        copies = self._retained_counts.get(meeting_id, 0)
+        label.setText(
+            f"¿Eliminar «{self._meetings.currentText()}»?\n\n"
+            f"Se eliminará de la biblioteca activa y de las {copies} copias administradas "
+            "registradas cuya pertenencia se pueda verificar. Los datos ajenos a esta "
+            "reunión y las rutas externas se conservan."
+        )
+        layout.addWidget(label)
+        cancel = QPushButton("Cancelar", dialog)
+        cancel.setDefault(True)
+        cancel.clicked.connect(dialog.reject)
+        layout.addWidget(cancel)
+        confirm = QPushButton("Eliminar", dialog)
+        confirm.clicked.connect(dialog.accept)
+        layout.addWidget(confirm)
+        self._preparing_choice = True
+        self._update_actions()
+
+        def finished(result: int) -> None:
+            self._preparing_choice = False
+            if self._closed:
+                return
+            if result == QDialog.DialogCode.Accepted:
+                if self._jobs.busy:
+                    self._status.setText("Esperá a que termine la operación en curso.")
+                else:
+                    self._status.setText("Eliminando la reunión…")
+                    self._request = self._jobs.submit(
+                        "settings-delete", lambda: actions.delete(meeting_id)
+                    )
+            self._update_actions()
+
+        dialog.finished.connect(finished)
+        dialog.open()
+
+    def _finish_delete(self, result: DeletionResult | None) -> None:
+        if result is not None and result.status == "completed":
+            self._status.setText("Eliminación completada.")
+            self._meetings.clear()
+            self._meeting_rows.clear()
+            self._meetings.addItem("Elegí una reunión")
+            self._load_first_meetings()
+        elif result is not None and result.status == "pending":
+            self._status.setText("La eliminación sigue pendiente. Podés volver a intentarla aquí.")
+        else:
+            self._status.setText("No se pudo eliminar la reunión.")
 
     @Slot()
     def _prepare(self) -> None:
+        if self._request is not None or self._restarting:
+            return
         data_dir = self._data_dir
         export = DiagnosticsExport(data_dir, device_names=self._device_names())
 
@@ -86,6 +356,25 @@ class SettingsDialog(QDialog):
         if request != self._request or not self.isVisible():
             return
         self._request = None
+        if kind == "settings-meetings":
+            if error is None:
+                page, counts, pending = cast(
+                    "tuple[MeetingPage, dict[str, int], tuple[str, ...]]", value
+                )
+                self._show_meetings(page, counts, pending)
+            else:
+                self._status.setText("No se pudo cargar la lista de reuniones.")
+            self._update_actions()
+            return
+        if kind == "settings-move":
+            self._finish_move(cast("MigrationResult | None", value))
+            if not self._closed:
+                self._update_actions()
+            return
+        if kind == "settings-delete":
+            self._finish_delete(cast("DeletionResult | None", value))
+            self._update_actions()
+            return
         if error is not None:
             self._export.setEnabled(True)
             self._status.setText("No se pudo preparar o guardar el diagnóstico.")
