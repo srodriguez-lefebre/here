@@ -17,7 +17,7 @@ def _editor(qtbot):
     editor = PreferencesEditor(window)
     layout.addWidget(editor)
     window.show()
-    return editor
+    return window, editor
 
 
 def _startup_option(editor):
@@ -61,7 +61,7 @@ def test_frozen_startup_preference_enables_and_removes_registration(monkeypatch,
     monkeypatch.setattr(StartupRegistration, "disable", disable)
     monkeypatch.setattr(StartupRegistration, "is_enabled", lambda _self: bool(registration))
 
-    editor = _editor(qtbot)
+    window, editor = _editor(qtbot)
     option = _startup_option(editor)
     assert not option.isChecked()
     assert calls == []
@@ -71,7 +71,8 @@ def test_frozen_startup_preference_enables_and_removes_registration(monkeypatch,
     _save(editor)
     assert calls == [("enable", executable)]
     assert service.load() == original.model_copy(update={"launch_at_login": True})
-    assert _startup_option(_editor(qtbot)).isChecked()
+    reopened, reloaded_editor = _editor(qtbot)
+    assert _startup_option(reloaded_editor).isChecked()
 
     option.setChecked(False)
     _save(editor)
@@ -85,7 +86,7 @@ def test_development_settings_explain_startup_refusal(monkeypatch, tmp_path, qtb
     original = service.update(accent="#1379ac")
     monkeypatch.setattr(sys, "frozen", False, raising=False)
 
-    editor = _editor(qtbot)
+    window, editor = _editor(qtbot)
     option = _startup_option(editor)
     if option.isEnabled():
         option.setChecked(True)
