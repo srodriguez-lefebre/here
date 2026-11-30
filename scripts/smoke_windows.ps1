@@ -71,6 +71,12 @@ function Check-Bundle([string]$Path, [string]$Label) {
         if ($null -eq $taskNativeSearch -or $taskNativeSearch.Value -isnot [bool] -or -not $taskNativeSearch.Value) {
             throw "Frozen native search smoke failed for $taskExecutable ($Label at $Path): expected checks.native_search_v2 to be true"
         }
+        foreach ($taskQtCheck in @('qt_local_ipc', 'qt_tray_constructed')) {
+            $taskProbe = $taskSmoke.checks.PSObject.Properties[$taskQtCheck]
+            if ($null -eq $taskProbe -or $taskProbe.Value -isnot [bool] -or -not $taskProbe.Value) {
+                throw "Frozen Qt runtime smoke failed for $taskExecutable ($Label at $Path): expected checks.$taskQtCheck to be true"
+            }
+        }
         if ($taskExecutable -eq 'here.exe' -and -not $taskSmoke.checks.windowed_stdio_absent) { throw 'GUI unexpectedly has Python console stdio' }
     }
     $taskResult.checks[$Label] = $true
