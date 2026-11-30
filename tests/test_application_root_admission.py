@@ -8,7 +8,6 @@ from contextlib import ExitStack, closing
 from pathlib import Path
 
 import pytest
-
 from here.config.paths import get_preferences_path
 from here.output.ownership import FileLease, LeaseBusy
 

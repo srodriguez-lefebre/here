@@ -2,7 +2,6 @@ from pathlib import Path
 from threading import Event
 
 import pytest
-
 from here.application.composition import RootAdmission
 from here.application.recovery import RecoveryService
 from here.config.preferences import PreferencesService
@@ -36,9 +35,7 @@ def _relocation_is_blocked(source: Path, target: Path) -> bool:
         return True
 
 
-def test_production_startup_admits_before_initial_catalog_open(
-    desktop_roots, monkeypatch, qtbot
-):
+def test_production_startup_admits_before_initial_catalog_open(desktop_roots, monkeypatch, qtbot):
     source, target = desktop_roots
     original = memory_module.open_library
     attempts = []
@@ -106,9 +103,7 @@ def test_stale_production_desktop_refuses_catalog_query_after_activation(
     preferences = PreferencesService()
     target.mkdir()
     with RootAdmission().relocation(source, target):
-        preferences.activate_library(
-            target, tmp_path / "absent.env", expected=preferences.load()
-        )
+        preferences.activate_library(target, tmp_path / "absent.env", expected=preferences.load())
     assert preferences.load().data_dir == target
 
     original = ui_contract.open_library

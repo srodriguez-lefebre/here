@@ -40,8 +40,8 @@ from here.memory.models import DeletionResult, IngestSource, PendingOperation
 from here.memory.repository import MemoryRepository
 from here.memory.service import (
     MemoryService,
-    _DeletionRecord,
     _deletion_registry,
+    _DeletionRecord,
     _is_uuid,
     _legacy_retry_parent,
     _suppressed_meeting_ids,
@@ -136,7 +136,10 @@ def _meeting_fingerprints(
 
 def _check_open_root(library: LibraryConnection, expected: RelocatedRoot) -> None:
     main = next(row[2] for row in library.execute("PRAGMA database_list") if row[1] == "main")
-    if Path(main) != expected.path / "library.sqlite3" or _relocated_root(expected.path) != expected:
+    if (
+        Path(main) != expected.path / "library.sqlite3"
+        or _relocated_root(expected.path) != expected
+    ):
         raise LibraryError("The open catalog no longer matches the verified move.")
 
 
@@ -318,10 +321,11 @@ def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> Deletion
     with admission.work(active_root), ExitStack() as reservation:
         preferences = _selected_preferences(active_root)
         moves = preferences.retained_moves
-        active_identity = _directory_identity(active_root) if moves and active_root.exists() else None
+        active_identity = (
+            _directory_identity(active_root) if moves and active_root.exists() else None
+        )
         if any(
-            active_root == move.source.path
-            or active_identity == move.source.directory_identity
+            active_root == move.source.path or active_identity == move.source.directory_identity
             for move in moves
         ):
             raise LibraryError("A superseded library cannot be used for deletion directly.")
@@ -335,6 +339,7 @@ def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> Deletion
         if active_generation is not None and _relocated_root(active_root) != active_generation:
             raise LibraryError("The active library no longer matches the verified move.")
         if active_generation is None or not eligible:
+
             def check_selection(_meeting_id: str) -> None:
                 if _selected_preferences(active_root).retained_moves != moves or (
                     active_generation is not None
@@ -566,11 +571,7 @@ def _check_unregistered_recovery(
         except (FileNotFoundError, ValueError, RuntimeError):
             # An unrecognized manifest does not establish a recoverable session.
             continue
-        if (
-            metadata is None
-            or metadata.status == "completed"
-            or metadata.meeting_id in suppressed
-        ):
+        if metadata is None or metadata.status == "completed" or metadata.meeting_id in suppressed:
             continue
         try:
             recoverable = validate_recovery_audio(directory, metadata)
@@ -813,9 +814,7 @@ class MigrateDataRoot:
             moves = configuration.preferences.retained_moves
             target = _directory(destination.absolute())
             installed = (
-                Path(sys.executable).resolve().parent
-                if getattr(sys, "frozen", False)
-                else None
+                Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else None
             )
             _check_target(source, target, installed, moves)
             admission = self._admission
@@ -892,6 +891,7 @@ class MigrateDataRoot:
                             meeting_fingerprints=meeting_fingerprints,
                         )
                         check_cancel()
+
                         def mark_activated() -> None:
                             nonlocal activated
                             activated = True

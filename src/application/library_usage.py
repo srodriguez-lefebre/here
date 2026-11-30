@@ -91,9 +91,7 @@ def describe_library_usage(memory: MemoryService) -> LibraryUsage:
         database = session_artifact_path(root, "library.sqlite3")
         # Compare durable sizes on both sides of the read guard. A zero-length
         # WAL has the same accounting value as an absent WAL.
-        before = tuple(
-            _size(session_artifact_path(root, name)) for name in _DURABLE_CATALOG_FILES
-        )
+        before = tuple(_size(session_artifact_path(root, name)) for name in _DURABLE_CATALOG_FILES)
         shm = _size(session_artifact_path(root, "library.sqlite3-shm"))
         with closing(
             sqlite3.connect(

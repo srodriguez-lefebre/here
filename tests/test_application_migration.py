@@ -13,14 +13,13 @@ from uuid import UUID
 import pytest
 import soundfile as sf
 from fixtures.m5_settings_cases import DATA_ROOT_RELOCATION
-from memory_fixtures import MEETING_ID, OTHER_MEETING_ID, make_session, write_json
-from test_copilot_legacy_catalog_failure import OPAQUE_ID, _failed_session
-
 from here.application.recovery import RecoveryService
 from here.config import paths, settings
 from here.memory.artifacts import normalized_origin, read_pending_intent
 from here.memory.service import MemoryService, OwnershipBusy
 from here.output.ownership import FileLease
+from memory_fixtures import MEETING_ID, OTHER_MEETING_ID, make_session, write_json
+from test_copilot_legacy_catalog_failure import OPAQUE_ID, _failed_session
 
 
 @pytest.fixture
@@ -270,12 +269,14 @@ def test_pending_native_publication_in_declared_external_root_blocks_activation(
     assert read_pending_intent(external.directory, OTHER_MEETING_ID).intent == "ingest"
     before = {path.name: path.read_bytes() for path in external.directory.iterdir()}
     with closing(sqlite3.connect(memory.data_dir / "library.sqlite3")) as connection:
-        assert connection.execute(
-            "SELECT 1 FROM pending_operations WHERE phase='prepared'"
-        ).fetchone() is None
-        assert connection.execute(
-            "SELECT 1 FROM meetings WHERE id=?", (OTHER_MEETING_ID,)
-        ).fetchone() is None
+        assert (
+            connection.execute("SELECT 1 FROM pending_operations WHERE phase='prepared'").fetchone()
+            is None
+        )
+        assert (
+            connection.execute("SELECT 1 FROM meetings WHERE id=?", (OTHER_MEETING_ID,)).fetchone()
+            is None
+        )
     MemoryService.check_owner(memory.data_dir, OTHER_MEETING_ID)
     assert not (external_root / ".capture_owners").exists()
 
@@ -295,21 +296,23 @@ def unregistered_retry(library):
     sessions = memory.data_dir / "sessions"
     source = _failed_session(sessions / "unregistered-retry", OTHER_MEETING_ID)
     recovery = RecoveryService(sessions, memory_service=memory)
-    (candidate,) = [
-        found for found in recovery.discover() if found.session_dir == source.directory
-    ]
+    (candidate,) = [found for found in recovery.discover() if found.session_dir == source.directory]
     assert candidate.capture_id == OTHER_MEETING_ID
     assert candidate.status == "failed"
     assert candidate.can_retry
     assert not (source.directory / "memory_pending.json").exists()
     with closing(sqlite3.connect(memory.data_dir / "library.sqlite3")) as connection:
-        assert connection.execute(
-            "SELECT 1 FROM ingest_sources WHERE origin_path=? OR meeting_id=?",
-            (normalized_origin(source.directory), OTHER_MEETING_ID),
-        ).fetchone() is None
-        assert connection.execute(
-            "SELECT 1 FROM meetings WHERE id=?", (OTHER_MEETING_ID,)
-        ).fetchone() is None
+        assert (
+            connection.execute(
+                "SELECT 1 FROM ingest_sources WHERE origin_path=? OR meeting_id=?",
+                (normalized_origin(source.directory), OTHER_MEETING_ID),
+            ).fetchone()
+            is None
+        )
+        assert (
+            connection.execute("SELECT 1 FROM meetings WHERE id=?", (OTHER_MEETING_ID,)).fetchone()
+            is None
+        )
     before = {path.name: path.read_bytes() for path in source.directory.iterdir()}
     assert before["session.json"] and before["audio.wav"]
     return source, recovery, candidate, before

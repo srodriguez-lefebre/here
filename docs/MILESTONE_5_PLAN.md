@@ -1,8 +1,8 @@
 # Hito 5 — Producto cotidiano
 
 Base al 2026-11-30, con M4 cerrado en `ad110ccf8424bce9fceca25b518ab3388c738999`.
-El ruling 20 reemplaza la pausa del ruling 15. El código de M5 A empieza
-tras el merge del contrato de ajustes. El diseño acordado se detalla
+El ruling 20 reemplaza la pausa del ruling 15. M5 A empezó tras el merge
+del contrato de ajustes en el PR #35. El diseño acordado se detalla
 en las secciones 7, 8 y 9 de
 [`PRODUCT_DESIGN.md`](development/PRODUCT_DESIGN.md) (ruling 3).
 
@@ -50,10 +50,9 @@ Lo que ya existe y M5 consume tal cual:
 
 M5 agrega las siguientes capacidades.
 
-- Ajustes no secretos versionados en archivo, escritos de forma atómica; hoy solo
-  existe el color en `QSettings` y el resto son variables de entorno.
+- Ajustes no secretos versionados en archivo y escritos de forma atómica.
 - Primera ejecución que explique dónde se guardan los datos y qué usa red.
-- Logs rotativos y redactados; hoy la GUI no configura ningún sink de `loguru`.
+- Logs rotativos y redactados.
 - Bandeja opcional, instancia única, lock de captura entre CLI y GUI, inicio opt-in.
 - Exportación e importación portables con validación hostil.
 - Verificación del paquete final con QtMultimedia y FTS5, pantalla Acerca de,
@@ -98,15 +97,36 @@ Tres grupos, cada uno con su SPEC y PLAN en `development/`, revisables por separ
 
 | Grupo | Tareas del diseño | Documentos | Estado |
 |---|---|---|---|
-| A. Ajustes y runtime | 1 ajustes, rutas, primera ejecución, diagnóstico · 2 bandeja, instancia única, inicio opt-in, salida segura | `M5_SETTINGS_SPEC.md`, `M5_SETTINGS_PLAN.md` | contrato documental sobre M4 cerrado. Código pendiente del merge del contrato |
-| B. Portabilidad y privacidad | 3 exportación e importación validadas, con y sin audio | `M5_PORTABILITY_SPEC.md`, `M5_PORTABILITY_PLAN.md` | adelanto autorizado con pruebas sintéticas parciales de nivel 2. Claims pendientes |
-| C. Distribución y aceptación | 4 build e instalador con actualización real · 5 pruebas Qt, inspección visual, accesibilidad y matriz Windows | `M5_RELEASE_SPEC.md`, `M5_RELEASE_PLAN.md` | plan escrito, sin ejecutar |
+| A. Ajustes y runtime | 1 ajustes, rutas, primera ejecución, diagnóstico · 2 bandeja, instancia única, inicio opt-in, salida segura | `M5_SETTINGS_SPEC.md`, `M5_SETTINGS_PLAN.md` | T1 con foco local integrado de nivel 2. T2 y verificaciones del grupo en curso |
+| B. Portabilidad y privacidad | 3 exportación e importación validadas, con y sin audio | `M5_PORTABILITY_SPEC.md`, `M5_PORTABILITY_PLAN.md` | Adelanto con evidencia de nivel 2 en rama hermana. Integración con A pendiente |
+| C. Distribución y aceptación | 4 build e instalador con actualización real · 5 pruebas Qt, inspección visual, accesibilidad y matriz Windows | `M5_RELEASE_SPEC.md`, `M5_RELEASE_PLAN.md` | Protocolo revisado estáticamente. Ejecución pendiente |
 
 M5 integra los grupos A, B y C en ese orden. El adelanto permitido de B tras
 M2 B cuenta con pruebas sintéticas parciales de portabilidad. La integración
 de claims parte de M4 B aceptado. B conserva su dependencia de los ajustes
 de raíz de A y aporta evidencia de portabilidad y backups al canario de R88.
 C certifica el paquete con los grupos anteriores integrados.
+
+### Evidencia disponible y verificaciones pendientes
+
+El foco integrado de A T1 sobre `88255ce` registró 241 pases y una omisión
+por privilegios de enlaces simbólicos, nivel 2. El relevo a T2 está en
+`d351f98`. El foco cubre los ajustes fijos de R86, la primera ejecución,
+el traslado con continuidad dotenv de R87, los logs de R90 y el
+diagnóstico explícito. R88 y R91 tienen evidencia local de borrado en
+raíces verificadas. Los canarios completos de privacidad y borrado de
+los criterios 5 y 13 esperan B. El helper de inicio de sesión de T2
+pasó 2/2 con registro simulado, nivel 2. El criterio 9 todavía requiere
+integración de Ajustes y arranque y verificación del paquete.
+[Registro de aceptación](development/ACCEPTANCE.md#checkpoint-de-m5-a-t1--arranque-y-preferencias--2026-11-30)
+
+B conserva sus focos sintéticos parciales de portabilidad y recuperación
+de respuestas en la rama hermana `e8d4ed5`. El reanclaje, los adaptadores
+pendientes y las verificaciones de cambio de raíz esperan A.
+C tiene el protocolo revisado estáticamente en `4793fb8`. La ejecución
+del paquete 1.0.0 y la certificación de nivel 3 esperan los grupos
+previos y el candidato exacto. La prueba de dos horas sigue **omitida por
+ruling 5**.
 
 ## Decisiones acordadas
 

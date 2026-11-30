@@ -6,16 +6,16 @@ from pathlib import Path
 
 import pytest
 from fixtures.m5_settings_cases import DATA_ROOT_RELOCATION
-from memory_fixtures import MEETING_ID, OTHER_MEETING_ID, make_session, write_json
-from test_application_migration import _migrate, library as library
-from test_memory_delete import _hidden, _rows
-
 from here.config import paths
 from here.config.preferences import PreferencesConflict, PreferencesService, SettingsUnreadable
 from here.memory import service as memory_service
 from here.memory.database import LibraryError
 from here.memory.service import MemoryService
 from here.output.ownership import FileLease
+from memory_fixtures import MEETING_ID, OTHER_MEETING_ID, make_session, write_json
+from test_application_migration import _migrate
+from test_application_migration import library as library
+from test_memory_delete import _hidden, _rows
 
 
 @pytest.fixture
@@ -68,7 +68,9 @@ def _assert_cleaned(memory, audio_paths):
     assert root.is_dir()
     assert memory.get_meeting(OTHER_MEETING_ID).segments
     assert _rows(root, "SELECT id FROM meetings WHERE id=?", (MEETING_ID,)) == []
-    assert _rows(root, "SELECT meeting_id FROM segments_fts WHERE meeting_id=?", (MEETING_ID,)) == []
+    assert (
+        _rows(root, "SELECT meeting_id FROM segments_fts WHERE meeting_id=?", (MEETING_ID,)) == []
+    )
     assert all(not path.exists() for path in audio_paths[root])
 
 
@@ -126,6 +128,7 @@ def test_retained_cleanup_contention_is_pending_and_retryable_after_restart(relo
     _assert_cleaned(retained, audio_paths)
     _assert_controls(controls)
     assert paths.get_data_dir() == active.data_dir
+
 
 def test_unreadable_fixed_preferences_cannot_turn_r88_into_single_root_delete(
     relocated_library, monkeypatch
@@ -226,6 +229,7 @@ def test_retained_resume_requires_proof_beyond_minimal_tombstone(relocated_libra
     _hidden(restarted)
     _assert_controls(controls)
 
+
 def test_rejected_retry_clears_durable_intent_when_active_barrier_never_existed(
     relocated_library,
 ):
@@ -304,6 +308,7 @@ def test_root_selection_changed_by_release_ack_blocks_stale_deletion(relocated_l
         assert memory.get_meeting(MEETING_ID).segments
         assert all(path.is_file() for path in audio_paths[memory.data_dir])
     _assert_controls(controls)
+
 
 @pytest.fixture
 def twice_relocated_library(relocated_library, tmp_path):
@@ -386,6 +391,7 @@ def test_r91_unavailable_oldest_copy_stays_pending_until_verified_retry(twice_re
         _assert_cleaned(memory, audio_paths)
     assert paths.get_data_dir() == active.data_dir
     _assert_controls(controls)
+
 
 @pytest.fixture
 def pending_oldest_copy(twice_relocated_library):
