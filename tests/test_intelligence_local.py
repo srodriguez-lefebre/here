@@ -118,10 +118,18 @@ def test_duplicate_local_candidates_keep_each_distinct_source_once(passages):
     }
 
 
-def test_relative_date_describing_task_object_is_not_a_due_date(passages):
+@pytest.mark.parametrize(
+    "text",
+    (
+        "Ada must review tomorrow's agenda.",
+        "Ada must review the meeting scheduled on Monday.",
+        "Ada debe revisar la reunión programada el viernes.",
+    ),
+)
+def test_relative_date_describing_task_object_is_not_a_due_date(passages, text):
     from here.intelligence.local import detect_candidates
 
-    source = replace(passages["amber_task"], text="Ada must review tomorrow's agenda.")
+    source = replace(passages["amber_task"], text=text)
     (item,) = detect_candidates((source,), ("task",))
 
     assert item.owner_text == "Ada"
