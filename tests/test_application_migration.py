@@ -8,10 +8,12 @@ import time
 from contextlib import closing, contextmanager
 from pathlib import Path
 from threading import Event
+from uuid import UUID
 
 import pytest
 from fixtures.m5_settings_cases import DATA_ROOT_RELOCATION
 from memory_fixtures import MEETING_ID, OTHER_MEETING_ID, make_session, write_json
+from test_copilot_legacy_catalog_failure import OPAQUE_ID, _failed_session
 
 from here.config import paths, settings
 from here.memory.artifacts import read_pending_intent
@@ -217,6 +219,42 @@ def test_legacy_origin_keeps_allocated_identity_and_exact_files_across_two_moves
             assert {path.name: path.read_bytes() for path in (root / relative).iterdir()} == before
 
 
+def test_relocation_preserves_opaque_legacy_retry_identity_and_native_bytes(library, tmp_path):
+    memory, fixed_file, _ = library
+    relative = Path("sessions") / "opaque-legacy"
+    source = _failed_session(memory.data_dir / relative, OPAQUE_ID)
+    before = {path.name: path.read_bytes() for path in source.directory.iterdir()}
+    assert json.loads(before["session.json"])["meeting_id"] == OPAQUE_ID
+
+    identity, revision = memory.prepare_retry(source.directory, OPAQUE_ID)
+    assert str(UUID(identity)) == identity and identity != OPAQUE_ID
+    assert memory.retry_parent(source.directory, OPAQUE_ID) == (identity, revision)
+    published = memory.get_meeting(identity)
+    assert published.meeting.active_revision_id == revision
+    assert published.audio_assets
+    assert {path.name: path.read_bytes() for path in source.directory.iterdir()} == before
+
+    destination = tmp_path / "destination"
+    assert _migrate(memory, fixed_file, destination).status == "completed"
+    assert paths.get_data_dir() == destination
+    migrated = MemoryService(destination, sessions_root=destination / "sessions")
+    relocated = destination / relative
+    assert migrated.retry_parent(relocated, OPAQUE_ID) == (identity, revision)
+    assert migrated.prepare_retry(relocated, OPAQUE_ID) == (identity, revision)
+    assert migrated.get_meeting(identity) == published
+    url = (destination / "library.sqlite3").as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(url, uri=True)) as connection:
+        assert {row[0] for row in connection.execute("SELECT id FROM meetings")} == {
+            MEETING_ID,
+            identity,
+        }
+        assert connection.execute(
+            "SELECT id FROM transcript_revisions WHERE meeting_id=?", (identity,)
+        ).fetchall() == [(revision,)]
+    for directory in (source.directory, relocated):
+        assert {path.name: path.read_bytes() for path in directory.iterdir()} == before
+
+
 def test_pending_native_publication_in_declared_external_root_blocks_activation(
     library, tmp_path, monkeypatch
 ):
@@ -310,6 +348,43 @@ def test_settings_activation_failure_keeps_old_preferences_and_operable_root(
 
     assert reached_activation
     _retained(memory, fixed_file, original)
+
+
+def test_post_activation_settings_lease_close_failure_keeps_verified_destination(
+    library, tmp_path, monkeypatch
+):
+    memory, fixed_file, _ = library
+    destination = tmp_path / "destination"
+    published = memory.get_meeting(MEETING_ID)
+    audio = published.audio_assets[0].relative_path
+    audio_bytes = (memory.data_dir / audio).read_bytes()
+    settings_lock = fixed_file.with_name("settings.lock")
+    close = FileLease.close
+    faults = []
+
+    def fail_after_real_close(lease):
+        close(lease)
+        if lease.path != settings_lock:
+            return
+        saved = json.loads(fixed_file.read_bytes())
+        if saved["data_dir"] == str(destination):
+            assert (destination / "library.sqlite3").is_file()
+            faults.append(lease.path)
+            raise OSError("synthetic settings lease cleanup failure after activation")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(FileLease, "close", fail_after_real_close)
+        result = _migrate(memory, fixed_file, destination)
+
+    assert faults == [settings_lock]
+    assert paths.get_data_dir() == destination
+    assert (destination / "library.sqlite3").is_file(), "activation rolled back committed data"
+    assert (destination / audio).read_bytes() == audio_bytes
+    assert MemoryService(destination).get_meeting(MEETING_ID) == published
+    assert MemoryService(memory.data_dir).get_meeting(MEETING_ID) == published
+    assert (memory.data_dir / audio).read_bytes() == audio_bytes
+    assert result.status == "completed"
+    assert result.message
 
 
 def test_cancellation_before_activation_keeps_old_root(library, tmp_path):
