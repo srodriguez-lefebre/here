@@ -107,10 +107,7 @@ def _memory_output(value: object, json_output: bool) -> None:
         return asdict(item) if is_dataclass(item) and not isinstance(item, type) else str(item)
 
     serialized = json.dumps(value, default=encode, ensure_ascii=False)
-    if json_output:
-        typer.echo(serialized)
-    else:
-        logger.info(serialized)
+    typer.echo(serialized, err=not json_output)
 
 
 def _memory_error(error: Exception, json_output: bool, code: int) -> None:
@@ -767,7 +764,7 @@ def _save_transcription(
         use_alt_transcription_model=use_alt_transcription_model,
         live_controller=live_controller,
     )
-    logger.success("Saved to {path}", path=artifacts.session_dir)
+    typer.echo(f"Saved to {artifacts.session_dir}", err=True)
 
 
 @settings_operation
@@ -786,7 +783,7 @@ def _transcribe_audio_path(
     artifacts = processor.transcribe_audio_path(
         audio_path, target_dir, use_alt_transcription_model=use_alt_transcription_model
     )
-    logger.success("Saved to {path}", path=artifacts.session_dir)
+    typer.echo(f"Saved to {artifacts.session_dir}", err=True)
 
 
 def _run_recording(
@@ -832,7 +829,7 @@ def _run_recording(
                 if controller.snapshot.last_error is not None
                 else "Recording could not be started"
             )
-        logger.info("Recording... Press Enter to stop.")
+        typer.echo("Recording... Press Enter to stop.", err=True)
         input()
         controller.stop()
         snapshot = controller.wait_until_terminal()
@@ -842,10 +839,7 @@ def _run_recording(
                 if snapshot.last_error is not None
                 else f"Recording ended with state {snapshot.state.value}"
             )
-        logger.success(
-            "Saved to {path}",
-            path=snapshot.session_dir,
-        )
+        typer.echo(f"Saved to {snapshot.session_dir}", err=True)
     except KeyboardInterrupt:
         try:
             finish_recording()
