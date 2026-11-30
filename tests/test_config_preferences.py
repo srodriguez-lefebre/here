@@ -208,3 +208,59 @@ def test_disjoint_preference_writers_preserve_each_others_updates(fixed_file, tm
     assert actual.data_dir == relocated
     assert actual.accent == "#654321"
     assert paths.get_data_dir() == relocated
+
+
+def test_activate_library_publishes_root_and_dotenv_without_losing_appearance(
+    fixed_file, tmp_path, monkeypatch
+):
+    from here.config.preferences import PreferencesService
+
+    original_root = tmp_path / "old-library"
+    new_root = tmp_path / "new-library"
+    previous_dotenv = tmp_path / "previous-source" / ".env"
+    effective_dotenv = original_root / ".env"
+    service = PreferencesService()
+    expected = service.update(data_dir=original_root, implicit_env_file=previous_dotenv)
+    PreferencesService().update(accent="#123456")
+
+    replacements = []
+    actual_replace = os.replace
+
+    def record_snapshot(source, destination, *args, **kwargs):
+        if Path(destination) == fixed_file:
+            replacements.append(json.loads(Path(source).read_bytes()))
+        return actual_replace(source, destination, *args, **kwargs)
+
+    monkeypatch.setattr(os, "replace", record_snapshot)
+    actual = service.activate_library(new_root, effective_dotenv, expected=expected)
+
+    assert actual == PreferencesService().load()
+    assert actual.data_dir == new_root
+    assert actual.implicit_env_file == effective_dotenv
+    assert actual.accent == "#123456"
+    assert replacements == [json.loads(fixed_file.read_bytes())]
+    assert not original_root.exists()
+    assert not new_root.exists()
+
+
+@pytest.mark.parametrize("changed_field", ["data_dir", "implicit_env_file"])
+def test_activate_library_rejects_changed_root_or_dotenv(fixed_file, tmp_path, changed_field):
+    from here.config.preferences import PreferencesService
+
+    original_root = tmp_path / "old-library"
+    new_root = tmp_path / "new-library"
+    service = PreferencesService()
+    expected = service.update(data_dir=original_root, implicit_env_file=original_root / ".env")
+    latest = PreferencesService().update(**{changed_field: tmp_path / "concurrent-change"})
+    latest_bytes = fixed_file.read_bytes()
+
+    activate = service.activate_library
+    from here.config.preferences import PreferencesConflict
+
+    with pytest.raises(PreferencesConflict):
+        activate(new_root, original_root / ".env", expected=expected)
+
+    assert fixed_file.read_bytes() == latest_bytes
+    assert service.load() == latest
+    assert not original_root.exists()
+    assert not new_root.exists()
