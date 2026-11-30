@@ -10,7 +10,7 @@ from itertools import groupby
 from pathlib import Path, PurePosixPath
 
 from here.memory.artifacts import managed_path
-from here.memory.database import LibraryError, open_library
+from here.memory.database import BUSY_TIMEOUT_MS, LibraryConnection, LibraryError, storage_error
 from here.memory.repository import MemoryRepository
 from here.memory.service import MemoryService, catalog_read_view
 from here.output.paths import _is_redirect, session_artifact_path
@@ -41,19 +41,15 @@ def _size(path: Path) -> int:
     return info.st_size
 
 
-def _managed_audio_size(
-    memory: MemoryService, repo: MemoryRepository, hidden: frozenset[str]
-) -> int:
+def _managed_audio_size(memory: MemoryService, repo: MemoryRepository) -> int:
     rows = repo.library.execute(
         "SELECT DISTINCT a.meeting_id, a.relative_path, a.sha256 "
         "FROM audio_assets a JOIN meetings m ON m.id = a.meeting_id "
-        "WHERE m.status != 'deleting' ORDER BY a.meeting_id"
+        "ORDER BY a.meeting_id"
     )
     counted: set[Path] = set()
     total = 0
     for meeting_id, assets in groupby(rows, key=lambda row: row["meeting_id"]):
-        if meeting_id in hidden:
-            continue
         memory._identity(meeting_id)
         registered = memory._delete_inventory(repo, meeting_id)["files"]
         for _, relative, digest in assets:
@@ -77,20 +73,33 @@ def describe_library_usage(memory: MemoryService) -> LibraryUsage:
     """Measure managed files within one guarded view of the active library."""
     root = memory.data_dir
     try:
-        with closing(open_library(root)) as library, catalog_read_view(library) as suppression:
-            audio = _managed_audio_size(
-                memory, MemoryRepository(library), frozenset(suppression.suppressed_meeting_ids)
+        database, *sidecars = (session_artifact_path(root, name) for name in _CATALOG_FILES)
+        # A read-only WAL connection can create coordination sidecars if the
+        # directory permits it. Sample existing sidecar bytes before opening it.
+        sidecar_bytes = sum(_size(path) for path in sidecars)
+        with closing(
+            sqlite3.connect(
+                database.as_uri() + "?mode=ro",
+                uri=True,
+                timeout=BUSY_TIMEOUT_MS / 1000,
+                isolation_level=None,
             )
-            return LibraryUsage(
-                library_bytes=sum(
-                    _size(session_artifact_path(root, name)) for name in _CATALOG_FILES
-                ),
-                managed_audio_bytes=audio,
-                backup_bytes=sum(
-                    _size(path)
-                    for path in library.managed_backup_paths()
-                    if _BACKUP_NAME.fullmatch(path.name)
-                ),
-            )
+        ) as connection:
+            connection.row_factory = sqlite3.Row
+            library = LibraryConnection(connection, root)
+            with catalog_read_view(library):
+                # R50 still validates suppression. Physical usage includes
+                # verified artifacts awaiting cleanup, without exposing their identity.
+                return LibraryUsage(
+                    library_bytes=_size(database) + sidecar_bytes,
+                    managed_audio_bytes=_managed_audio_size(memory, MemoryRepository(library)),
+                    backup_bytes=sum(
+                        _size(path)
+                        for path in library.managed_backup_paths()
+                        if _BACKUP_NAME.fullmatch(path.name)
+                    ),
+                )
+    except sqlite3.Error as error:
+        raise storage_error(error) from error
     except (OSError, ValueError) as error:
         raise LibraryError("Library disk usage could not be verified") from error
