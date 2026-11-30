@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sqlite3
 import stat
 from contextlib import closing
 from dataclasses import dataclass
