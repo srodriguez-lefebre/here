@@ -836,32 +836,26 @@ def test_t4_product_cancellation_arbitrates_after_insert_before_sqlite_commit(
     product = _product(memory, provider=_provider())
     calls = transport(lambda _, payload, __: _claim(payload["evidence"]))
     cancellation = ProductCancellation()
-    original = MemoryRepository.transaction
+    original = MemoryRepository._guard_commit
     decisions = []
 
-    @contextmanager
-    def transaction(self):
-        with original(self):
-            yield
+    def guard_commit(self, claim_commit):
+        def review_cutover():
             assert self.connection.in_transaction
             assert _counts(self.connection) == dict.fromkeys(TABLES, 1)
-            claim_commit = self._commit_guard
-            assert claim_commit is not None, "Writer did not register a precommit guard"
-
             if winner == "cancel-before-claim":
                 decisions.append(cancellation.request_cancel())
                 assert cancellation.is_set()
+                claim_commit()
             else:
+                claim_commit()
+                assert self.connection.in_transaction
+                decisions.append(cancellation.request_cancel())
+                assert not cancellation.is_set()
 
-                def attempt_cancel_after_claim():
-                    claim_commit()
-                    assert self.connection.in_transaction
-                    decisions.append(cancellation.request_cancel())
-                    assert not cancellation.is_set()
+        original(self, review_cutover)
 
-                self._guard_commit(attempt_cancel_after_claim)
-
-    monkeypatch.setattr(MemoryRepository, "transaction", transaction)
+    monkeypatch.setattr(MemoryRepository, "_guard_commit", guard_commit)
     request = QuestionRequest("copper", meeting_ids=(MEETING_ID,), mode="provider")
     result = product.ask(request, cancellation)
 
