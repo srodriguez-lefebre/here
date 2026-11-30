@@ -29,11 +29,11 @@ from here.memory.artifacts import (
 )
 from here.memory.models import MeetingPatch
 from here.memory.portability import PortabilityService
-from here.memory.service import MemoryService, _deletion_registry
+from here.memory.service import MemoryService, _deletion_registry, _export_registrations
 from here.ui.gui import create_production_desktop
 from memory_fixtures import MEETING_ID, OTHER_MEETING_ID
 from PySide6.QtWidgets import QApplication
-from test_portability_export_recovery import _kill, _paused_export, _registration, _temporary
+from test_portability_export_recovery import _kill, _paused_export, _temporary
 from test_ui_library_settings_actions import (
     CONFIRM,
     DELETE,
@@ -206,10 +206,13 @@ def test_settings_selected_deletion_purges_canary_after_two_moves(
     destination.parent.mkdir()
     active = MemoryService(target)
     with _paused_export(active, target / "sessions", destination) as process:
-        registration = _registration(active)
         partial = _temporary(destination)
         _kill(process)
-    assert registration.is_file() and partial.stat().st_size > 0 and not destination.exists()
+    # The interrupted stream can still be buffered. Its durable registration
+    # identifies the real owned temporary even when no payload bytes were flushed.
+    ((registration, export),) = _export_registrations(target)
+    assert (export.meeting_ids, export.sibling) == ((MEETING_ID,), partial)
+    assert partial.is_file() and not destination.exists()
 
     _activate(qtbot, CONFIRM)
     qtbot.waitUntil(lambda: not confirmation_open() and not desktop.jobs.busy, timeout=15_000)
