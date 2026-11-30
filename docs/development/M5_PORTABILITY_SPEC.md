@@ -127,7 +127,9 @@ Represent revision audio links by their meeting, revision, asset and ordinal wit
 the validated source basename as a label. Resolve package audio through the asset
 UUID and its package-relative entry, independent of that label.
 Keep local revision origins, managed storage paths, warnings, local row versions,
-operation markers, receipts and suppression evidence out of the archive. Keep
+operation markers, receipts and suppression evidence out of the archive. R95
+ownership proof for native originals and pending cleanup state for retained
+copies also stay local. Keep
 hashes and sizes for all listed payloads and validate the projection on import.
 Apply R68 before loading full JSON payloads on import and before publishing an
 export. Cap the manifest at 8 MiB and all JSON at 32 MiB combined, including the
@@ -392,6 +394,10 @@ their managed storage paths from validated local IDs.
 Treat package fingerprints as local import provenance and use the existing UUID
 and exact normalized origin/fingerprint pairs for suppression. Never accept a
 package-provided origin, tombstone, receipt or state as local authority.
+An imported meeting retains its imported provenance after catalog rebuild.
+Neither the package nor the managed import group establishes R95 ownership or
+deletion authority over original native sessions, even when the import copied WAV
+bytes into the library.
 
 For `audio_included=false`, preserve asset IDs, sizes, hashes, recorded metadata
 and exact revision links, using the existing `missing` state and a locally derived
