@@ -7,7 +7,7 @@ import pytest
 from fixtures.m5_settings_cases import DATA_ROOT_RELOCATION
 from here.application import ApplicationState, HereApplicationController, StartRequest
 from here.application.models import SourceMode
-from here.application.processing import SessionProcessor
+from here.application.processing import SessionProcessingFailed, SessionProcessor
 from here.recording.isolated import WindowsRecordingHandle
 from here.ui.contract import ApplicationUiAdapter
 from memory_fixtures import MEETING_ID
@@ -204,9 +204,16 @@ def test_move_and_confirmed_deletion_accept_latest_owned_status_only_publication
         _assert_restarted(_restart(copy), identity, relative)
 
 
-@pytest.mark.parametrize("edited_before_retry", [False, True], ids=["unchanged", "prior-drift"])
+@pytest.mark.parametrize(
+    ("edited_before_retry", "file_entry"),
+    [
+        pytest.param(False, False, id="unchanged"),
+        pytest.param(True, False, id="prior-drift"),
+        pytest.param(False, True, id="existing-audio-entry"),
+    ],
+)
 def test_status_only_retry_respects_preexisting_transcript_ownership(
-    recording, tmp_path, edited_before_retry
+    recording, tmp_path, monkeypatch, edited_before_retry, file_entry
 ):
     memory, fixed_file, identity, relative, _ = recording
     root = memory.data_dir
@@ -222,16 +229,19 @@ def test_status_only_retry_respects_preexisting_transcript_ownership(
     def fail_transcription(*args, **kwargs):
         raise OSError("Synthetic retry provider failure after initial transcription")
 
-    controller = HereApplicationController(
-        processor=SessionProcessor(
-            transcribe=fail_transcription, retry_delays=(), memory_service=memory
-        ),
-        memory_service=memory,
+    processor = SessionProcessor(
+        transcribe=fail_transcription, retry_delays=(), memory_service=memory
     )
-    controller.retry(directory)
-    terminal = controller.wait_until_terminal(20)
-    assert terminal.worker_complete and terminal.state is ApplicationState.FAILED
-    assert terminal.memory_warning is None
+    if file_entry:
+        monkeypatch.setenv("OPENAI_API_KEY", "synthetic-test-key")
+        with pytest.raises(SessionProcessingFailed, match="Transcription failed"):
+            processor.transcribe_audio_path(directory / "audio.wav", directory.parent)
+    else:
+        controller = HereApplicationController(processor=processor, memory_service=memory)
+        controller.retry(directory)
+        terminal = controller.wait_until_terminal(20)
+        assert terminal.worker_complete and terminal.state is ApplicationState.FAILED
+        assert terminal.memory_warning is None
     assert memory.get_meeting(identity).revisions == before.revisions
     assert markdown.read_bytes() == expected
 
