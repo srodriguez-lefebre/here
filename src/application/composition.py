@@ -1,5 +1,96 @@
+import os
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager, suppress
+from hashlib import sha256
+from pathlib import Path
+
 from here.application.controller import HereApplicationController
+from here.config.paths import get_preferences_path
 from here.memory.service import MemoryService
+from here.output.ownership import FileLease, LeaseBusy
+from here.output.paths import (
+    UnsafeSessionPath,
+    reserve_artifact_path,
+    session_artifact_path,
+    validate_session_directory,
+)
+
+
+class RootAdmission:
+    """Fence library cutover against ordinary work across Here processes."""
+
+    def __init__(self) -> None:
+        self._anchor = get_preferences_path().parent / ".root_admission"
+
+    def _registry(self, root: Path) -> Path:
+        absolute = root.absolute()
+        # Allow lexical aliases while still validating any component they would erase.
+        for prefix in (*reversed(absolute.parents), absolute):
+            if prefix.name == "..":
+                validate_session_directory(Path(os.path.normpath(prefix.parent)))
+        normalized = Path(os.path.normpath(absolute))
+        validate_session_directory(normalized)
+        canonical = os.path.normcase(str(normalized.resolve()))
+        key = sha256(os.fsencode(canonical)).hexdigest()
+        registry = self._anchor / key
+        validate_session_directory(registry)
+        registry.mkdir(parents=True, exist_ok=True)
+        return registry
+
+    @contextmanager
+    def work(self, root: Path) -> Iterator[None]:
+        """Enroll before root I/O and hold ownership through job cleanup."""
+        registry = self._registry(root)
+        jobs = registry / "jobs"
+        with ExitStack() as lifetime:
+            with ExitStack() as gate:
+                gate.callback(FileLease(registry / "admission.lock").close)
+                validate_session_directory(jobs)
+                jobs.mkdir(exist_ok=True)
+                path = reserve_artifact_path(jobs / "job", ".lock")
+                try:
+                    lease = FileLease(path)
+                except BaseException:
+                    with suppress(OSError):
+                        path.unlink()
+                    raise
+                lifetime.callback(self._finish_work, registry, lease)
+            yield
+
+    @staticmethod
+    def _finish_work(registry: Path, lease: FileLease) -> None:
+        # Keep close and unlink under the gate. A contender may have just listed
+        # this entry. If the gate is busy, leave a stale record for the next move.
+        with ExitStack() as cleanup:
+            cleanup.callback(lease.close)
+            with suppress(LeaseBusy, OSError, UnsafeSessionPath):
+                cleanup.callback(FileLease(registry / "admission.lock").close)
+                lease.close()
+                path = session_artifact_path(lease.path.parent, lease.path.name)
+                path.unlink(missing_ok=True)
+
+    @contextmanager
+    def relocation(self, source: Path, target: Path) -> Iterator[None]:
+        """Exclude new jobs on both roots until the caller finishes cutover."""
+        registries = sorted({self._registry(source), self._registry(target)})
+        with ExitStack() as gates:
+            for registry in registries:
+                gates.callback(FileLease(registry / "admission.lock").close)
+            for registry in registries:
+                jobs = registry / "jobs"
+                validate_session_directory(jobs)
+                try:
+                    entries = list(jobs.iterdir())
+                except FileNotFoundError:
+                    continue
+                for entry in entries:
+                    if not entry.name.startswith(".job.") or entry.suffix != ".lock":
+                        raise LeaseBusy("Cannot verify local jobs for library relocation")
+                    # A surviving file is not a live job unless its OS lease is held.
+                    lease = FileLease(entry, timeout=0, create=False)
+                    lease.close()
+                    session_artifact_path(jobs, entry.name).unlink()
+            yield
 
 
 def create_default_controller(
