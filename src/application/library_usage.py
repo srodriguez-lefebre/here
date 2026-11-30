@@ -11,15 +11,20 @@ from itertools import groupby
 from pathlib import Path, PurePosixPath
 
 from here.memory.artifacts import managed_path
-from here.memory.database import BUSY_TIMEOUT_MS, LibraryConnection, LibraryError, storage_error
+from here.memory.database import (
+    BUSY_TIMEOUT_MS,
+    Busy,
+    LibraryConnection,
+    LibraryError,
+    storage_error,
+)
 from here.memory.repository import MemoryRepository
 from here.memory.service import MemoryService, catalog_read_view
 from here.output.paths import _is_redirect, session_artifact_path
 
-_CATALOG_FILES = (
+_DURABLE_CATALOG_FILES = (
     "library.sqlite3",
     "library.sqlite3-wal",
-    "library.sqlite3-shm",
     "library.sqlite3-journal",
 )
 _BACKUP_NAME = re.compile(r"library-v[0-9]+-[0-9a-f]{32}\.sqlite3")
@@ -74,10 +79,13 @@ def describe_library_usage(memory: MemoryService) -> LibraryUsage:
     """Measure managed files within one guarded view of the active library."""
     root = memory.data_dir
     try:
-        database, *sidecars = (session_artifact_path(root, name) for name in _CATALOG_FILES)
-        # A read-only WAL connection can create coordination sidecars if the
-        # directory permits it. Sample existing sidecar bytes before opening it.
-        sidecar_bytes = sum(_size(path) for path in sidecars)
+        database = session_artifact_path(root, "library.sqlite3")
+        # Compare durable sizes on both sides of the read guard. A zero-length
+        # WAL has the same accounting value as an absent WAL.
+        before = tuple(
+            _size(session_artifact_path(root, name)) for name in _DURABLE_CATALOG_FILES
+        )
+        shm = _size(session_artifact_path(root, "library.sqlite3-shm"))
         with closing(
             sqlite3.connect(
                 database.as_uri() + "?mode=ro",
@@ -89,10 +97,19 @@ def describe_library_usage(memory: MemoryService) -> LibraryUsage:
             connection.row_factory = sqlite3.Row
             library = LibraryConnection(connection, root)
             with catalog_read_view(library):
+                guarded = tuple(
+                    _size(session_artifact_path(root, name)) for name in _DURABLE_CATALOG_FILES
+                )
+                # An otherwise idle WAL reader can create a SHM file. Only
+                # count SHM that was present before the reader and remains live.
+                if guarded != before or (
+                    shm and shm != _size(session_artifact_path(root, "library.sqlite3-shm"))
+                ):
+                    raise Busy("Library files changed during size measurement; retry")
                 # R50 still validates suppression. Physical usage includes
                 # verified artifacts awaiting cleanup, without exposing their identity.
                 return LibraryUsage(
-                    library_bytes=_size(database) + sidecar_bytes,
+                    library_bytes=sum(guarded) + shm,
                     managed_audio_bytes=_managed_audio_size(memory, MemoryRepository(library)),
                     backup_bytes=sum(
                         _size(path)
