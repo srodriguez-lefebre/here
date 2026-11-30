@@ -3,9 +3,10 @@
 > **For agentic workers:** read `CLAUDE.md` first. Task-by-task, red/green tests, self
 > review, then independent agent review. Root owns dispatch, file leases, integration
 > and merges under rulings 20/35/64. Steps use checkbox syntax. **Status as of
-> 2026-11-30:** the permitted core and adapters are integrated at `750e7bb`.
-> M4 B is merged. Claims RED tests and implementation await the M5 B
-> documentation contract merge under R14 and root's dispatch.
+> 2026-11-30:** M4 B (#34, `ad110cc`) and the R14 documentation contract
+> (#35, `b5e95da`) are merged. Root integrated claims export, positive
+> claims import and R89 history presentation through `c40967e`. See the
+> checkpoint below for focused evidence and remaining gates.
 
 **Goal:** Export selected meetings to a validated `.here.zip` and import such packages
 into any library root without losing identity, timing, citations or audio integrity,
@@ -131,14 +132,15 @@ or changes the full-suite, privacy, p95/heartbeat or milestone acceptance gates.
 ## Claims and answers handoff
 
 This delta extends the coordination map at
-`c643b1e:docs/development/M5_B_POST_M3_PREP.md`. On `750e7bb`, export writes
-empty `answer_ids` and `omitted`, and import rejects inventories with answers.
+`c643b1e:docs/development/M5_B_POST_M3_PREP.md`. The preparatory baseline
+`750e7bb` wrote empty `answer_ids` and `omitted` and rejected answer imports.
 PR #34 merged at `ad110ccf8424bce9fceca25b518ab3388c738999` with the same tree
 as its reviewed head. The [SPEC](M5_PORTABILITY_SPEC.md#answers-and-claims-handoff)
-pins the accepted source and Windows runs. After the M5 B documentation
-contract merges under R14, root dispatches claims RED and implementation
-with exclusive file leases. At that point disjoint work may proceed alongside
-M5 A. Final validation of root composition requires the M5 A handoff.
+pins the accepted source and Windows runs. PR #35 merged the M5 B
+documentation contract under R14 at `b5e95dadd8bd97404e222bfe8eb8bf67035f9fe0`.
+Root then dispatched claims RED and implementation under exclusive file leases.
+Disjoint work may proceed alongside M5 A under CLAUDE §11. Final validation of
+root composition requires the M5 A handoff.
 
 - **Export projection.** M4 B confirms store semantics. M5 B maps durable
   rows to the existing format-1 manifest and answer path in the already-open
@@ -179,6 +181,49 @@ Root coordinates shared-file leases and future evidence. Verify R68 before
 loading full JSON on import and before publishing export. Count answer JSON
 and the manifest against the 32 MiB budget and retain the 8 MiB manifest,
 10,000 entries, 20 GiB and 100:1 limits.
+
+### Local Windows checkpoint — 2026-11-30
+
+Level 2 evidence covers only the synthetic Windows focuses on the exact commits
+listed here. Export RED `4aaf3b2` recorded two expected failures for empty
+`answer_ids` and `omitted`. Import RED `b3715d9` recorded two expected
+failures because answer import was unavailable. Neither RED had harness errors.
+Receipts are `m5-b-claims-export-t1-red-4aaf3b2.xml` and
+`m5-b-claims-import-t2-red-b3715d9.xml`.
+
+| Head | Focus and result | JUnit receipt |
+|---|---|---|
+| `9665a79` | Export 2/2 and 10/10 CLI, Qt, Markdown and playback controls. `m5_claims_export_t1_review_sol` gave a static GO on the exact head. | `m5-b-claims-export-t1-green-9665a79.xml`, `m5-b-claims-export-integration-9665a79.xml` |
+| `6d9e238` | Positive import and idempotent reimport 2/2, plus a CLI control for a package without answers 1/1. `m5_claims_import_t2_review_sol` gave GO to measure the two positive cases. T2 acceptance remains open. | `m5-b-claims-import-t2-green-6d9e238.xml`, `m5-b-claims-import-compat-6d9e238.xml` |
+| `dbd7943` | Qt history RED had one expected failure because the selector and body omitted the original question. | `m5-b-portable-history-red-dbd7943.xml` |
+| `ded4aa2` | `m5_portable_history_r89_review_sol` gave a static GO. Three native controls passed. The test clicked the imported citation without first scrolling it into view, and the callback did not fire. | `m5-b-portable-history-green-ded4aa2.xml` |
+| `c40967e` | 4/4 passed in 7.621 s with identical product code. The callback fired after the test scrolled the citation into view and clicked it. The focus covers the original question in the selector and body as plain text, citation activation and native history controls. | `m5-b-portable-history-scroll-c40967e.xml` |
+
+R89 carries the recorded question with eligible answers after full R85 closure,
+including uncited sources. Qt displays it for consultation with verified citations.
+A fresh query still requires explicit user action. T2 acceptance still requires an
+unambiguous partial `ImportReport` if answer publication fails or is cancelled
+after meeting commits. R83 cache exclusion, R51 purge of an uncited dependency
+within one catalog and answer recovery after catalog loss still require separate
+verification.
+
+The M5 A handoff must admit each portable job before application and catalog
+access and hold admission through cleanup. Transfer must preserve audio assets
+marked `missing` without requiring a WAV. B owns recovery of pending `.exports`
+operations under its existing authority. Unresolved operations block the move.
+After a move, playback of imported citations must revalidate the local group
+receipt against the new root. Validation on the actual composed root and the
+full Windows suite, CI and package gates remain pending.
+
+For the transfer check, reuse `make_cross_group_sessions` from
+`tests/fixtures/m5_portability_cross_group.py` and its original-to-retry sequence.
+Reuse only the M5 A transfer fixture's temporary roots and settings anchor setup.
+Start the transfer source root with an empty catalog. Export normally with
+`include_audio=False`, import into that source root, then move to the second root.
+Compare meeting and revision IDs, exact audio links, size and digest metadata,
+the `missing` state and textual timing. Verify the WAV remains absent. Use the
+same fixture with audio included to check local citation authority after the move.
+The existing focused runs did not exercise this transfer.
 
 ## Review focus
 
