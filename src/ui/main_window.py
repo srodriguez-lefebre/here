@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from here.intelligence.store import ProductCancellation
 from here.memory.models import Citation
 from here.ui.bridge import BackgroundJobs
@@ -354,14 +356,16 @@ class MainWindow(QMainWindow):
             self._level.setValue(0)
         self._update_enabled()
 
-    def _invoke(self, operation):
+    def _invoke(self, operation, *, on_error: Callable[[], None] | None = None):
         try:
             operation()
         except Exception as exc:
             self._detail_label.setText(str(exc))
             self._detail_label.show()
+            if on_error is not None:
+                on_error()
 
-    def start_new_recording(self) -> None:
+    def start_new_recording(self, *, on_error: Callable[[], None] | None = None) -> None:
         snapshot = self._controller.snapshot
         if (
             snapshot.has_active_work
@@ -371,7 +375,7 @@ class MainWindow(QMainWindow):
         ):
             return
         self.tabs.setCurrentIndex(0)
-        self._invoke(self._controller.start_recording)
+        self._invoke(self._controller.start_recording, on_error=on_error)
 
     def set_background_busy(self, busy, *, exiting=False):
         self._background_busy = busy

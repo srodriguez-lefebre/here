@@ -237,7 +237,7 @@ class HereDesktop:
 
     def _start_from_tray(self) -> None:
         if self._sync_tray() and self._can_record_from_tray():
-            self.main_window.start_new_recording()
+            self.main_window.start_new_recording(on_error=self.restore_main_window)
 
     def show(self, *, minimized: bool = False) -> None:
         resident = self._sync_tray()
