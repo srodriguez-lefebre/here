@@ -117,9 +117,15 @@ Continuar guardan ajustes si la persistencia se verifica, y la escritura
 concurrente conserva el acento más reciente. Para R88, el candidato
 `95fc004` espera definir el alcance de copias administradas tras dos
 traslados (decisión solicitada al usuario). A puede validar el reintento y
-la prueba de inventario del origen ya autorizado. T2 tiene el RED
-estático del inicio opt-in `b3b21c0` con registro simulado, pendiente de
-ejecución y del relevo del baseline T1.
+la prueba de inventario del origen ya autorizado. El head de A es
+`9b178dc`, que agrega las notas de aceptación de nivel 2 del baseline
+T1 y la primera ejecución integrada en Qt.
+
+El RED de inicio opt-in T2 `b3b21c0` registró dos fallos causales por
+ausencia de `here.windows_startup`, cero errores y 0,65 s con registro
+simulado. El recibo `m5-settings-20261130-01/t2-windows-startup-red-b3b21c0`
+confirma cero procesos residuales. Windows volvió al chat de A tras el
+RED. El GREEN de T2 espera el relevo del baseline T1.
 
 La exportación de claims en `9665a79` pasó dos casos y otros diez controles
 de CLI, Qt, Markdown y reproducción (nivel 2). Su RED previo está en
@@ -135,13 +141,21 @@ omisiones (nivel 2). Se integró y publicó en la rama de M5 B. La prueba
 abrió la pregunta importada y su cita y mantuvo tres controles nativos.
 El checkpoint documental B `26adaf0` entró en su rama remota. El RED de
 informe parcial `bc62b96` confirmó dos fallos causales tras commits de
-reuniones. B implementa esa corrección, A tiene Windows para el siguiente
-foco de traslado y autorización R88.
+reuniones. El GREEN `6669688` pasó dos casos en 5,86 s (nivel 2).
+Conserva las reuniones ya publicadas y distingue `failed` de `cancelled`
+al publicar las respuestas. Recibo
+`m5-b-windows-foci-20261130/m5-b-claims-partial-report-green-6669688`.
+Queda llevar el informe parcial a CLI y Qt. El chat de B coordina un
+fixture sintético independiente.
 La auditoría estática delimitó el contrato compartido de traslado y
 portabilidad. A coordina admisión exterior y R88 en composición; B conserva
 los módulos de catálogo y ZIP. Los cruces pendientes son activos `missing`
 sin WAV, exportaciones pendientes y revalidación de procedencia de citas
 portables tras mover la raíz. El gate cubre el job de raíz antes del catálogo.
+
+El chat de C sigue activo con la auditoría estática de versionado del
+lanzamiento, sobre la preparación `9e31d10`. Las pruebas de release esperan
+los grupos previos y el candidato exacto.
 
 ## Reanudación — 2026-11-30
 
@@ -368,9 +382,9 @@ explícitamente al reanudar.
 | M3 B | `M3_LIBRARY` | [Merge #30](https://github.com/srodriguez-lefebre/here/pull/30), 0.4.0 |
 | M4 A | `M4_GROUNDED` | [Merge #32](https://github.com/srodriguez-lefebre/here/pull/32) `a626190`, CI y paquete exactos verdes |
 | M4 B | `M4_PRODUCT` | [Merge #34](https://github.com/srodriguez-lefebre/here/pull/34), `ad110cc`, 0.5.0 |
-| M5 A | `M5_SETTINGS` | Contrato #35 mergeado, T1 RED de preferencias en curso |
-| M5 B | `M5_PORTABILITY` | Core integrado en `993b2a5`, RED de claims en preparación |
-| M5 C | `M5_RELEASE` | Espera entregas previas y, a nivel 3, máquina Windows limpia |
+| M5 A | `M5_SETTINGS` | `9b178dc`, baseline y primer arranque Qt con evidencia de nivel 2. R88 y relevo a T2 pendientes |
+| M5 B | `M5_PORTABILITY` | `6669688`, informe parcial del core con evidencia de nivel 2. CLI y Qt pendientes |
+| M5 C | `M5_RELEASE` | Auditoría estática de versionado sobre `9e31d10`. Certificación después de A/B |
 
 ## Ramas, chats y reanudación
 
