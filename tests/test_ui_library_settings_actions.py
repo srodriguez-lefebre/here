@@ -1,6 +1,9 @@
 """Exercise moving and deleting library data through the production Settings UI."""
 
+import json
 import re
+from datetime import datetime, timedelta
+from threading import Event
 
 import pytest
 from here.application.composition import RootAdmission
@@ -10,7 +13,8 @@ from here.config.preferences import PreferencesService
 from here.memory.models import MeetingPatch
 from here.memory.service import MemoryService
 from here.ui.gui import create_production_desktop
-from memory_fixtures import MEETING_ID, OTHER_MEETING_ID, make_session
+from memory_fixtures import MEETING_ID, OTHER_MEETING_ID, make_session, write_json
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractButton,
     QAbstractItemView,
@@ -33,7 +37,7 @@ OTHER = "Reunión sintética para conservar"
 
 
 @pytest.fixture
-def library_roots(monkeypatch, tmp_path):
+def library_roots(monkeypatch, tmp_path, request):
     _isolate_settings(monkeypatch, tmp_path)
     monkeypatch.delenv("HERE_DATA_DIR", raising=False)
     monkeypatch.delenv("TRANSCRIPTIONS_DIR", raising=False)
@@ -48,6 +52,13 @@ def library_roots(monkeypatch, tmp_path):
         (OTHER_MEETING_ID, "unrelated", OTHER),
     ):
         session = make_session(source / "sessions" / folder, meeting_id=meeting_id)
+        if getattr(request, "param", None) == "duplicate-title" and meeting_id == OTHER_MEETING_ID:
+            title = SELECTED
+            metadata = json.loads(session.metadata.read_text(encoding="utf-8"))
+            for field in ("started_at", "completed_at"):
+                value = datetime.fromisoformat(metadata[field]) + timedelta(days=1)
+                metadata[field] = value.isoformat()
+            write_json(session.metadata, metadata)
         assert memory.ingest_session(session.directory).status == "inserted"
         meeting = memory.get_meeting(meeting_id).meeting
         memory.update_meeting(meeting_id, MeetingPatch(title=title), meeting.row_version)
@@ -206,3 +217,90 @@ def test_settings_delete_confirms_selected_meeting_and_all_verified_copies(libra
         assert (root / "sessions" / "unrelated" / "audio.wav").is_file()
     assert (source / ".env").read_bytes() == original_env
     assert external.read_bytes() == b"unrelated external data"
+
+
+def test_closing_settings_after_move_commit_still_retires_old_desktop(
+    library_roots, monkeypatch, qtbot
+):
+    source, target, _, _ = library_roots
+    original_run = MigrateDataRoot.run
+    committed = Event()
+    release = Event()
+
+    def hold_committed_move(operation, *args, **kwargs):
+        result = original_run(operation, *args, **kwargs)
+        if result.status == "completed":
+            committed.set()
+            if not release.wait(15):
+                raise TimeoutError("Qt test did not release the committed move")
+        return result
+
+    monkeypatch.setattr(MigrateDataRoot, "run", hold_committed_move)
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_a, **_kw: str(target))
+    quit_calls = []
+    monkeypatch.setattr(QApplication, "quit", lambda _app: quit_calls.append(True))
+    desktop = _open_desktop_settings(qtbot, MOVE)
+    settings = QApplication.activeModalWidget()
+    assert settings is not None
+
+    try:
+        _activate(qtbot, MOVE)
+        qtbot.waitUntil(committed.is_set, timeout=8000)
+        assert desktop.jobs.busy
+        assert PreferencesService().load().data_dir == target
+        assert not quit_calls
+        qtbot.keyClick(settings, Qt.Key.Key_Escape)
+    finally:
+        release.set()
+
+    qtbot.waitUntil(lambda: not desktop.jobs.busy)
+    assert quit_calls == [True], "Committed cutover must retire the old desktop even after Escape"
+    assert desktop.jobs.submit("retired-desktop-probe", lambda: None) is None
+    assert configuration_paths().data_dir == target
+    assert MemoryService(target).get_meeting(MEETING_ID).segments
+    assert (source / "sessions" / "selected" / "audio.wav").is_file()
+
+
+@pytest.mark.parametrize("library_roots", ["duplicate-title"], indirect=True)
+def test_delete_confirmation_distinguishes_meetings_with_the_same_title(library_roots, qtbot):
+    source, target, _, _ = library_roots
+    result = MigrateDataRoot(MemoryService(source), admission=RootAdmission().relocation).run(target)
+    assert result.status == "completed", result
+    memory = MemoryService(target)
+    selected = memory.get_meeting(OTHER_MEETING_ID).meeting
+    other = memory.get_meeting(MEETING_ID).meeting
+    assert selected.title == other.title == SELECTED
+    assert selected.started_at != other.started_at
+
+    desktop = _open_desktop_settings(qtbot, DELETE)
+    settings = QApplication.activeModalWidget()
+    assert settings is not None
+    pickers = [
+        combo
+        for combo in settings.findChildren(QComboBox)
+        if combo.isVisible() and combo.findData(OTHER_MEETING_ID) >= 0
+    ]
+    assert len(pickers) == 1
+    picker = pickers[0]
+    picker.setCurrentIndex(picker.findData(OTHER_MEETING_ID))
+    assert picker.currentData() == OTHER_MEETING_ID
+
+    _activate(qtbot, DELETE)
+
+    def confirmation_open():
+        dialog = QApplication.activeModalWidget()
+        return dialog is not None and dialog is not settings
+
+    qtbot.waitUntil(confirmation_open)
+    confirmation = _confirmation_text(QApplication.activeModalWidget())
+    _activate(qtbot, CANCEL)
+    qtbot.waitUntil(lambda: not confirmation_open() and not desktop.jobs.busy)
+    for root in (source, target):
+        for meeting_id in (MEETING_ID, OTHER_MEETING_ID):
+            assert MemoryService(root).show(meeting_id) is not None
+
+    assert SELECTED in confirmation
+    assert re.search(r"biblioteca activa.*1 copias?", confirmation, re.I)
+    assert MEETING_ID not in confirmation
+    date = selected.started_at[:10]
+    assert OTHER_MEETING_ID in confirmation or date in confirmation
