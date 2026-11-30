@@ -19,6 +19,10 @@ class SettingsUnreadable(ValueError):
     """The fixed settings file could not be read safely."""
 
 
+class PreferencesConflict(ValueError):
+    """The stored library selection changed before activation."""
+
+
 class Preferences(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
@@ -63,12 +67,30 @@ class PreferencesService:
 
     def update(self, **changes: object) -> Preferences:
         """Merge the requested fields with the latest snapshot under the writer lease."""
+        return self._update(changes)
+
+    def activate_library(
+        self, data_dir: Path, implicit_env_file: Path, *, expected: Preferences
+    ) -> Preferences:
+        """Publish both library paths if the stored selection still matches."""
+        return self._update(
+            {"data_dir": data_dir, "implicit_env_file": implicit_env_file}, expected=expected
+        )
+
+    def _update(
+        self, changes: dict[str, object], *, expected: Preferences | None = None
+    ) -> Preferences:
         directory = self._path.parent
         validate_session_directory(directory)
         directory.mkdir(parents=True, exist_ok=True)
         lease = FileLease(directory / "settings.lock")
         try:
             current = self.load()
+            if expected is not None and (current.data_dir, current.implicit_env_file) != (
+                expected.data_dir,
+                expected.implicit_env_file,
+            ):
+                raise PreferencesConflict("Here library settings changed before activation.")
             try:
                 updated = Preferences.model_validate({**current.model_dump(), **changes})
             except ValidationError:
