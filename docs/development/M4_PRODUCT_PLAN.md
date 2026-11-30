@@ -96,9 +96,9 @@ addition to the SPEC's cache inputs. Bind where cache lookup gets the guarded
 source inventory and configured provider identity/version inputs before
 transport. B owns the cache decision and saved-answer hit marker. Leave missing
 provider-reported usage, cost and provider cache counters null and confirm the
-scope of any privately reported counters across repair. Resolve transient versus
-durable abstentions with the SPEC's eligibility and replay rules before
-freezing the store contract.
+scope of any privately reported counters across repair. R82 confines
+`insufficient_evidence` to the current query. The existing `Answer` reaches
+the caller without a durable write or cache entry.
 
 - [ ] Write failing migration tests: three tables, FKs, answer-to-claim/citation
   cascades, integrity checks and future-schema rejection.
@@ -109,6 +109,11 @@ freezing the store contract.
   verified-result handoff with batched evidence and provider repair using the
   reviewed A seam. Cover a cache hit without transport, unavailable reported
   metadata and replay of verified extraction nulls.
+- [ ] Write failing R82 tests for a local no-hit, an invalid guard that
+  yields abstention and a valid empty provider result. Each returns the
+  existing `insufficient_evidence` answer for that query and leaves no
+  durable answer, question, dependencies, history or cache entry. Repeat the
+  request and verify fresh evaluation.
 - [ ] Write failing deletion tests: delete a cited meeting, restart, search a canary
   phrase in `answers`, `claims`, FTS, managed backups and caches, expect zero hits;
   delete during an in-flight request discards the result. Cover rollback and pending
@@ -162,10 +167,11 @@ for navigation.
 - [ ] Implement the views on `BackgroundJobs` with request identities and the
   deletion ACK/invalidation path. Wire navigation to the M3 citation opener.
 - [ ] Write failing CLI tests: missing scope exits 2; `--mode provider` without key
-  exits 5 with a hint; stable JSON for both commands; citations include only the
-  agreed metadata projection and exclude sensitive backend fields. Cover a claim
-  with original quote and offsets, a bare extraction citation, nullable owner
-  and due fields, absent timestamps and measured zero.
+  exits 5 with a hint on both a cache miss and an otherwise eligible hit. Verify
+  the missing-key path exposes no cached answer and issues no provider request.
+  Cover stable JSON for both commands and the agreed citation metadata allowlist.
+  Include a claim with original quote and offsets, a bare extraction citation,
+  nullable owner and due fields, absent timestamps and measured zero.
 - [ ] Implement the CLI commands as thin adapters over `IntelligenceService`.
 - [ ] Run focused Qt and CLI tests plus the full offscreen suite; self-review;
   independent agent review; commit as "intelligence: ask and extract views and CLI".

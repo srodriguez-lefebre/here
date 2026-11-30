@@ -48,7 +48,8 @@ snapshot. Both methods return the answer alone.
 **Provisional T3 map.** The initial map used `46d740be`. The delta in
 `81846b4c085678a7cf18407779b701980536cc04` updates the service and extraction
 observations below. The reported simulated focus passed 115 cases with the
-R19 smoke skipped. The Windows suite and independent group review are pending.
+R19 smoke skipped. The candidate received independent cross-cutting approval.
+The full Windows suite and the final A head remain pending.
 
 - `models.py:117–149` and `verifier.py:21–46,135–203`: `Answer` contains
   `mode`, nullable `model`, `coverage`, `claims`, `extractions`, nullable `message`
@@ -119,16 +120,8 @@ R19 smoke skipped. The Windows suite and independent group review are pending.
   supplies those fields privately, confirm which attempts they describe.
   The stored-answer lookup supplies B's cache-hit marker.
 
-At A PR opening, reconcile this minimum contract with the reviewed head and
-bind the final CLI projection. The open product choice is whether to keep
-ordinary abstentions transient or to retain and replay validated abstentions
-with their actual dependencies. A stale or cancelled request cannot produce a
-fresh cache entry. If retaining abstentions, the private handoff must
-distinguish local stale evidence from a current abstention even when both
-return the same public status. Define eligibility for early empty evidence and
-a verified empty provider response, and preserve `insufficient_evidence` on
-replay. Leave this choice open until the handoff.
-Land the documentary contract PR before B starts.
+At A PR opening, reconcile this minimum contract with the final reviewed head
+and bind the final CLI projection. Land the documentary contract PR before B starts.
 
 ### Persistence
 
@@ -144,8 +137,13 @@ offsets nullable. Use FKs for integrity and dependent claim/citation cleanup.
 Preserve local evidence, user-facing claim and extraction kinds, claim uncertainty
 and literal owner/due text. Map the execution status (`ok`, `insufficient_evidence`,
 `cancelled`) separately from the durable lifecycle. A published `ok` result begins
-as `completed`. A retry can mark it `historical`. Bind abstention representation
-and replay to the reviewed A result semantics before freezing the storage contract.
+as `completed`. A retry can mark it `historical`.
+
+Under R82, display `insufficient_evidence` only for the current query and return
+the existing `Answer` unchanged. This applies to a local no-hit, an invalid guard
+that ends in abstention and a valid empty provider result. Keep the question and
+dependencies in memory for that request only. An abstention creates no durable
+answer, history or cache entry. A repeat query evaluates the request anew.
 
 Deleting a meeting removes the entire answer, including claims and citations for
 other meetings, through R51's private SQL purger. Register it on the same composed
@@ -232,6 +230,9 @@ and `here extract ID [--mode local|provider] [--json]` under a new `ask`/`extrac
 pair in `src/cli.py`, calling the same `IntelligenceService`. Omitting both
 `--meeting` and `--all` is exit 2. Exit codes: 0 success, 2 invalid input, 3 not
 found or conflict, 4 integrity or IO, 5 provider unavailable or verification failed.
+For `--mode provider`, check for the credential before serving a cached answer.
+A missing credential yields exit 5 with a configuration hint even when the
+request has an otherwise eligible cache hit.
 Bind the JSON allowlist at the A handoff. The candidate fields below map to
 `src/intelligence/models.py:116–149` and `src/memory/models.py:286–309` on the
 provisional T3 head. Confirm the exact output keys, null handling and any
@@ -262,6 +263,10 @@ snapshots, sent IDs, raw provider payloads and secrets out of CLI JSON.
   uncited source purges the entire answer and its derivatives.
 - Deletion during an in-flight request discards the result; the UI shows no text from
   that meeting afterwards.
+- A local no-hit, an invalid guard that yields abstention and a valid empty
+  provider result each display `insufficient_evidence` for the current query.
+  Each leaves no durable answer, question, dependencies, history or cache entry.
+  Repeating the query evaluates it anew.
 - The cache key changes when the `content_hash` of any evidence dependency changes,
   including a source supplied as context without a citation. A retry of a dependency
   marks affected answers `historical`. A retry of a meeting selected only in scope
@@ -274,8 +279,9 @@ snapshots, sent IDs, raw provider payloads and secrets out of CLI JSON.
   button opens detail and requests the exact seek when a timestamp exists and shows
   "Sin marca de tiempo" otherwise; provider error offers local mode.
 - Stale result from a superseded request or a closed view is dropped.
-- CLI: missing scope exits 2; `--mode provider` without key exits 5 with a
-  configuration hint; JSON schema stable across both commands; exit codes as listed.
+- CLI: missing scope exits 2. `--mode provider` without key exits 5 with a
+  configuration hint on both a cache miss and an otherwise eligible hit. The
+  JSON schema is stable across both commands, with exit codes as listed.
 - Full Windows CI suite passes offscreen with a synthetic key and temporary roots.
 
 ## Boundaries
