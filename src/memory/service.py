@@ -3237,7 +3237,9 @@ class MemoryService:
                 staging.mkdir(parents=True)
                 fresh_path = staging
                 existing_audio = repo.library.execute(
-                    "SELECT * FROM audio_assets WHERE meeting_id=? ORDER BY id", (identity,)
+                    "SELECT * FROM audio_assets WHERE meeting_id=? AND status='available' "
+                    "ORDER BY id",
+                    (identity,),
                 ).fetchall()
                 known_assets = {row["sha256"]: AudioAsset(**dict(row)) for row in existing_audio}
                 assets = []
