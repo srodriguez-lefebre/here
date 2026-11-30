@@ -3439,3 +3439,20 @@ inventory, including all registered retained copies. T2 and the group's
 exact-head review, Windows CI and package gates remain open. Hardware
 and clean-machine certification remain pending. The two-hour run
 remains omitted under R5.
+
+## 2026-11-30 — M5 A R94 and R96 dotenv startup evidence
+
+The local Windows source runs under `m5-settings-20261130-01` used
+simulated frozen flags. Times below are from JUnit.
+
+| Receipt | Source | Result |
+| --- | --- | --- |
+| `m5-a-r94-red-first` | `5e41e2f` | Eight failures and three passes in 8.609 s. |
+| `m5-a-r94-red-history` | `b5f7693` | One failure and one pass in 7.049 s. The passing control represented the previous policy. |
+| `m5-a-r96-red` | `dae53e0` | Seven failures and one pass in 4.658 s. |
+| `m5-a-r94-r96-green-558dae0` | `558dae06fd58723b89f77ee80840a7567c42a3a1` | 58 passes in 21.935 s, with zero failures, errors or skips. |
+
+The GREEN is scoped level 2 evidence for source selection across the
+development-to-frozen boundary, including legacy references with and without
+verifiable provenance. Installer, real provider and hardware checks remain
+outside this evidence. The full group suite remains pending.
