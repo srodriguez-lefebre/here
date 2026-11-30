@@ -1676,3 +1676,16 @@ evidencia del criterio 13 y de portabilidad M5 B.
 Los archivos `receipt.json`, `pytest.xml` y `pytest.log` de cada
 corrida están bajo
 `C:/Users/savar/.codex/evidence/here/m5-settings-20261130-01/`.
+
+En el foco sintético de exclusión por raíz, el RED
+`t1-root-admission-review-red-f2be659` registró un fallo causal por borrar
+un archivo ajeno con nombre similar al de un marcador de trabajo y cinco
+controles aprobados, salida 1. El GREEN `t1-root-admission-review-green-9a21dd8`
+registró seis pases en 8,16 s de pytest, salida 0.
+`m5_root_admission_reviewer_sol` aprobó la primitiva en revisión estática
+independiente del commit exacto `9a21dd8c702a79073fb9aa7fffdcd21adfeaf310`,
+árbol `70ce87af0eb5312948ce1934cf2de700d8a590a9`. Ambos focos son de nivel 2
+y conservan `receipt.json`, `pytest.xml` y `pytest.log` en el directorio
+de recibos de M5 A. Quedan pendientes la integración en los puntos de
+entrada de CLI, Qt y portabilidad (M5 B) y el control que rechaza
+operaciones con una generación anterior.
