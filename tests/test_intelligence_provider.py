@@ -392,6 +392,27 @@ def test_transport_failure_is_redacted_and_does_not_retry(provider_harness):
     assert sentinel not in str(failure.value)
     assert len(requests) == 1
 
+
+def test_content_filtered_partial_json_is_unavailable_without_repair(provider_harness):
+    _, snapshot = evidence()
+    sentinel = "SYNTHETIC_FILTERED_OUTPUT"
+    body = response_body(CROSS_MEETING_RESPONSE)
+    body["status"] = "incomplete"
+    body["incomplete_details"] = {"reason": "content_filter"}
+    body["output"][0]["status"] = "incomplete"
+    body["output"][0]["content"][0]["text"] = '{"claims":["' + sentinel
+    service, question, cancel, search, requests, clients = provider_harness(
+        snapshot, lambda *_: httpx.Response(200, json=body),
+    )
+
+    with clients, pytest.raises(models.ProviderUnavailable) as failure:
+        service.ask(question, cancel)
+
+    assert len(requests) == 1
+    assert not search.revalidations
+    assert sentinel not in str(failure.value)
+
+
 def test_real_guard_reopens_after_provider_and_rejects_pending_meeting(
     tmp_path, provider_harness,
 ):
