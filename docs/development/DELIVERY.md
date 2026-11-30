@@ -1282,6 +1282,20 @@ Los rulings nuevos se escriben en español por el ruling 6.
     **Cost if wrong:** ajustar el formato y las pruebas de exportación e
     importación, incluidas las de dependencias y supresión.
 
+90. **2026-11-30 — Coordinación del log local de M5 A.**
+    **Ruling:** la escritura, rotación y poda del log, así como su lectura
+    para diagnóstico, usan un `FileLease` compartido por raíz de datos.
+    Si el log no se puede escribir, la operación del usuario sigue. Al
+    cambiar de raíz se desvincula el sink anterior, incluso si el destino
+    no admite escritura. Si la lease está ocupada temporalmente, se
+    descarta solo el evento en contención. Un sink válido vuelve a operar
+    cuando se libera la lease. La salida intencional de la CLI y sus
+    mensajes seguros se emiten por sus streams correspondientes, fuera
+    del log. Siguen vigentes la retención de la biblioteca y los criterios
+    de aceptación.
+    **Cost if wrong:** revisar la coordinación entre procesos y repetir las
+    pruebas de contención, rotación, cambio de raíz, diagnóstico y salida CLI.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
