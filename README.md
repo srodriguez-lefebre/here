@@ -103,8 +103,9 @@ reported. A valid explicit library override can continue with safe defaults.
 ### Manage the library in the development branch
 
 Open **Ajustes** and choose **Mover biblioteca…** to pick a new library folder.
-Finish active work first. Review the warning if you choose a network (UNC) or synchronized folder. An explicit `HERE_DATA_DIR` that overrides the new
-location blocks the move. Here copies and verifies the managed library, then
+Finish active work first. Here warns about network (UNC) paths and known
+Windows or OneDrive sync locations. An explicit `HERE_DATA_DIR` that overrides
+the new location blocks the move. Here copies and verifies the managed library, then
 updates the fixed preferences file. A failure or cancellation before activation
 keeps the original library selected. On success, Here closes so you can reopen
 on the new location. It retains the old copy. Explicit external session folders
@@ -325,14 +326,17 @@ starts off, and reopening **Preguntar** from selected rows resets it to
 the selected meetings. For decisions, tasks and blockers from one meeting,
 open its detail and choose **Extraer**.
 
-Both views start in the effective configured mode, which defaults to **Local**. Local mode uses the saved transcripts without a
-network request or API key. Local extractions are labeled **Candidato
+In 0.5.0, both views start in **Local**. In the M5 development branch, they
+start in the effective configured mode, which defaults to **Local**. Local
+mode uses the saved transcripts without a network request or API key.
+Local extractions are labeled **Candidato
 detectado**. The views report how many fragments and meetings were consulted
 and flag truncation. Click a citation to open its source in **Biblioteca**.
 With timed evidence and available audio, the player prepares the seek and waits
 for you to press Play. Untimed citations show **Sin marca de tiempo**.
 
-Run a provider request explicitly to use OpenAI. A configured provider mode does not grant consent. The first time you proceed in an
+Run a provider request explicitly to use OpenAI. Consent is required even
+when provider mode is configured. The first time you proceed in an
 application session, the app asks you to confirm that it can share your query
 and transcript fragments. For a provider request, it sends the question or
 extraction request and the bounded evidence text and IDs selected for that
