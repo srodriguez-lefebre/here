@@ -35,6 +35,18 @@ def test_local_extraction_abstains_on_denied_or_hypothetical_decision(passages, 
         "We did not agree to replace the lathe.",
         "If we had a permit, we would agree to replace the lathe.",
         "Si llega el permiso, acordamos reemplazar el torno.",
+        pytest.param(
+            "Supongamos que llega el permiso; acordamos reemplazar el torno.",
+            id="hypothetical-before-semicolon",
+        ),
+        pytest.param(
+            "I wondered whether we agreed to ship.",
+            id="uncertain-reported-decision",
+        ),
+        pytest.param(
+            "He quoted 'We agreed to ship.'",
+            id="quoted-reported-decision",
+        ),
     ),
 )
 def test_local_decision_markers_do_not_override_negation_or_condition(passages, text):
@@ -104,3 +116,13 @@ def test_duplicate_local_candidates_keep_each_distinct_source_once(passages):
         first.segment_id,
         same_text_elsewhere.segment_id,
     }
+
+
+def test_relative_date_describing_task_object_is_not_a_due_date(passages):
+    from here.intelligence.local import detect_candidates
+
+    source = replace(passages["amber_task"], text="Ada must review tomorrow's agenda.")
+    (item,) = detect_candidates((source,), ("task",))
+
+    assert item.owner_text == "Ada"
+    assert item.due_text is None
