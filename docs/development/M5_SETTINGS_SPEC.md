@@ -2,8 +2,11 @@
 
 Provisional preparation against `main` at
 `298cc4b7ee88fc32573a26a87924dabbe40813cf`. PR #32 delivered M4 A and PR #33
-merged the M4 B documentary contract. M4 B product and the M4 milestone closeout
-are pending at this base. CLAUDE §11 permits this documentation work in parallel.
+merged the M4 B documentary contract. This draft also reconciles the reviewed
+M4 B candidate `d852d967c1ea18a9f901751b55329181a2691b29` from
+[PR #34](https://github.com/srodriguez-lefebre/here/pull/34), still open with
+hosted Windows CI, Windows package verification and merge pending at this
+checkpoint. CLAUDE §11 permits this documentation work in parallel.
 Implementation waits for M4 closeout, reconciliation against its merged source,
 and merge of the M5 A documentary adjustment under R14. R20 superseded the
 planning-only pause in R15. See [milestone criteria 1–9 and 13](../MILESTONE_5_PLAN.md)
@@ -31,6 +34,60 @@ implementation or acceptance evidence.
 | Shared catalog | `create_default_controller(memory_service=...)` and the default processor share the accepted memory owner. `ApplicationUiAdapter` obtains that owner or the explicitly injected backend. Search connections use its `data_dir`, and recovery receives the same memory owner together with the actual session root. CLI surfaces also compose memory and recovery from their configured paths. R48 protects injected roots and rejects opportunistic fallback to another catalog. |
 | Desktop lifecycle | `MainWindow.closeEvent` hides active work and sends idle close to `HereDesktop.request_exit()`. Hidden terminal work exits after the overlay indicator. Explicit `Salir` invokes stop-and-process where applicable, drains tracked background jobs and waits for `worker_complete` before quit. The bridge, delete ACK and playback shutdown already own their teardown. |
 | Windows packaging | `gui_main` and `cli_main` dispatch the trusted audio helper and `--smoke-check` before product bootstrap, then hold `ApplicationMutex` from `src/distribution.py` for Inno's lifetime exclusion. `record_main` dispatches the trusted helper and delegates to `record_app` directly. The installer lifetime guard permits concurrent launches. GUI instance IPC has a separate role. The PyInstaller onedir installer and portable bundle include QtMultimedia and validated WAV playback, Qt platform resources, audited inventory and native SQLite v2 acceleration from R75/R76. The canonical Python path remains available, including in the wheel. The frozen smoke and installer assert no install-created `here` Run value or Startup shortcut, and no hardware or provider activity in smoke. |
+
+## Reviewed M4 B candidate handoff
+
+- **Composition and operation settings.** `ProductIntelligence` binds
+  `SearchService` and `AnswerStore` to the same `MemoryService` catalog.
+  `ApplicationUiAdapter` uses the injected or controller-owned memory
+  service. CLI ask and extract share one memory owner for scope resolution,
+  execution and presentation. Rebuild or restart catalog consumers together
+  on the new root and pass the effective sessions path to recovery. Explicit
+  external session paths retain their authority. Keep ask/extract local by
+  default and retain explicit provider
+  selection, operation-scoped settings and the provider credential check even
+  on a cache hit. Preserve separate fresh R50 checks before each provider
+  transmission, after verification and at guarded presentation. Provider
+  network I/O stays outside the R50 read.
+- **Durable answers and cache.** The existing `grounded_answers` migration
+  stores answers, claims and passive citations. R85 atomically saves the
+  canonical distinct `(meeting_id, revision_id, content_hash)` inventory
+  in `answers.source_inventory_json`, including uncited context admitted to
+  the answer. Revision activation uses SQLite `json_each` to mark affected
+  answers `historical`. A historical answer remains subject to R50
+  visibility checks and cannot satisfy a cache hit. Integral deletion uses
+  the existing R51 SQL-only purge in the cleanup transaction for both
+  inventoried and cited dependencies. R83's cache key separately hashes
+  the canonical request, provider/model, prompt and schema versions, ordered
+  evidence identity (including segment IDs and hashes) and coverage.
+  Preserve the SQLite snapshot, active selections and both contracts at
+  cutover. R82 abstentions stay transient. R84 usage remains nullable
+  accepted-attempt metadata, including accepted repair, with zero preserved
+  and cost absent without authoritative pricing.
+- **Qt and CLI boundaries.** `HereDesktop` owns the `BackgroundJobs` queue
+  and the delete acknowledgement. Its MainWindow invalidates affected
+  intelligence, library and playback state before acknowledging release.
+  Qt correlates results with the current request and cancels or discards
+  stale work after a scope change. Cutover and safe exit must honor pending
+  cancellation and the product's pre-commit arbitration, then drain jobs
+  before disposing of owners or widgets. Provider notice acknowledgement
+  remains session-only. CLI JSON exposes the existing result, coverage,
+  cache and guarded citation fields, with null or zero timestamps unchanged.
+  The public output omits private answer IDs, audio paths, usage internals,
+  credentials and raw provider payloads. Preserve the redacted error path
+  and keep questions, quotes and intentional result output out of logs and
+  diagnostic ZIPs.
+- **Windows package candidate.** PR #34 sets project and wheel version
+  `0.5.0`. `scripts/build_windows.ps1` installs that wheel into the
+  pinned CPython 3.13.15 AMD64 build and passes the version to Inno Setup.
+  `scripts/windows_notices.py` emits versioned notices and the portable ZIP.
+  The hosted workflow selects the setup executable for smoke and publishes
+  the versioned artifact. Keep
+  QtMultimedia, SQLite v2 DLL provenance and stock fallback, trusted
+  helper dispatch and the no-automatic-startup assertion. Earlier local
+  suite, type and R19 provider evidence retain their individual source
+  pins. The candidate installer and portable bundle still need the hosted
+  check on #34.
 
 ## Preferences and first run
 
@@ -97,7 +154,11 @@ cancellation. Under the approved ownership protocol, it first blocks new
 conflicting operations and proves quiescence of capture, processing, recovery
 publication, import, export and deletion before the copy. A GUI busy snapshot
 alone cannot establish that across CLI processes. Resolve source/destination
-authority and aliases before accessing content. Preserve the accepted ordering
+authority and aliases before accessing content. When a nonempty `HERE_DATA_DIR`
+prevents activation of the requested root, return a blocked result before
+copying anything or writing the fixed settings file. The current effective
+root and override stay in force. Report an active relocation only after
+verified activation. Preserve the accepted ordering
 for catalog and native owners, Windows redirect and hardlink checks, and the
 existing policy for unknown or externally owned material. Filesystem checks
 without the corresponding ownership proof are insufficient. Positive path
@@ -109,7 +170,10 @@ The managed inventory must preserve identities, revisions, active selections,
 timestamps, participants, audio links, backups, the `.deletions` registry and
 its exact-origin evidence, and recovery staging/markers required by the final
 accepted ownership rules. Preserve relative managed references and known
-external provenance. Pending operations and unrecognized material need the
+external provenance. Explicit external session roots, CLI destinations and
+import origins remain configured and in place under their existing ownership
+rules. The migration inventory cannot follow an external tree merely because
+the catalog references it. Pending operations and unrecognized material need the
 explicit migration contract below. Revalidate the staged target and its hashes
 before atomically replacing the fixed R86 file with the verified `data_dir`.
 This write is the durable activation for launches without an explicit root
@@ -119,8 +183,9 @@ copy nor credentials. A pre-cutover failure or cancellation keeps the original
 settings bytes and old root operational, with the partial destination
 ineligible for automatic selection. After the commit, a normal cold start
 discovers the verified destination through the same fixed file. Keep the old
-root intact at cutover. Any deletion remains a separate confirmed use of the
-established integral deletion authority.
+root intact after either success or failure, with no automatic cleanup. Any
+deletion remains a separate confirmed use of the established integral deletion
+authority.
 
 R42 suppression must survive before visibility resumes. Reuse the canonical
 R50 lock-before-BEGIN view, registry parser and alias resolution. Preserve
@@ -147,9 +212,9 @@ produce duplicate sinks or route new operation logs to an old root.
 Diagnostic ZIP creation is an explicit action with a preview of the exact
 contents. The existing scope is redacted logs, the data-root field only from
 settings, versions and device names. Exclude sessions, provider data, `.env`
-and credentials. Apply the same diagnostics and log policy to M4 B's eventual
-ask/extract paths. M5 B portable exports have their own accepted manifest and
-keep this diagnostic archive separate.
+and credentials. Apply the same diagnostics and log policy to the reviewed
+M4 B ask/extract paths. M5 B portable exports use a separate manifest and
+archive.
 
 ## Windows runtime
 
@@ -187,15 +252,14 @@ keep this diagnostic archive separate.
 These decisions affect placement, retention, privacy, visible behavior or
 cross-process authority under CLAUDE §3. This draft leaves them open.
 
-1. **Bootstrap and override interactions.** R86 establishes the fixed file
-   and leaves existing override precedence in force. Confirm how an explicit
-   migration request behaves while `HERE_DATA_DIR` pins this process, and how
-   to handle an inaccessible or corrupt root selection without opening a
-   second library. Preserve current relative override semantics unless
-   separately approved. Clarify fixed-anchor behavior when Windows supplies
-   an empty per-user environment value using the existing per-user path
-   resolver as the baseline. Isolate frozen and automated checks from the real
-   profile with a temporary per-user anchor, independently of the test data
+1. **Unreadable selection.** If there is no authoritative process override,
+   decide between pausing root-bound startup for explicit resolution and
+   opening a verified last-known library read-only with a visible error, if
+   such a root can be established. Preserve the original settings bytes and
+   prevent automatic writes to a guessed library. Confirm fixed-anchor
+   behavior when Windows supplies an empty per-user environment value, using
+   the existing per-user resolver as the baseline. Isolate frozen and automated
+   checks with a temporary per-user anchor independently of the test data
    root or INI override.
 2. **Configuration handoff on root change.** R87 preserves the pre-move
    dotenv resolution separately from the library root. Confirm how to carry
@@ -205,16 +269,18 @@ cross-process authority under CLAUDE §3. This draft leaves them open.
    preferences interact and how the existing INI override participates in
    one-time accent migration. Keep credential values out of any copy or
    provenance, and preserve consent and operation pinning.
-3. **Inventory, access and rollback.** Confirm which registered session material
-   follows the catalog when `TRANSCRIPTIONS_DIR` or an explicit CLI destination
-   is outside the root. Set the policy for unknown entries, pending operation
-   replay or refusal, rollback authority/retention and any later cleanup of the
-   old root. Resolve the earlier settings SPEC's warning-only installed-path
-   sentence against the Product Design's prohibition on the installed directory
-   as a writable data root. Keep UNC/synced warning policy distinct from
-   safety validation and the ability to verify ownership. Preserve suppression
-   on either recoverable generation. A per-meeting delete action grants no
-   entire-root deletion authority.
+3. **Inventory and post-activation rollback.** Define the managed relative
+   assets and recovery markers that must follow the snapshot. For unknown
+   entries, decide whether to refuse the move or leave them at the source
+   when completeness can still be proved. Resolve pending operations under
+   their existing owner or block the move until they finish. Decide whether
+   Settings can reactivate a retained source only before any new target
+   writes or can also offer a separately authorized, verified recovery after
+   new work or suppression at the target. Preserve suppression on every
+   recoverable generation. Resolve the earlier settings SPEC's warning-only
+   installed-path sentence against the Product Design's prohibition on an
+   installed-directory writable root. Keep UNC/synced warnings distinct from
+   safety validation and ownership proof.
 4. **Concurrency and startup behavior.** Agree on the cross-process fence,
    enrollment of CLI/GUI and import/export owners, order relative to existing
    leases, and handling of already-running or older binaries that cannot
@@ -226,16 +292,13 @@ cross-process authority under CLAUDE §3. This draft leaves them open.
 
 ## Recheck after M4 B merges
 
-Reconcile these contracts on the merged M4 B implementation before opening
-M5 A execution. Re-pin the actual `Settings`/operation snapshot and UI/CLI mode
-selection, shared memory/search/intelligence/recovery composition and roots,
-worker drain, cache-hit and pre-send validation, and no implicit provider call.
-Map the shipped answers/claims/revision-inventory schema and the R51 registration,
-R82 transient abstention, R83 exact ordered evidence and coverage, and R84 nullable
-per-accepted-attempt usage. Verify purge and hidden pending state after restart,
-including uncited context, backups and recognized derivatives. Reconfirm actual
-packaged Qt and native SQLite smoke, initializer, installer lifetime and no
-automatic startup. M5 C owns final installer/update certification.
+Pin the merged M4 B commit and compare its source and packaging delta against
+`d852d967c1ea18a9f901751b55329181a2691b29`. Confirm the exact hosted CI and Windows
+package receipts, including QtMultimedia, SQLite v2 smoke and installer checks.
+Review any changed settings, composition, worker/ACK, guarded publication,
+storage or purge behavior before freezing the M5 A implementation brief.
+Confirm the M5 B ownership handoff for backups and portable temporaries used
+in the final deletion canary. M5 C owns final installer/update certification.
 
 ## Acceptance
 
@@ -244,9 +307,12 @@ and subprocess fixtures. Verify legacy environment precedence, CWD/frozen
 isolation, unreadable-file preservation, one-time accent migration, keyless
 first run and explicit credential status. Verify the fixed R86 file at the
 same path before and after cutover from the default root, with no copy at the
-destination. Restart in a new process and CWD, test the still-explicit env
-override separately, and inject failure before fixed-file replacement. Race
-a second settings writer across cutover and verify that both the activated
+destination. Restart in a new process and CWD. With a conflicting
+`HERE_DATA_DIR`, assert the move is blocked before copying or saving and the
+original root remains active. Verify external roots remain in place and the
+managed source remains intact after success and failure. Inject failure
+before fixed-file replacement. Race a second settings writer across
+cutover and verify that both the activated
 root and unrelated preference edits survive. Test R87 continuity with a
 synthetic dotenv present only at the prior source, an absent destination
 dotenv, and a fresh process after migration. Check process-variable and
