@@ -27,7 +27,7 @@ from pydantic import ValidationError
 _Request = QuestionRequest | ExtractionRequest
 _Progress = Callable[[Coverage], None]
 _SUMMARY_BATCH_SIZE = 6
-_STALE_EVIDENCE = "Source evidence changed before publication. Try again or use local mode."
+_STALE_EVIDENCE = "Source evidence changed. Try again or use local mode."
 
 
 class IntelligenceService:
@@ -144,7 +144,7 @@ class IntelligenceService:
 
         checked: Verified | Rejected
         for attempt in range(2):
-            if cancellation.is_set():
+            if not self._revalidate_provider_evidence(retrieval, cancellation):
                 return cancelled
             try:
                 result = provider.generate(grounded, cancellation)
@@ -171,14 +171,8 @@ class IntelligenceService:
         else:
             raise VerificationFailed("Provider evidence could not be verified. Use local mode.")
 
-        try:
-            current = self._retriever.revalidate(retrieval.snapshot)
-        except LibraryError:
-            current = False
-        if cancellation.is_set():
+        if not self._revalidate_provider_evidence(retrieval, cancellation):
             return cancelled
-        if not current:
-            raise VerificationFailed(_STALE_EVIDENCE)
         if not checked.claims and not checked.extractions:
             return replace(insufficient, coverage=retrieval.coverage, model=model)
         return Answer(
@@ -188,6 +182,21 @@ class IntelligenceService:
             claims=checked.claims,
             extractions=checked.extractions,
         )
+
+    def _revalidate_provider_evidence(
+        self, retrieval: RetrievalResult, cancellation: Event
+    ) -> bool:
+        if cancellation.is_set():
+            return False
+        try:
+            current = self._retriever.revalidate(retrieval.snapshot)
+        except LibraryError:
+            current = False
+        if cancellation.is_set():
+            return False
+        if not current:
+            raise VerificationFailed(_STALE_EVIDENCE)
+        return True
 
     def _collect(
         self, request: _Request, cancellation: Event, progress: _Progress | None
