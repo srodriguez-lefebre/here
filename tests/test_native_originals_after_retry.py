@@ -14,6 +14,7 @@ from memory_fixtures import MEETING_ID
 from test_application_controller import FakeLive, wait_for_state
 from test_application_migration import library as library
 from test_application_native_recording_deletion import _assert_restarted, _move, _restart
+from test_application_native_recording_deletion import recording as recording
 from test_memory_capture_ownership import _real_child_factory
 from test_memory_delete import _hidden
 
@@ -201,3 +202,53 @@ def test_move_and_confirmed_deletion_accept_latest_owned_status_only_publication
     assert (active.data_dir / imported.relative_to(root)).read_bytes() == imported_audio
     for copy in (root, active.data_dir):
         _assert_restarted(_restart(copy), identity, relative)
+
+
+@pytest.mark.parametrize("edited_before_retry", [False, True], ids=["unchanged", "prior-drift"])
+def test_status_only_retry_respects_preexisting_transcript_ownership(
+    recording, tmp_path, edited_before_retry
+):
+    memory, fixed_file, identity, relative, _ = recording
+    root = memory.data_dir
+    directory = root / relative
+    markdown = directory / "transcript.md"
+    prior = markdown.read_bytes()
+    assert prior
+    if edited_before_retry:
+        markdown.write_bytes(prior + b"\nExternal synthetic edit before retry.\n")
+    expected = markdown.read_bytes()
+    before = memory.get_meeting(identity)
+
+    def fail_transcription(*args, **kwargs):
+        raise OSError("Synthetic retry provider failure after initial transcription")
+
+    controller = HereApplicationController(
+        processor=SessionProcessor(
+            transcribe=fail_transcription, retry_delays=(), memory_service=memory
+        ),
+        memory_service=memory,
+    )
+    controller.retry(directory)
+    terminal = controller.wait_until_terminal(20)
+    assert terminal.worker_complete and terminal.state is ApplicationState.FAILED
+    assert terminal.memory_warning is None
+    assert memory.get_meeting(identity).revisions == before.revisions
+    assert markdown.read_bytes() == expected
+
+    if edited_before_retry:
+        pending = _delete(_restart(root), identity)
+        assert pending.status == "pending"
+        assert pending.pending_roots == (root,)
+        assert markdown.read_bytes() == expected
+        assert (directory / "audio.wav").is_file()
+        _hidden(_restart(root), identity)
+    else:
+        active = _move(memory, fixed_file, tmp_path / "after-completed-retry")
+        copied = active.data_dir / relative / "transcript.md"
+        assert copied.read_bytes() == prior
+        result = _delete(active, identity)
+        assert result.status == "completed", result
+        assert not markdown.exists()
+        assert not copied.exists()
+        for library_root in (root, active.data_dir):
+            _assert_restarted(_restart(library_root), identity, relative)
