@@ -3348,3 +3348,31 @@ initial copy omitted that **Nueva grabación** starts sending audio to OpenAI
 during capture. The reviewer approved the corrected component at
 `046deeba0ebb6f1aff7a34e3ce26acfc3b3e7eb9`. Production Qt wiring to the
 R86 preferences and integrated M5 acceptance remain pending.
+
+## 2026-11-30 — M5 A T1 integrated evidence and T2 startup helper
+
+The preceding log and first-run entries preserve the component history.
+[ACCEPTANCE.md](ACCEPTANCE.md#checkpoint-de-m5-a-t1--arranque-y-preferencias--2026-11-30)
+records the subsequent production Qt wiring, startup admission, relocation
+and local deletion coverage. The T1 evidence checkpoint is `d351f98`.
+
+- **Level 2, integrated T1 focus.** `t1-settings-integrated-gate-88255ce`
+  passed 241 cases with one skip for directory symlink privileges and zero
+  failures or errors in 172.894 s of JUnit time. The tested commit is
+  `88255ce4ce2fb5e9e78b9808ca96b65d18839189`, tree
+  `1512eacd7fc5058bd7e3e27988d6076d380a167d`.
+- **Level 2, isolated T2 helper.** `t2-windows-startup-green-a4614fc`
+  passed 2/2 in 0.71 s using simulated `winreg` on
+  `a4614fc79fe0b995c95ff4c86752596b1d8d74f0`.
+  `m4_product_contract_review_sol` gave static GO on that source.
+  The detailed receipt scope is recorded in `0ade4d5`.
+
+Both receipts are under `m5-settings-20261130-01` in the local Here
+evidence directory. Criterion 5 still requires the full privacy canary
+with M5 B portable exports. Criterion 9 still requires Settings and
+entrypoint wiring and Windows package verification. Criterion 13 still
+requires the cross-group canary with the verified portability and backup
+inventory, including all registered retained copies. T2 and the group's
+exact-head review, Windows CI and package gates remain open. Hardware
+and clean-machine certification remain pending. The two-hour run
+remains omitted under R5.
