@@ -9,6 +9,7 @@ import sqlite3
 import sys
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, ExitStack, closing, contextmanager, suppress
+from copy import copy
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -246,7 +247,16 @@ def _abandon_unaccepted_deletion(
     try:
         with _read_relocated_root(active_root) as repo, catalog_read_view(repo.library) as view:
             _check_open_root(repo.library, active_root)
-            if meeting_id not in view.suppressed_meeting_ids:
+            _, stages = _deletion_registry(active_root.path, preflight_under_lock=True)
+            journal = repo.library.execute(
+                "SELECT 1 FROM pending_operations WHERE kind='delete' AND meeting_id=? LIMIT 1",
+                (meeting_id,),
+            ).fetchone()
+            if (
+                meeting_id not in view.suppressed_meeting_ids
+                and journal is None
+                and not any(stage.startswith(f".{meeting_id}.json.") for stage in stages)
+            ):
                 preferences_service.record_relocated_deletion(
                     preferences, meeting_id, pending=False
                 )
@@ -254,6 +264,30 @@ def _abandon_unaccepted_deletion(
     except (OSError, ValueError, sqlite3.Error, LibraryError, LeaseBusy):
         pass
     return False
+
+
+def _verify_active_deletion(
+    active_root: Path, retained: RetainedLibrary, meeting_id: str
+) -> None:
+    current = _selected_preferences(active_root)
+    if (
+        current.retained_library != retained
+        or meeting_id not in current.pending_relocated_deletions
+        or _relocated_root(active_root) != retained.destination
+    ):
+        raise LibraryError("The verified move changed during deletion.")
+
+
+def _delete_active_meeting(
+    memory: MemoryService,
+    meeting_id: str,
+    check_selection: Callable[[str], None],
+) -> DeletionResult:
+    # Only the hook list is operation-local. Keep the existing service behavior,
+    # ownership state and derived-data purgers, and let R42 own both catalog phases.
+    operation = copy(memory)
+    operation.before_delete = [*memory.before_delete, check_selection]
+    return operation.delete_meeting(meeting_id)
 
 
 def _retained_cleanup_pending(active: DeletionResult) -> DeletionResult:
@@ -281,7 +315,11 @@ def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> Deletion
             or active_root != retained.destination.path
             or meeting_id not in retained.meeting_fingerprints
         ):
-            return memory.delete_meeting(meeting_id)
+            def check_selection(_meeting_id: str) -> None:
+                if _selected_preferences(active_root).retained_library != retained:
+                    raise LibraryError("The verified move changed before deletion.")
+
+            return _delete_active_meeting(memory, meeting_id, check_selection)
         if _relocated_root(active_root) != retained.destination:
             raise LibraryError("The active library no longer matches the verified move.")
         lease_path = get_preferences_path().parent / f"relocated-delete-{meeting_id}.lock"
@@ -289,20 +327,22 @@ def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> Deletion
         preferences = _selected_preferences(active_root)
         if preferences.retained_library != retained:
             raise LibraryError("The verified move changed before deletion.")
-        fresh = meeting_id not in preferences.pending_relocated_deletions
         preferences = preferences_service.record_relocated_deletion(
             preferences, meeting_id, pending=True
         )
         try:
-            active = memory.delete_meeting(meeting_id)
+            active = _delete_active_meeting(
+                memory,
+                meeting_id,
+                lambda identity: _verify_active_deletion(active_root, retained, identity),
+            )
         except (OSError, ValueError, sqlite3.Error, LibraryError, LeaseBusy):
-            if fresh:
-                _abandon_unaccepted_deletion(
-                    preferences_service, preferences, retained.destination, meeting_id
-                )
+            _abandon_unaccepted_deletion(
+                preferences_service, preferences, retained.destination, meeting_id
+            )
             raise
         if active.status == "rejected":
-            if fresh and _abandon_unaccepted_deletion(
+            if _abandon_unaccepted_deletion(
                 preferences_service, preferences, retained.destination, meeting_id
             ):
                 return active
@@ -313,13 +353,7 @@ def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> Deletion
         try:
             source = retained.source.path
             with admission.relocation(source, source):
-                current = _selected_preferences(active_root)
-                if (
-                    current.retained_library != retained
-                    or meeting_id not in current.pending_relocated_deletions
-                    or _relocated_root(active_root) != retained.destination
-                ):
-                    raise LibraryError("The verified move changed during deletion.")
+                _verify_active_deletion(active_root, retained, meeting_id)
                 previous = _RetainedMemory(retained, meeting_id).delete_meeting(meeting_id)
             if previous.status == "completed":
                 preferences_service.record_relocated_deletion(
