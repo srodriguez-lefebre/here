@@ -46,7 +46,7 @@ acceptance matrix with the two-hour run recorded as omitted under R5.
   per-user settings file at `%LOCALAPPDATA%\here\settings.json` and active root (R86),
   dotenv continuity with explicit `HERE_ENV_FILE` precedence (R87),
   and confirmed deletion of a selected meeting across verified managed
-  copies (R88). B must supply integrated export and import on that same root
+  copies (R88/R91). B must supply integrated export and import on that same root
   and R89 answer portability. A transported answer carries its original
   question and citations with all required dependencies and stays outside
   query-cache reuse on import. Bind C to the actual merged A/B behavior,
@@ -105,13 +105,18 @@ on 1.0.0 and record actual migration and managed backup evidence when a prior
 catalog exists. The PLAN covers the separate backup control and how to record
 an evidence gap against criterion 17.
 
-Uninstall and explicit data deletion are independent acceptance runs. Uninstall
-must retain user data. Confirmed deletion uses the product's explicit action on
-disposable data and verifies only its authorized scope. R88 concerns a selected
-meeting in verified managed copies. The separate C check for explicit
-deletion of only the managed root remains open. A selected-meeting R88
-receipt cannot close that check. Rebind the exact deletion surface after
-A/B and before the clean-machine run.
+Uninstall must retain user data and has its own acceptance receipt. For selected
+meeting deletion under R88/R91, move a synthetic library A → B → C and cold
+restart on C. Confirm deletion in Settings. Verify the selected meeting and
+its managed derivatives are cleared from active C and from retained B and A
+after Here verifies ownership of each root and the meeting material. Verify the
+three roots, an unrelated meeting, external controls and the R87 dotenv source
+are intact. Keep the result pending and the meeting suppressed in C while any
+registered copy awaits ownership verification or confirmed cleanup.
+
+Task 5's separate confirmed deletion of the entire managed root remains open
+and requires its own run and receipt. Rebind both product actions after A/B
+and before the clean-machine run.
 
 ### Acceptance matrix and accessibility
 

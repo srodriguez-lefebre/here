@@ -16,7 +16,7 @@ About, the real 0.2.0 upgrade path and the Windows acceptance matrix.
 ## Gates and inherited checks
 
 - Rebind to the actual merged A/B revisions after PR #35 and their implementation
-  gates. Verify the final Settings/data-root/dotenv/R88 composition and the
+  gates. Verify the final Settings/data-root/dotenv/R88/R91 composition and the
   R89 portable question, answer and citations on that root. Root serializes
   schema, `pyproject.toml`, the version bump, lockfile and toolchain work.
 - Use the exact M4 B package only as the 0.5.0 comparison. Its hosted run
@@ -43,9 +43,8 @@ About, the real 0.2.0 upgrade path and the Windows acceptance matrix.
   the audited native-search and canonical fallback proofs.
 - Original 0.2.0 provenance, pre-upgrade state, integrity, legacy data
   preservation and valid migration backup evidence.
-- Separate execution and receipts for uninstall preservation and confirmed
-  deletion. Keep R88's selected-meeting ownership distinct from any broader
-  release deletion contract.
+- Separate execution and receipts for uninstall preservation, R88/R91
+  selected-meeting deletion and confirmed deletion of the entire managed root.
 
 ### Task 4 — Build, installer, probes and About
 
@@ -141,9 +140,10 @@ use. Include the original 0.2.0 identity below, the intended Windows 11 x64
 build, a disposable current-user account or isolated VM checkpoints, a working
 microphone and active playback endpoint, an evidence destination, and the
 planned short session. Explain that only disposable data is used and that
-upgrade, uninstall and confirmed deletion have separate receipts. Keep the
-installed-product path free of a repository, Python, uv and development tools
-in `PATH`. A separate harness may use PowerShell 7 where needed.
+upgrade, uninstall, selected-meeting deletion and managed-root deletion
+have separate receipts. Keep the installed-product path free of a repository,
+Python, uv and development tools in `PATH`. A separate harness may use
+PowerShell 7 where needed.
 
 **Stage and verify.** Record source SHA, artifact ID, `build-provenance.json`,
 `compiler-provenance.json`, bundle inventory and `SHA256SUMS.txt`. Verify individual
@@ -224,17 +224,30 @@ checkpoints for the phases below to prevent AppId or data collisions.
    entry, and verify removal of program files and registration and retention
    of `%LOCALAPPDATA%\here` and configured synthetic data by hashes. Keep a
    preservation receipt before running any destructive test.
-6. **Confirmed deletion in a separate run.** Start from a separate disposable
-   installation and data root. Use the explicit confirmed action in the
-   accepted Settings/release contract. Verify that dismissal preserves data.
-   After confirmation and restart, search only managed synthetic stores for
-   the applicable canaries. For R88, verify canary absence in the active root
-   and the retained root whose ownership the app proves. Keep the global result
-   pending while any verified managed copy remains uncleared. Verify preservation
-   of unrelated controls, exports outside the root and dotenv. The separate
-   C check for explicit deletion of only the managed root needs its own receipt
-   after the deletion surface is bound to the accepted release contract.
-   File deletion from the shell supplies no product acceptance evidence.
+6. **Selected-meeting deletion after A → B → C (R88/R91).** Use a separate
+   disposable installation. Seed a selected-meeting canary, an unrelated
+   meeting and external controls, including an export outside the managed
+   roots. Move the library through both successful cutovers and cold restart
+   on C. Record the active and retained locations as C, B and A using
+   sanitized identifiers. Verify that dismissing the Settings confirmation
+   preserves the data, then explicitly confirm deletion of the selected
+   meeting. Here verifies ownership of each retained root and the selected
+   material before acting on that copy. After restart, record the ownership
+   and cleanup outcome for each root. In each verified location, check
+   canary absence in the catalog, search index, dependent answers and caches,
+   and managed export temporaries and backups in the accepted ownership
+   inventory.
+   Verify that the roots, unrelated meeting, external controls and original
+   R87 dotenv source survive. Keep the global result pending and the selected
+   meeting suppressed in C if any registered copy awaits ownership
+   verification or cleanup. Record completion only when C, B and A and every
+   other registered copy have verified cleanup.
+7. **Confirmed deletion of the entire managed root.** Use another disposable
+   installation and data root and the explicit product action bound to the
+   accepted release contract. Verify that dismissal preserves data, then
+   confirm deletion and check only its authorized scope after restart.
+   Keep a separate receipt for this Task 5 check. File deletion from the
+   shell supplies no product acceptance evidence.
 
 **Separate R19 synthetic-text Responses smoke.** Use the approved opt-in
 synthetic Responses harness (see `tests/test_intelligence_provider_smoke.py`)
