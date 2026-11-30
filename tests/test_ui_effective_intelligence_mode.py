@@ -193,12 +193,12 @@ def test_nonproduction_views_keep_local_mode(
     assert requests == []
 
 
-def _submit(qtbot, view, action):
+def _submit(view, action):
     if action == "Preguntar":
         (question,) = view.findChildren(QLineEdit)
         question.setText("¿Qué acordamos en la reunión sintética?")
     (submit,) = [button for button in view.findChildren(QAbstractButton) if button.text() == action]
-    qtbot.mouseClick(submit, Qt.MouseButton.LeftButton)
+    submit.click()
 
 
 def test_preferred_provider_mode_still_requires_explicit_consent_per_session(
@@ -224,7 +224,7 @@ def test_preferred_provider_mode_still_requires_explicit_consent_per_session(
         timer.timeout.connect(close_modal)
         timer.start(0)
         try:
-            _submit(qtbot, view, action)
+            _submit(view, action)
         finally:
             timer.stop()
 
