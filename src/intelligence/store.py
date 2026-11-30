@@ -36,10 +36,10 @@ from here.intelligence.service import (
 )
 from here.intelligence.verifier import matches_snapshot
 from here.memory.database import IntegrityFailure, LibraryError, open_library
-from here.memory.models import Citation, MeetingStatus, SuppressionSnapshot
+from here.memory.models import Citation, CitationTarget, MeetingStatus, SuppressionSnapshot
 from here.memory.repository import MemoryRepository
 from here.memory.search import SearchService
-from here.memory.service import MemoryService, catalog_read_view
+from here.memory.service import InvalidInput, MemoryService, NotFound, catalog_read_view
 
 _Inventory = tuple[tuple[str, str, str], ...]
 _EXTRACTIONS = frozenset(("decision", "task", "blocker"))
@@ -53,6 +53,12 @@ class ProductResult:
     historical: bool = False
     source_meeting_ids: tuple[str, ...] = ()
     request: QuestionRequest | ExtractionRequest | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ProductPresentation:
+    result: ProductResult
+    targets: dict[Citation, CitationTarget]
 
 
 class ProductCancellation(Event):
@@ -182,13 +188,48 @@ class AnswerStore:
 
     def get_answer(self, answer_id: str) -> ProductResult | None:
         with self._read() as (repo, suppression):
-            if not self._has_answers(repo):
+            return self._get_in_view(repo, suppression, answer_id)
+
+    def _get_in_view(
+        self,
+        repo: MemoryRepository,
+        suppression: SuppressionSnapshot,
+        answer_id: str,
+        *,
+        cached: bool = False,
+    ) -> ProductResult | None:
+        if not self._has_answers(repo):
+            return None
+        row = repo.library.execute(
+            "SELECT * FROM answers WHERE id=? AND status IN ('completed','historical')",
+            (answer_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return self._load(repo, suppression, row, cached=cached and row["status"] == "completed")
+
+    def present(self, result: ProductResult) -> ProductPresentation | None:
+        if result.answer.status != "ok":
+            return ProductPresentation(result, {}) if result.answer_id is None else None
+        if result.answer_id is None:
+            return None
+        with self._read() as (repo, suppression):
+            current = self._get_in_view(repo, suppression, result.answer_id, cached=result.cached)
+            if current is None:
                 return None
-            row = repo.library.execute(
-                "SELECT * FROM answers WHERE id=? AND status IN ('completed','historical')",
-                (answer_id,),
-            ).fetchone()
-            return self._load(repo, suppression, row) if row is not None else None
+            targets: dict[Citation, CitationTarget] = {}
+            for item in (*current.answer.claims, *current.answer.extractions):
+                for citation in item.citations:
+                    if citation in targets:
+                        continue
+                    try:
+                        self._memory._validate_citation(citation)
+                        targets[citation] = self._memory._resolve_citation_in_view(
+                            citation, repo, suppression
+                        )
+                    except (NotFound, InvalidInput):
+                        return None
+            return ProductPresentation(current, targets)
 
     def history(self) -> tuple[ProductResult, ...]:
         with self._read() as (repo, suppression):
@@ -451,6 +492,9 @@ class ProductIntelligence:
 
     def history(self) -> tuple[ProductResult, ...]:
         return self._store.history()
+
+    def present(self, result: ProductResult) -> ProductPresentation | None:
+        return self._store.present(result)
 
     def _run(
         self, request: _Request, cancellation: Event, progress: _Progress | None

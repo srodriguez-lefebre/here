@@ -3135,6 +3135,17 @@ class MemoryService:
 
     def resolve_citation(self, citation: Citation) -> CitationTarget:
         """Resolve text and playback authority within one guarded catalog view."""
+        self._validate_citation(citation)
+        library = open_library(self.data_dir)
+        try:
+            with catalog_read_view(library) as suppression:
+                return self._resolve_citation_in_view(
+                    citation, MemoryRepository(library), suppression
+                )
+        finally:
+            library.close()
+
+    def _validate_citation(self, citation: Citation) -> None:
         if not isinstance(citation, Citation):
             raise InvalidInput("Use a citation reference")
         for identity in (citation.meeting_id, citation.revision_id, citation.segment_id):
@@ -3146,69 +3157,65 @@ class MemoryService:
             if type(start) is not int or type(end) is not int or not 0 <= start < end:
                 raise InvalidInput("Use valid citation character bounds")
 
-        library = open_library(self.data_dir)
-        try:
-            with catalog_read_view(library) as suppression:
-                if citation.meeting_id in suppression.suppressed_meeting_ids:
-                    raise NotFound("Meeting does not exist")
-                repo = MemoryRepository(library)
-                meeting = repo.get_meeting(citation.meeting_id)
-                if meeting is None or meeting.status == MeetingStatus.DELETING:
-                    raise NotFound("Meeting does not exist")
-                target = CitationTarget(
-                    meeting.id,
-                    citation.revision_id,
-                    citation.segment_id,
-                    title=meeting.title,
-                    started_at=meeting.started_at,
-                    status="missing",
-                )
-                revision = repo.get_revision(citation.revision_id)
-                segment_row = library.execute(
-                    "SELECT * FROM segments WHERE id=?", (citation.segment_id,)
-                ).fetchone()
-                if revision is None:
-                    if segment_row is not None or quote is not None or start is not None:
-                        raise InvalidInput("Citation evidence does not match its revision")
-                    return target
-                if (
-                    revision.meeting_id != meeting.id
-                    or segment_row is None
-                    or segment_row["revision_id"] != revision.id
-                ):
-                    raise InvalidInput(
-                        "Citation segment does not belong to its meeting and revision"
-                    )
-                segment = Segment(**dict(segment_row))
-                if start is not None and end is not None:
-                    if end > len(segment.text) or (
-                        quote is not None and quote != segment.text[start:end]
-                    ):
-                        raise InvalidInput("Citation evidence does not match its character bounds")
-                elif quote is not None and quote not in segment.text:
-                    raise InvalidInput("Citation quote does not match its segment")
+    def _resolve_citation_in_view(
+        self, citation: Citation, repo: MemoryRepository, suppression: SuppressionSnapshot
+    ) -> CitationTarget:
+        """Resolve a validated citation within the caller's existing R50 view."""
+        library = repo.library
+        start, end, quote = citation.start_char, citation.end_char, citation.quote
+        if citation.meeting_id in suppression.suppressed_meeting_ids:
+            raise NotFound("Meeting does not exist")
+        meeting = repo.get_meeting(citation.meeting_id)
+        if meeting is None or meeting.status == MeetingStatus.DELETING:
+            raise NotFound("Meeting does not exist")
+        target = CitationTarget(
+            meeting.id,
+            citation.revision_id,
+            citation.segment_id,
+            title=meeting.title,
+            started_at=meeting.started_at,
+            status="missing",
+        )
+        revision = repo.get_revision(citation.revision_id)
+        segment_row = library.execute(
+            "SELECT * FROM segments WHERE id=?", (citation.segment_id,)
+        ).fetchone()
+        if revision is None:
+            if segment_row is not None or quote is not None or start is not None:
+                raise InvalidInput("Citation evidence does not match its revision")
+            return target
+        if (
+            revision.meeting_id != meeting.id
+            or segment_row is None
+            or segment_row["revision_id"] != revision.id
+        ):
+            raise InvalidInput("Citation segment does not belong to its meeting and revision")
+        segment = Segment(**dict(segment_row))
+        if start is not None and end is not None:
+            if end > len(segment.text) or (quote is not None and quote != segment.text[start:end]):
+                raise InvalidInput("Citation evidence does not match its character bounds")
+        elif quote is not None and quote not in segment.text:
+            raise InvalidInput("Citation quote does not match its segment")
 
-                speaker = library.execute(
-                    "SELECT p.display_name FROM speaker_assignments s "
-                    "JOIN meeting_participants l USING (meeting_id, participant_id) "
-                    "JOIN participants p ON p.id=s.participant_id "
-                    "WHERE s.meeting_id=? AND s.revision_id=? AND s.speaker_key=?",
-                    (meeting.id, revision.id, segment.speaker_key),
-                ).fetchone()
-                audio_path = self._citation_audio(repo, meeting.id, revision.id)
-                status = "current" if revision.id == meeting.active_revision_id else "historical"
-                return replace(
-                    target,
-                    text=segment.text,
-                    speaker=speaker[0] if speaker is not None else None,
-                    start_ms=segment.start_ms,
-                    end_ms=segment.end_ms,
-                    timing_source=segment.timing_source,
-                    audio_path=audio_path,
-                    status=status if audio_path is not None else "missing",
-                )
-        finally:
-            library.close()
+        speaker = library.execute(
+            "SELECT p.display_name FROM speaker_assignments s "
+            "JOIN meeting_participants l USING (meeting_id, participant_id) "
+            "JOIN participants p ON p.id=s.participant_id "
+            "WHERE s.meeting_id=? AND s.revision_id=? AND s.speaker_key=?",
+            (meeting.id, revision.id, segment.speaker_key),
+        ).fetchone()
+        audio_path = self._citation_audio(repo, meeting.id, revision.id)
+        status = "current" if revision.id == meeting.active_revision_id else "historical"
+        return replace(
+            target,
+            text=segment.text,
+            speaker=speaker[0] if speaker is not None else None,
+            start_ms=segment.start_ms,
+            end_ms=segment.end_ms,
+            timing_source=segment.timing_source,
+            audio_path=audio_path,
+            status=status if audio_path is not None else "missing",
+        )
 
     def _citation_audio(
         self, repo: MemoryRepository, meeting_id: str, revision_id: str
