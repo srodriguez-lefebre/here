@@ -13,11 +13,15 @@ from here.config.preferences import SettingsUnreadable
 from here.config.settings import Settings, get_settings, settings_operation
 from here.output.paths import validate_session_directory
 from here.ui.app import HereDesktop, application_instance, create_desktop
+from here.ui.single_instance import SingleInstance
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 _logged_startup_root: ContextVar[Path | None] = ContextVar(
     "here_gui_logged_startup_root", default=None
+)
+_startup_instance: ContextVar[SingleInstance | None] = ContextVar(
+    "here_gui_startup_instance", default=None
 )
 
 
@@ -79,9 +83,16 @@ def main() -> int:
         desktop = create_production_desktop()
     except (SettingsUnreadable, RootAdmissionError) as error:
         return show_startup_error(error)
-    desktop.show()
+    if "--minimized" in sys.argv[1:]:
+        desktop.show(minimized=True)
+    else:
+        desktop.show()
+    if instance := _startup_instance.get():
+        instance.on_restore(desktop.restore_main_window)
     return int(application.exec())
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    from here.entrypoints import gui_main
+
+    raise SystemExit(gui_main())
