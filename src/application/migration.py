@@ -2,24 +2,27 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sqlite3
 import sys
-from collections.abc import Callable
-from contextlib import AbstractContextManager, ExitStack, closing, suppress
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, ExitStack, closing, contextmanager, suppress
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
-from typing import Literal
+from typing import Any, Literal
 from uuid import uuid4
 
-from here.config.paths import _implicit_env_file, configuration_paths
-from here.config.preferences import PreferencesService
+from here.application.composition import RootAdmission
+from here.config.paths import _implicit_env_file, _resolve_data_dir, configuration_paths
+from here.config.preferences import Preferences, PreferencesService, RelocatedRoot, RetainedLibrary
 from here.memory.artifacts import file_hash, managed_path, read_artifacts, read_retry_artifacts
 from here.memory.database import Busy, LibraryConnection, LibraryError, _check
-from here.memory.models import IngestSource
+from here.memory.models import DeletionResult, IngestSource
 from here.memory.repository import MemoryRepository
 from here.memory.service import (
     MemoryService,
@@ -66,6 +69,155 @@ def _directory(path: Path) -> Path:
     return path.resolve()
 
 
+def _relocated_root(root: Path) -> RelocatedRoot:
+    canonical = _directory(root)
+    catalog = managed_path(canonical, "library.sqlite3").lstat()
+    directory_identity = _directory_identity(canonical)
+    if not catalog.st_ino or not directory_identity[1]:
+        raise LibraryError("Stable library filesystem identity is unavailable.")
+    return RelocatedRoot(
+        path=canonical,
+        directory_identity=directory_identity,
+        catalog_identity=(catalog.st_dev, catalog.st_ino),
+    )
+
+
+def _fingerprint(value: object) -> str:
+    return sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _meeting_fingerprints(
+    repo: MemoryRepository, identity: str, inventory: dict[str, Any]
+) -> tuple[str, str]:
+    meeting = repo.get_meeting(identity)
+    if meeting is None:
+        raise LibraryError("The retained meeting has no catalog registration.")
+    origins = tuple(
+        sorted(
+            {
+                (row[0], row[1])
+                for row in repo.library.execute(
+                    "SELECT origin_path,origin_fingerprint FROM ingest_sources WHERE meeting_id=?",
+                    (identity,),
+                )
+            }
+        )
+    )
+    revisions = [
+        tuple(row)
+        for row in repo.library.execute(
+            "SELECT id,content_hash FROM transcript_revisions WHERE meeting_id=? ORDER BY id",
+            (identity,),
+        )
+    ]
+    return _fingerprint((meeting.active_revision_id, revisions, inventory)), _fingerprint(origins)
+
+
+class _RetainedMemory(MemoryService):
+    """Require cutover evidence inside each canonical deletion catalog lock."""
+
+    def __init__(
+        self,
+        retained: RetainedLibrary,
+        meeting_id: str,
+        preferences: Preferences,
+        preferences_service: PreferencesService,
+    ) -> None:
+        self._retained = retained
+        self._selected = meeting_id
+        self._preferences = preferences
+        self._preferences_service = preferences_service
+        root = retained.source
+        if _relocated_root(root.path) != root:
+            raise LibraryError("The retained library identity has changed.")
+        super().__init__(root.path)
+        for sessions in retained.sessions_roots:
+            self._register_sessions_root(sessions)
+
+    @contextmanager
+    def _operation_locked(self) -> Iterator[MemoryRepository]:
+        root = self._retained.source
+        if _relocated_root(self.data_dir) != root:
+            raise LibraryError("The retained library identity has changed.")
+        identity = self._selected
+        expected = self._retained.meeting_fingerprints[identity]
+        records, _ = _deletion_registry(self.data_dir)
+        record = next((item for item in records if item.meeting_id == identity), None)
+        if record is None:
+            database = managed_path(self.data_dir, "library.sqlite3")
+            for suffix in ("-wal", "-shm", "-journal"):
+                session_artifact_path(self.data_dir, database.name + suffix)
+            with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as connection:
+                connection.row_factory = sqlite3.Row
+                repo = MemoryRepository(LibraryConnection(connection, self.data_dir))
+                inventory = self._delete_inventory(repo, identity)
+                _verify_files(self.data_dir, inventory["files"])
+                verified = _meeting_fingerprints(repo, identity, inventory) == expected
+        else:
+            verified = (
+                identity in self._preferences.verified_relocated_deletions
+                and _fingerprint(record.origins) == expected[1]
+            )
+        if not verified:
+            raise LibraryError("The retained meeting does not match the move inventory.")
+        if identity not in self._preferences.verified_relocated_deletions:
+            self._preferences = self._preferences_service.record_relocated_deletion(
+                self._preferences, identity, "verified"
+            )
+        with super()._operation_locked() as repo:
+            yield repo
+
+
+def delete_relocated_meeting(memory: MemoryService, meeting_id: str) -> DeletionResult:
+    """Apply an explicitly confirmed Settings deletion to a registered predecessor."""
+    memory._identity(meeting_id)
+    preferences_service = PreferencesService()
+    admission = RootAdmission()
+    active_root = _directory(memory.data_dir)
+    with admission.work(active_root):
+        selected_root, preferences, _ = _resolve_data_dir()
+        if _directory(selected_root) != active_root:
+            raise LibraryError("The active library changed before deletion.")
+        retained = preferences.retained_library
+        if (
+            retained is None
+            or active_root != retained.destination.path
+            or meeting_id not in retained.meeting_fingerprints
+        ):
+            return memory.delete_meeting(meeting_id)
+        if _relocated_root(active_root) != retained.destination:
+            raise LibraryError("The active library no longer matches the verified move.")
+        preferences = preferences_service.record_relocated_deletion(
+            preferences, meeting_id, "pending"
+        )
+        active = memory.delete_meeting(meeting_id)
+        if active.status != "completed":
+            return active
+
+        try:
+            source = retained.source.path
+            with admission.relocation(source, source):
+                previous = _RetainedMemory(
+                    retained, meeting_id, preferences, preferences_service
+                ).delete_meeting(meeting_id)
+            if previous.status == "completed":
+                preferences_service.record_relocated_deletion(
+                    preferences, meeting_id, "done"
+                )
+                return DeletionResult(
+                    "completed", meeting_id, warnings=active.warnings + previous.warnings
+                )
+        except (OSError, ValueError, sqlite3.Error, LibraryError, LeaseBusy, _Blocked):
+            pass
+        return DeletionResult(
+            "pending",
+            meeting_id,
+            "retained_cleanup_pending",
+            (*active.warnings, "Cleanup of the retained library copy remains pending."),
+            "io",
+        )
+
+
 def _check_target(source: Path, target: Path, installed: Path | None) -> None:
     if (
         target.is_relative_to(source)
@@ -107,7 +259,7 @@ def _record_file(
 
 def _source_inventory(
     memory: MemoryService, repo: MemoryRepository, sessions_roots: tuple[Path, ...], target: Path
-) -> tuple[dict[str, str], dict[str, IngestSource]]:
+) -> tuple[dict[str, str], dict[str, IngestSource], dict[str, tuple[str, str]]]:
     source = repo.library.data_dir
     records, stages = _deletion_registry(source, preflight_under_lock=True)
     if (
@@ -134,6 +286,7 @@ def _source_inventory(
                 if original.exists():
                     raise _Blocked("A suppressed managed origin still needs local cleanup.")
 
+    meeting_fingerprints: dict[str, tuple[str, str]] = {}
     for row in repo.library.execute("SELECT id FROM meetings ORDER BY id"):
         identity = row[0]
         if not _is_uuid(identity):
@@ -144,6 +297,7 @@ def _source_inventory(
             if not path.exists():
                 raise _Blocked("A registered publication artifact is missing.")
             _record_file(source, files, path, digest)
+        meeting_fingerprints[identity] = _meeting_fingerprints(repo, identity, registration)
 
     for row in repo.library.execute("SELECT relative_path,sha256 FROM audio_assets"):
         relative, digest = row
@@ -160,7 +314,7 @@ def _source_inventory(
     tombstones = {origin for record in records for origin in record.origins}
     if any((item.origin_path, item.origin_fingerprint) in tombstones for item in aliases.values()):
         raise _Blocked("A destination origin is suppressed by the deletion registry.")
-    return files, aliases
+    return files, aliases, meeting_fingerprints
 
 
 def _check_pending_sessions(sessions: Path) -> None:
@@ -405,6 +559,8 @@ class MigrateDataRoot:
             source = _directory(self._memory.data_dir)
             if os.environ.get("HERE_DATA_DIR") or _directory(configuration.data_dir) != source:
                 raise _Blocked("The active library selection prevents this move.")
+            if configuration.preferences.pending_relocated_deletions:
+                raise _Blocked("A retained meeting deletion must settle before moving.")
             target = _directory(destination.absolute())
             installed = (
                 Path(sys.executable).resolve().parent
@@ -420,7 +576,7 @@ class MigrateDataRoot:
                 _check_target(source, _directory(target), installed)
                 original_dotenv = _dotenv_identity(target)
                 previous_env = _implicit_env_file(source, configuration.preferences).absolute()
-                source_identity = _directory_identity(source)
+                source_identity = _relocated_root(source)
                 database = managed_path(source, "library.sqlite3")
                 for suffix in ("-wal", "-shm", "-journal"):
                     session_artifact_path(source, database.name + suffix)
@@ -442,7 +598,9 @@ class MigrateDataRoot:
                     for identity in suppression.suppressed_meeting_ids
                 ):
                     raise _Blocked("Suppressed catalog rows still need local cleanup.")
-                files, aliases = _source_inventory(self._memory, repo, sessions_roots, target)
+                files, aliases, meeting_fingerprints = _source_inventory(
+                    self._memory, repo, sessions_roots, target
+                )
                 notify(MigrationProgress("snapshot", total_files=len(files)))
 
                 with TemporaryDirectory(prefix=".here-move-", dir=target.parent) as work:
@@ -466,13 +624,19 @@ class MigrateDataRoot:
                         _publish(target, stage, result_files, rollback)
                         notify(MigrationProgress("activate", len(files), len(files)))
                         if (
-                            _directory_identity(source) != source_identity
+                            _relocated_root(source) != source_identity
                             or _source_inventory(self._memory, repo, sessions_roots, target)
-                            != (files, aliases)
+                            != (files, aliases, meeting_fingerprints)
                             or os.environ.get("HERE_DATA_DIR")
                         ):
                             raise _Blocked("The active library changed during the move.")
                         _verify_published(target, result_files, original_dotenv)
+                        retained_library = RetainedLibrary(
+                            source=source_identity,
+                            destination=_relocated_root(target),
+                            sessions_roots=sessions_roots,
+                            meeting_fingerprints=meeting_fingerprints,
+                        )
                         check_cancel()
                         def mark_activated() -> None:
                             nonlocal activated
@@ -483,6 +647,7 @@ class MigrateDataRoot:
                             target,
                             previous_env,
                             expected=configuration.preferences,
+                            retained_library=retained_library,
                             on_commit=mark_activated,
                         )
             return MigrationResult("completed")
