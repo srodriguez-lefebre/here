@@ -140,36 +140,68 @@ def test_frozen_start_preserves_earlier_user_dotenv_outside_anchor(
     _assert_startup(destination, user_file, USER_KEY)
 
 
-@pytest.mark.parametrize("prior", ["repository", "library"])
+def _reject_prior_path_access(
+    monkeypatch: pytest.MonkeyPatch, directory: Path, method: str
+) -> None:
+    original = getattr(Path, method)
+
+    def guarded(path: Path, *args, **kwargs):
+        if path.absolute().is_relative_to(directory):
+            pytest.fail(f"Implicit frozen startup attempted {method} on the old location")
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, method, guarded)
+
+
+@pytest.mark.parametrize("prior", ["repository", "library", "missing"])
+@pytest.mark.parametrize("anchor_present", [False, True], ids=["missing-anchor", "present-anchor"])
 def test_frozen_start_resolves_historical_path_only_reference(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, checkout: Path, prior: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    checkout: Path,
+    prior: str,
+    anchor_present: bool,
 ) -> None:
     fixed_file = paths.get_preferences_path()
     anchor_dotenv = fixed_file.parent / ".env"
     previous_file = checkout
+    previous_key = REPOSITORY_KEY
     if prior == "library":
         source = tmp_path / "retained-original-library"
         PreferencesService().update(data_dir=source)
         previous_file = source / ".env"
-        _dotenv(previous_file, USER_KEY)
+        previous_key = USER_KEY
+        _dotenv(previous_file, previous_key)
 
     destination = tmp_path / "relocated"
     _relocate(destination)
+    if prior == "library":
+        assert (previous_file.parent / "library.sqlite3").is_file()
+    elif prior == "missing":
+        previous_file = tmp_path / "absent-origin" / ".env"
+        previous_key = None
+
     # Older v1 writers recorded only the active root and implicit dotenv path.
-    fixed_file.write_text(
-        json.dumps(
-            {
-                "schema_version": 1,
-                "data_dir": str(destination),
-                "implicit_env_file": str(previous_file),
-            }
-        ),
-        encoding="utf-8",
-    )
-    _dotenv(anchor_dotenv, "synthetic-anchor")
+    original = json.dumps(
+        {
+            "schema_version": 1,
+            "data_dir": str(destination),
+            "implicit_env_file": str(previous_file),
+        },
+        indent=2,
+    ).encode("utf-8")
+    fixed_file.write_bytes(original)
+    anchor_key = "synthetic-anchor" if anchor_present else None
+    if anchor_key is not None:
+        _dotenv(anchor_dotenv, anchor_key)
     _start_frozen(tmp_path, monkeypatch)
 
-    if prior == "library":
-        _assert_startup(destination, previous_file, USER_KEY)
-    else:
-        _assert_startup(destination, anchor_dotenv, "synthetic-anchor")
+    with monkeypatch.context() as startup:
+        for method in ("stat", "lstat", "open", "iterdir", "resolve"):
+            _reject_prior_path_access(startup, previous_file.parent, method)
+        _assert_startup(destination, anchor_dotenv, anchor_key)
+
+    assert fixed_file.read_bytes() == original
+    monkeypatch.setenv("HERE_ENV_FILE", str(previous_file))
+    _assert_startup(destination, previous_file, previous_key)
+    assert fixed_file.read_bytes() == original
