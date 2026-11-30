@@ -100,6 +100,11 @@ and can explicitly select the repository file. The move leaves credentials
 in their original location. An unreadable preferences file is preserved and
 reported. A valid explicit library override can continue with safe defaults.
 
+Installed Here uses the user `.env` for older development settings that
+recorded only the path to a dotenv file. You can choose that file explicitly
+with `HERE_ENV_FILE`. Startup leaves the saved reference intact and does
+not inspect the old library.
+
 ### Manage the library in the development branch
 
 Open **Ajustes** and choose **Mover biblioteca…** to pick a new library folder.
