@@ -1,11 +1,12 @@
 """Synthetic inputs for M5 C upgrade, preservation, and installed acceptance.
 
-The retained 0.2.0 installer names source commit d3c4f921, which was unavailable
-in the local Git object store when this recipe was prepared. The historical
-session shape below comes from the tracked M1 merge beeedacd
-(src/config/settings.py, src/output/metadata.py, src/output/session_writer.py).
-The test author still needs to verify the original installed build with these
-files and record the actual pre-upgrade state. All marks are planned inputs.
+The session layout was checked statically against the source of the selected
+original Windows 0.2.0 package (run 37153737648, artifact 11284653479, checkout
+81f749a7398ef4b2c10eaed4ec106563b1380bb4). See src/config/settings.py,
+src/output/metadata.py, and src/output/session_writer.py in that checkout.
+
+The installed build still needs to be exercised with these files in the real
+upgrade, with the pre-upgrade state recorded. All marks are planned inputs.
 """
 
 from __future__ import annotations
