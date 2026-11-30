@@ -96,8 +96,8 @@ def redact(exc: BaseException) -> str:
     return _error_name(type(exc))
 
 
-def _event_fields(source: dict) -> dict:
-    result = {}
+def _event_fields(source: dict[str, object]) -> dict[str, str | int | float]:
+    result: dict[str, str | int | float] = {}
     for key, allowed in (("stage", _STAGES), ("level", LOG_LEVELS), ("error_type", _ERRORS)):
         value = source.get(key)
         if type(value) is str and value in allowed:
@@ -112,7 +112,7 @@ def _event_fields(source: dict) -> dict:
             result[key] = value
     for key in _DURATIONS:
         value = source.get(key)
-        if type(value) in (int, float) and 0 <= value <= 10**8:
+        if (type(value) is int or type(value) is float) and 0 <= value <= 10**8:
             result[key] = value
     return result
 
@@ -137,8 +137,9 @@ class _ProductSink:
         level = record["level"].name
         fields["level"] = level if level in LOG_LEVELS else "INFO"
         fields["time_utc"] = record["time"].astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        if record["exception"] is not None:
-            fields["error_type"] = _error_name(record["exception"].type)
+        exception = record["exception"]
+        if exception is not None and exception.type is not None:
+            fields["error_type"] = _error_name(exception.type)
         line = _encode(fields)
         if len(line) > MAX_LOG_BYTES:
             return
