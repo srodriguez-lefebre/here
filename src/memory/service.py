@@ -133,6 +133,10 @@ class _NativeCleanupPending(LibraryError):
     """A Here recording lacks a complete, safe originals inventory in this root."""
 
 
+def _capture_destination_name(name: str, identity: str) -> bool:
+    return re.fullmatch(r"[0-9]{8}_[0-9]{6}_" + re.escape(identity), name) is not None
+
+
 def _is_uuid(value: object) -> bool:
     try:
         return isinstance(value, str) and str(UUID(value)) == value
@@ -938,14 +942,18 @@ class MemoryService:
             "SELECT origin FROM transcript_revisions WHERE meeting_id=?", (identity,)
         )
         return any(
-            origin.parent in sessions
-            and re.fullmatch(r"[0-9]{8}_[0-9]{6}_" + re.escape(identity), origin.name)
+            origin.parent in sessions and _capture_destination_name(origin.name, identity)
             for (value,) in origins
             if (origin := Path(value)).is_absolute()
         )
 
     def _original_hashes(
-        self, repo: MemoryRepository, identity: str, custody: NativeCustody
+        self,
+        repo: MemoryRepository,
+        identity: str,
+        custody: NativeCustody,
+        *,
+        verify_publication_files: bool = True,
     ) -> dict[str, str]:
         origin = os.path.normcase(str(custody.directory(self.data_dir)))
         candidates = []
@@ -962,21 +970,24 @@ class MemoryService:
                 for item in (local, original)
             ):
                 continue
-            candidates.append((revision.revision_number, operation, proof))
+            candidates.append((revision.revision_number, operation, proof, payload))
         if not candidates:
             raise ValueError("Original recording has no committed publication for this location")
-        _, operation, proof = max(candidates, key=lambda candidate: candidate[0])
-        root = managed_path(self.data_dir, f"meetings/{identity}", directory=True)
-        directory = managed_path(
-            self.data_dir, f"meetings/{identity}/revisions/{proof.revision_id}", directory=True
-        )
-        registration = self._registered_publication(repo, identity, root, directory)
-        if (
-            registration is None
-            or _delete_publication_plan(directory)["operation_id"] != operation.id
-        ):
-            raise ValueError("Original recording publication has no matching registration")
-        hashes = dict(registration[0])
+        _, operation, proof, payload = max(candidates, key=lambda candidate: candidate[0])
+        relative = f"meetings/{identity}/revisions/{proof.revision_id}"
+        if operation.destination_path != relative or not isinstance(payload.get("hashes"), dict):
+            raise ValueError("Original recording has an invalid publication inventory")
+        hashes = dict(payload["hashes"])
+        if verify_publication_files:
+            root = managed_path(self.data_dir, f"meetings/{identity}", directory=True)
+            directory = managed_path(self.data_dir, relative, directory=True)
+            registration = self._registered_publication(repo, identity, root, directory)
+            if (
+                registration is None
+                or registration[0] != hashes
+                or _delete_publication_plan(directory)["operation_id"] != operation.id
+            ):
+                raise ValueError("Original recording publication has no matching registration")
         for link in repo.get_revision_audio_assets(proof.revision_id):
             asset = repo.get_audio_asset(link.asset_id)
             if asset is None or asset.meeting_id != identity:
@@ -1004,6 +1015,10 @@ class MemoryService:
         ):
             raise ValueError("Original deletion intent is unavailable")
         return True
+
+    def _clear_native_deletion_marker(self, identity: str) -> None:
+        if self._has_native_deletion_marker(identity):
+            self._native_deletion_marker(identity).unlink(missing_ok=True)
 
     def pending_native_deletions(self) -> tuple[str, ...]:
         """Return durable original-cleanup IDs for the active Settings view."""
@@ -1337,7 +1352,7 @@ class MemoryService:
             repo._remember_deletion(complete)
         # A stale request-only marker cannot grant mutation after the barrier is complete.
         with suppress(OSError, ValueError):
-            self._native_deletion_marker(record.meeting_id).unlink(missing_ok=True)
+            self._clear_native_deletion_marker(record.meeting_id)
         return DeletionResult("completed", record.meeting_id, warnings=warnings)
 
     def _purge_native_originals(
@@ -1350,8 +1365,7 @@ class MemoryService:
             inventory = self._validate_delete_operation(operation, record)
             saved = NativeDeletion.read(inventory["native"]) if "native" in inventory else None
             if saved is not None and saved.purged:
-                # Catalog evidence may already have been purged. Only verify absence.
-                saved.purge(self.data_dir, record.origins)
+                self._verify_purged_originals(repo, record, saved)
                 return operation
             scope = self._original_scope(repo, record.meeting_id, self._relocated_native_custody)
             if scope is None or scope.custody is None:
@@ -1368,6 +1382,40 @@ class MemoryService:
             return self._save_native_delete_plan(repo, operation, inventory, purged)
         except (OSError, ValueError, LibraryError) as exc:
             raise _NativeCleanupPending("Original recording cleanup remains pending") from exc
+
+    def _verify_purged_originals(
+        self, repo: MemoryRepository, record: _DeletionRecord, proof: NativeDeletion
+    ) -> None:
+        custody = proof.custody
+        if custody is None:
+            raise ValueError("Completed original inventory has no custody")
+        if repo.get_meeting(record.meeting_id) is not None:
+            scope = self._original_scope(repo, record.meeting_id, self._relocated_native_custody)
+            if scope is None or scope.custody != custody:
+                raise ValueError("Completed original inventory differs from producer custody")
+            hashes = self._original_hashes(
+                repo, record.meeting_id, custody, verify_publication_files=False
+            )
+            if proof.hashes() != hashes:
+                raise ValueError("Completed original inventory differs from its publication")
+        else:
+            # The final SQL purge consumed producer rows. Only verify absence at the
+            # single canonical local capture origin still bound by the R42 pairs.
+            sessions = Path(os.path.normcase(str(self.data_dir / "sessions")))
+            original_candidates = {
+                path
+                for origin, _ in record.origins
+                if (path := Path(origin)).parent == sessions
+                and _capture_destination_name(path.name, record.meeting_id)
+            }
+            if original_candidates != {
+                Path(os.path.normcase(str(custody.directory(self.data_dir))))
+            }:
+                raise ValueError("Completed original origin is ambiguous without the catalog")
+            relocated = self._relocated_native_custody
+            if relocated is not None and relocated != custody:
+                raise ValueError("Completed original inventory differs from the verified move")
+        proof.purge(self.data_dir, record.origins)
 
     @staticmethod
     def _save_native_delete_plan(
@@ -1474,12 +1522,15 @@ class MemoryService:
                         payload_json=json.dumps(inventory),
                     )
                     self._validate_delete_operation(operation, record)
-                    marker = self._native_deletion_marker(meeting_id)
                     if native is not None:
-                        marker.parent.mkdir(exist_ok=True)
-                        write_durable_json(marker, {"schema_version": 1, "meeting_id": meeting_id})
+                        if not self._has_native_deletion_marker(meeting_id):
+                            marker = self._native_deletion_marker(meeting_id)
+                            marker.parent.mkdir(exist_ok=True)
+                            write_durable_json(
+                                marker, {"schema_version": 1, "meeting_id": meeting_id}
+                            )
                     else:
-                        marker.unlink(missing_ok=True)
+                        self._clear_native_deletion_marker(meeting_id)
                     directory = managed_path(self.data_dir, ".deletions", directory=True)
                     directory.mkdir(exist_ok=True)
                     write_durable_json(
