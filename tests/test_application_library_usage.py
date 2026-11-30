@@ -127,3 +127,47 @@ def test_pending_deletion_still_counts_verified_wav_bytes(published_library, mon
     assert describe_library_usage(memory).managed_audio_bytes == len(original)
     assert memory.show(MEETING_ID) is None
     assert audio.read_bytes() == original
+
+
+def test_catalog_size_stays_coherent_across_wal_checkpoint(published_library, monkeypatch):
+    from here.application import library_usage
+    from here.memory.database import Busy
+
+    memory, _, _ = published_library
+    database = memory.data_dir / "library.sqlite3"
+    wal = database.with_name(database.name + "-wal")
+    shm = database.with_name(database.name + "-shm")
+    read_view = library_usage.catalog_read_view
+    after = None
+
+    with closing(sqlite3.connect(database)) as writer:
+        assert writer.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+        writer.execute("PRAGMA wal_autocheckpoint=0")
+        assert writer.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] == 0
+        writer.execute("UPDATE meetings SET notes=? WHERE id=?", ("x" * 524_288, MEETING_ID))
+        writer.commit()
+        database_before = database.stat().st_size
+        wal_before = wal.stat().st_size
+        shm_before = shm.stat().st_size
+        before = database_before + wal_before + shm_before
+
+        def checkpoint_then_read_view(library):
+            nonlocal after
+            if after is None:
+                assert writer.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone() == (0, 0, 0)
+                database_after = database.stat().st_size
+                assert database_after > database_before and wal.stat().st_size == 0
+                after = database_after + shm.stat().st_size
+                hybrid = database_after + wal_before + shm_before
+                assert hybrid not in (before, after)
+            return read_view(library)
+
+        monkeypatch.setattr(library_usage, "catalog_read_view", checkpoint_then_read_view)
+        try:
+            usage = library_usage.describe_library_usage(memory)
+        except Busy:
+            usage = None
+
+        assert after is not None
+        if usage is not None:
+            assert usage.library_bytes in (before, after)
