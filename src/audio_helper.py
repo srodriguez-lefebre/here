@@ -143,6 +143,8 @@ class OwnedHelper:
         self.process.stdout.close()
 
     def result(self, timeout):
+        reader = self.reader
+        assert reader is not None
         deadline = time.monotonic() + timeout
         try:
             while self.process.poll() is None:
@@ -151,7 +153,7 @@ class OwnedHelper:
                 if time.monotonic() >= deadline:
                     raise TimeoutError("Tiempo agotado al comprobar los dispositivos de audio")
                 time.sleep(0.01)
-            self.reader.join()
+            reader.join()
             if self.error is not None:
                 raise self.error
             if error := self.get("error"):
