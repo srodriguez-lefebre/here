@@ -1851,3 +1851,30 @@ Con un override válido, CLI y `record` continúan con valores seguros
 y emiten el diagnóstico en stderr, conservando la salida del comando
 y su código de salida. El canario integral de privacidad queda
 pendiente.
+
+### Foco integrado de T1 y revisión pendiente
+
+**Nivel 2, foco local sintético.** `t1-settings-integrated-gate-414a533`
+registró 239 pases en 178,59 s de pytest, salida 0, dos advertencias
+preexistentes de pytest por el formato xUnit2 y una omisión por falta de
+privilegios para crear enlaces simbólicos de directorio en Windows.
+La corrida abarcó los 27 archivos identificados en `receipt.json`, en
+el commit `414a5332a89a38e83231221cd05bc7057defbcba`, árbol
+`527f5959a105a71722b56e18cc3c814109e6afdd`. La revisión independiente
+detectó un P2 de duración. El cálculo de la huella del WAV mantenía
+tomado el bloqueo R50. El hallazgo deja pendiente el cierre de T1.
+
+| Corrida | Resultado |
+| --- | --- |
+| `t1-qt-exit-detach-red-a5a9e84` | Un fallo en 4,57 s. La salida debía esperar tanto la desvinculación fallida del reproductor como el trabajo en segundo plano. |
+| `t1-qt-exit-detach-green-ec5bc39` | 50 pases en 16,25 s, antes de detectar la carrera de detención. |
+| `t1-qt-exit-stop-race-red-dac5f8a` | Un fallo causal en 5,30 s cuando la captura fallaba entre la lectura de su estado y la solicitud de detenerla. Fuente corregida revisada en `4801d32`. |
+| `t1-unregistered-recovery-red-29245ae` | Un fallo causal en 7,65 s. Una sesión nativa recuperable sin registrar debía impedir la activación. |
+| `t1-recovery-open-failure-red-a0faa6e` | Un fallo causal y un control aprobado en 7,26 s. El fallo al abrir audio de recuperación temporal debía impedir la activación. Fuente de recuperación revisada en `6716f09`. |
+| `t1-library-usage-review-red-32729b3` | Tres fallos y dos pases en 5,78 s. Cubrió la creación involuntaria del catálogo, la conservación del modo de journal y el cómputo del WAV verificado con borrado pendiente. |
+| `t1-library-usage-qt-candidate-8f7f603` | Seis fallos en 16,27 s por faltar el import de SQLite. Cinco fueron `NameError` y uno fue un timeout de Qt. |
+| `t1-disk-race-red-import-aligned-7b4b6b1` | Un fallo causal y cinco pases en 7,58 s. La medición podía combinar tamaños de antes y después de un checkpoint de WAL. |
+| `t1-library-usage-qt-green-707316a` | Siete pases en 7,06 s y revisión de la fuente. |
+
+Los archivos `receipt.json`, `pytest.xml` y `pytest.log` se conservan
+en el directorio de recibos de M5 A.
