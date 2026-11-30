@@ -1371,3 +1371,92 @@ Recibos `ci-46039586001-verified.json`,
 `package-46039585947-verified.json` y
 `package-46039585947-playback-equivalence.json` en
 `C:/Users/savar/.codex/evidence/here/m3-native-windows-distribution-20261127/`.
+
+## Checkpoint local de M4 A · 2026-11-30
+
+**Nivel 2 parcial, con datos sintéticos en Windows.** Las filas de M4
+siguen abiertas. Los focos cubren selección explícita, recuperación
+acotada, cobertura y revalidación en T1. En T2 cubren evidencia local
+con citas, abstención, extracción conservadora bilingüe y cancelación.
+La revisión estática independiente aprobó las fuentes exactas de T1 y T2.
+
+| Corrida | Fuente exacta | Resultado |
+| --- | --- | --- |
+| `t1-fixed-focus` | `429c88be3c34741873505a1a9f3dbd4c31189458` | 311 pases, sin omisiones, fallos ni errores. |
+| `t1-full` | `429c88be3c34741873505a1a9f3dbd4c31189458` | Fallida. 1.737 pases, 121 omisiones, tres fallos y un error de preparación. Los 37 casos de modelos y recuperación de T1 pasaron. |
+| `t1-full-deadline-replay` | `429c88be3c34741873505a1a9f3dbd4c31189458` | Los cuatro casos de captura, limpieza y borrado pasaron con los plazos originales. La causa de los vencimientos en la suite completa sigue abierta. |
+| `t2-final-focus` | `a06ce017d9c584559b78e0bf1e935581424c7ad8` | 68 pases, sin omisiones, fallos ni errores. |
+| `t2-full` | `a06ce017d9c584559b78e0bf1e935581424c7ad8` | Interrumpida al 19 %, con salida −1 y sin JUnit. |
+| `t2-full-resumed-02` | `a06ce017d9c584559b78e0bf1e935581424c7ad8` | Suite local verde. 1.772 pases, 121 omisiones, dos avisos y cero fallos o errores en 868,14 s. |
+| `t3-mock-red` | `072fbda4aec4750687689320b92eff153fc3acf2` | RED previo a la implementación. 17 fallos, 13 errores de preparación y una omisión del smoke opt-in R19. |
+
+Los recibos de salida y los JUnit disponibles están en
+`C:/Users/savar/.codex/evidence/here/m4-grounded-20261130-01/`.
+La suite completa local acredita nivel 1 para T2 en esa fuente exacta.
+El candidato integrado de T3 `46d740be60ac964ac4c342c4ec54a531ca422de0`
+recibió aprobación independiente. Su verificación automatizada sigue en
+curso. Para M4 A quedan pendientes la suite completa integrada, CI
+Windows y el merge. El smoke con proveedor real sigue pendiente para
+nivel 3. La prueba de dos horas permanece **omitida por ruling 5**.
+
+## Seguimiento de revisión de M4 A y RED de M5 B · 2026-11-30
+
+**Nivel 2 parcial en Windows con datos sintéticos.** La revisión del grupo
+identificó un P1 de revalidación R50 antes del primer envío al proveedor y
+de cada reparación, y dos P2 sobre metadatos opcionales ligados a la
+acción y fechas locales que describen el objeto.
+
+| Corrida | Fuente exacta | Resultado |
+| --- | --- | --- |
+| `t3-focus-resumed` | `46d740be60ac964ac4c342c4ec54a531ca422de0` | 104 pases y una omisión del smoke R19 en 8,18 s. |
+| `t3-full-resumed-02` | `46d740be60ac964ac4c342c4ec54a531ca422de0` | Detenida al 10 % al sustituir el candidato por el hallazgo P1. Salida −1, sin JUnit. |
+| `t3-p1-egress-red-causal` | `32714be7ebb7e02a2d555f44212acac6f2bf0a34` | Cuatro fallos causales del P1 en 3,56 s. |
+| `t3-p1-egress-focus` | `ae5151ec20d6fccb293948986fbc6de19ff31394` | 38 pases en 5,22 s y aprobación estática independiente de la corrección P1. |
+| `t3-extraction-review-red` | `550d219d1ae0c49673b8602643e012045880960d` | Cuatro fallos esperados de los P2 y tres controles positivos en 2,22 s. |
+| `t3-final-focus-81846b4` | `81846b4c085678a7cf18407779b701980536cc04` | 115 pases y una omisión del smoke R19 en 8,50 s. |
+| `t3-final-full-81846b4` | `81846b4c085678a7cf18407779b701980536cc04` | Suite local verde. 1.819 pases, 122 omisiones, dos avisos y cero fallos o errores en 747,29 s. |
+
+Los recibos están en `C:/Users/savar/.codex/evidence/here/m4-grounded-20261130-01/`.
+La revisión independiente de `m4_grounded_group_review_sol` aprobó esa
+fuente exacta y dio por resueltos los tres hallazgos. La suite completa
+local acredita nivel 1 para esa fuente integrada. El foco sintético sigue
+siendo evidencia parcial de nivel 2. Quedan pendientes CI y el paquete
+de Windows sobre el head exacto, y el merge.
+
+**Nivel 3 · Smoke real R19.** El 2026-11-30 (UTC), el único smoke opt-in
+en `81846b4c085678a7cf18407779b701980536cc04` pasó la preparación, la
+ejecución y el cierre, con código de salida 0. Usó solo texto sintético.
+La certificación se limita a la salida estructurada de Responses con
+`gpt-6-luna` y evidencia literal verificada. El proveedor informó 542
+tokens de entrada, 60 de salida y 602 en total. El recibo
+`t3-r19-provider-smoke-81846b4.json` está en el directorio indicado arriba.
+Su SHA-256 es
+`D132B906D73C12C147CCBC6C75A4E72A9319F3E4408F7A01B3256A90C79E7761`.
+
+**M4 A, nivel 2 · Criterios 1 (proveedor simulado) y 2 (resolución de citas).**
+`t3-three-meeting-provider-acceptance-retry` ejecutó un caso sintético
+externo sobre `81846b4c085678a7cf18407779b701980536cc04`, árbol
+`44b799c6935799a663a51a64dd39c1a67270ca9b`. Pasó en 3,69 s con código
+de salida 0 y sin omisiones, fallos ni errores. De tres reuniones
+elegibles citó dos distintas, con un POST simulado. `MemoryService`
+resolvió las citas a la evidencia exacta y verificó un tiempo de inicio
+medido en cero y un inicio ausente. El primer intento terminó durante la
+recolección con código 4 por el parseo de una ruta de Windows. Ambos
+recibos y el script revisado están en el directorio indicado arriba.
+
+**M5 B, RED sintético.** En `37e1fa7ba8f090aa3b8ed1126184a71dc79e60af`,
+`m5-b-mixed-playback-red-37e1fa7` registró un fallo causal y un control
+positivo en 5,84 s. La cita de la revisión nativa posterior a una
+importación de solo texto resolvió a `missing` donde se esperaba
+`current`. Claims y aceptación de producto siguen abiertos. Recibo,
+JUnit y logs en `C:/Users/savar/.codex/evidence/here/m5-b-windows-foci-20261130/`.
+
+**M5 B, nivel 2 acotado.** El foco sintético
+`m5-b-mixed-playback-green-750e7bb` en
+`750e7bb1ff75dd368fb967c4a3ee1afef721c58a` pasó los dos casos ordinarios:
+reutilizar el WAV importado y reproducir el WAV de la revisión nativa
+posterior a una importación de solo texto. JUnit registró dos pases, sin
+fallos, errores ni omisiones, en 3,592 s. El árbol coincide con Git y los
+resultados coinciden con stdout. El recibo identifica los artefactos por
+ruta y carece de hashes de referencia. Las demás filas y la verificación
+de claims siguen pendientes.

@@ -1,11 +1,11 @@
 # Hito 4 — Inteligencia sobre la memoria
 
-Estado: M3 cerró en 0.4.0 con el merge del PR #30 (`7239ba6`). Ruling 20 autoriza
-M4 y ruling 79 fija la lectura de evidencia. La implementación de M4 A arranca
-tras el merge de este PR de contratos y el despacho del orquestador. El
-diseño detallado está en [`development/PRODUCT_DESIGN.md`](development/PRODUCT_DESIGN.md),
-secciones 3, 6, 8 y 9, que es decisión tomada (ruling 3). Este plan no lo repite: fija
-alcance, orden, criterios verificables y lo que queda fuera.
+M3 cerró en 0.4.0 con el merge del PR #30 (`7239ba6`). Ruling 20 autoriza M4 y
+ruling 79 fija la lectura de evidencia. El candidato de M4 A contiene las tres
+tareas del núcleo. La verificación local de A está registrada. CI Windows, el
+paquete y el merge siguen abiertos.
+El diseño acordado se detalla en las secciones 3, 6, 8 y 9 de
+[`PRODUCT_DESIGN.md`](development/PRODUCT_DESIGN.md) (ruling 3).
 
 ## Propósito
 
@@ -34,7 +34,7 @@ Lo que M4 consume del catálogo de M2 y la navegación de M3 0.4.0:
 - Cliente OpenAI ya construido en `src/transcription/client.py` (`build_client`,
   `require_provider_key`) y un modelo de texto en uso, `CLEANUP_MODEL`.
 
-Lo que falta y M4 construye:
+M4 abarca estas capacidades.
 
 - Un servicio de inteligencia con dos modos explícitos: evidencia local sin red y
   proveedor con salida estructurada.
@@ -88,7 +88,7 @@ Valen las cinco tareas de `PRODUCT_DESIGN.md` §6.
 
 | Grupo | Tareas del diseño | Documentos | Estado |
 |---|---|---|---|
-| A. Núcleo con evidencia | 1 modelos, citas y recuperación con presupuestos · 2 extracción local y abstención · 3 adaptador OpenAI, esquema y verificador | `M4_GROUNDED_SPEC.md`, `M4_GROUNDED_PLAN.md` | plan escrito, sin ejecutar |
+| A. Núcleo con evidencia | 1 modelos, citas y recuperación con presupuestos · 2 extracción local y abstención · 3 adaptador OpenAI, esquema y verificador | `M4_GROUNDED_SPEC.md`, `M4_GROUNDED_PLAN.md` | verificación local registrada, cierre del grupo abierto |
 | B. Persistencia, UI y CLI | 4 persistencia, invalidación y borrado concurrente · 5 UI, CLI y navegación a evidencia | `M4_PRODUCT_SPEC.md`, `M4_PRODUCT_PLAN.md` | plan escrito, sin ejecutar |
 
 Orden obligatorio: A antes que B. B persiste y muestra lo que A produce; no se
@@ -96,9 +96,8 @@ construye UI de citas sobre un verificador que todavía no rechaza citas inváli
 
 ## Decisiones acordadas
 
-- Modelo: `INTELLIGENCE_MODEL` se decide al implementar M4 y se registra como ruling
-  con modelo y fecha (ruling 7). `CLEANUP_MODEL` (`gpt-4.1-mini`) es el único modelo
-  de texto en uso hoy y nada obliga a reutilizarlo.
+- El ruling 80 del 2026-11-30 fija `gpt-6-luna` como valor por defecto de
+  `INTELLIGENCE_MODEL`. El smoke con proveedor real pasó con texto sintético.
 - Modo por defecto: local. El modo proveedor requiere credencial disponible y elección
   explícita; sin credencial, navegación y modo local siguen funcionando.
 - Presupuestos por defecto: 6 segmentos por reunión y 24 en total por consulta,
@@ -174,6 +173,40 @@ El hito se considera terminado cuando se cumplen conjuntamente:
     `HERE_PROVIDER_SMOKE_KEY` y documentada en `ACCEPTANCE.md` con modelo, fecha y
     uso informado, sin guardar la clave; `README.md`,
     `ARCHITECTURE.md`, este plan y `WHATS_NEW.md` reflejan lo implementado.
+
+### Estado de los criterios del grupo A al 2026-11-30
+
+La fuente `81846b4c085678a7cf18407779b701980536cc04` recibió revisión
+independiente y alcanzó nivel 1 con la suite local de Windows. Pasaron
+1.819 casos, con 122 omisiones y cero fallos o errores. El foco de nivel 2
+tuvo 115 pases y una omisión del smoke R19. Por separado, el smoke R19
+alcanzó nivel 3 para texto sintético con `gpt-6-luna`. El proveedor informó
+542 tokens de entrada y 60 de salida.
+[Corridas y fuentes exactas](development/ACCEPTANCE.md#checkpoint-local-de-m4-a--2026-11-30)
+
+El control suplementario de nivel 2
+`t3-three-meeting-provider-acceptance-retry` registró un pase sobre la misma fuente.
+Su JUnit registra tres reuniones elegibles, dos distintas con citas
+resueltas y un POST simulado. Comprueba tiempo medido de cero y tiempo
+ausente. La primera corrida tuvo un problema de recolección del harness
+externo. La repetición corrigió la ruta del runner sobre la misma fuente.
+
+| Criterio | Evidencia local y trabajo pendiente |
+|---|---|
+| 1 | El caso local consulta tres reuniones y cita dos. El control suplementario reproduce el caso en modo proveedor con transporte simulado. |
+| 2 | El caso local resuelve citas y comprueba título, fecha y tiempo medido o ausente. El control suplementario resuelve dos citas del proveedor y comprueba ambos casos de tiempo. El foco cubre revalidación antes de enviar, al reparar y antes de publicar. La navegación pública corresponde a B. |
+| 3 | Los casos local y proveedor comprueban abstención sin claims cuando falta evidencia. En modo proveedor, el transporte simulado queda sin llamadas. |
+| 4 | Las pruebas de recuperación cubren el corpus de 50 reuniones y 2.000 coincidencias, los límites y la cobertura de los bloques seleccionados. El caso simulado del proveedor comprueba cobertura e IDs enviados con dos bloques. La presentación pública de cobertura corresponde a B. |
+| 5 | Las pruebas de modelos cubren el rechazo del alcance vacío o ambiguo y la selección explícita de toda la biblioteca. El mensaje público corresponde a B. |
+| 6 | El verificador y el esquema rechazan IDs ajenos, citas vacías o sin coincidencia, timestamps suministrados por el modelo y campos sobredimensionados. El transporte simulado comprueba una sola reparación y el fallo tipado tras un segundo rechazo. La presentación del fallo y de la opción local corresponde a B. |
+| 7 | La prueba sintética de inyección comprueba que el texto del transcript conserva su papel de dato y que las instrucciones, el esquema y el transporte permanecen bajo control de la aplicación. |
+| 8 | La extracción local cubre negación, hipótesis y dueño ausente. Conserva el plazo literal de la acción y deja nula una fecha que describe el objeto de la tarea. |
+| 9 | Las pruebas del verificador conservan la acción literal y los valores respaldados en su cláusula, dejan nulos los valores que solo aparecen fuera de ella y rechazan los valores ausentes de la evidencia citada. |
+| 12 | Los casos locales y de proveedor simulado comprueban cancelación sin resultado tardío. El foco comprueba la cancelación antes de enviar y después de recibir la respuesta. El estado visible corresponde a B. |
+
+Siguen pendientes CI y empaquetado de Windows sobre el head exacto del PR,
+y el merge de A. La persistencia, la invalidación y el borrado de respuestas,
+la navegación pública y el acceso desde GUI y CLI corresponden al grupo B.
 
 ## Lo que queda pendiente de decidir
 

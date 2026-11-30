@@ -44,6 +44,8 @@ The main flow is:
   fixture and docs `8845877` at that historical checkpoint. Final sourcec59ae33
   adds the accepted Copilot corrections; exact-head Windows980/2/package and
   received Copilot close those hosted gates in merge53712c5 (PR21).
+- `intelligence/`: scoped retrieval, local extraction, an optional structured
+  provider adapter, and citation verification.
 - `ui/`: Qt Widgets presentation, the live-logo overlay, and the single adapter
   from visual actions to the application contract.
 
@@ -479,6 +481,54 @@ its suppression snapshot and existing failure semantics. Packaging provenance,
 installed-product smoke, exact-head Windows CI and the existing responsiveness
 gates are verified through the [M3 search plan](docs/development/M3_SEARCH_PLAN.md).
 
+
+## Grounded intelligence (M4 A)
+
+The interface-independent `IntelligenceService` defaults to local mode and
+requires selected meetings or an explicit whole-library scope. `Retriever`
+delegates evidence reads to `memory.search.SearchService`. Ruling 79 applies the
+R50 catalog read view to resolve scope and suppression before ranking or limiting
+candidates. Literal matching uses global BM25 where indexed and bounded adjacent
+context. Explicit summaries read bounded batches from the same revision. Defaults
+are 6 segments per meeting, 24 total, 24,000 evidence characters and 2,000 output
+tokens. Coverage counts the selected blocks and reports truncation and degraded
+retrieval.
+
+Local mode produces cited passages or conservative Spanish and English extraction
+candidates without network access or credentials. It preserves direct deadlines
+verbatim and leaves the deadline unset when a relative clause assigns the date to
+the object of the task.
+
+The provider boundary is optional and injectable. Explicit provider mode with
+evidence uses
+`IntelligenceProvider`, defaulting to the OpenAI Responses adapter and the existing
+client factory. Missing provider configuration fails before transport. The adapter
+sends the question or extraction request and the budgeted evidence text and IDs as
+data separate from the fixed instructions. Audio, paths, file names, navigation
+metadata and a full library dump stay local. The call uses strict structured
+output, a timeout, disabled SDK retries and `store=False`. Retrieval releases its
+catalog read view before provider I/O.
+
+The verifier matches the sent blocks to the snapshot and checks every citation
+against the sent IDs. It matches claim quotes after normalizing case, whitespace
+and curly quotes, then reconstructs the exact substring in original Unicode
+coordinates. It preserves literal extraction text and builds passive citations
+from the verified blocks. It rejects any supplied extraction value with no
+literal match in the cited evidence. An owner or due value mentioned only outside
+a clause containing the extraction text is returned as null. The schema rejects
+provider timestamps. Memory supplies navigation metadata and any measured timing.
+Verification establishes source correspondence. Semantic correctness remains a
+separate judgment.
+
+A schema or citation rejection allows one repair with the same evidence and fixed
+guidance derived from rejection codes. A second rejection returns
+`VerificationFailed` with local mode as an option. The service revalidates the
+snapshot in a fresh R50 catalog read view before every provider call, including
+the repair, and before returning evidence in either mode. Each view closes
+before transport. A stale or unavailable source blocks the pending provider
+call or result with a verification failure. In local mode it yields abstention.
+Cancellation takes precedence around revalidation and discards late results.
+Group B owns answer persistence and the GUI and CLI entry points.
 
 ## Existing Audio Transcription
 
