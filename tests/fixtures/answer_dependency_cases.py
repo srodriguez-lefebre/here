@@ -35,3 +35,20 @@ BLUE_RETRY_REPLACEMENT = {
     "passage_key": "blue_budget",
     "text": "El presupuesto acordado para Faro es de catorce fichas.",
 }
+
+# Under a fresh root, make both origins with the defaults of make_session() in
+# tests/memory_fixtures.py, supplying only the directory and meeting_id. The
+# shared directory basename and fixture date keep the indexed title and date tied.
+# Ingest the first origin, populate the cache, then ingest the second origin.
+# Both active revisions still match, but the second meeting sorts first by ID
+# and takes the only slot. Read the revision IDs, segment IDs and hashes from
+# memory after ingestion. The selected source changes while the hash stays equal.
+IDENTICAL_CONTENT_DISPLACEMENT = {
+    "origins": (
+        ("first/recording", "44444444-4444-4444-8444-444444444444"),
+        ("second/recording", "33333333-3333-4333-8333-333333333333"),
+    ),
+    "question": "copper",
+    "whole_library": True,
+    "total": 1,
+}
