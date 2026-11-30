@@ -1516,3 +1516,22 @@ El foco cubre la conservación de campos opcionales en Qt y JSON,
 incluidas marcas ausentes y medidas en cero (R81). El orquestador
 conserva el bump a 0.5.0, R19 en la fuente final, el empaquetado y
 los checks hosted del head exacto.
+
+### Seguimiento de tipos sobre `0709cbe`
+
+El ajuste de tipos en `0709cbede8a2440446c419400655a161fd98f16b`
+se limita a `src/cli.py`, `src/intelligence/store.py` y
+`src/ui/intelligence.py`. `m4_t5_review_sol` aprobó la fuente exacta.
+Ruff y diff-check pasaron. Mypy con el layout mapeado registró
+117 diagnósticos tanto en la base `7701250` como en el candidato,
+con el mismo multiconjunto y cero diagnósticos nuevos o retirados.
+El script reproducible `compare-mypy-layout.ps1` y el resultado
+`mypy-comparison-0709cbe.json` están en la carpeta de recibos.
+
+**Nivel 2, foco exacto de Windows.** Los módulos `test_cli`,
+`test_intelligence_store` y `test_ui_intelligence` dieron 104 pases,
+cero omisiones, cero fallos y cero errores en 39,71 s, exit 0.
+Los recibos `m4-product-typing-focus-0709cbe.xml` y
+`m4-product-typing-focus-0709cbe.exit.txt` están en
+`C:/Users/savar/.codex/evidence/here/m4-product-20261130/`.
+La suite completa de nivel 1 corresponde a `e15b144`.

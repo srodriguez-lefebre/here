@@ -16,6 +16,14 @@ privilegio de enlaces simbólicos y el transversal pasó 13 sin
 omisiones (nivel 2). Los recibos están en
 `C:/Users/savar/.codex/evidence/here/m4-product-20261130/`.
 
+El seguimiento de tipos `0709cbede8a2440446c419400655a161fd98f16b`
+se limita a CLI, almacenamiento de inteligencia y vista Qt. Lo aprobó
+`m4_t5_review_sol` en revisión independiente. El foco exacto de Windows
+pasó 104 casos en 39,71 s, sin omisiones, fallos ni errores (nivel 2).
+Ruff y diff-check pasaron. El mypy con layout mapeado registró los
+mismos 117 diagnósticos que la base `7701250`. La suite completa
+registrada arriba corresponde a `e15b144`.
+
 El orquestador conserva el bump a 0.5.0, el smoke R19 sobre la fuente
 final, el empaquetado y los checks hosted del head exacto.
 [Evidencia y límites](docs/development/ACCEPTANCE.md#checkpoint-de-m4-b-t5--2026-11-30)
