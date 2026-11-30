@@ -80,21 +80,25 @@ class NativeCustody:
 class NativeDeletion:
     custody: NativeCustody | None = None
     files: dict[str, tuple[str, tuple[int, int]]] | None = None
+    purged: bool = False
 
     def document(self) -> dict[str, object]:
         return {
             "custody": self.custody.document() if self.custody is not None else None,
             "files": self.files,
+            "purged": self.purged,
         }
 
     @classmethod
     def read(cls, value: object) -> NativeDeletion:
-        if not isinstance(value, dict) or value.keys() != {"custody", "files"}:
+        if (
+            not isinstance(value, dict)
+            or value.keys() != {"custody", "files", "purged"}
+            or type(value["purged"]) is not bool
+        ):
             raise ValueError("Invalid pending original deletion")
         custody = NativeCustody.read(value["custody"]) if value["custody"] is not None else None
         files = value["files"]
-        if files is None:
-            return cls(custody)
         if custody is None or not isinstance(files, dict) or "session.json" not in files:
             raise ValueError("Pending original deletion has no verified inventory")
         proof = {}
@@ -108,7 +112,12 @@ class NativeDeletion:
             ):
                 raise ValueError("Invalid pending original artifact")
             proof[name] = (file[0], _identity(file[1]))
-        return cls(custody, proof)
+        return cls(custody, proof, value["purged"])
+
+    def hashes(self) -> dict[str, str]:
+        if self.files is None:
+            raise ValueError("Missing original inventory")
+        return {name: file[0] for name, file in self.files.items()}
 
     @classmethod
     def measure(cls, root: Path, custody: NativeCustody, hashes: dict[str, str]) -> NativeDeletion:
@@ -136,7 +145,7 @@ class NativeDeletion:
         if self.custody is None or self.files is None:
             raise ValueError("Original recording has no verified deletion inventory")
         directory = self.custody.directory(root)
-        fingerprint = inventory_fingerprint({name: file[0] for name, file in self.files.items()})
+        fingerprint = inventory_fingerprint(self.hashes())
         if (os.path.normcase(str(directory)), fingerprint) not in origins:
             raise ValueError("Original recording differs from the accepted deletion origin")
         if not directory.exists():
@@ -152,8 +161,10 @@ class NativeDeletion:
                 info = path.lstat()
             except FileNotFoundError:
                 continue
-            if (info.st_dev, info.st_ino) != identity or file_hash(path) != digest:
+            if self.purged or (info.st_dev, info.st_ino) != identity or file_hash(path) != digest:
                 raise ValueError("Original recording artifact changed after deletion acceptance")
+        if self.purged:
+            return
         for name in sorted(self.files, key=lambda item: (item == "session.json", item)):
             if _directory_identity(directory) != self.custody.identity:
                 raise ValueError("Original recording directory changed during deletion")
