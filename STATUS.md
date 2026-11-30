@@ -26,24 +26,38 @@ Copilot se omitió por ruling 64. [PR #34](https://github.com/srodriguez-lefebre
 
 ## M5 en curso
 
-El siguiente frente es M5 A. Su implementación empieza cuando el ajuste
-documental entra a main. Las preferencias usan el settings.json fijo por
-usuario (R86) y el traslado conserva la fuente dotenv efectiva anterior
-(R87). El borrado confirmado desde Ajustes alcanza la raíz activa y el
-origen retenido cuya pertenencia se pruebe (R88).
+M5 A trabaja sobre el contrato del [PR #35](https://github.com/srodriguez-lefebre/here/pull/35),
+merge `b5e95da`. En su rama de desarrollo, el foco de T1 sobre `88255ce`
+pasó 241 pruebas y omitió una por privilegios de symlink. Acredita nivel 2
+para los ajustes fijos de R86, la continuidad de la fuente `.env` (R87),
+el traslado, el borrado de la reunión seleccionada en las copias
+verificadas (R88/R91), los logs y el diagnóstico. El foco posterior de
+`43e6da9` pasó 9/9 para logging y traslado.
 
-M5 B conserva el trabajo adelantado hasta 750e7bb. Los ensayos sintéticos
-de reproducción mixta, interoperabilidad y adaptadores CLI, Qt y Markdown
-alcanzaron nivel 2 en ese head. Tras el contrato documental, el adaptador
-de claims puede avanzar en los archivos independientes. El cierre de
-portabilidad espera la composición de raíz de M5 A. Las respuestas visibles
-con todas sus fuentes incluidas pueden exportar la pregunta original (R89).
-La respuesta importada queda consultable y fuera de la caché de consultas.
+En T2, el foco integrado de instancia única y bandeja en `83cedc9` pasó
+59/59. El smoke Qt sobre fuente en `faa7e90` pasó 3/3, incluidos los
+controles de fallo de IPC y bandeja. Ambos aportan nivel 2 local. Quedan
+pendientes la suite completa del grupo, su revisión final y los checks del
+head que se presente a GitHub.
 
-M5 C espera los grupos previos. El 0.2.0 original de GitHub Actions
-está disponible para la prueba N→N+1. El ejecutable conservado coincide
-con el SHA-256 de su artefacto. La máquina limpia se solicita cuando el
-candidato exacto requiera la corrida de nivel 3.
+M5 B conserva el adelanto de portabilidad en `e8d4ed5`. Los focos de
+exportación e importación de respuestas completas, historial con pregunta
+original (R89), exclusión de caché, supresión y caída del importador
+tienen evidencia parcial de nivel 2. La integración con la raíz activa,
+los adaptadores pendientes y los canarios de privacidad y borrado de
+los criterios 3, 5 y 13 siguen abiertos. El siguiente PR documental parte
+del SPEC y PLAN preparados en `2485ff4` y se reancla al merge de A.
+Incluye R92 para la reimportación explícita de respuestas tras perder el
+catálogo, y R93 para «Borrar mis datos».
+
+M5 C espera A y B. Por R93, la acción confirmada «Borrar mis datos»
+alcanzará la biblioteca activa y todas sus copias administradas
+verificadas. Se conservan credenciales y archivos ajenos. La desinstalación
+conserva los datos. El 0.2.0 original de M1 está disponible para el
+upgrade. Su setup tiene SHA-256
+`7474cb69e2584dc6c04cb7c1926e89a8835754f7c107240339f0808952df4943`.
+La instalación limpia y el upgrade requieren el candidato exacto 1.0.0 y
+su corrida de nivel 3.
 [Artefacto original 0.2.0](https://github.com/srodriguez-lefebre/here/actions/runs/37153737648/artifacts/11284653479)
 
 ## Orden de grupos
@@ -56,8 +70,8 @@ candidato exacto requiera la corrida de nivel 3.
 | M3 B | M3_LIBRARY | [Merge #30](https://github.com/srodriguez-lefebre/here/pull/30), 0.4.0 |
 | M4 A | M4_GROUNDED | [Merge #32](https://github.com/srodriguez-lefebre/here/pull/32), a626190 |
 | M4 B | M4_PRODUCT | [Merge #34](https://github.com/srodriguez-lefebre/here/pull/34), ad110cc, 0.5.0 |
-| M5 A | M5_SETTINGS | Contrato post-M4 en codex/m5-settings-contract y luego T1 RED |
-| M5 B | M5_PORTABILITY | Core y adaptadores en 750e7bb. Claims esperan ajuste documental |
+| M5 A | M5_SETTINGS | T1 con foco integrado de nivel 2. T2 y los gates del grupo en curso |
+| M5 B | M5_PORTABILITY | Portabilidad y respuestas con focos de nivel 2 en su rama. La integración de raíz espera el cierre de A |
 | M5 C | M5_RELEASE | Espera A/B y la fase de lanzamiento 1.0.0 |
 
 ## Ramas, chats y reanudación
@@ -70,18 +84,12 @@ contratos compartidos, las migraciones, pyproject y versiones en serie.
 | Frente | Rama y worktree | Responsable y checkpoint |
 | --- | --- | --- |
 | M4 B, cerrado | codex/m4-product, m4-product-group/here | Orquestador y chat 01a22d1d-191a-7481-b7c4-f6ecc89a4ccc. Head d852d96, merge ad110cc |
-| M4, evidencia del cierre | codex/m4-product-merge-ledger, m4-product-merge-ledger/here | m4_grounded_checkpoint_docs_sol, 132c41e. Integra rulings 88 y 89 |
-| M5, contrato documental | codex/m5-settings-contract, m5-settings-contract/here | Orquestador, base M4 ad110cc. Revisión independiente y gates exactos por pasar |
-| M5 A, preparación | codex/m5-settings-contract-prep, m5-settings-contract-prep/here | Chat 01a1af04-e779-7363-be61-c840651b0b18, cb1eae3. Revisión de m4_product_contract_review_sol |
-| M5 A, fixtures | codex/m5-settings-fixtures, m5-settings-fixtures/here | m4_cache_fixture_sol, 62a3742. Transferir al autor RED una vez mergeado el contrato |
-| M5 B, core y adaptadores | codex/m5-b-post-m3-integration, m5-b-post-m3-integration/here | Chat 01a1af04-b158-75a2-8933-98783880f3e8, 750e7bb. Conservar trabajo y retomar sobre el siguiente head documentado |
-| M5 B, contrato de claims | codex/m5-portability-claims-contract-prep, m5-portability-claims-contract-prep/here | Mismo chat, candidato 9f842f4, revisión independiente m5_portability_claim_contract_review_sol |
-| M5 B, fixture de claims | codex/m5-claims-fixtures, m5-claims-fixtures/here | m4_a_architecture_docs_sol, e2f1058. Transferir con el fixture M4 al autor RED |
-| M5 C | Por asignar | Orquestador. Primero cerrar A y B |
+| M5 A, ajustes y runtime | `codex/m5-settings`, `m5-settings-group/here`. Integración de T2 en `codex/m5-t2-integration`, `m5-t2-integration/here` | Chat `01a1af04-e779-7363-be61-c840651b0b18`, pruebas Windows locales y código. Orquestador para la revisión del grupo y el merge |
+| M5 A, smoke de IPC y bandeja | `codex/m5-a-t2-packaged-runtime`, `m5-a-t2-packaged-runtime/here` | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc`, entrega `faa7e90` para T2 |
+| M5 B, portabilidad | `codex/m5-b-post-m3-integration`, `m5-b-post-m3-integration/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, adelanto en `e8d4ed5` |
+| M5 B, contrato y fixture | `codex/m5-b-contract-for-main`, `m5-b-contract-for-main/here`. Fixture en `codex/m5-privacy-canary-fixture`, `m5-privacy-canary-fixture/here` | Mismo chat. El orquestador aplica R92/R93 desde `codex/m5-library-erasure-r93`, `m5-library-erasure-r93/here`, `64c896e`, al PR documental posterior a A |
+| M5 C, preparación | `codex/m5-release-prep`, `m5-release-prep/here`. Fixture en `codex/m5-release-acceptance-fixture`, `m5-release-acceptance-fixture/here` | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc`. El orquestador coordina los artefactos y la máquina limpia |
 
-Al reanudar, verificar el merge y la evidencia exacta del ajuste documental
-de M5. Asignar worktrees de RED, GREEN, review independiente y docs según
-cada PLAN. Evitar escritores simultáneos en CLI, servicio/repositorio
-de memoria, contrato Qt y biblioteca Qt, que cruzan A y B. La evidencia
-local de M4 B se conserva en m4-product-20261130. Los tres focos Windows
-de M5 B se conservan en m5-b-windows-foci-20261130.
+Los JUnit y los recibos se conservan en `m5-settings-20261130-01` y
+`m5-b-windows-foci-20261130` dentro de la carpeta de evidencia de Here.
+La prueba de dos horas sigue **omitida por ruling 5**.
