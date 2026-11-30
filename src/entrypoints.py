@@ -23,23 +23,29 @@ def _configure_product_logging() -> None:
 def _run_console_job(callback: Callable[[], None]) -> None:
     from here.application.composition import RootAdmission
     from here.config.paths import _operation_paths, configuration_paths, get_data_dir
+    from here.config.preferences import SettingsUnreadable
     from here.logging_setup import configure_logging
     from here.output.ownership import LeaseBusy
 
-    root = get_data_dir()
     with ExitStack() as job:
         try:
-            job.enter_context(RootAdmission().work(root))
-        except LeaseBusy:
-            sys.stderr.write("The library is busy. Retry after the current operation completes.\n")
+            root = get_data_dir()
+            try:
+                job.enter_context(RootAdmission().work(root))
+            except LeaseBusy:
+                sys.stderr.write("The library is busy. Retry after the current operation completes.\n")
+                raise SystemExit(1) from None
+
+            # A relocation may have committed before we enrolled on the old root.
+            # Recheck without looking for dotenv under that root.
+            if get_data_dir() != root:
+                sys.stderr.write("The library location changed. Retry the command.\n")
+                raise SystemExit(1)
+            paths = configuration_paths()
+        except SettingsUnreadable:
+            sys.stderr.write("Cannot read Here settings safely.\n")
             raise SystemExit(1) from None
 
-        # A relocation may have committed before we enrolled on the old root.
-        # Recheck without looking for dotenv under that root.
-        if get_data_dir() != root:
-            sys.stderr.write("The library location changed. Retry the command.\n")
-            raise SystemExit(1)
-        paths = configuration_paths()
         token = _operation_paths.set(paths)
         job.callback(_operation_paths.reset, token)
         configure_logging(paths.data_dir, paths.preferences.log_level)
