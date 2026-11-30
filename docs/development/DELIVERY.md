@@ -2887,3 +2887,19 @@ Group implementation at level 1 awaits a green full suite on the
 integrated source. T3 synthetic verification, integrated review,
 exact-head Windows CI and guarded merge remain pending. Level 3 awaits
 the real provider smoke. Ruling 5 leaves the two-hour run omitted.
+
+## 2026-11-30 — M4 A T2 full suite passed locally
+
+Level 1 for exact T2 source `a06ce017d9c584559b78e0bf1e935581424c7ad8`.
+The Windows replacement run `t2-full-resumed-02` exited 0 with 1,772
+passed, 121 skips and two warnings in 868.14 seconds. The JUnit and
+both logs match the exit receipt hashes. The focused synthetic runs
+remain partial level 2 evidence. The earlier T1 full failure and
+interrupted T2 run remain on record.
+[Acceptance runs and receipts](ACCEPTANCE.md#checkpoint-local-de-m4-a--2026-11-30)
+
+Independent review approved the integrated T3 candidate
+`46d740be60ac964ac4c342c4ec54a531ca422de0`. Its automated verification
+is still in progress. The integrated full suite, exact-head Windows CI,
+real provider smoke and guarded merge remain pending. The two-hour run
+remains omitted under ruling 5.
