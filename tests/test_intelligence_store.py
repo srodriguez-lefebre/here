@@ -746,3 +746,75 @@ def test_r85_rejects_source_replaced_between_grounded_validation_and_writer(
     assert revised == [True]
     assert len(calls) == 1
     assert _answers(memory) == []
+
+
+def test_r83_provider_adapter_identity_change_misses_with_same_model(memory):
+    _ingest(memory, "one", MEETING_ID, ["Synthetic copper canary begins."])
+    calls = []
+
+    class FirstAdapter:
+        model = "gpt-synthetic-mock"
+
+        def generate(self, request, cancellation):
+            assert not cancellation.is_set()
+            calls.append(request)
+            return providers.ProviderResult.model_validate(
+                _claim([{"id": block.id, "text": block.text} for block in request.blocks])
+            )
+
+    class SecondAdapter(FirstAdapter):
+        pass
+
+    request = QuestionRequest("copper", meeting_ids=(MEETING_ID,), mode="provider")
+    first_product = _product(memory, provider=FirstAdapter())
+    first = first_product.ask(request, Event())
+    assert first.answer.status == "ok" and not first.cached
+    assert first_product.ask(request, Event()).cached
+
+    second_product = _product(memory, provider=SecondAdapter())
+    second = second_product.ask(request, Event())
+    assert second.answer == first.answer and not second.cached
+    assert second_product.ask(request, Event()).cached
+    assert len(calls) == 2 and calls[0] == calls[1]
+    assert len({row["cache_key"] for row in _answers(memory)}) == 2
+
+
+@pytest.mark.parametrize(
+    ("mode", "version"),
+    [
+        pytest.param("provider", "_PROMPT_VERSION", id="provider-prompt"),
+        pytest.param("provider", "_SCHEMA_VERSION", id="provider-schema"),
+        pytest.param("local", "_LOCAL_PROMPT_VERSION", id="local-prompt"),
+        pytest.param("local", "_LOCAL_SCHEMA_VERSION", id="local-schema"),
+    ],
+)
+def test_r83_prompt_or_schema_version_change_misses_without_changing_evidence(
+    memory,
+    transport,
+    monkeypatch,
+    mode,
+    version,
+):
+    from here.intelligence import service
+
+    _ingest(memory, "one", MEETING_ID, ["Synthetic copper canary begins."])
+    calls = transport(lambda _, payload, __: _claim(payload["evidence"]))
+    provider = _provider()
+    request = QuestionRequest("copper", meeting_ids=(MEETING_ID,), mode=mode)
+    product = _product(memory, provider=provider)
+    first = product.ask(request, Event())
+    assert first.answer.status == "ok" and not first.cached
+    assert product.ask(request, Event()).cached
+
+    owner = providers if mode == "provider" else service
+    monkeypatch.setattr(owner, version, "synthetic-next-version")
+    reopened = _product(MemoryService(memory.data_dir), provider=provider)
+    second = reopened.ask(request, Event())
+    assert second.answer == first.answer and not second.cached
+    assert reopened.ask(request, Event()).cached
+
+    assert len({row["cache_key"] for row in _answers(memory)}) == 2
+    if mode == "provider":
+        assert len(calls) == 2 and calls[0][1] == calls[1][1]
+    else:
+        assert calls == []
