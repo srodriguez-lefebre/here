@@ -1226,6 +1226,20 @@ Los rulings nuevos se escriben en español por el ruling 6.
     **Cost if wrong:** migrar la representación del inventario y repetir
     las pruebas de purga e invalidación.
 
+86. **2026-11-30 — Ubicación de preferencias de Windows en M5 A.**
+    **Ruling:** por decisión explícita del usuario del 2026-11-30, se usa
+    un único archivo de preferencias por usuario en
+    `%LOCALAPPDATA%\here\settings.json`. Guarda la raíz activa de la
+    biblioteca y permanece en esa ubicación cuando la biblioteca se
+    traslada. Se conserva la migración atómica y verificada de la raíz de
+    datos. Las credenciales siguen en su fuente `.env` separada y el
+    traslado excluye su copia. Esta decisión resuelve el descubrimiento
+    del archivo de preferencias y conserva la precedencia de entorno y
+    los overrides vigentes. El alcance es la preparación de preferencias.
+    La implementación ejecutable de M5 A espera el cierre de M4.
+    **Cost if wrong:** adaptar la migración y la recuperación de la raíz
+    activa, y repetir las pruebas de arranque.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
