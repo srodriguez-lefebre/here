@@ -1213,6 +1213,19 @@ Los rulings nuevos se escriben en español por el ruling 6.
     **Cost if wrong:** ajustar la proyección y sus pruebas, y revisar la
     atribución de los contadores persistidos.
 
+85. **2026-11-30 — Inventario persistente de fuentes en M4 B.** **Ruling:**
+    dentro de las tres tablas previstas, `answers` guarda el inventario
+    como JSON canónico, tipado y validado en una columna `TEXT`. Contiene
+    tuplas distintas `(meeting_id, revision_id, content_hash)`, incluidas
+    las fuentes de contexto sin cita visible. La respuesta y el inventario
+    se guardan de forma atómica. El repositorio recorre el inventario con
+    el iterador JSON de SQLite para la purga R51, incluidas las referencias
+    sin cita. Las primitivas JSON de SQLite 3.53.1 se confirmaron en
+    memoria con valores sintéticos. Se conserva la ubicación de
+    almacenamiento, la retención y los rulings 82, 83 y 84.
+    **Cost if wrong:** migrar la representación del inventario y repetir
+    las pruebas de purga e invalidación.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -3065,3 +3078,25 @@ for the uploaded archive. The inner installer hash and clean-machine
 acceptance are separate checks. Level 3 remains scoped to the R19 smoke
 recorded in ACCEPTANCE.md. M4 B and the 0.5.0 version bump remain pending.
 [Verified upload](https://github.com/srodriguez-lefebre/here/actions/runs/46461413282/artifacts/15398324323)
+
+## 2026-11-30 — M4 B contract merged
+
+Docs-only PR #33 merged at 16:39:40 UTC as
+`298cc4b7ee88fc32573a26a87924dabbe40813cf`, the implementation base
+for M4 B. Independent reviewer `m4_product_contract_review_sol`
+approved exact head `cdeac7e2839217650e0d7c87c75371993bf307b7`.
+Copilot was omitted under ruling 64. The two hosted Windows gates
+passed on that head and supply synthetic level 2 evidence.
+Root ran
+`gh pr merge 33 --merge --admin --match-head-commit cdeac7e2839217650e0d7c87c75371993bf307b7`.
+Git confirms that the reviewed head is the second parent. Against
+the first parent, the merge changes only the M4 B specification and
+plan.
+[PR #33](https://github.com/srodriguez-lefebre/here/pull/33) ·
+[Windows CI 46462020369](https://github.com/srodriguez-lefebre/here/actions/runs/46462020369) ·
+[Windows package 46462020238](https://github.com/srodriguez-lefebre/here/actions/runs/46462020238)
+
+GitHub reports artifact `15399217130` as `here-0.4.0-windows-x64`
+with upload digest
+`sha256:b26144b25624a5b19f18d928d7935eb230ab04eff252cdc0eb99abdc626db9d0`.
+[Verified upload metadata](https://github.com/srodriguez-lefebre/here/actions/runs/46462020238/artifacts/15399217130)
