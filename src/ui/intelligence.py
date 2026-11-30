@@ -9,6 +9,7 @@ from queue import Empty, SimpleQueue
 from threading import Event
 from typing import TYPE_CHECKING, Protocol, cast
 
+from here.config.preferences import SettingsUnreadable
 from here.config.settings import get_settings
 from here.intelligence.models import (
     Claim,
@@ -25,6 +26,7 @@ from here.memory.models import Citation, CitationTarget
 from here.memory.service import InvalidInput
 from here.ui.bridge import BackgroundJobs
 from here.ui.preferences import VisualPreferences
+from pydantic import ValidationError
 from PySide6.QtCore import Qt, QTimer, Slot
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -138,6 +140,17 @@ def _prepare_presentation(
     return _Presentation(result, targets)
 
 
+def _initial_mode(preferences: VisualPreferences) -> Mode:
+    # Only production composition opts into the effective application defaults.
+    if not preferences._production:
+        return "local"
+    try:
+        return get_settings().INTELLIGENCE_MODE
+    except (SettingsUnreadable, ValidationError, OSError, UnicodeError):
+        # Settings may have changed on disk after the desktop was created.
+        return "local"
+
+
 class _GroundedView(QWidget):
     def __init__(
         self,
@@ -172,8 +185,7 @@ class _GroundedView(QWidget):
         layout.addLayout(actions)
         self._mode = QComboBox()
         self._mode.addItems(("Local", "Proveedor"))
-        # Only production composition opts into the effective application defaults.
-        if preferences._production and get_settings().INTELLIGENCE_MODE == "provider":
+        if _initial_mode(preferences) == "provider":
             self._mode.setCurrentIndex(1)
         self._mode.setAccessibleName("Modo")
         actions.addWidget(_label("Modo"))
