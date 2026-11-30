@@ -1513,9 +1513,8 @@ y `m4-product-focus-e15b144.xml` están en
 `C:/Users/savar/.codex/evidence/here/m4-product-20261130/`.
 
 El foco cubre la conservación de campos opcionales en Qt y JSON,
-incluidas marcas ausentes y medidas en cero (R81). El orquestador
-conserva el bump a 0.5.0, R19 en la fuente final, el empaquetado y
-los checks hosted del head exacto.
+incluidas marcas ausentes y medidas en cero (R81). El checkpoint de
+0.5.0 y el smoke R19 de la fuente final se registran más abajo.
 
 ### Seguimiento de tipos sobre `0709cbe`
 
@@ -1535,3 +1534,22 @@ Los recibos `m4-product-typing-focus-0709cbe.xml` y
 `m4-product-typing-focus-0709cbe.exit.txt` están en
 `C:/Users/savar/.codex/evidence/here/m4-product-20261130/`.
 La suite completa de nivel 1 corresponde a `e15b144`.
+
+### Candidato 0.5.0 y smoke real R19
+
+En la fuente `688a49cb5816faa76315d60693c972bca5e02d87`,
+`uv lock --offline --check` pasó con 59 paquetes. La sincronización
+offline con Python 3.13.15 pasó y los metadatos de la instalación
+editable confirmaron `here==0.5.0` y el checkout exacto.
+
+**Nivel 3, proveedor real.** El 2026-11-30 (UTC), el smoke opt-in R19
+sobre esa fuente pasó preparación, ejecución y cierre con salida 0.
+Verificó la salida estructurada de Responses y la evidencia literal con
+`gpt-6-luna`, usando solo texto sintético. El proveedor informó 542
+tokens de entrada, 60 de salida y 602 en total. Recibo
+`m4-product-r19-688a49c.json` en el directorio indicado arriba, SHA-256
+`DDB0673F844761D7184E911BFBDA80F0D42E306BC50FAFDD47E4F4A6693CE2D5`.
+
+La suite completa local de nivel 1 corresponde a `e15b144` y el foco de
+tipado de nivel 2 a `0709cbe`. CI Windows, el paquete del head exacto y el
+merge siguen pendientes.

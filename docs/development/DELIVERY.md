@@ -3176,3 +3176,22 @@ errors and five warnings in 755.92 s (level 1). Receipts in
 `m4-product-full-e15b144.log`, `m4-product-full-e15b144.xml`
 and `m4-product-full-e15b144.exit.txt`. Root retains the 0.5.0 version
 bump, final-source R19 run, packaging and exact-head hosted checks.
+
+## 2026-11-30 — M4 B 0.5.0 candidate and final-source R19 smoke
+
+On `688a49cb5816faa76315d60693c972bca5e02d87`, the offline lock check
+resolved 59 packages and the offline sync passed with pinned Python
+3.13.15. Editable metadata confirmed `here==0.5.0` from that checkout.
+
+Level 3 for the real Responses structured-output smoke with verified
+literal evidence on that source. The 2026-11-30 UTC R19 run passed
+setup, call and teardown with exit 0. It used synthetic text and
+`gpt-6-luna`. The provider reported 542 input tokens, 60 output tokens
+and 602 total. The smoke receipt matches the recorded SHA-256.
+
+The local level 1 suite had 1,886 passes and 122 skips on `e15b144`.
+The separate `0709cbe` type follow-up retains 104 focused passes and
+117 mypy diagnostics in both baseline and candidate, with the same
+diagnostic multiset. Exact-head hosted Windows CI, packaging and
+guarded merge remain pending.
+[Acceptance evidence](ACCEPTANCE.md#candidato-050-y-smoke-real-r19)

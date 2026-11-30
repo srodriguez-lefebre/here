@@ -1,9 +1,10 @@
 # Hito 4 — Inteligencia sobre la memoria
 
 M3 cerró en 0.4.0 con el merge del PR #30 (`7239ba6`). Ruling 20 autoriza M4 y
-ruling 79 fija la lectura de evidencia. El candidato de M4 A contiene las tres
-tareas del núcleo. La verificación local de A está registrada. CI Windows, el
-paquete y el merge siguen abiertos.
+ruling 79 fija la lectura de evidencia. M4 A mergeó en el PR #32. M4 B tiene
+suite local de nivel 1 y focos sintéticos de nivel 2. El candidato 0.5.0
+pasó el smoke real R19 de nivel 3 en la fuente final `688a49c`. CI Windows,
+el paquete del head exacto y el merge siguen pendientes.
 El diseño acordado se detalla en las secciones 3, 6, 8 y 9 de
 [`PRODUCT_DESIGN.md`](development/PRODUCT_DESIGN.md) (ruling 3).
 
@@ -227,7 +228,7 @@ sin omisiones (nivel 2).
 | 15 | El caso con transporte simulado comprueba los canarios de credencial, instrucciones y error de proveedor en registros y artefactos locales, incluida la base de datos. |
 | 16 | El foco Qt cubre alcance explícito, cobertura, progreso y cancelación, etiqueta de síntesis, citas con y sin tiempo y navegación al detalle. |
 | 17 | El foco CLI cubre la proyección común, los modos y códigos de salida, y el 5 por credencial ausente antes de un hit o una abstención. Qt y JSON conservan los valores opcionales y los tiempos medidos, incluido cero. |
-| 18 | La suite local de Windows y los documentos están registrados. El orquestador conserva el bump a 0.5.0, el smoke R19 en la fuente final, el empaquetado y los checks hosted del head exacto. |
+| 18 | Suite local de Windows de nivel 1 en `e15b144` y foco sintético de seguimiento de nivel 2 en `0709cbe`. Metadatos 0.5.0 y smoke real R19 de nivel 3 comprobados en `688a49c`. CI Windows, paquete del head exacto y merge pendientes. |
 
 ## Lo que queda pendiente de decidir
 
