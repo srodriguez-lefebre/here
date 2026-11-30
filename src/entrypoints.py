@@ -33,7 +33,9 @@ def _run_console_job(callback: Callable[[], None]) -> None:
             try:
                 job.enter_context(RootAdmission().work(root))
             except LeaseBusy:
-                sys.stderr.write("The library is busy. Retry after the current operation completes.\n")
+                sys.stderr.write(
+                    "The library is busy. Retry after the current operation completes.\n"
+                )
                 raise SystemExit(1) from None
 
             # A relocation may have committed before we enrolled on the old root.
@@ -48,6 +50,8 @@ def _run_console_job(callback: Callable[[], None]) -> None:
 
         token = _operation_paths.set(paths)
         job.callback(_operation_paths.reset, token)
+        if paths.preferences_error is not None:
+            sys.stderr.write(f"{paths.preferences_error}\n")
         configure_logging(paths.data_dir, paths.preferences.log_level)
         callback()
 

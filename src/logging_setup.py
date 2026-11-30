@@ -10,6 +10,7 @@ from pathlib import Path
 from threading import Lock
 from typing import TYPE_CHECKING
 
+from here.config.preferences import LOG_LEVELS
 from here.output.ownership import FileLease, LeaseBusy
 from here.output.paths import UnsafeSessionPath, session_artifact_path, validate_session_directory
 from loguru import logger
@@ -21,15 +22,6 @@ MAX_LOG_BYTES = 10 * 1024 * 1024
 _LOG_NAMES = ("here.log", "here.1.log", "here.2.log")
 _LOCK = Lock()
 _LOG_IO_ERRORS = (OSError, UnsafeSessionPath, LeaseBusy)
-_LEVELS = {
-    "TRACE",
-    "DEBUG",
-    "INFO",
-    "SUCCESS",
-    "WARNING",
-    "ERROR",
-    "CRITICAL",
-}
 _STAGES = {
     "startup",
     "settings",
@@ -106,7 +98,7 @@ def redact(exc: BaseException) -> str:
 
 def _event_fields(source: dict) -> dict:
     result = {}
-    for key, allowed in (("stage", _STAGES), ("level", _LEVELS), ("error_type", _ERRORS)):
+    for key, allowed in (("stage", _STAGES), ("level", LOG_LEVELS), ("error_type", _ERRORS)):
         value = source.get(key)
         if type(value) is str and value in allowed:
             result[key] = value
@@ -143,7 +135,7 @@ class _ProductSink:
         record = message.record
         fields = _event_fields(record["extra"])
         level = record["level"].name
-        fields["level"] = level if level in _LEVELS else "INFO"
+        fields["level"] = level if level in LOG_LEVELS else "INFO"
         fields["time_utc"] = record["time"].astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         if record["exception"] is not None:
             fields["error_type"] = _error_name(record["exception"].type)
@@ -180,7 +172,7 @@ class _ProductSink:
 
 def configure_logging(data_dir: Path, level: str = "INFO") -> None:
     """Replace the previous Loguru boundary and synchronously drain its handlers."""
-    if level not in _LEVELS:
+    if level not in LOG_LEVELS:
         raise ValueError("Unsupported log level")
     data_dir = Path(data_dir).absolute()
     sink = _ProductSink(data_dir)

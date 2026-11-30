@@ -3,7 +3,7 @@
 import os
 from collections.abc import Callable
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 
 from here.output.ownership import FileLease
 from here.output.paths import (
@@ -14,6 +14,8 @@ from here.output.paths import (
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 DEFAULT_INTELLIGENCE_MODEL = "gpt-6-luna"
+LogLevel = Literal["TRACE", "DEBUG", "INFO", "SUCCESS", "WARNING", "ERROR", "CRITICAL"]
+LOG_LEVELS = frozenset(get_args(LogLevel))
 
 
 class SettingsUnreadable(ValueError):
@@ -63,7 +65,7 @@ class Preferences(BaseModel):
     launch_at_login: bool = False
     intelligence_mode: Literal["local", "provider"] = "local"
     intelligence_model: str = Field(default=DEFAULT_INTELLIGENCE_MODEL, min_length=1)
-    log_level: str = Field(default="INFO", min_length=1)
+    log_level: LogLevel = "INFO"
     retention: Literal["manual"] = "manual"
 
     @field_validator("data_dir", "implicit_env_file")
