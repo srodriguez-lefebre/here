@@ -1,7 +1,6 @@
 """R95 confirmed deletion with the real capture, publication and migration owners."""
 
 from contextlib import closing
-from pathlib import Path
 from shutil import copytree
 from threading import Event
 
