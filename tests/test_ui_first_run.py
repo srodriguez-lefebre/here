@@ -88,3 +88,34 @@ def test_first_run_continue_is_keyboard_reachable_and_accepts(qtbot, tmp_path: P
     with qtbot.waitSignal(dialog.accepted):
         qtbot.keyClick(continue_button, Qt.Key.Key_Space)
     assert dialog.result() == QDialog.DialogCode.Accepted
+
+
+def test_first_run_discloses_audio_sent_during_capture(qtbot, tmp_path: Path):
+    from here.ui.first_run import FirstRunDialog
+
+    dialog = FirstRunDialog(
+        tmp_path / "library",
+        tmp_path / "sessions",
+        credential_available=True,
+    )
+    qtbot.addWidget(dialog)
+    dialog.show()
+
+    disclosures = _visible_copy(dialog).casefold().splitlines()
+    assert any(
+        re.search(r"guard\w*|almacen\w*", paragraph)
+        and re.search(r"local\w*|equipo|disco", paragraph)
+        for paragraph in disclosures
+    ), "The first-run copy should identify local storage"
+    assert any(
+        re.search(r"(?:inici|empez|comenz)\w*[^.!?]*grab\w*|\bal grabar\b", paragraph)
+        and re.search(r"envi\w*", paragraph)
+        and "audio" in paragraph
+        and "openai" in paragraph
+        and re.search(
+            r"en vivo|durante (?:la )?(?:grabaci[oó]n|captura)|"
+            r"mientras (?:se )?grab\w*|en segundo plano|antes de detener",
+            paragraph,
+        )
+        for paragraph in disclosures
+    ), "Starting a recording should be disclosed as sending audio to OpenAI during capture"
