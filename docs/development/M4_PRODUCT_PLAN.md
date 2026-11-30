@@ -37,8 +37,10 @@ dependency.
   lifecycle and R52 composition, the Qt deletion ACK, and passive `Citation`
   navigation. Use the same injected memory service, roots and jobs.
 - The SPEC maps T1 `429c88b` and T2 `981fb04` as provisional interfaces. At A PR
-  opening, bind the internal publication seam and the reviewed T2/T3 contracts
-  before freezing T4/T5 tests. Land the documentary contract PR before starting B.
+  opening, reconcile the reviewed T2/T3 contracts before freezing T4/T5 tests.
+  At A closeout, bind the internal publication seam for the ephemeral snapshot
+  to the final reviewed A contract. Preserve the public API, behavior and
+  grounding. Land the documentary contract PR before starting B.
 - Carry the fixture from `9d74e39` (`tests/fixtures/answer_dependency_cases.py`).
   Resolve its passage keys and canaries with `tests/grounded_fixtures.py`. Control
   the sent set independently of ranking. `UNCITED_CONTEXT` distinguishes an
@@ -92,6 +94,7 @@ interfaces and durable serialization against A before implementation.
   replay, whole-answer removal across meetings, suppression before cache exposure,
   and a source change between validation and save. Delete a context-only meeting
   and verify whole-answer purge and canary removal after restart and replay.
+  Use a meeting selected only in scope as the control for dependency-based purge.
 - [ ] Write a deterministic cancellation test with the answer already verified and
   the save guard still pending. Cancellation accepted before the durable commit
   leaves no saved answer, cache entry or completed result and clears the in-flight
@@ -125,8 +128,9 @@ the controller's memory and catalog root. `HereDesktop` in `src/ui/app.py` share
 Preserve the bounded worker ACK and Qt-thread invalidation, and route passive
 citations through `LibraryView.open_target`. Lease `app.py` and `library.py` if
 wiring changes. In `src/cli.py`, reuse `emit`, `_meetings_failure`,
-`_resolve_meeting` and `_meeting_search` as applicable; confirm the JSON
-projection of `CitationTarget` and typed errors against the reviewed A contract.
+`_resolve_meeting` and `_meeting_search` as applicable. Bind the JSON allowlist for resolved citation
+metadata and typed errors against the reviewed A contract. `CitationTarget`
+remains available in-process for navigation.
 
 - [ ] Write failing Qt tests: scope never defaults to whole library; provider notice
   once per session; cancellation ends cancelled; synthesis label visible; citation
@@ -136,8 +140,8 @@ projection of `CitationTarget` and typed errors against the reviewed A contract.
 - [ ] Implement the views on `BackgroundJobs` with request identities and the
   deletion ACK/invalidation path. Wire navigation to the M3 citation opener.
 - [ ] Write failing CLI tests: missing scope exits 2; `--mode provider` without key
-  exits 5 with a hint; stable JSON for both commands; `--json` contains resolved
-  citation targets and no secrets.
+  exits 5 with a hint; stable JSON for both commands; citations include only the
+  agreed metadata projection and exclude sensitive backend fields.
 - [ ] Implement the CLI commands as thin adapters over `IntelligenceService`.
 - [ ] Run focused Qt and CLI tests plus the full offscreen suite; self-review;
   independent agent review; commit as "intelligence: ask and extract views and CLI".

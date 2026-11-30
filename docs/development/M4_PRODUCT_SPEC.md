@@ -157,8 +157,10 @@ and `here extract ID [--mode local|provider] [--json]` under a new `ask`/`extrac
 pair in `src/cli.py`, calling the same `IntelligenceService`. Omitting both
 `--meeting` and `--all` is exit 2. Exit codes: 0 success, 2 invalid input, 3 not
 found or conflict, 4 integrity or IO, 5 provider unavailable or verification failed.
-JSON output contains full ids, mode, model, coverage, claims and citations with the
-resolved `CitationTarget` fields; no secrets.
+JSON output contains full IDs, mode, model, coverage, claims and an allowlisted
+projection of resolved citation metadata. Bind the exact fields at the A handoff.
+The full `CitationTarget` belongs to in-process navigation. Keep backend paths,
+raw source text beyond the intended result, and secrets out of CLI JSON.
 
 ## Acceptance
 
@@ -166,7 +168,10 @@ resolved `CitationTarget` fields; no secrets.
   pass; the M2 future-schema rejection still works.
 - Deleting a meeting removes every answer citing it, its claims and citations; after
   restart no text from that meeting exists in `answers`, `claims`, FTS, managed
-  backups or caches (canary phrase search).
+  backups or caches (canary phrase search). Include an answer with an uncited
+  context dependency and a meeting selected only in scope as the control.
+  Deletion of the scope-only meeting does not purge the answer. Deletion of the
+  uncited source purges the entire answer and its derivatives.
 - Deletion during an in-flight request discards the result; the UI shows no text from
   that meeting afterwards.
 - Cache key changes when any cited revision's `content_hash` changes; a retry marks
@@ -186,8 +191,11 @@ resolved `CitationTarget` fields; no secrets.
 ## Boundaries
 
 No embeddings, no automatic extraction after recording, no editing of claims, no
-provider settings UI (M5), no export of answers (M5), no changes to the grounded core
-beyond consuming it.
+provider settings UI (M5), or export of answers (M5). B consumes the grounded core.
+The sole exception is its internal publication seam for the result and ephemeral
+snapshot. Bind that seam to A's final reviewed contract at A closeout before B
+starts. Preserve A's public API, request and result behavior, and grounding and
+verification rules.
 
 ## Technical references
 
