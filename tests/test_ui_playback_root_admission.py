@@ -170,3 +170,84 @@ def test_failed_wav_detach_refuses_ack_until_qt_destroys_player(
             target, tmp_path / "absent.env", expected=preferences.load()
         )
     assert preferences.load().data_dir == target
+
+
+def test_desktop_exit_waits_for_failed_media_detach_and_background_work(
+    playback_desktop, monkeypatch, qtbot
+):
+    desktop, view, citation, wav_url, source, target, _, players, _ = playback_desktop
+    view.open_target(citation)
+    qtbot.waitUntil(lambda: any(player.source() == wav_url for player in players))
+    qtbot.waitUntil(lambda: not desktop.jobs.busy)
+    player = next(player for player in players if player.source() == wav_url)
+    playback_tests._ready(player)
+
+    destroyed = Event()
+    player.destroyed.connect(lambda *_: destroyed.set())
+    original_set_source = player.setSource
+    delete_player = player.deleteLater
+    destruction_requested = []
+
+    def fail_to_detach(url):
+        if url.isEmpty():
+            raise RuntimeError("synthetic Qt exit detach failure")
+        return original_set_source(url)
+
+    # Keep the real backend alive long enough to settle another job first.
+    # The finally block restores actual Qt DeferredDelete delivery.
+    monkeypatch.setattr(player, "setSource", fail_to_detach)
+    monkeypatch.setattr(player, "deleteLater", lambda: destruction_requested.append(True))
+    quit_observations = []
+    monkeypatch.setattr(
+        desktop.application,
+        "quit",
+        lambda: quit_observations.append((destroyed.is_set(), desktop.jobs.busy)),
+    )
+    close_calls = []
+    close_jobs = desktop.jobs.close
+
+    def observe_close_jobs():
+        close_calls.append(True)
+        close_jobs()
+
+    monkeypatch.setattr(desktop.jobs, "close", observe_close_jobs)
+    entered, allow_finish = Event(), Event()
+
+    def background_work():
+        entered.set()
+        if not allow_finish.wait(10):
+            raise RuntimeError("Timed out waiting to release background work")
+
+    request = desktop.jobs.submit("synthetic-exit-work", background_work)
+    assert request is not None
+    exit_errors = []
+    try:
+        qtbot.waitUntil(entered.is_set)
+        try:
+            desktop.request_exit()
+        except RuntimeError as error:
+            if str(error) != "synthetic Qt exit detach failure":
+                raise
+            exit_errors.append(str(error))
+
+        assert destruction_requested == [True]
+        assert not quit_observations, "Qt quit while the tracked job was active"
+        with pytest.raises(LeaseBusy), RootAdmission().relocation(source, target):
+            pytest.fail("Exit released admission before the Qt backend was destroyed")
+
+        allow_finish.set()
+        qtbot.waitUntil(lambda: not desktop.jobs.busy)
+    finally:
+        allow_finish.set()
+        if not destroyed.is_set():
+            delete_player()
+            QCoreApplication.sendPostedEvents(player, QEvent.Type.DeferredDelete)
+
+    assert destroyed.is_set()
+    with RootAdmission().relocation(source, target):
+        pass
+    qtbot.waitUntil(lambda: bool(quit_observations))
+    desktop.request_exit()
+    assert (exit_errors, close_calls, quit_observations) == ([], [True], [(True, False)]), (
+        "Exit must close job admission without raising and quit once after both drains"
+    )
