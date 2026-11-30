@@ -36,11 +36,13 @@ dependency.
 - M3 0.4.0 (`7239ba6`, PR #30) supplies R42/R50 suppression, the R51 deletion
   lifecycle and R52 composition, the Qt deletion ACK, and passive `Citation`
   navigation. Use the same injected memory service, roots and jobs.
-- The SPEC maps T1 `429c88b` and T2 `981fb04` as provisional interfaces. At A PR
-  opening, reconcile the reviewed T2/T3 contracts before freezing T4/T5 tests.
-  At A closeout, bind the internal publication seam for the ephemeral snapshot
-  to the final reviewed A contract. Preserve the public API, behavior and
-  grounding. Land the documentary contract PR before starting B.
+- The SPEC maps T1 `429c88b`, T2 `981fb04` / `a06ce01` and provisional T3
+  `46d740be`. At A PR opening, compare this map to the exact reviewed head.
+  Bind the internal publication seam for the verified `Answer`, ephemeral
+  snapshot and sent-ID/source correspondence. Bind available provider metadata
+  and the behavior for stale sources, abstention and cancellation. Preserve
+  the public API and grounding. Land the documentary contract PR and wait for
+  root's §11 dispatch before freezing or implementing T4/T5.
 - Carry the fixture from `9d74e39` (`tests/fixtures/answer_dependency_cases.py`).
   Resolve its passage keys and canaries with `tests/grounded_fixtures.py`. Control
   the sent set independently of ranking. `UNCITED_CONTEXT` distinguishes an
@@ -58,11 +60,13 @@ dependency.
   A failed cleanup rolls back together and R42 suppression hides pending records.
 - A result arriving after its meeting was deleted or its view closed.
 - The saved dependency inventory includes uncited context and is atomic with the
-  result. R42/R50 exposure, cache and history, and R51 purge consume it.
-- Cancellation accepted while a verified result waits for the writer guard.
+  result. Trace it to all consumed or sent blocks across batches and repair.
+  R42/R50 exposure, cache and history, and R51 purge consume it.
+- Cancellation accepted while a verified result waits for the writer guard,
+  and the outcome when durable commit wins.
 - Historical marking when only one of several cited meetings was retried.
 - Canary leakage into logs through `str(exc)` on provider errors.
-- CLI scope parsing and exit codes.
+- CLI scope parsing, typed errors and explicit JSON allowlists for both commands.
 
 ### Task 4: Persistence, cache and invalidation
 
@@ -80,14 +84,21 @@ and extract. Cache/history reads use `catalog_read_view`. Writer validation uses
 repository transaction. Bind historical marking to effective activation at
 `_ingest_session` / `MemoryRepository.activate_revision`; account for the separate
 import activation path and state-only `finish_attempt`. Confirm final store
-interfaces and durable serialization against A before implementation.
+interfaces and durable serialization against A before implementation. Resolve
+the cache identity for the request purpose, kinds and evidence filters in
+addition to the SPEC's cache inputs. Bind where cache lookup gets the guarded
+source inventory and configured provider identity/version inputs. Keep nullable
+provider-reported metadata distinct from a B answer-cache hit. The candidate's
+smoke usage capture supplies evidence for the smoke only.
 
 - [ ] Write failing migration tests: three tables, FKs, answer-to-claim/citation
   cascades, integrity checks and future-schema rejection.
 - [ ] Write failing tests: cache key changes with any evidence dependency hash;
   same key returns the cached answer flagged cached; retry marks affected answers
   historical, including when the changed revision supplied uncited context.
-  The answer and dependency inventory persist atomically.
+  The answer and dependency inventory persist atomically. Exercise the
+  verified-result handoff with batched evidence and provider repair using the
+  reviewed A seam. Cover unavailable reported metadata and null preservation.
 - [ ] Write failing deletion tests: delete a cited meeting, restart, search a canary
   phrase in `answers`, `claims`, FTS, managed backups and caches, expect zero hits;
   delete during an in-flight request discards the result. Cover rollback and pending
@@ -128,9 +139,10 @@ the controller's memory and catalog root. `HereDesktop` in `src/ui/app.py` share
 Preserve the bounded worker ACK and Qt-thread invalidation, and route passive
 citations through `LibraryView.open_target`. Lease `app.py` and `library.py` if
 wiring changes. In `src/cli.py`, reuse `emit`, `_meetings_failure`,
-`_resolve_meeting` and `_meeting_search` as applicable. Bind the JSON allowlist for resolved citation
-metadata and typed errors against the reviewed A contract. `CitationTarget`
-remains available in-process for navigation.
+`_resolve_meeting` and `_meeting_search` as applicable. Bind typed errors and the
+SPEC's candidate JSON projection against the reviewed A contract. Project fields
+before calling the emitter. `CitationTarget` remains available in-process
+for navigation.
 
 - [ ] Write failing Qt tests: scope never defaults to whole library; provider notice
   once per session; cancellation ends cancelled; synthesis label visible; citation
@@ -141,7 +153,9 @@ remains available in-process for navigation.
   deletion ACK/invalidation path. Wire navigation to the M3 citation opener.
 - [ ] Write failing CLI tests: missing scope exits 2; `--mode provider` without key
   exits 5 with a hint; stable JSON for both commands; citations include only the
-  agreed metadata projection and exclude sensitive backend fields.
+  agreed metadata projection and exclude sensitive backend fields. Cover a claim
+  with original quote and offsets, a bare extraction citation, absent timestamps
+  and measured zero.
 - [ ] Implement the CLI commands as thin adapters over `IntelligenceService`.
 - [ ] Run focused Qt and CLI tests plus the full offscreen suite; self-review;
   independent agent review; commit as "intelligence: ask and extract views and CLI".

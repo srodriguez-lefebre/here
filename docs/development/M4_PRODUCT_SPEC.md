@@ -35,25 +35,66 @@ has meeting, revision and segment IDs and the revision content hash.
 `Retriever.revalidate(snapshot)` delegates to `SearchService.revalidate_evidence`
 against active evidence. M3 resolves historical citations independently.
 
-T2 candidate `981fb04` is a static reference pending focused verification.
+T2 candidate `981fb04` supplied the initial map. The coordinated checkpoint
+`a06ce01` has independent review and a passing focus (68/68), with full-suite
+verification still pending in the coordinated status.
 `IntelligenceService.ask(QuestionRequest, cancellation: Event, *, progress=None)`
 and `extract(ExtractionRequest, cancellation: Event, *, progress=None)` both return
 `Answer`. Progress is an optional `Callable[[Coverage], None]`. The local match
 path retrieves once. The summary/extraction path pins the revision across batches,
 renumbers evidence IDs across the collected blocks and revalidates the combined
-snapshot. Both methods currently return the answer alone.
+snapshot. Both methods return the answer alone.
 
-Keep the public result types. At the internal service publication boundary, hand
-off the result with the exact snapshot in memory and the derived source identity
-and hash inventory. For batched work, include every consumed or sent block across
-the batches that produced the result. Use the snapshot for guarded publication;
-persist only the intended result, citations and inventory. At A PR opening,
-confirm the reviewed T2/T3 interfaces, the provider sent set and cancellation and
-error behavior, including `ProviderUnavailable`, `VerificationFailed` and stale source
-handling. T2 currently treats `InvalidInput(reason="corpus_changed")` during collection
-as abstention unless cancellation has been accepted. Confirm provider-reported usage,
-cache metadata and the production serialization format. The documentary contract PR must land before B
-starts. This provisional map supplies no execution evidence.
+**Provisional T3 map.** These observations refer to candidate
+`46d740be60ac964ac4c342c4ec54a531ca422de0`. T3 review and verification are pending.
+
+- `models.py:117–149` and `verifier.py:20–45,118–185`: `Answer` contains
+  `mode`, nullable `model`, `coverage`, `claims`, `extractions`, nullable `message`
+  and execution `status`. A verified question yields claims with a boolean
+  `uncertainty` and passive citations with exact original quotes and Unicode
+  offsets. A verified extraction yields extractions with literal nullable
+  `owner_text` and `due_text` and passive citations that may carry identity alone.
+  `Verified` is internal. Persist and present the service's verified DTOs.
+- `retrieval.py:40–44,82–113`, `service.py:138–181,192–241` and
+  `verifier.py:31–45,110–115`: the candidate verifies against
+  `GroundedRequest.blocks` and the matching `EvidenceSnapshot.blocks` in order.
+  Sent IDs are unique request-local `E1`, `E2`, …, including across collection
+  batches, and repair reuses the same blocks. The verifier resolves cited sent
+  IDs to source identity. Carry the exact in-memory snapshot and its sent-ID/source
+  correspondence through the internal publication seam. Derive the durable
+  inventory from all consumed or sent blocks, including uncited context. The
+  public `Answer` currently carries neither the snapshot nor the sent-ID mapping.
+  `providers.py:103–118` projects each sent block to `id`, `meeting_id`,
+  `revision_id`, `segment_id` and `text` for the provider. The CLI and durable
+  store have their own projections.
+- `service.py:50–94,104–118,145–190`: a cancelled request yields
+  `status="cancelled"` at the service's event checks. Local stale evidence yields
+  abstention. Provider `corpus_changed`, snapshot mismatch or failed source
+  revalidation can yield `VerificationFailed`. The provider gets at most one
+  repair for a rejected result. Configuration, refusal and transport failures
+  can yield a redacted `ProviderUnavailable`. Successful verification proceeds
+  through independent memory revalidation and a cancellation check before
+  return. A verified empty payload can return `insufficient_evidence` with model
+  and coverage. Early no-evidence abstention can return without contacting a
+  provider or resolving a model. The durable commit and cancellation
+  arbitration belong to B.
+- `providers.py:82–100,158–208`, `service.py:131,182–190` and
+  `tests/test_intelligence_provider_smoke.py:34–46,77–80`: the production adapter
+  returns the parsed `ProviderResult` and the service reports the configured
+  model. R80 selects `gpt-6-luna` by default. The smoke separately observes
+  reported input, output and total tokens.
+  Production has no handoff for usage, cost, provider cache metadata or prompt
+  and schema versions. B's cache key and hit indication describe reuse of a
+  stored answer. Provider-reported cache usage, if wired, describes a provider call.
+
+At A PR opening, confirm the reviewed interface for the internal publication seam
+and the exact cancellation and typed error behavior. Settle which production
+metadata A provides, including nullable usage/cost, any reported cache usage,
+provider identity and prompt/schema version provenance. Keep unavailable reported
+values null. Bind the representation and replay of abstention, cache identity
+for the supported request variants, and the final CLI projection before freezing
+T4/T5. Keep the public result types. Land the documentary contract PR before B
+starts. This map records static observations.
 
 ### Persistence
 
@@ -157,10 +198,23 @@ and `here extract ID [--mode local|provider] [--json]` under a new `ask`/`extrac
 pair in `src/cli.py`, calling the same `IntelligenceService`. Omitting both
 `--meeting` and `--all` is exit 2. Exit codes: 0 success, 2 invalid input, 3 not
 found or conflict, 4 integrity or IO, 5 provider unavailable or verification failed.
-JSON output contains full IDs, mode, model, coverage, claims and an allowlisted
-projection of resolved citation metadata. Bind the exact fields at the A handoff.
-The full `CitationTarget` belongs to in-process navigation. Keep backend paths,
-raw source text beyond the intended result, and secrets out of CLI JSON.
+Bind the JSON allowlist at the A handoff. The candidate fields below map to
+`src/intelligence/models.py:116–149` and `src/memory/models.py:286–309` on the
+provisional T3 head. Confirm the exact output keys, null handling and any
+B-owned status or cache fields before freezing the CLI tests.
+
+| Value | Candidate allowlist |
+| --- | --- |
+| Result | `mode`, `model`, `status`, `message`, `coverage`, `claims`, `extractions` |
+| Coverage | `segments`, `meetings`, `truncated`, `degraded` |
+| Claim | `kind`, `text`, `uncertainty`, `citations` |
+| Extraction | `kind`, `text`, `owner_text`, `due_text`, `citations` |
+| Citation | Full `meeting_id`, `revision_id`, `segment_id`, optional `quote`, `start_char`, `end_char` from the passive reference, and `title`, `started_at`, `start_ms`, `end_ms`, `timing_source`, `status` from guarded memory resolution |
+
+Preserve missing timestamps and measured zero. Project fields explicitly before
+passing the result to the CLI emitter. Keep the full `CitationTarget` in-process
+for navigation. Keep backend paths, full resolved segment text, internal
+snapshots, sent IDs, raw provider payloads and secrets out of CLI JSON.
 
 ## Acceptance
 
@@ -195,8 +249,8 @@ raw source text beyond the intended result, and secrets out of CLI JSON.
 No embeddings, no automatic extraction after recording, no editing of claims, no
 provider settings UI (M5), or export of answers (M5). B consumes the grounded core.
 The sole exception is its internal publication seam for the result and ephemeral
-snapshot. Bind that seam to A's final reviewed contract at A closeout before B
-starts. Preserve A's public API, request and result behavior, and grounding and
+snapshot. Bind that seam to the reviewed A handoff before B starts. Preserve A's
+public API, request and result behavior, and grounding and
 verification rules.
 
 ## Technical references
