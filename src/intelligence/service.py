@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from concurrent.futures import CancelledError
 from dataclasses import replace
 from threading import Event
 
@@ -13,19 +14,26 @@ from here.intelligence.models import (
     ExtractionRequest,
     ProviderUnavailable,
     QuestionRequest,
+    VerificationFailed,
 )
+from here.intelligence.providers import GroundedRequest, IntelligenceProvider, OpenAIProvider
 from here.intelligence.retrieval import RetrievalResult, Retriever
+from here.intelligence.verifier import Rejected, Verified, matches_snapshot, verify
 from here.memory.database import LibraryError
 from here.memory.service import InvalidInput
 
 _Request = QuestionRequest | ExtractionRequest
 _Progress = Callable[[Coverage], None]
 _SUMMARY_BATCH_SIZE = 6
+_STALE_EVIDENCE = "Source evidence changed before publication. Try again or use local mode."
 
 
 class IntelligenceService:
-    def __init__(self, retriever: Retriever) -> None:
+    def __init__(
+        self, retriever: Retriever, *, provider: IntelligenceProvider | None = None
+    ) -> None:
         self._retriever = retriever
+        self._provider = provider
 
     def ask(
         self, request: QuestionRequest, cancellation: Event, *, progress: _Progress | None = None
@@ -43,19 +51,25 @@ class IntelligenceService:
         cancelled = Answer(mode=request.mode, status="cancelled")
         if cancellation.is_set():
             return cancelled
-        if request.mode == "provider":
-            raise ProviderUnavailable("Provider mode is unavailable")
 
-        insufficient = Answer(message=ABSTENTION, status="insufficient_evidence")
+        insufficient = Answer(
+            mode=request.mode, message=ABSTENTION, status="insufficient_evidence"
+        )
         try:
             retrieval = self._collect(request, cancellation, progress)
         except InvalidInput as error:
             if error.reason != "corpus_changed":
                 raise
-            return cancelled if cancellation.is_set() else insufficient
+            if cancellation.is_set():
+                return cancelled
+            if request.mode == "provider":
+                raise VerificationFailed(_STALE_EVIDENCE) from None
+            return insufficient
 
         if retrieval is None or cancellation.is_set():
             return cancelled
+        if request.mode == "provider":
+            return self._run_provider(request, retrieval, cancellation, cancelled, insufficient)
 
         if isinstance(request, ExtractionRequest):
             candidates = tuple(detect_candidates(retrieval.blocks, request.kinds))
@@ -76,6 +90,87 @@ class IntelligenceService:
         if cancellation.is_set():
             return cancelled
         return answer if current else insufficient
+
+    def _run_provider(
+        self,
+        request: _Request,
+        retrieval: RetrievalResult,
+        cancellation: Event,
+        cancelled: Answer,
+        insufficient: Answer,
+    ) -> Answer:
+        if not retrieval.blocks or (isinstance(request, ExtractionRequest) and not request.kinds):
+            return replace(insufficient, coverage=retrieval.coverage)
+        if not matches_snapshot(retrieval.blocks, retrieval.snapshot):
+            raise VerificationFailed(_STALE_EVIDENCE)
+
+        provider = self._provider if self._provider is not None else OpenAIProvider()
+        if isinstance(request, ExtractionRequest):
+            question = "Extract the requested items from this meeting."
+            kinds = request.kinds
+        else:
+            question = request.question
+            kinds = None
+        grounded = GroundedRequest(
+            question=question,
+            blocks=retrieval.blocks,
+            output_tokens=request.budget.output_tokens,
+            kinds=kinds or (),
+        )
+
+        checked: Verified | Rejected
+        for attempt in range(2):
+            if cancellation.is_set():
+                return cancelled
+            try:
+                result = provider.generate(grounded, cancellation)
+            except CancelledError:
+                return cancelled
+            except ProviderUnavailable:
+                if cancellation.is_set():
+                    return cancelled
+                raise ProviderUnavailable("Provider unavailable. Use local mode.") from None
+            except VerificationFailed:
+                checked = Rejected(("invalid_result",))
+            else:
+                if cancellation.is_set():
+                    return cancelled
+                checked = verify(result, grounded.blocks, retrieval.snapshot, kinds=kinds)
+                if isinstance(checked, Verified) and (
+                    (kinds is None and checked.extractions)
+                    or (kinds is not None and checked.claims)
+                ):
+                    checked = Rejected(("invalid_result",))
+
+            if cancellation.is_set():
+                return cancelled
+            if isinstance(checked, Verified):
+                break
+            if attempt == 0:
+                grounded = replace(grounded, repair_reasons=tuple(dict.fromkeys(checked.reasons)))
+        else:
+            raise VerificationFailed("Provider evidence could not be verified. Use local mode.")
+
+        try:
+            current = self._retriever.revalidate(retrieval.snapshot)
+        except LibraryError:
+            current = False
+        if cancellation.is_set():
+            return cancelled
+        if not current:
+            raise VerificationFailed(_STALE_EVIDENCE)
+        model = provider.model
+        if cancellation.is_set():
+            return cancelled
+        if not checked.claims and not checked.extractions:
+            return replace(insufficient, coverage=retrieval.coverage, model=model)
+        return Answer(
+            mode="provider",
+            model=model,
+            coverage=retrieval.coverage,
+            claims=checked.claims,
+            extractions=checked.extractions,
+        )
 
     def _collect(
         self, request: _Request, cancellation: Event, progress: _Progress | None
