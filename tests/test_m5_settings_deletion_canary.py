@@ -18,10 +18,18 @@ from here.config.paths import configuration_paths
 from here.config.preferences import PreferencesService
 from here.intelligence.models import QuestionRequest
 from here.intelligence.store import ProductIntelligence
-from here.memory.artifacts import PORTABLE_RECEIPT_NAME, read_portable_group, read_portable_receipt
+from here.memory.artifacts import (
+    PORTABLE_GROUP_NAME,
+    PORTABLE_RECEIPT_NAME,
+    portable_completion_name,
+    read_portable_completion,
+    read_portable_group,
+    read_portable_receipt,
+    validate_portable_group_members,
+)
 from here.memory.models import MeetingPatch
 from here.memory.portability import PortabilityService
-from here.memory.service import MemoryService
+from here.memory.service import MemoryService, _deletion_registry
 from here.ui.gui import create_production_desktop
 from memory_fixtures import MEETING_ID, OTHER_MEETING_ID
 from PySide6.QtWidgets import QApplication
@@ -47,14 +55,21 @@ pytestmark = [
 def _portable_members(root: Path, meeting_id: str) -> dict[Path, bytes]:
     meeting_dir = root / "meetings" / meeting_id
     group = read_portable_group(meeting_dir, meeting_id)
-    members = {}
-    for revision_id in group.revision_ids:
-        revision_dir = meeting_dir / "revisions" / revision_id
-        receipt = read_portable_receipt(revision_dir, group)
-        for name in (*receipt.hashes, PORTABLE_RECEIPT_NAME):
-            path = revision_dir / name
-            members[path] = path.read_bytes()
-    assert members
+    states = meeting_dir / "states"
+    completion = read_portable_completion(states, group)
+    receipts = tuple(
+        read_portable_receipt(meeting_dir / "revisions" / revision_id, group)
+        for revision_id in group.revision_ids
+    )
+    validate_portable_group_members(group, completion, receipts)
+    paths = [
+        meeting_dir / PORTABLE_GROUP_NAME,
+        states / portable_completion_name(group.operation_id),
+    ]
+    for receipt in receipts:
+        revision_dir = meeting_dir / "revisions" / receipt.revision_id
+        paths.extend(revision_dir / name for name in (*receipt.hashes, PORTABLE_RECEIPT_NAME))
+    members = {path: path.read_bytes() for path in paths}
     return members
 
 
@@ -123,8 +138,23 @@ def test_settings_selected_deletion_purges_canary_after_two_moves(
 
     publications = {root: _portable_members(root, MEETING_ID) for root in roots}
     survivor_publications = {root: _portable_members(root, OTHER_MEETING_ID) for root in roots}
+    selected_assets = {asset.id for asset in cases.included.audio_assets}
+    assert selected_assets
+    selected_revisions = {revision.id for revision in cases.included.revisions}
+    assert selected_revisions
     cache_keys = {}
     for root in roots:
+        assert _catalog_rows(root, "SELECT id FROM meetings WHERE id=?", (MEETING_ID,)) == [
+            (MEETING_ID,)
+        ]
+        assert set(
+            _catalog_rows(
+                root, "SELECT id FROM transcript_revisions WHERE meeting_id=?", (MEETING_ID,)
+            )
+        ) == {(revision_id,) for revision_id in selected_revisions}
+        assert set(
+            _catalog_rows(root, "SELECT id FROM audio_assets WHERE meeting_id=?", (MEETING_ID,))
+        ) == {(asset_id,) for asset_id in selected_assets}
         managed = publications[root]
         assert any(
             path.suffix == ".wav" and hashlib.sha256(content).hexdigest() == cases.seek.sha256
@@ -178,9 +208,8 @@ def test_settings_selected_deletion_purges_canary_after_two_moves(
     with _paused_export(active, target / "sessions", destination) as process:
         registration = _registration(active)
         partial = _temporary(destination)
-        assert partial.stat().st_size > 0
         _kill(process)
-    assert registration.is_file() and partial.is_file() and not destination.exists()
+    assert registration.is_file() and partial.stat().st_size > 0 and not destination.exists()
 
     _activate(qtbot, CONFIRM)
     qtbot.waitUntil(lambda: not confirmation_open() and not desktop.jobs.busy, timeout=15_000)
@@ -200,6 +229,18 @@ def test_settings_selected_deletion_purges_canary_after_two_moves(
     for root in roots:
         memory = MemoryService(root)
         assert memory.show(MEETING_ID) is None
+        assert not _catalog_rows(root, "SELECT id FROM meetings WHERE id=?", (MEETING_ID,))
+        assert not _catalog_rows(
+            root, "SELECT id FROM transcript_revisions WHERE meeting_id=?", (MEETING_ID,)
+        )
+        assert not _catalog_rows(
+            root, "SELECT id FROM audio_assets WHERE meeting_id=?", (MEETING_ID,)
+        )
+        for asset_id in selected_assets:
+            assert not _catalog_rows(root, "SELECT id FROM audio_assets WHERE id=?", (asset_id,))
+        records, _ = _deletion_registry(root)
+        (tombstone,) = (record for record in records if record.meeting_id == MEETING_ID)
+        assert tombstone.phase == "complete"
         assert memory.get_meeting(OTHER_MEETING_ID).segments == cases.omitted.segments
         assert not _catalog_rows(
             root, "SELECT 1 FROM segments_fts WHERE segments_fts MATCH ?", (match,)
