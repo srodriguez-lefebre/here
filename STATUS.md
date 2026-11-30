@@ -58,8 +58,9 @@ anterior. Los recibos están en `m5-original-windows-package-37153737648`.
 El upgrade requiere el candidato 1.0.0 exacto y una corrida de nivel 3.
 El mismo chat preparó el fixture sintético de aceptación y upgrade
 en `codex/m5-release-acceptance-fixture`, `m5-release-acceptance-fixture/here`,
-commit `d462f1b` sobre `b5e95da`. A y B conservan sus chats y worktrees
-de producto separados.
+commit `0d1b022` sobre `b5e95da`. El plan en `78c2a10` separa el flujo local
+sin clave, la captura instalada explícita con audio sintético y el smoke
+R19 de texto. A y B conservan sus chats y worktrees de producto separados.
 
 ### Reanudación tras el reinicio de la PC
 
@@ -90,7 +91,9 @@ están en `m5-settings-20261130-01`. El GREEN de traslado y sus correcciones
 siguen en worktrees separados. El foco `a81ffb0` dio 31 pases y una
 omisión (nivel 2). El RED posterior al corte `c39b1c4` comprueba que un
 fallo al liberar la lease no retire una raíz ya activada y cubre IDs
-históricos. A tiene la ventana local para medir los controles siguientes.
+históricos. Su GREEN `8aa8329` pasó 7/7. RootAdmission `9a21dd8` pasó 6/6
+con dos procesos reales y se integró en `81f1bb2`. Falta conectar la
+admisión a los trabajos normales de la aplicación.
 
 Los módulos de log y diagnóstico están en `bd6d4e7` y su conexión con las
 tres entradas normales en `94eea87`. El foco `t1-log-integration-green`
@@ -101,8 +104,13 @@ casos sin omisiones ni errores (nivel 2), con review independiente aprobada.
 El orquestador integró el tramo y sus recibos en `codex/m5-settings`,
 head `c585ed9` también en remoto. La acción de diagnóstico en Qt y el
 canario integral todavía pertenecen al grupo M5 A.
-El ruling 90 de rotación y contención quedó registrado en `3af935d` en
-`codex/m5-settings-t1-integration`, listo para integrar al próximo cambio.
+El ruling 90 de rotación y contención entró al grupo en `818fbe1`.
+El diálogo de primera ejecución `046deeb` pasó 4/4 y recibió revisión
+independiente. Divulga el envío de audio al iniciar una grabación y el
+estado de la credencial sin mostrar el valor. Root integró el widget,
+tests y recibos en `7f39c7e`. El RED Qt `fbff35a` registra cinco fallos
+causales de conexión al arranque y cuatro controles aprobados (nivel 2).
+El chat A trabaja en esa conexión y el borrado R88.
 
 La exportación de claims en `9665a79` pasó dos casos y otros diez controles
 de CLI, Qt, Markdown y reproducción (nivel 2). Su RED previo está en
@@ -111,8 +119,9 @@ errores con los recibos en `m5-b-windows-foci-20261130`. El chat de M5 B
 verificó el GREEN revisado `6d9e238` de T2. Pasaron los dos casos de
 importación y el control CLI de reimportación sin respuestas (nivel 2).
 El orquestador avanzó `codex/m5-b-post-m3-integration` a `6d9e238` y lo
-publicó en remoto. El chat documenta la evidencia y revisa el recorrido de
-consulta de las respuestas importadas mientras A usa Windows.
+publicó en remoto. El RED Qt `dbd7943` abrió la respuesta y su cita, pero
+falló porque el historial omitía la pregunta original (nivel 2). B tiene
+la ventana para verificar el candidato `ded4aa2` y los controles nativos.
 La auditoría estática delimitó el contrato compartido de traslado y
 portabilidad. A coordina admisión exterior y R88 en composición; B conserva
 los módulos de catálogo y ZIP. Los cruces pendientes son activos `missing`
