@@ -9,6 +9,7 @@ from here.output.ownership import FileLease
 from here.output.paths import (
     reserve_artifact_path,
     session_artifact_path,
+    validate_artifact_filename,
     validate_session_directory,
 )
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
@@ -40,6 +41,25 @@ class RetainedMeeting(BaseModel):
     inventory_digest: str
     revisions_digest: str
     origins_digest: str
+    native_custody: tuple[str, tuple[int, int], tuple[int, int]] | None = None
+
+    @field_validator("native_custody")
+    @classmethod
+    def _validate_native_custody(
+        cls, value: tuple[str, tuple[int, int], tuple[int, int]] | None
+    ) -> tuple[str, tuple[int, int], tuple[int, int]] | None:
+        if value is not None:
+            relative, source, destination = value
+            session_root, separator, name = relative.partition("/")
+            if session_root != "sessions" or not separator or name.startswith("."):
+                raise ValueError("Invalid retained capture location.")
+            validate_artifact_filename(name)
+            if any(device < 0 or inode <= 0 for device, inode in (source, destination)):
+                raise ValueError("Invalid retained capture identity.")
+        return value
+
+    def catalog_fingerprints(self) -> tuple[str, str, str]:
+        return self.inventory_digest, self.revisions_digest, self.origins_digest
 
 
 class RetainedLibrary(BaseModel):
