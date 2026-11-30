@@ -17,6 +17,7 @@ from here.application import (
     StartRequest,
     create_default_controller,
 )
+from here.application.capture_lock import CAPTURE_BUSY_MESSAGE, CaptureBusy
 from here.application.processing import SessionProcessor, selected_retry
 from here.application.recovery import RecoveryService
 from here.audio.mix import materialize_normalized_session
@@ -852,7 +853,13 @@ def _run_recording(
         except Exception:
             logger.bind(stage="capture").exception("Failed to clean up the active recording")
         logger.bind(stage="capture").exception("Recording failed")
-        typer.echo("Recording failed.", err=True)
+        error = controller.snapshot.last_error
+        message = (
+            CAPTURE_BUSY_MESSAGE
+            if error is not None and error.error_type == CaptureBusy.__name__
+            else "Recording failed."
+        )
+        typer.echo(message, err=True)
         raise typer.Exit(code=1) from exc
 
 
