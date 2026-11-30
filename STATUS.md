@@ -48,12 +48,14 @@ coordina su posterior relevo al chat de M5 A.
 El chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc` (GPT-6.2 Sol) preparó
 el protocolo de máquina limpia y el plan M5 C en `codex/m5-release-prep`,
 worktree `m5-release-prep/here`, commit `03c6688` sobre `ad110cc`.
-El protocolo provisional recibió revisión independiente estática.
-El 0.2.0 retenido coincide con sus SHA256SUMS. Su procedencia `d3c4f921`
-apunta a la corrida posterior `42102224714`, no al checkout `81f749a`
-de la corrida M1 `37153737648`. El chat de Lanzamiento verifica el
-artefacto M1 `11284653479` por separado. El upgrade requiere el candidato
-1.0.0 exacto y la máquina limpia de nivel 3.
+El protocolo provisional recibió revisión independiente estática. La
+corrección `73e437e` verifica los dos archivos entregados por GitHub y
+selecciona el 0.2.0 original de M1 (`37153737648`, artefacto `11284653479`,
+checkout `81f749a`). Su setup tiene SHA-256
+`7474cb69e2584dc6c04cb7c1926e89a8835754f7c107240339f0808952df4943`.
+El paquete posterior procede de `42102224714` y coincide con la copia local
+anterior. Los recibos están en `m5-original-windows-package-37153737648`.
+El upgrade requiere el candidato 1.0.0 exacto y una corrida de nivel 3.
 El mismo chat preparó el fixture sintético de aceptación y upgrade
 en `codex/m5-release-acceptance-fixture`, `m5-release-acceptance-fixture/here`,
 commit `d462f1b` sobre `b5e95da`. A y B conservan sus chats y worktrees
@@ -108,8 +110,9 @@ de CLI, Qt, Markdown y reproducción (nivel 2). Su RED previo está en
 errores con los recibos en `m5-b-windows-foci-20261130`. El chat de M5 B
 verificó el GREEN revisado `6d9e238` de T2. Pasaron los dos casos de
 importación y el control CLI de reimportación sin respuestas (nivel 2).
-El chat documenta la evidencia y revisa el recorrido de consulta de las
-respuestas importadas mientras A usa Windows.
+El orquestador avanzó `codex/m5-b-post-m3-integration` a `6d9e238` y lo
+publicó en remoto. El chat documenta la evidencia y revisa el recorrido de
+consulta de las respuestas importadas mientras A usa Windows.
 La auditoría estática delimitó el contrato compartido de traslado y
 portabilidad. A coordina admisión exterior y R88 en composición; B conserva
 los módulos de catálogo y ZIP. Los cruces pendientes son activos `missing`
