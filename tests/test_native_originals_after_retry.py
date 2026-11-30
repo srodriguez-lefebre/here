@@ -7,7 +7,7 @@ import pytest
 from fixtures.m5_settings_cases import DATA_ROOT_RELOCATION
 from here.application import ApplicationState, HereApplicationController, StartRequest
 from here.application.models import SourceMode
-from here.application.processing import SessionProcessor
+from here.application.processing import SessionProcessingFailed, SessionProcessor
 from here.recording.isolated import WindowsRecordingHandle
 from here.ui.contract import ApplicationUiAdapter
 from memory_fixtures import MEETING_ID
@@ -252,3 +252,26 @@ def test_status_only_retry_respects_preexisting_transcript_ownership(
         assert not copied.exists()
         for library_root in (root, active.data_dir):
             _assert_restarted(_restart(library_root), identity, relative)
+
+
+def test_same_mix_file_retry_preserves_owned_recording_custody(recording):
+    memory, _, identity, relative, _ = recording
+    directory = memory.data_dir / relative
+    audio = directory / "audio.wav"
+    markdown = directory / "transcript.md"
+    original_markdown = markdown.read_bytes()
+    original_revision = memory.active_revision(identity)
+
+    def fail_transcription(*args, **kwargs):
+        raise OSError("Synthetic same-mix retry provider failure")
+
+    processor = SessionProcessor(transcribe=fail_transcription, memory_service=memory)
+    with pytest.raises(SessionProcessingFailed, match="Transcription failed"):
+        processor.transcribe_audio_path(audio, directory.parent)
+
+    assert memory.active_revision(identity) == original_revision
+    assert markdown.read_bytes() == original_markdown
+    result = _delete(_restart(memory.data_dir), identity)
+    assert result.status == "completed", result
+    assert not audio.exists()
+    assert not markdown.exists()

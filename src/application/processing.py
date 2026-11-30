@@ -736,6 +736,8 @@ class SessionProcessor:
         self._claim_processing(source_session.meeting_id)
         if existing_metadata is not None:
             self._replay_pending(audio_path.parent)
+            if audio_path.name == existing_metadata.recoverable_audio:
+                self._prepare_native_retry(audio_path.parent)
 
         if existing_metadata is not None:
             session_dir = audio_path.parent
