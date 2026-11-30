@@ -3042,3 +3042,26 @@ during collection after Windows path parsing.
 The exact level 1 suite and level 3 R19 result remain on record.
 Hosted Windows CI, packaging and guarded merge remain pending.
 [Acceptance runs and receipts](ACCEPTANCE.md#seguimiento-de-revisión-de-m4-a-y-red-de-m5-b--2026-11-30)
+
+## 2026-11-30 — M4 A grounded core merged
+
+PR #32 merged at 16:34:55 UTC as
+`a62619087e6e02d736c277b7f782772fbd4bfc07`. Independent reviewer
+`m4_grounded_group_review_sol` approved exact head
+`c4ce3b227dd16adf701c4a3b9f32bd25fff1a95e`. Copilot was omitted
+under ruling 64. Both hosted Windows gates passed on that head.
+Root ran
+`gh pr merge 32 --merge --admin --match-head-commit c4ce3b227dd16adf701c4a3b9f32bd25fff1a95e`.
+The reviewed head is the merge's second parent and shares its tree.
+[PR #32](https://github.com/srodriguez-lefebre/here/pull/32) ·
+[Windows CI 46461413383](https://github.com/srodriguez-lefebre/here/actions/runs/46461413383) ·
+[Windows package 46461413282](https://github.com/srodriguez-lefebre/here/actions/runs/46461413282)
+
+Level 1 comes from the integrated local suite recorded above. Hosted
+synthetic CI and packaging supply level 2. GitHub reports upload
+`15398324323` as `here-0.4.0-windows-x64` with SHA-256 digest
+`4713d34f417de23c8955102c20571df426b09a5f92d45cbde3aae50771e6e2ac`
+for the uploaded archive. The inner installer hash and clean-machine
+acceptance are separate checks. Level 3 remains scoped to the R19 smoke
+recorded in ACCEPTANCE.md. M4 B and the 0.5.0 version bump remain pending.
+[Verified upload](https://github.com/srodriguez-lefebre/here/actions/runs/46461413282/artifacts/15398324323)
