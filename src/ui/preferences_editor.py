@@ -1,0 +1,84 @@
+"""Edit the non-secret preferences stored in the per-user settings file."""
+
+from here.config.preferences import Preferences, PreferencesService, SettingsUnreadable
+from here.output.ownership import LeaseBusy
+from PySide6.QtCore import Slot
+from PySide6.QtWidgets import (
+    QComboBox,
+    QFormLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QWidget,
+)
+
+_LOG_LEVELS = ("TRACE", "DEBUG", "INFO", "SUCCESS", "WARNING", "ERROR", "CRITICAL")
+_UNREADABLE = "No se pueden leer los ajustes de Here."
+
+
+class PreferencesEditor(QWidget):
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self._service = PreferencesService()
+        layout = QFormLayout(self)
+
+        self._mode = QComboBox(self)
+        self._mode.addItem("Local", "local")
+        self._mode.addItem("Proveedor", "provider")
+        self._model = QLineEdit(self)
+        self._log_level = QComboBox(self)
+        layout.addRow("Modo de inteligencia", self._mode)
+        layout.addRow("Modelo del proveedor", self._model)
+        layout.addRow("Nivel de registro", self._log_level)
+
+        self._save_button = QPushButton("Guardar ajustes", self)
+        self._save_button.setAutoDefault(False)
+        self._save_button.clicked.connect(self._save)
+        layout.addRow(self._save_button)
+        self._status = QLabel(self)
+        self._status.setWordWrap(True)
+        layout.addRow(self._status)
+        self.refresh()
+
+    def refresh(self) -> None:
+        """Reload the stored values without writing the preferences file."""
+        try:
+            current = self._service.load()
+        except SettingsUnreadable:
+            self.setEnabled(False)
+            self._status.setText(_UNREADABLE)
+            return
+        self.setEnabled(True)
+        self._show_preferences(current)
+        self._status.clear()
+
+    def _show_preferences(self, current: Preferences) -> None:
+        self._mode.setCurrentIndex(self._mode.findData(current.intelligence_mode))
+        self._model.setText(current.intelligence_model)
+        self._log_level.clear()
+        for level in _LOG_LEVELS:
+            self._log_level.addItem(level, level)
+        if current.log_level not in _LOG_LEVELS:
+            self._log_level.addItem(current.log_level, current.log_level)
+        self._log_level.setCurrentIndex(self._log_level.findData(current.log_level))
+
+    @Slot()
+    def _save(self) -> None:
+        model = self._model.text()
+        if not model.strip():
+            self._status.setText("Ingresá un modelo del proveedor.")
+            return
+        try:
+            updated = self._service.update(
+                intelligence_mode=self._mode.currentData(),
+                intelligence_model=model,
+                log_level=self._log_level.currentData(),
+            )
+        except SettingsUnreadable:
+            self.setEnabled(False)
+            self._status.setText(_UNREADABLE)
+        except (LeaseBusy, OSError, ValueError):
+            self._status.setText("No se pudieron guardar los ajustes de Here.")
+        else:
+            self._show_preferences(updated)
+            self._status.setText("Ajustes guardados.")
