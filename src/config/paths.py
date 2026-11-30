@@ -57,13 +57,14 @@ def get_data_dir() -> Path:
 def _implicit_env_file(data_dir: Path, preferences: Preferences) -> Path:
     frozen = getattr(sys, "frozen", False)
     if (previous := preferences.implicit_env_file) is not None:
+        if not frozen:
+            return previous
+        # The first cutover records the original library. Older path-only
+        # preferences cannot identify a user source outside the fixed anchor.
         moves = preferences.retained_moves
-        if frozen and moves:
-            # The first cutover records the original library. Its dotenv is a
-            # user source even when that library lives outside the user anchor.
-            if previous != moves[0].source.path / ".env":
-                return get_preferences_path().with_name(".env")
-        return previous
+        if moves and previous == moves[0].source.path / ".env":
+            return previous
+        return get_preferences_path().with_name(".env")
     user_file = data_dir / ".env"
     if frozen or user_file.exists():
         return user_file
