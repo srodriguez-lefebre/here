@@ -55,8 +55,8 @@ Existing dependencies suffice for this plan.
   installed application directory before staging, copying or activating.
   Handle UNC and synchronized-location warnings separately. Drain conflicting
   work cooperatively or report the move blocked. Keep rollback within the
-  pre-activation phase. The retained copy stays available only for purposes
-  authorized by the existing ownership rules and R88.
+  pre-activation phase. Retained copies stay available only for purposes
+  authorized by the existing ownership rules and R88/R91.
 - Keep the accepted R42/R50/R51/R52 owners and suppression, M3 SQLite v2
   generation and Python fallback, and the M3 playback/delete acknowledgement.
   A root change cannot invent ownership, run a second purge, or change a cache
@@ -83,7 +83,7 @@ Existing dependencies suffice for this plan.
 | Boundary | Required regression coverage at the M5 A handoff |
 | --- | --- |
 | Configuration and composition | `ProductIntelligence` in `src/intelligence/store.py`, `ApplicationUiAdapter` in `src/ui/contract.py`, and CLI ask/extract must consume the composed `MemoryService` and current session-root context where applicable. Preserve local default, explicit provider mode and credential check, operation-scoped settings, the prepared evidence snapshot, and fresh R50 cache, pre-egress and publication checks. |
-| Store and deletion | Carry the M4 B SQLite schema and canonical R85 inventory across the R86 cutover, including uncited admitted sources. Keep R83's ordered evidence/coverage cache digest intact. Use the existing R51 purger and revision invalidation. Test historical visibility, pending suppression and eventual deletion with active, historical and cached results in both R88-managed locations. Preserve R82 and R84 semantics. |
+| Store and deletion | Carry the M4 B SQLite schema and canonical R85 inventory across the R86 cutover, including uncited admitted sources. Keep R83's ordered evidence/coverage cache digest intact. Use the existing R51 purger and revision invalidation. Test historical visibility, pending suppression and eventual deletion with active, historical and cached results across the verified R88/R91 locations. Preserve R82 and R84 semantics. |
 | UI and CLI lifecycle | Use `src/ui/{app,contract,intelligence,main_window}.py` as the baseline for `BackgroundJobs`, scope cancellation, the pre-commit arbiter in `ProductCancellation`, guarded presentation and delete ACK. Drain old-root work before switching. Keep the provider notice acknowledgement in memory. Preserve CLI result JSON and error/privacy boundaries without feeding result output into diagnostics. |
 | Package | Use the merged `0.5.0` version path in `pyproject.toml`, `uv.lock`, `scripts/{build_windows.ps1,windows_notices.py}` and `.github/workflows/windows-package.yml` as the M4 B comparison baseline. Carry forward the green exact-head hosted package receipt for the setup and portable artifacts. T2 preserves QtMultimedia/native v2 smoke, trusted helper dispatch and the installer no-autorun contract. |
 
@@ -125,7 +125,7 @@ groups from `tests/test_intelligence_store.py`, `tests/test_ui_intelligence.py`
 and `tests/test_cli.py` in the regression brief. Use the merged M4 B
 baseline for node names and record opt-in evidence separately.
 
-- [ ] Pin the R86–R88 contracts in the brief. Record the non-secret implicit
+- [ ] Pin the R86–R88 and R91 contracts in the brief. Record the non-secret implicit
   dotenv reference, per-user writer coordination and lock order, managed
   transfer inventory and cooperative drain against the merged source.
   Prepare synthetic root, credential and log canaries and a competing
@@ -185,26 +185,27 @@ baseline for node names and record opt-in evidence separately.
   deletion through the composed `MemoryService`. Preserve pending replay and
   delete acknowledgement. Acquire the cross-process quiescence fence
   and invalidate and drain old-root work before exposing the new root.
-  Retain the source for R88 and keep Settings from repointing to it as
-  post-activation rollback.
+  Preserve the migration chain and its retained copies for R88/R91. Keep
+  Settings from repointing to a retained copy as post-activation rollback.
 - [ ] RED/GREEN for criterion 13 with the M5 B portability and managed
   backup inventory. Invoke Settings deletion through the real composed
   owner, restart, and assert
   the transcript canary is absent from the catalog, FTS, persisted M4 B
   answers and caches, managed export temporaries and backups. Pin pending
   and complete suppression, R51 rollback on purger failure and the
-  accepted inventory for the eventual purge. Exercise R88 on a synthetic
-  library after a successful move and cold restart. Confirm one meeting
-  deletion through Settings, verify migration ownership and assert the
-  canary is absent from both the active and retained managed locations,
-  including dependents that used uncited R85 context. Keep another
+  accepted inventory for the eventual purge. Exercise R88 and R91 with
+  a synthetic library moved A → B → C and cold restarted on C. Confirm
+  one meeting deletion through Settings, prove ownership of each retained
+  root and the selected meeting's material, and assert the canary is absent
+  in C, B and A, including dependents that used uncited R85 context. Keep
+  A → B with cleanup in B and A as a single-move control. Keep another
   meeting, external paths and the retained R87 dotenv source as controls.
   Reject source mutation when a marker is the only ownership evidence.
   Simulate an ordinary failure cleaning a registered copy. Check the
   pending result, continued active suppression and prevention of
   unintended old-root reactivation. Retry through the existing ownership
-  and cleanup path and record the two-location canary as passed only after cleanup is
-  verified. M5 B supplies evidence for portable temporaries and managed
+  and cleanup path and record the canary as passed only after cleanup is
+  verified in the active library and every registered copy. M5 B supplies evidence for portable temporaries and managed
   backups. Keep that evidence separate until the final accepted merge.
 - [ ] RED for the log and diagnostics path. Seed keys and canaries in
   transcript, titles, participant names, questions and nested exceptions.
@@ -285,7 +286,7 @@ remain the authoritative teardown contract.
 - [ ] Before touching shared files, confirm their ownership handoff.
   Verify the accepted schema and registered purge against the migration
   brief. Use M5 B's import/export jobs, temporary ownership, managed
-  backup and pending-work handoff to complete the R88 deletion canary.
+  backup and pending-work handoff to complete the R88/R91 deletion canary.
 - [ ] After implementation is authorized, update the normal group documentation
   and `ACCEPTANCE.md` as §10 and the milestone require. This preparation
   covers this PLAN, its SPEC and the milestone plan. Group gates require

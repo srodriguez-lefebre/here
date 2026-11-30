@@ -1296,6 +1296,18 @@ Los rulings nuevos se escriben en español por el ruling 6.
     **Cost if wrong:** revisar la coordinación entre procesos y repetir las
     pruebas de contención, rotación, cambio de raíz, diagnóstico y salida CLI.
 
+91. **2026-11-30 — Borrado tras una cadena de traslados en M5 A.**
+    **Ruling:** decisión explícita del usuario del 2026-11-30: «Borrar en
+    todas las copias administradas verificadas (recomendado). Here conserva
+    la cadena de traslados y elimina la reunión seleccionada en C, B y A al
+    confirmar.» Complementa R88. Se verifica la pertenencia de cada raíz
+    y del material de la reunión antes de modificar una copia retenida.
+    El traslado conserva las copias. Si queda una copia registrada por
+    verificar o limpiar, se informa como pendiente y la reunión sigue
+    suprimida en la raíz activa.
+    **Cost if wrong:** corregir el registro de la cadena, la verificación de
+    pertenencia y el reintento de borrado entre raíces.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
