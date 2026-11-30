@@ -1334,6 +1334,9 @@ class MemoryService:
         if native is None:
             raise ValueError("Missing original deletion scope")
         try:
+            root = os.path.normcase(str(self.data_dir / "sessions"))
+            if root not in self._sessions_roots:
+                raise ValueError("Original recording root has no explicit native lease context")
             if native.files is None:
                 if native.custody is None:
                     raise ValueError("Original directory custody is unavailable")

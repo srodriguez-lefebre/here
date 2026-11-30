@@ -311,6 +311,8 @@ def _delete_active_meeting(
     # ownership state and derived-data purgers, and let R42 own both catalog phases.
     operation = copy(memory)
     operation.before_delete = [*memory.before_delete, check_selection]
+    operation._sessions_roots = memory._sessions_roots.copy()
+    operation._register_sessions_root(memory.data_dir / "sessions")
     operation._delete_native_originals = True
     operation._relocated_native_custody = custody
     result = operation.delete_meeting(meeting_id)
