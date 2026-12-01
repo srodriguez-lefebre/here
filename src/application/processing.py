@@ -404,6 +404,7 @@ class SessionProcessor:
         self._catalog_result: tuple[Path, str, IngestResult] | None = None
         self._defer_capture_publication = False
         self._native_retry: NativeRetry | None = None
+        self._pending_capture_origin: Callable[[], None] | None = None
 
     @contextmanager
     def _capture_failure_publication(self) -> Iterator[None]:
@@ -677,6 +678,8 @@ class SessionProcessor:
                 )
             else:
                 memory = self._memory_service()
+                self._flush_capture_origin()
+                self._pending_capture_origin = None
                 with memory._publication(publication_id, source_kind):
                     result = (
                         memory.ingest_retry(session_dir, revision_of=revision_of)
@@ -1000,6 +1003,15 @@ class SessionProcessor:
                 _validated_recovery_source(path, source_metadata(source))
         return result
 
+    def _flush_capture_origin(self) -> None:
+        if self._pending_capture_origin is not None:
+            try:
+                self._pending_capture_origin()
+            except (LibraryError, OSError, ValueError):
+                logger.warning("Capture original custody is pending")
+            else:
+                self._pending_capture_origin = None
+
     def _destination(
         self,
         session: RecordingSession,
@@ -1008,6 +1020,7 @@ class SessionProcessor:
         *,
         recovery_owner: FileLease | None = None,
     ) -> tuple[str, Path]:
+        self._pending_capture_origin = None
         journal = getattr(session, "journal", None)
         if journal is None:
             for source in session.sources:
@@ -1030,9 +1043,10 @@ class SessionProcessor:
         else:
             if recovery_owner is not None or current.document.state in {"closed", "interrupted"}:
                 try:
-                    self._memory_service()._record_capture_origin(
+                    self._pending_capture_origin = self._memory_service()._capture_origin_writer(
                         current.document.capture_id, directory, recovery_owner=recovery_owner
                     )
+                    self._flush_capture_origin()
                 except (LibraryError, OSError, ValueError):
                     logger.warning("Capture original custody could not be recorded")
         return current.document.started_at.strftime("%Y%m%d_%H%M%S"), directory

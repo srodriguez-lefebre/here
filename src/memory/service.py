@@ -68,6 +68,8 @@ from here.memory.native_originals import (
     NativeRetry,
     NativeRetrySeal,
     inventory_fingerprint,
+    native_capture_noted,
+    note_native_capture,
 )
 from here.memory.repository import MemoryRepository
 from here.output.metadata import SessionMetadata
@@ -891,34 +893,40 @@ class MemoryService:
             is not None
         )
 
-    def _record_capture_origin(
+    def _capture_origin_writer(
         self, identity: str, directory: Path, *, recovery_owner: FileLease | None = None
-    ) -> None:
-        """Record a newly created destination from the validated journal producer."""
+    ) -> Callable[[], None] | None:
+        """Bind a retryable catalog write to the live producer and its fresh directory."""
         if directory.parent != self.data_dir / "sessions":
-            return
+            return None
         owner = self._owners.get(identity) if identity in self._capturing else recovery_owner
         expected = managed_path(self.data_dir, f".owners/{identity}.lock")
         if owner is None or owner.stream.closed or owner.path != expected:
-            return
+            return None
         custody = NativeCustody(
             directory.relative_to(self.data_dir).as_posix(), _directory_identity(directory)
         )
-        with self._operation() as repo:
-            with repo.transaction():
+        note_native_capture(owner)
+        operation = PendingOperation(
+            str(uuid4()),
+            "capture_origin",
+            "complete",
+            identity,
+            payload_json=json.dumps(
+                {"root": os.path.normcase(str(self.data_dir)), **custody.document()}
+            ),
+        )
+
+        def write() -> None:
+            if owner.stream.closed or _directory_identity(directory) != custody.identity:
+                raise Conflict("Original recording ownership changed before publication")
+            with self._operation() as repo, repo.transaction():
                 if identity in _suppressed_meeting_ids(repo.library, _catalog_records(repo)):
                     raise NotFound("Meeting has been deleted")
-                repo.insert_pending_operation(
-                    PendingOperation(
-                        str(uuid4()),
-                        "capture_origin",
-                        "complete",
-                        identity,
-                        payload_json=json.dumps(
-                            {"root": os.path.normcase(str(self.data_dir)), **custody.document()}
-                        ),
-                    )
-                )
+                if repo.get_pending_operation(operation.id) is None:
+                    repo.insert_pending_operation(operation)
+
+        return write
 
     def _original_scope(
         self, repo: MemoryRepository, identity: str, relocated: NativeCustody | None
@@ -943,7 +951,11 @@ class MemoryService:
             # A copied reservation identifies the capture but proves no local directory.
             return NativeDeletion()
         if relocated is not None or (
-            self._capture_reserved(repo, identity) and self._historical_capture(repo, identity)
+            (
+                native_capture_noted(self.data_dir, identity)
+                or self._capture_reserved(repo, identity)
+            )
+            and self._historical_capture(repo, identity)
         ):
             return NativeDeletion()
         return None

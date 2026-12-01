@@ -11,11 +11,35 @@ from pathlib import Path, PurePosixPath
 from uuid import UUID
 
 from here.memory.artifacts import SESSION_ARTIFACT_NAMES, file_hash, managed_path
+from here.output.ownership import FileLease
 from here.output.paths import (
     _directory_identity,
     session_artifact_path,
     validate_artifact_filename,
 )
+
+_CAPTURE_TAG = b"here-native-capture-v1\n"
+
+
+def note_native_capture(owner: FileLease) -> None:
+    """The byte-range lock owns byte zero. The suffix only identifies a native capture."""
+    stream = owner.stream
+    stream.seek(1)
+    if not stream.read(1):
+        stream.write(_CAPTURE_TAG)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def native_capture_noted(root: Path, meeting_id: str) -> bool:
+    """A note can keep missing custody pending. It cannot establish ownership of files."""
+    owner = managed_path(root, f".owners/{meeting_id}.lock")
+    try:
+        with owner.open("rb", buffering=0) as stream:
+            stream.seek(1)
+            return stream.read(len(_CAPTURE_TAG) + 1) == _CAPTURE_TAG
+    except FileNotFoundError:
+        return False
 
 
 def _relative(value: object) -> str:

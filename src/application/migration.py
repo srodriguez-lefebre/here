@@ -37,7 +37,12 @@ from here.config.preferences import (
 from here.memory.artifacts import file_hash, managed_path, read_artifacts, read_retry_artifacts
 from here.memory.database import Busy, LibraryConnection, LibraryError, _check
 from here.memory.models import IngestSource, PendingOperation, SettingsDeletionResult
-from here.memory.native_originals import NativeCustody, NativeDeletion, inventory_fingerprint
+from here.memory.native_originals import (
+    NativeCustody,
+    NativeDeletion,
+    inventory_fingerprint,
+    native_capture_noted,
+)
 from here.memory.repository import MemoryRepository
 from here.memory.service import (
     MemoryService,
@@ -636,8 +641,10 @@ def _source_inventory(
             raise _Blocked("The recording custody chain for this move cannot be verified.")
         scope = memory._original_scope(repo, identity, relocated)
         if scope is None or scope.custody is None:
-            if relocated is not None:
-                raise _Blocked("The moved recording no longer has verified producer custody.")
+            if relocated is not None or (
+                scope is not None and native_capture_noted(source, identity)
+            ):
+                raise _Blocked("The original recording has no verified producer custody.")
             continue
         custody = scope.custody
         if custody.relative not in aliases:
