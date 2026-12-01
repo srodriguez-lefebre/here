@@ -3716,3 +3716,31 @@ must merge on the actual A merge before product integration. **Level 3**
 clean Windows installation, installed first run and upgrade from the
 original 0.2.0 remain with M5 C on its exact 1.0.0 candidate. The
 two-hour test remains **omitida por ruling 5**.
+
+## 2026-12-01 — M5 B portability handoff merged
+
+The R14 documentation handoff [PR #37](https://github.com/srodriguez-lefebre/here/pull/37)
+merged at 2026-12-01T15:29:45Z (12:29:45 Montevideo) in
+`9f0cfd898000a278b6ceb90cbee49d70a1032362`. Its first parent is the
+M5 A merge `a417059dcd5075536da431df76a8d9f3d6b03e9a`. Its second
+parent is the reviewed head `e3cb5d955f79ef3519115e1831aa03e248968ad6`,
+which shares tree `2bbb21a7d1a5269c503a1df33feb2e7c9926d4a6` with the
+merge. Independent reviewer `m5_b_handoff_independent_sol` gave GO on
+that exact head. Copilot was omitted under ruling 64.
+
+- **Level 2, documentary handoff.** The hosted Windows suite passed
+  2,140 cases and skipped 106 in 650.41 s of pytest.
+  [CI 46677339433, job 142748749345](https://github.com/srodriguez-lefebre/here/actions/runs/46677339433/job/142748749345)
+- The exact-head Windows package and stable-AppId installation checks
+  passed. The workflow published the 0.5.0 Windows artifact with digest
+  `sha256:ee3c2e9843fbd7d3f9167697e8c7301f9f8b0b7e34846320013c9999327c666e`.
+  [Package 46677339320, job 142748748194](https://github.com/srodriguez-lefebre/here/actions/runs/46677339320/job/142748748194) · [Artifact 15505370909](https://github.com/srodriguez-lefebre/here/actions/runs/46677339320/artifacts/15505370909)
+
+The before/after receipts `pr37-e3cb5d9-before-merge.json` and
+`pr37-e3cb5d9-after-merge.json` are under
+`C:/Users/savar/.codex/evidence/here/m5-settings-20261130-01`.
+The merge completes the documentation prerequisite for M5 B integration.
+The composed A+B checks, including criteria 3, 5 and 13, and the M5 B
+product acceptance remain pending. Level 3 clean Windows installation,
+installed first run and upgrade from the original 0.2.0 remain with M5 C
+on the exact 1.0.0 candidate. The two-hour test remains **omitida por ruling 5**.

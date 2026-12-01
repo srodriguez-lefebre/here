@@ -2345,3 +2345,22 @@ Los criterios 3, 5 y 13 siguen abiertos para A+B. **Nivel 3** queda
 pendiente para M5 C en Windows limpio, con primer inicio del candidato
 1.0.0 y actualización desde el 0.2.0 real. La prueba de dos horas sigue
 **omitida por ruling 5**.
+
+### M5 B · Relevo documental de portabilidad · 2026-12-01
+
+El [PR #37](https://github.com/srodriguez-lefebre/here/pull/37) se mergeó a
+las 12:29:45 de Montevideo (15:29:45 UTC) en
+`9f0cfd898000a278b6ceb90cbee49d70a1032362`. La revisión independiente de
+`m5_b_handoff_independent_sol` dio GO sobre el head exacto
+`e3cb5d955f79ef3519115e1831aa03e248968ad6`. Copilot se omitió por ruling 64.
+
+**Nivel 2 del relevo documental.** En ese head, la suite Windows pasó
+2.140 casos y omitió 106 en 650,41 s de pytest. El paquete Windows
+0.5.0 y las comprobaciones de instalación con AppId estable también
+pasaron. [CI 46677339433, job 142748749345](https://github.com/srodriguez-lefebre/here/actions/runs/46677339433/job/142748749345) · [Paquete 46677339320, job 142748748194](https://github.com/srodriguez-lefebre/here/actions/runs/46677339320/job/142748748194) · [Artefacto 15505370909](https://github.com/srodriguez-lefebre/here/actions/runs/46677339320/artifacts/15505370909)
+
+Siguen pendientes las pruebas integradas de A+B, incluidos los
+criterios 3, 5 y 13, y la aceptación de producto de M5 B. El nivel 3
+de M5 C sigue pendiente para instalación limpia, primer inicio instalado y
+actualización real de 0.2.0 al candidato 1.0.0. La prueba de dos horas sigue
+**omitida por ruling 5**.
