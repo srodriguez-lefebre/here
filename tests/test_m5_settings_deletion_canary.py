@@ -267,7 +267,7 @@ def test_settings_selected_deletion_purges_canary_after_two_moves(
             if artifact.is_file():
                 assert phrase_bytes not in artifact.read_bytes(), artifact
 
-    memory = MemoryService(target)
+    memory = MemoryService(target, sessions_root=target / "sessions")
     fresh = ProductIntelligence(memory).ask(request, Event())
     assert not fresh.cached and fresh.answer_id is None
     replay = PortabilityService(memory).import_archive(
