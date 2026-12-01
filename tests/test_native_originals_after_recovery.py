@@ -37,7 +37,6 @@ def library(tmp_path):
     return root
 
 
-
 PRODUCER = """
 import sys
 import types

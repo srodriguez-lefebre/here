@@ -1001,7 +1001,12 @@ class SessionProcessor:
         return result
 
     def _destination(
-        self, session: RecordingSession, target_dir: Path, completed_at: datetime
+        self,
+        session: RecordingSession,
+        target_dir: Path,
+        completed_at: datetime,
+        *,
+        recovery_owner: FileLease | None = None,
     ) -> tuple[str, Path]:
         journal = getattr(session, "journal", None)
         if journal is None:
@@ -1023,10 +1028,10 @@ class SessionProcessor:
         except FileExistsError:
             validate_session_artifacts(directory)
         else:
-            if current.document.state in {"closed", "interrupted"}:
+            if recovery_owner is not None or current.document.state in {"closed", "interrupted"}:
                 try:
                     self._memory_service()._record_capture_origin(
-                        current.document.capture_id, directory
+                        current.document.capture_id, directory, recovery_owner=recovery_owner
                     )
                 except (LibraryError, OSError, ValueError):
                     logger.warning("Capture original custody could not be recorded")
@@ -1076,11 +1081,14 @@ class SessionProcessor:
         started_at: datetime | None = None,
         total_paused_seconds: float = 0.0,
         original_errors: list[ErrorMetadata] | None = None,
+        _recovery_owner: FileLease | None = None,
     ) -> SessionArtifactPaths:
         settings = get_settings()
         completed_at = self._clock()
         session = failure.session
-        session_id, session_dir = self._destination(session, target_dir, completed_at)
+        session_id, session_dir = self._destination(
+            session, target_dir, completed_at, recovery_owner=_recovery_owner
+        )
         capture_events = self._capture_events(session, None) or []
         events = [*(events or []), *capture_events]
         provenance = self._preserve_sources(session, session_dir)

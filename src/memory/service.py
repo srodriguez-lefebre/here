@@ -680,6 +680,7 @@ class MemoryService:
         if sessions_root is not None:
             self._register_sessions_root(sessions_root)
         self._owners: dict[str, _FileLock] = {}
+        self._capturing: set[str] = set()
         self.before_delete: list[Callable[[str], None]] = []
         self._delete_native_originals = False
         self._relocated_native_custody: NativeCustody | None = None
@@ -890,17 +891,23 @@ class MemoryService:
             is not None
         )
 
-    def _record_capture_origin(self, identity: str, directory: Path) -> None:
+    def _record_capture_origin(
+        self, identity: str, directory: Path, *, recovery_owner: FileLease | None = None
+    ) -> None:
         """Record a newly created destination from the validated journal producer."""
-        if directory.parent != self.data_dir / "sessions" or identity not in self._owners:
+        if directory.parent != self.data_dir / "sessions":
+            return
+        owner = self._owners.get(identity) if identity in self._capturing else recovery_owner
+        expected = managed_path(self.data_dir, f".owners/{identity}.lock")
+        if owner is None or owner.stream.closed or owner.path != expected:
             return
         custody = NativeCustody(
             directory.relative_to(self.data_dir).as_posix(), _directory_identity(directory)
         )
         with self._operation() as repo:
-            if not self._capture_reserved(repo, identity):
-                return
             with repo.transaction():
+                if identity in _suppressed_meeting_ids(repo.library, _catalog_records(repo)):
+                    raise NotFound("Meeting has been deleted")
                 repo.insert_pending_operation(
                     PendingOperation(
                         str(uuid4()),
@@ -3347,6 +3354,8 @@ class MemoryService:
             raise ValueError("Invalid capture identity")
         if meeting_id not in self._owners:
             self._acquire_owner(meeting_id)
+        # A temporary SQLite failure still leaves this recording's real lease held.
+        self._capturing.add(meeting_id)
         with self._operation() as repo:
             records, _ = _deletion_registry(self.data_dir)
             if meeting_id in _suppression_snapshot(repo.library, records).suppressed_meeting_ids:
@@ -3500,6 +3509,7 @@ class MemoryService:
                         except OSError:
                             pass
         finally:
+            self._capturing.discard(meeting_id)
             owner = self._owners.pop(meeting_id, None)
             if owner:
                 owner.close()

@@ -146,7 +146,7 @@ class RecoveryService:
     @contextmanager
     def _ownership(
         self, identity: str | None, *, directory: Path | None = None
-    ) -> Iterator[tuple[str | None, Callable[[], None]]]:
+    ) -> Iterator[tuple[str | None, Callable[[], FileLease | None]]]:
         """Guard inspection/replay and recheck a stale selection before mutation."""
         if directory is not None:
             identity = self._owner_identity(directory, identity)
@@ -160,13 +160,12 @@ class RecoveryService:
         assert identity is not None
         with ExitStack() as owners:
             try:
-                held: set[Path] = set()
+                held: dict[Path, FileLease] = {}
+                native = CaptureJournal.owner_path(self.root, identity)
+                canonical_path = managed_path(self._data_dir, f".owners/{identity}.lock")
 
-                def acquire(*, create: bool) -> None:
-                    for path in (
-                        CaptureJournal.owner_path(self.root, identity),
-                        managed_path(self._data_dir, f".owners/{identity}.lock"),
-                    ):
+                def acquire(*, create: bool) -> FileLease | None:
+                    for path in (native, canonical_path):
                         if path in held:
                             continue
                         if create:
@@ -176,7 +175,8 @@ class RecoveryService:
                         except FileNotFoundError:
                             continue
                         owners.callback(lease.close)
-                        held.add(path)
+                        held[path] = lease
+                    return held.get(canonical_path) if native in held else None
 
                 acquire(create=False)
                 yield identity, lambda: acquire(create=True)
@@ -477,16 +477,15 @@ class RecoveryService:
                     journal = CaptureJournal.load(self.root, candidate.capture_id)
                     if journal.destination != candidate.session_dir.absolute():
                         raise UnsafeSessionPath("Recovery destination changed")
-            if missing_metadata:
-                claim()
-            return self._materialize_owned(candidate, owner, reconstruct=missing_metadata)
+            recovery_owner = claim() if missing_metadata else None
+            return self._materialize_owned(candidate, owner, recovery_owner=recovery_owner)
 
     def _materialize_owned(
         self,
         candidate: RecoveryCandidate,
         owned_identity: str | None,
         *,
-        reconstruct: bool,
+        recovery_owner: FileLease | None,
     ) -> Path:
         directory = candidate.session_dir.absolute()
         if directory.parent != self.root:
@@ -507,7 +506,7 @@ class RecoveryService:
                 else:
                     validate_recovery_audio(directory, metadata)
                 return directory
-            if candidate.capture_id is None or not reconstruct:
+            if candidate.capture_id is None or recovery_owner is None:
                 raise ValueError("Recovery metadata no longer exists")
             journal = CaptureJournal.load(self.root, candidate.capture_id)
             if journal.destination != directory:
@@ -524,6 +523,7 @@ class RecoveryService:
                 failure,
                 self.root,
                 started_at=journal.document.started_at,
+                _recovery_owner=recovery_owner,
             )
             .session_dir
         )
