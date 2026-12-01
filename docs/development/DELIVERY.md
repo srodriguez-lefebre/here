@@ -4069,3 +4069,50 @@ The exact-head hosted Windows gates are in progress. PR merge and the
 R14 handoff to M5 C remain pending. The two-hour test remains
 **omitida por ruling 5**.
 [CI 46697090181](https://github.com/srodriguez-lefebre/here/actions/runs/46697090181) · [Package 46697090102](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102)
+
+## 2026-12-01 — M5 B product merge and R14 handoff base
+
+Product PR #38 merged at 14:14:44 Montevideo (17:14:44 UTC) as
+`b4f07a531ba01068c4e7bececd5f87b4d18060a4`. Its second parent is the
+independently reviewed exact head `05ed02bb9679c48f8c20bbb94fbaa2c21aebfc2f`.
+Both have tree `da6d3fbda9e3e49776654bf01f3e1146de73ae42`.
+The independent GO was from `m5_b_group_independent_sol`. Copilot was
+omitted under R64.
+[Product PR #38](https://github.com/srodriguez-lefebre/here/pull/38)
+
+**Windows CI, levels 1 and 2.** The exact head passed 2340 tests with
+106 skips and two warnings in 1052.83 s. Both destination volumes,
+the privacy/credential and selected-deletion canaries for criteria 3,
+5 and 13, all four R101 startup cases and the R102 history activation
+case passed. The evidence directory above contains
+`ci-46697090181-job-142819974905.log`.
+[CI 46697090181, job 142819974905](https://github.com/srodriguez-lefebre/here/actions/runs/46697090181/job/142819974905)
+
+**Level 2, Windows package.** The exact-head 0.5.0 archive matched SHA-256
+`ddc05eb163afc3d78e78ec5fa048798b3c73146c330795e993319294e390d17a`.
+The receipts verify six component hashes, 776 inventory entries, 110
+native tests, six frozen smokes and one Qt Multimedia check. The
+stable-AppId smoke passed, including Start launch, refusal to replace
+the running app, R99 idle exit and data preservation after reinstall
+and uninstall. See `hosted-package-05ed02b/artifact-verification.json`
+and `hosted-package-05ed02b/installer-verification.json`.
+[Package 46697090102, job 142819974447](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102/job/142819974447) · [Artifact 15514663107](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102/artifacts/15514663107)
+
+**Level 2, exact-head performance.** `m5-b-native-timing-05ed02b`
+passed both benchmarks in 38.57 s using the DLL from the audited
+package. Search p95 was 365.21443 ms on 1000 meetings and 100,000
+segments, with five warmups and 40 measured samples. The maximum Qt
+heartbeat gap was 8.8512 ms. The SHA-256 of
+`m5-b-native-timing-05ed02b.xml` is
+`adab3bcc72d386b0030ba03a28db80c0c650625f84aa43f52e1111e5b23bba2b`.
+
+**Level 2, ordered Qt regression.** The exact-head run
+`m5-b-ci-ui-ordinal-green-05ed02b` passed 201 cases and skipped the opt-in
+UI heartbeat benchmark in 83.00 s. The evidence directory contains the
+local receipts and the pre- and post-merge records
+`pr38-05ed02b-before-merge.json` and `pr38-05ed02b-after-merge.json`.
+
+The B merge is the base for the R14 documentation handoff to C.
+The exact 1.0.0 package and level 3 clean installation, installed first
+run and upgrade from the real 0.2.0 remain with C. The two-hour test
+remains **omitida por ruling 5**.
