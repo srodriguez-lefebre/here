@@ -4,21 +4,55 @@ Actualizado el 2026-11-30. Leé `CLAUDE.md`, este archivo,
 `docs/MASTER_PLAN.md` y el SPEC y PLAN del grupo activo. Los rulings y
 la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 
-## M4 cerrado en 0.5.0 · M5 A en curso
+## M4 cerrado en 0.5.0 · M5 pausado por el usuario
 
-### Punto de reanudación del 30 de noviembre, revisión de M5 A
+### Punto de reanudación del 30 de noviembre
 
-La integración de A está publicada en `8387ea77070f6a8c8b65c1ff9416b85d9e16f005`,
-rama `codex/m5-settings`, worktree `m5-settings-group/here`. El orquestador
-corre la suite `m5-a-full-8387ea7-01` en el mismo head de
-`codex/m5-t2-integration`, worktree `m5-t2-integration/here`. Para retomar,
-consultar su `pytest.log` y `receipt.json` bajo `m5-settings-20261130-01` antes
-de iniciar otra suite. La revisión independiente aprobó el head exacto.
-El foco Windows de `4b43349` pasó 94 casos, con una omisión por privilegio
-de symlink y cero fallos o errores, en 47,868 s de JUnit. Ruff y formato
-pasaron para los 79 archivos Python y mypy añadió cero diagnósticos frente
-a `b5e95da`. Incluye R97 y R98. El PR, CI y paquete esperan el full.
-Los cuatro chats usan GPT-6.2 Sol.
+El [PR #36 de M5 A](https://github.com/srodriguez-lefebre/here/pull/36)
+queda abierto sobre `main` en `b5e95da`. Su head es
+`8387ea77070f6a8c8b65c1ff9416b85d9e16f005`, rama `codex/m5-settings`,
+worktree `m5-settings-group/here`. La revisión independiente aprobó ese commit
+y su árbol `7653abc6`. Copilot se omite por ruling 64.
+
+**Nivel 1.** La suite local `m5-a-full-8387ea7-01` terminó en ese head con
+2.123 aprobadas, 121 omitidas y cero fallos o errores en 1.030,822 s de
+JUnit. Pasaron las dos entradas del wheel instalado. JUnit SHA-256
+`e1cbae7fabdca7a5f06f9c86da03b6981fefea97b6c20bdb719bba70170eff11`.
+El recibo local está en `m5-settings-20261130-01/m5-a-full-8387ea7-01/`.
+Ruff y formato pasaron para los 79 archivos Python modificados. Mypy añadió
+cero diagnósticos frente a `b5e95da`.
+
+**Nivel 2.** El foco local de `4b43349` pasó 94 casos y omitió uno por
+privilegio de symlink. En el head del PR, Windows CI registró 2.137 aprobadas,
+106 omitidas y un fallo. En el caso `alias` de
+`test_unsafe_destination_is_rejected_before_staging`, el resultado fue
+`failed` y el test esperaba `blocked`. El workflow de paquete falló en la
+verificación de instalación con AppId estable. La GUI inactiva siguió abierta
+tras los diez segundos de espera de `scripts/smoke_windows.ps1`.
+[CI de Windows](https://github.com/srodriguez-lefebre/here/actions/runs/46552462176/job/142319054404)
+· [Paquete de Windows](https://github.com/srodriguez-lefebre/here/actions/runs/46552462154/job/142319053949).
+
+**Nivel 3.** La instalación limpia y la actualización sobre el 0.2.0 real
+siguen pendientes para M5 C. La prueba de dos horas queda **omitida por ruling 5**.
+
+Los cuatro chats de GPT-6.2 Sol están pausados. La ventana Windows quedó libre.
+El primer paso al retomar es reproducir los dos fallos hospedados de A,
+corregirlos y verificar el nuevo head con revisión independiente, CI y paquete
+antes del merge. Después corresponde anclar el PR documental de B al merge real de A.
+
+| Frente pausado | Rama y worktree bajo `C:/Users/savar/.codex/worktrees/` | Último trabajo y paso pendiente |
+| --- | --- | --- |
+| Chat A · cierre de Ajustes | `codex/m5-a-plan-closeout`, `m5-a-plan-closeout/here` | `37bf95b` contiene el cierre documental preparado. Completar los recibos cuando A se integre. |
+| Chat B · exportación por volumen | `codex/m5-b-export-volumes`, `m5-b-export-volumes/here` | `bb8f5dd` guarda dos controles sobre `cf1e599`. Ruff y diff pasaron. Pytest y la revisión independiente están pendientes. Este equipo tiene un solo volumen temporal autorizado. |
+| Chat C · release | `codex/m5-release-prep`, `m5-release-prep/here` | `812a945` guarda el protocolo y la preparación documental. Ejecutar sobre el paquete 1.0.0 cuando llegue M5 C. |
+| Chat de borrado nativo · portabilidad | `codex/m5-b-portability-product-docs` y `codex/m5-b-worker-cleanup-fixture`, worktrees homónimos | Documentación de B en `d653661` y fixture sintético en `db9a8d0`. La corrida del fixture requiere A+B. |
+
+El contrato de B está en `324bffb`. El producto de B está en `cf1e599`,
+con 28/28 en el foco Windows de adaptadores. El detalle de los tres archivos
+con conflictos al combinarlo con A está en
+`m5-b-windows-foci-20261130/m5-b-conflict-preservation-8387ea7-cf1e599.md`.
+
+### Historial previo a esta pausa
 
 | Responsable | Rama y worktree | Trabajo abierto y evidencia |
 | --- | --- | --- |
