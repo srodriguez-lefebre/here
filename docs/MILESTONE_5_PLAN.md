@@ -175,14 +175,29 @@ un temporal presente antes de copiar, y 4/4 en 20,84 s sobre `1e423de`
 para restaurar una respuesta por reimportación explícita tras trasladar y
 reconstruir un historial mixto. La respuesta conserva la cita nativa y
 la dependencia sin cita, y queda fuera de la caché. Son corridas locales
-de nivel 2 y ambas se integraron en `c4f40d5`. La suite completa, la
-revisión independiente, CI, paquete y merge de B siguen abiertos.
+de nivel 2 y ambas se integraron en `c4f40d5`. La revisión independiente
+del grupo dio GO sobre `45056a4278eeeba180ea72ef332b6e334d70dbfb`, head
+del PR #38. La suite completa, CI, paquete y merge de B siguen abiertos.
 [Recibos y alcance en el plan de portabilidad](development/M5_PORTABILITY_PLAN.md#evidencia-local-de-integración-ab)
 
 C tiene el protocolo revisado estáticamente en `4793fb8`. La ejecución
 del paquete 1.0.0 y la instalación limpia y actualización en Windows
 de nivel 3 esperan los grupos previos y el candidato exacto. La prueba de dos horas sigue **omitida por
 ruling 5**.
+
+### Evidencia de los criterios 10–12 en M5 B
+
+| Criterio | Evidencia automática disponible |
+| --- | --- |
+| 10. Exportación | Los controles de exportación verificaron selección con y sin WAV, hashes y tamaños del manifiesto, rename atómico, cancelación y exclusión de material privado. El foco `m5-b-ab-green-064f528` confirmó la publicación en el mismo volumen y la exclusión de credenciales en el canario. El control de otro volumen quedó omitido en el equipo local. |
+| 11. Importación | Los round-trips con y sin audio de `ad820c7` conservaron reuniones, revisiones, segmentos, tiempos, participantes, asignaciones y audio. Los controles de `c4f40d5` y `13db9a8` verificaron reimportación, procedencia y resolución de citas y conflicto sin sobrescritura. `m5-b-mixed-reimport-1e423de` verificó la restauración explícita de la respuesta y su evidencia después de trasladar y reconstruir el historial mixto. |
+| 12. Rechazo de paquetes | El corpus defensivo, integridad y ausencia de publicación se midieron en `m5-portability-verified-b04d30f-20261127.xml`. La regresión `m5-b-regressions-c4f40d5` volvió a comprobar los límites R68 y la limpieza de staging. El corpus completo se repite en la suite Windows del head revisado. |
+
+Estos recibos locales son de nivel 2 para sus casos. El cierre de nivel 1
+del grupo exige la suite completa. La verificación del paquete exacto
+tiene su propio gate. La instalación limpia y la actualización real
+siguen pendientes de nivel 3 en M5 C.
+[Detalle de los recibos](development/M5_PORTABILITY_PLAN.md#product-verification-checkpoint)
 
 ## Decisiones acordadas
 
