@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
@@ -17,6 +18,7 @@ from here.config.paths import configuration_paths
 from here.config.preferences import PreferencesService
 from here.memory.database import _backup, open_library
 from here.memory.service import MemoryService
+from memory_fixtures import MEETING_ID, make_session
 from pytest import MonkeyPatch
 
 _DOTENV = b"OPENAI_API_KEY=synthetic-r93-retained-source\n"
@@ -55,10 +57,7 @@ class WholeLibraryDeleteCases:
                 saved.replace(catalog)
 
 
-def make_whole_library_delete_cases(
-    root: Path, monkeypatch: MonkeyPatch
-) -> WholeLibraryDeleteCases:
-    """Build A, B and C under a fresh caller-owned temporary directory."""
+def _isolate_configuration(root: Path, monkeypatch: MonkeyPatch) -> None:
     assert root.is_dir() and not any(root.iterdir())
     monkeypatch.chdir(root)
     monkeypatch.setenv("LOCALAPPDATA", str(root / "profile"))
@@ -73,6 +72,42 @@ def make_whole_library_delete_cases(
     ):
         monkeypatch.delenv(variable, raising=False)
 
+
+def make_empty_legacy_delete_case(
+    root: Path, monkeypatch: MonkeyPatch
+) -> tuple[MemoryService, Path, bytes]:
+    """Leave an empty catalog with an ordinary tombstone and an unowned backup."""
+    _isolate_configuration(root, monkeypatch)
+    data_dir = root / "library"
+    sessions_dir = data_dir / "sessions"
+    PreferencesService().update(data_dir=data_dir)
+    session = make_session(sessions_dir / "legacy", meeting_id=MEETING_ID)
+    (data_dir / ".env").write_bytes(_DOTENV)
+    memory = MemoryService(data_dir, sessions_root=sessions_dir)
+    assert memory.ingest_session(session.directory).status == "inserted"
+    assert memory.delete_meeting(MEETING_ID).status == "completed"
+
+    (receipt,) = (data_dir / ".deletions").glob("*.json")
+    record = json.loads(receipt.read_text(encoding="utf-8"))
+    assert (record["meeting_id"], record["phase"]) == (MEETING_ID, "complete")
+    assert "cleanup_scope" not in record
+    with closing(open_library(data_dir)) as library:
+        assert library.execute("SELECT COUNT(*) FROM meetings").fetchone()[0] == 0
+
+    # An ordinary deletion sweeps this filename pattern. Seed the decoy after it completes.
+    lookalike = data_dir / "backups" / _BACKUP_LOOKALIKE
+    lookalike.parent.mkdir(exist_ok=True)
+    content = b"Unowned synthetic backup beside an ordinary deletion tombstone"
+    with lookalike.open("xb") as file:
+        file.write(content)
+    return memory, lookalike, content
+
+
+def make_whole_library_delete_cases(
+    root: Path, monkeypatch: MonkeyPatch
+) -> WholeLibraryDeleteCases:
+    """Build A, B and C under a fresh caller-owned temporary directory."""
+    _isolate_configuration(root, monkeypatch)
     portable = make_portability_relocation_cases(root)
     oldest = portable.memory.data_dir
     roots = (oldest, root / "b", root / "c")
