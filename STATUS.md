@@ -4,7 +4,38 @@ Actualizado el 2026-12-01. Leé `CLAUDE.md`, este archivo,
 `docs/MASTER_PLAN.md` y el SPEC y PLAN del grupo activo. Los rulings y
 la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 
-## M5 A integrado · contrato de M5 B en revisión
+## M5 A integrado · M5 B en curso
+
+### Arranque de M5 B, 1 de diciembre
+
+El [PR documental #37](https://github.com/srodriguez-lefebre/here/pull/37)
+se mergeó a las 12:29:45 de Montevideo como
+`9f0cfd898000a278b6ceb90cbee49d70a1032362`. Su árbol coincide con el
+head `e3cb5d955f79ef3519115e1831aa03e248968ad6` aprobado por
+`m5_b_handoff_independent_sol`. Copilot se omite por ruling 64.
+**Nivel 2** para el contrato. Windows pasó 2.140 casos y omitió 106 en
+650,41 s. Paquete Windows con artefacto 15505370909.
+[CI 46677339433](https://github.com/srodriguez-lefebre/here/actions/runs/46677339433)
+· [Paquete 46677339320](https://github.com/srodriguez-lefebre/here/actions/runs/46677339320/artifacts/15505370909).
+
+M5 B partió del merge de #37 en `codex/m5-portability-group`, worktree
+`m5-portability-group/here`. El merge `9c351fc` conserva el producto de
+`cf1e599` junto a A. La base común `ad820c7ba7956ae66b3a4002767925540007f8b0`
+suma los fixtures y controles existentes. Ruff, formato y diff de integración
+pasaron. El nivel 2 integrado espera la corrida de compatibilidad.
+El orquestador conserva los archivos productivos compartidos.
+
+| Frente | Responsable y archivo | Rama o worktree bajo `C:/Users/savar/.codex/worktrees/` |
+| --- | --- | --- |
+| Compatibilidad A+B | Chat B `01a1af04-b158-75a2-8933-98783880f3e8`. Primer foco, con la ventana local Windows. | `m5-b-integrated-baseline-verification/here`, detached en `ad820c7`. |
+| RED admisión | `m5_b_admission_red_sol`, `tests/test_m5_portability_root_admission.py`. | `codex/m5-b-portability-admission-red`, worktree homónimo. |
+| RED traslado y exportes | `m5_b_relocation_exports_red_sol`, `tests/test_m5_portability_relocation_exports.py`. | `codex/m5-b-relocation-exports-red`, worktree homónimo. |
+| RED traslado y citas | `m5_b_relocation_citations_red_sol`, `tests/test_m5_portability_relocation_citations.py`. | `codex/m5-b-relocation-citations-red`, worktree homónimo. |
+| Ledger de #37 | Chat de borrado nativo `01a22ec0-e793-7043-ac0e-df2c72e3cfba`, DELIVERY y ACCEPTANCE. | `codex/m5-b-handoff-merge-ledger`, worktree homónimo. |
+
+Los RED comparten base y se escriben en paralelo. Sus corridas Windows
+van en serie después del foco de Chat B. C conserva el plan preparado
+en `812a945` y espera el cierre de B.
 
 ### Merge de A y relevo a B, 1 de diciembre
 
