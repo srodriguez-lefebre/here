@@ -2174,3 +2174,55 @@ ese foco. `src/` y `tests/` coinciden con el integrado
 El foco cubre el caso adicional pedido en revisión. La suite completa,
 la revisión del grupo, los gates hospedados y la certificación siguen
 pendientes. El canario integral del criterio 13 conserva su dependencia de B.
+
+### M5 A · Suite integrada y fallos Qt dependientes del orden
+
+La suite `m5-a-full-38a987f-02` sobre
+`38a987f2c398649f5686b1f1e8fe6d1db26f7c1b` registró 2.118 pases,
+dos fallos Qt, 121 omisiones y cero errores en 1.204,857 s de JUnit.
+Fallaron `test_settings_move_cancel_then_accept_and_restart_on_verified_library`
+y `test_closing_settings_after_move_commit_still_retires_old_desktop`.
+Los dos smokes del wheel 0.5.0 instalado en modo no editable pasaron:
+`cli_main` en 6,174 s y `gui_main` en 4,274 s de JUnit, evidencia
+local de nivel 2 para esos casos.
+
+En la misma fuente, `t1-qt-cutover-exit-fresh-38a987f` pasó ambos casos
+en 8,661 s. `t1-qt-cutover-exit-ordered-38a987f` registró un pase y
+dos fallos en 13,508 s cuando los precedió
+`test_exit_does_not_quit_until_terminal_and_completion`. Ambas
+mudanzas activaron su destino. La reproducción acota el orden del
+fallo de salida, con causa aún por confirmar. Los tres recibos se
+conservan bajo `m5-settings-20261130-01`. El nivel 1 del grupo queda
+pendiente, al igual que los gates hospedados y la certificación.
+
+### M5 A · Diagnóstico de salida Qt y reemplazo de ajustes en Windows
+
+Los recibos están en `m5-settings-20261130-01`. Los tiempos indicados
+son de JUnit.
+
+| Corrida | Resultado y alcance |
+| --- | --- |
+| `t1-qt-cutover-exit-observed-ec9c080` | Un pase y dos fallos en 13,556 s. El recibo instrumentado mostró un atributo `quit` que ocultaba el método compartido. En ambos casos la aplicación despachó la salida y drenó trabajos y reproducción. |
+| `t1-qt-cutover-exit-green-3581972` | Con los spies de `quit` corregidos, 46 pases y un fallo en 25,891 s. El fallo ocurrió antes de activar el destino y la corrida carece de diagnóstico del error interno. |
+| `t1-qt-cutover-migration-observed-3581972` | Repetición instrumentada sobre el mismo commit: 47/47 en 25,403 s. Las siete repeticiones individuales del traslado también pasaron. |
+| `t1-windows-reader-and-tray-spies-red-d042b7a` | Dos fallos y dos controles aprobados en 2,876 s. Reprodujo por separado un WinError 5 real en el caso de dos operaciones públicas de ajustes y la sombra de `exec` en el caso de bandeja. |
+
+El WinError 5 reproducido demuestra el problema de reemplazo concurrente
+por separado. La causa del fallo anterior al activar el destino en
+`3581972` sigue sin confirmación. Los candidatos `5d7f4c7` (reemplazo)
+y `47e9eaf` (spy de `exec`), y el control de bloqueo persistente
+`ed89e7b`, formaron parte de la preparación del foco Windows.
+
+**Nivel 2, focos locales sintéticos.**
+`t1-windows-reader-and-qt-green-47e9eaf` pasó 10/10 en 8,755 s.
+La revisión independiente de ese candidato detectó un P2 de cancelación.
+`t1-qt-move-cancel-before-replace-red-1801363` dio un fallo causal en
+3,508 s. Tras una denegación real de reemplazo y una solicitud de
+Cancelar, el traslado devolvió `completed`.
+`t1-atomic-cutover-and-qt-green-4b43349` pasó 94 casos, omitió uno por
+falta de privilegios de symlink de directorio y tuvo cero fallos o errores
+en 47,868 s de JUnit sobre `4b43349aa40c3976c9b97b4d14c6ffbfd4b4573c`.
+La revisión independiente dio GO de código sobre esa fuente. La corrección
+comprueba Cancelar antes de cada intento de publicar el traslado. Los
+focos se limitan a sus fuentes. El nivel 1 integrado y los gates hospedados
+siguen pendientes.

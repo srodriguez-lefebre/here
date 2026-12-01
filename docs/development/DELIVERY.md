@@ -1371,6 +1371,32 @@ Los rulings nuevos se escriben en español por el ruling 6.
     históricas y repetir los controles de arranque y preservación de
     preferencias.
 
+97. **2026-11-30 — Custodia de originales nativos tras contención y recuperación.**
+    **Ruling:** decisión técnica del orquestador al aplicar R95. La marca
+    local de la lease identifica un original potencial. Si falta prueba
+    de custodia, la copia se informa como pendiente. El registro auditado
+    de la creación fresca puede reintentarse bajo la lease viva y con
+    la misma identidad de directorio. El borrado requiere el inventario,
+    la publicación, la prueba de pertenencia y el consentimiento ya
+    acordados. La custodia portable queda fuera de esta decisión.
+    **Cost if wrong:** corregir la vinculación entre creación, lease e
+    identidad del directorio y repetir los controles de contención,
+    recuperación y borrado pendiente de R95.
+
+98. **2026-11-30 — Reintento acotado del reemplazo de ajustes en Windows.**
+    **Ruling:** decisión técnica delegada del orquestador. Ante acceso
+    denegado o una infracción de compartición o bloqueo de Windows
+    (códigos 5, 32 o 33), mantener la lease de escritura y los mismos
+    bytes preparados, revalidar ambas rutas y reintentar el reemplazo
+    atómico dentro de la ventana de contención de 250 ms de FileLease.
+    Antes de cada intento de publicación de un traslado se vuelve a
+    comprobar si se solicitó Cancelar. Si se solicitó antes del reemplazo,
+    se conserva la biblioteca anterior.
+    Si persiste el fallo, informarlo y conservar intactos los ajustes
+    anteriores. Se conserva la política de datos vigente.
+    **Cost if wrong:** corregir el límite y las guardas del reintento,
+    y repetir los controles con lectores concurrentes y fallo persistente.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -3513,3 +3539,38 @@ controls on `b8c7395`, then 18/18 with a scoped review GO on `e395b30`.
 The integrated commit `da38ca0` has identical `src/` and `tests/`.
 The Windows focus is local level 2 evidence. Full verification and group
 review are pending, along with hosted gates and certification.
+
+## M5 A — Integrated suite with Qt exit failures
+
+The [acceptance record](ACCEPTANCE.md#m5-a--suite-integrada-y-fallos-qt-dependientes-del-orden)
+records the full Windows run on `38a987f`, with 2,118 passes, two
+Qt cutover exit failures, 121 skips and zero errors. Both non-editable
+0.5.0 wheel entrypoint smokes passed locally. The two cutover cases
+passed in a fresh run and failed after the prior terminal-and-completion
+exit case in the ordered focus. Both moves activated their destination.
+Diagnosis and group level 1 remain pending. Hosted Windows gates and
+release certification retain their separate scope.
+
+### M5 A follow-up — Qt exit diagnosis and atomic settings replacement
+
+The instrumented exit RED on `ec9c080` observed that the application
+dispatched exit after both cutovers while the shared Qt method was
+shadowed by a prior test spy. `3581972` restored the test spies. Its
+initial 47-case focus still had one failure before destination activation.
+The instrumented rerun passed all 47 cases and seven individual moves
+completed. The earlier activation failure remains undiagnosed.
+
+The separate `d042b7a` RED reproduced a real Windows access denial
+during public settings operations and an inherited Qt `exec` spy issue.
+R98 records the bounded replacement decision. The detailed receipts
+are indexed in [ACCEPTANCE.md](ACCEPTANCE.md). Verification of the
+proposed fixes was completed in the scoped Windows follow-up below.
+Group level 1 and hosted gates remain pending.
+
+The initial replacement and Qt focus on `47e9eaf` passed 10/10 in
+8.755 s of JUnit time. Independent review found a cancellation gap:
+`1801363` returned completed after a real denial and a cancellation
+request. `4b43349` rechecks cancellation before every publication
+attempt. It received independent code GO and passed 94 cases with one
+directory symlink skip in 47.868 s of JUnit time. See [ACCEPTANCE.md](ACCEPTANCE.md)
+for the level 2 receipts.
