@@ -56,6 +56,7 @@ from here.memory.service import (
 from here.output.metadata import SessionMetadata
 from here.output.ownership import FileLease, LeaseBusy
 from here.output.paths import (
+    UnsafeSessionPath,
     _directory_identity,
     _is_redirect,
     session_artifact_path,
@@ -90,6 +91,13 @@ class _Cancelled(Exception):
 def _directory(path: Path) -> Path:
     validate_session_directory(path)
     return path.resolve()
+
+
+def _destination_directory(path: Path) -> Path:
+    try:
+        return _directory(path)
+    except UnsafeSessionPath as error:
+        raise _Blocked("Choose a library location without redirected paths.") from error
 
 
 def _relocated_root(root: Path) -> RelocatedRoot:
@@ -942,7 +950,7 @@ class MigrateDataRoot:
             if configuration.preferences.pending_relocated_deletions:
                 raise _Blocked("A retained meeting deletion must settle before moving.")
             moves = configuration.preferences.retained_moves
-            target = _directory(destination.absolute())
+            target = _destination_directory(destination.absolute())
             installed = (
                 Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else None
             )
@@ -952,7 +960,7 @@ class MigrateDataRoot:
                 raise _Blocked("Local library work could not be drained.")
 
             with admission(source, target), ExitStack() as owners:
-                _check_target(source, _directory(target), installed, moves)
+                _check_target(source, _destination_directory(target), installed, moves)
                 original_dotenv = _dotenv_identity(target)
                 previous_env = _implicit_env_file(source, configuration.preferences).absolute()
                 source_identity = _relocated_root(source)
@@ -1001,7 +1009,7 @@ class MigrateDataRoot:
                     notify(MigrationProgress("verify", len(files), len(files)))
                     result_files = {**files, database.name: file_hash(staged_database)}
                     _verify_files(stage, result_files)
-                    _check_target(source, _directory(target), installed, moves)
+                    _check_target(source, _destination_directory(target), installed, moves)
                     with ExitStack() as rollback:
                         _publish(target, stage, result_files, rollback)
                         notify(MigrationProgress("activate", len(files), len(files)))
