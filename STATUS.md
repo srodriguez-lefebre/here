@@ -1,12 +1,26 @@
 # Estado de here
 
-Actualizado el 2026-11-30. Leé `CLAUDE.md`, este archivo,
+Actualizado el 2026-12-01. Leé `CLAUDE.md`, este archivo,
 `docs/MASTER_PLAN.md` y el SPEC y PLAN del grupo activo. Los rulings y
 la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 
-## M4 cerrado en 0.5.0 · M5 pausado por el usuario
+## M4 cerrado en 0.5.0 · M5 A en corrección de los gates Windows
 
-### Punto de reanudación del 30 de noviembre
+### Reanudación del 1 de diciembre
+
+El orquestador retomó desde `2280f9d` con el PR #36 abierto en `8387ea7`.
+Los dos fallos hospedados se investigan en paralelo. Las corridas Windows
+locales van en serie. Los chats y subagentes usan GPT-6.2 Sol.
+
+| Frente | Responsable y alcance | Rama y worktree bajo `C:/Users/savar/.codex/worktrees/` |
+| --- | --- | --- |
+| M5 A T1 · destino inválido | `m5_a_windows_destination_red_sol` escribe el RED en `test_application_migration.py`. El orquestador integra y corrige el servicio después de medirlo. | `codex/m5-a-hosted-destination-red`, `m5-a-hosted-destination-red/here`, base `8387ea7`. |
+| M5 A T2 · cierre instalado | Chat A `01a1af04-e779-7363-be61-c840651b0b18` lleva el smoke de la GUI instalada y el primer foco Windows local. | Ramas RED y GREEN del frente `m5-a-hosted-idle-exit`, base `8387ea7`. |
+| M5 A · evidencia | `m5_a_windows_failures_docs_sol` registra los recibos en ACCEPTANCE y DELIVERY. | `codex/m5-a-hosted-failure-evidence`, worktree homónimo, base `8387ea7`. |
+| M5 B · volúmenes | Chat B `01a1af04-b158-75a2-8933-98783880f3e8` revisa el fixture y prepara su corrida. | `codex/m5-b-export-volumes`, worktree homónimo, `bb8f5dd`. Espera el turno de Windows. |
+| M5 C · evidencia de instalación | Chat C `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc` comprueba el protocolo y el kit sintético. | `codex/m5-release-prep`, worktree homónimo, `812a945`. El producto espera A y B. |
+
+### Punto guardado en la pausa del 30 de noviembre
 
 El [PR #36 de M5 A](https://github.com/srodriguez-lefebre/here/pull/36)
 queda abierto sobre `main` en `b5e95da`. Su head es
@@ -35,10 +49,10 @@ tras los diez segundos de espera de `scripts/smoke_windows.ps1`.
 **Nivel 3.** La instalación limpia y la actualización sobre el 0.2.0 real
 siguen pendientes para M5 C. La prueba de dos horas queda **omitida por ruling 5**.
 
-Los cuatro chats de GPT-6.2 Sol están pausados. La ventana Windows quedó libre.
-El primer paso al retomar es reproducir los dos fallos hospedados de A,
-corregirlos y verificar el nuevo head con revisión independiente, CI y paquete
-antes del merge. Después corresponde anclar el PR documental de B al merge real de A.
+Al pausar quedaron los cuatro chats inactivos y la ventana Windows libre.
+El cierre de A depende de verificar el nuevo head con revisión independiente,
+CI y paquete antes del merge. Después corresponde anclar el PR documental de B
+al merge real de A.
 
 | Frente pausado | Rama y worktree bajo `C:/Users/savar/.codex/worktrees/` | Último trabajo y paso pendiente |
 | --- | --- | --- |
