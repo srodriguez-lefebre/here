@@ -19,6 +19,7 @@ from here.application.migration import MigrationProgress, MigrationResult
 from here.config.paths import get_data_dir
 from here.memory.models import DeletionResult, MeetingPage, MeetingQuery
 from here.ui.bridge import BackgroundJobs
+from here.ui.first_run import FocusRingButton
 from here.ui.preferences_editor import PreferencesEditor
 from PySide6.QtCore import Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QCloseEvent
@@ -125,7 +126,7 @@ class SettingsDialog(QDialog):
         editor = PreferencesEditor(self)
         editor.closeToTraySaved.connect(self.closeToTraySaved)
         layout.addWidget(editor)
-        self._export = QPushButton("Exportar diagnóstico…", self)
+        self._export = FocusRingButton("Exportar diagnóstico…", self)
         self._export.clicked.connect(self._prepare)
         layout.addWidget(self._export)
         self._status = QLabel(self)

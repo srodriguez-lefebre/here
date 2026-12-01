@@ -3,7 +3,20 @@
 from pathlib import Path
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QPaintEvent, QPainter, QPalette, QPen
 from PySide6.QtWidgets import QDialog, QFormLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+
+
+class FocusRingButton(QPushButton):
+    """Add a palette-aware focus cue to the native button rendering."""
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 (Qt override)
+        super().paintEvent(event)
+        if self.hasFocus():
+            painter = QPainter(self)
+            painter.setPen(QPen(self.palette().color(QPalette.ColorRole.ButtonText), 2))
+            painter.drawRect(self.rect().adjusted(3, 3, -4, -4))
+            painter.end()
 
 
 class FirstRunDialog(QDialog):
@@ -51,7 +64,7 @@ class FirstRunDialog(QDialog):
             self._label("Para usar el proveedor, configurá OPENAI_API_KEY en el entorno o en .env.")
         )
 
-        continue_button = QPushButton("Continuar", self)
+        continue_button = FocusRingButton("Continuar", self)
         continue_button.setDefault(True)
         continue_button.clicked.connect(self.accept)
         layout.addWidget(continue_button, alignment=Qt.AlignmentFlag.AlignRight)
