@@ -2259,3 +2259,36 @@ evalúa esos resultados en ese orden y se corta ante el primero que falla.
 **Nivel 3.** La instalación en Windows limpio y la actualización sobre
 el 0.2.0 real siguen abiertas para M5 C. Los criterios de M5 conservan
 sus gates y la prueba de dos horas queda **omitida por ruling 5**.
+
+### M5 A · Reproducciones locales de los fallos hospedados
+
+**Nivel 2, validación del destino en Windows.** Los recibos, logs y
+JUnit están bajo `m5-settings-20261130-01/` en la carpeta de evidencia.
+En `661ed74763b9c4eae84d649c551deedf5795beed` el RED
+`m5-a-hosted-destination-red-661ed74` reprodujo un fallo causal
+(`failed` en vez de `blocked`), con tres pases y una omisión por
+symlink en 16,55 s de pytest. El mismo validador rechaza
+`FILE_ATTRIBUTE_REPARSE_POINT` antes de normalizar o admitir el destino.
+La corrección `58d9bf61f4b86cf6c3926ecde3858725bac2ec4c` clasifica ese
+rechazo tipado específico en la validación inicial y en las dos
+revalidaciones. Recibió GO independiente de `m5_a_hosted_independent_sol`.
+
+| Corrida en `58d9bf6` | Resultado |
+| --- | --- |
+| `m5-a-hosted-destination-green-58d9bf6` | Con el prefijo temporal más largo, ocho pases, una omisión y 14 fallos. |
+| `m5-a-hosted-destination-green-58d9bf6-short` | Sobre la misma fuente, con solo el prefijo temporal acortado, 22 pases y una omisión por symlink en 31,85 s de pytest. SHA-256 del JUnit `34b13a1914ca95430a6ac5423b379dc930ad0cf2332aaa72b1cb73774a6c7590`. |
+
+**Nivel 2, diagnóstico local de salida.** En
+`m5-a-hosted-idle-exit-20261201/`, el RED
+`hosted-idle-exit-red-213e46b` sobre
+`213e46b5bb026495cf788c78a777e051ca7ddf54` dio un fallo en 3,54 s de
+pytest. El JSON fijo del perfil invocador podía alcanzar el proceso hijo.
+El recibo `portable-modal-vs-idle.json` mide el ejecutable portable del
+artefacto `15442730343` de #36. Sin JSON fijo, la primera ejecución
+quedó visible, la ventana principal estaba deshabilitada y
+`CloseMainWindow()` devolvió falso. Con un JSON sintético aislado, la
+ventana principal estaba habilitada, la solicitud devolvió verdadero y
+la GUI salió con código 0 dentro del límite de 10 s. Tras la limpieza
+quedaron cero procesos residuales. El recibo hospedado conserva indeterminada
+la rama que falló en la línea 145. Sigue pendiente la verificación del
+candidato de salida y del head integrado en CI y paquete Windows.

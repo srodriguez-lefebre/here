@@ -3611,3 +3611,30 @@ Both gates remain open for a corrected head and exact-head review.
 **Level 3.** Clean Windows installation and upgrade over the real 0.2.0
 installation remain open for M5 C. The two-hour test remains
 **omitida por ruling 5**.
+
+### M5 A follow-up — Local reproduction of the hosted failures
+
+[The acceptance record](ACCEPTANCE.md#m5-a--reproducciones-locales-de-los-fallos-hospedados)
+indexes the scoped Windows level 2 receipts. The destination RED on
+`661ed74763b9c4eae84d649c551deedf5795beed` reproduced the
+`failed` versus `blocked` mismatch with one causal failure, three passes
+and one symlink skip in 16.55 s of pytest. The existing validator rejects
+`FILE_ATTRIBUTE_REPARSE_POINT` before normalization or admission.
+`58d9bf61f4b86cf6c3926ecde3858725bac2ec4c` classifies the specific typed
+destination rejection at first validation and at both rechecks. Independent
+reviewer `m5_a_hosted_independent_sol` gave GO on that commit. Its first
+focus with the longer temporary prefix recorded eight passes, one skip
+and 14 failures. The same source with only the temporary prefix shortened
+recorded 22 passes and one symlink skip in 31.85 s of pytest.
+
+The isolated-settings RED on `213e46b5bb026495cf788c78a777e051ca7ddf54`
+recorded one failure in 3.54 s of pytest and showed that the caller's fixed
+preferences could reach the child process. `portable-modal-vs-idle.json`
+records a local test of the exact portable package from artifact
+`15442730343`. With the fixed JSON absent, first run was visible, the
+main window was disabled and `CloseMainWindow()` returned false. With
+isolated seeded preferences, the main window was enabled, the close
+request returned true and exit code 0 arrived within 10 s. Cleanup left
+zero residual processes. The hosted receipt leaves the branch and timing
+of its failure undetermined. The idle-exit candidate and exact integrated
+head still require their verification.
