@@ -1489,6 +1489,14 @@ Los rulings nuevos se escriben en español por el ruling 6.
      **Cost if wrong:** corregir los límites de replay y custodia y
      repetir los canarios de reapertura, traslado y reintento.
 
+108. **2026-12-01 — Entorno del helper de audio y credenciales R19.**
+     **Ruling:** construir un entorno explícito para `OwnedHelper`
+     que excluya `OPENAI_API_KEY` y `HERE_PROVIDER_SMOKE_KEY` sin
+     distinguir mayúsculas de minúsculas. Conservar el entorno del
+     proceso padre y el funcionamiento de captura, dispositivos y señal.
+     **Cost if wrong:** corregir la construcción del entorno y repetir
+     los focos de los tres modos y los smokes exactos de R19.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4472,4 +4480,29 @@ variables, pending its GREEN. This run used synthetic values.
 Logs, JUnit and checkout receipts are under the run names in the
 Windows focus evidence directory above. Exact-head release gates,
 provider runs and level-3 installed acceptance remain pending.
+The two-hour capture remains **omitida por ruling 5**.
+
+## 2026-12-01 — M5 C pre-PR checkpoint
+
+The synthetic Windows focus `m5-c-r19-helper-green-ed24e61` on
+`ed24e61aacac16877f77ad4a73c0dc84368dd699` passed 60 cases and skipped
+three for missing wheel or onedir prerequisites in 103.69 s. The
+capture, device and signal modes passed the R19 environment boundary
+checks. The helper implementation and its fixture match the integrated
+`cb9ccdd` byte-for-byte. R108 records the decision. The run log, JUnit
+and receipt are under its run name in the Windows focus evidence
+directory. JUnit SHA-256 is
+`7560b34aea14152e6f0d6d6c7570bf676a075a1c277cd72e41908383547a5f83`.
+
+Commit `a5a6c77` sets version 1.0.0 in the project and lockfile.
+Root's `uv lock --check --offline --python 3.13.15` passed.
+`m5_c_r14_independent_sol` gave independent group GO on
+`d36426f0fa85d49a16ff481283c80db253b93b33`, tree
+`7aa96692e20ed6cf226a4ce906f2cccb375724a5`, before this documentation
+checkpoint. The release channel recheck found only the MVP tag and
+its release has no assets. The installation route remains manual.
+[Official releases](https://github.com/srodriguez-lefebre/here/releases)
+
+Final documentation re-review, exact-head Windows CI and package,
+R19 provider runs and level-3 installed acceptance remain pending.
 The two-hour capture remains **omitida por ruling 5**.
