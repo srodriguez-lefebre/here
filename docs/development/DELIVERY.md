@@ -4215,3 +4215,41 @@ checkpoint. Its evidence belongs to that workflow, with the reviewed
 1.0.0 build, exact CI and package gates and level-3 certification still
 pending. The two-hour capture remains **omitida por ruling 5**.
 [Preliminary package 46708881414](https://github.com/srodriguez-lefebre/here/actions/runs/46708881414)
+
+## 2026-12-01 — M5 C preliminary package and T5 focused results
+
+**T4 preliminary Windows package, level 2.** The manual 0.5.0 workflow
+passed on checkout `19f5dbcb3527c1c38289c5d7873eb8b1afc67602`. The
+downloaded artifact matched SHA-256
+`aa3d45f1d2656568e936226fea053a96b37298e8f980fc1283b6552b5d3594c1`.
+The receipts under `m5-release-p0-prep/preliminary-package-19f5dbc/`
+verify seven component hashes, 776 inventory entries, two noneditable
+wheel smokes, 110 native tests, one Qt Multimedia check and six frozen
+reports with FTS5 and Qt Multimedia probes. The stable-AppId lifecycle
+passed. `release-additions.json` records the byte comparison of the
+external and embedded notice and build provenance, the checksum manifest
+hash and the separate wheel JUnit hash.
+[Package 46708881414, job 142862569174](https://github.com/srodriguez-lefebre/here/actions/runs/46708881414/job/142862569174) · [Artifact 15522955307](https://github.com/srodriguez-lefebre/here/actions/runs/46708881414/artifacts/15522955307)
+
+**T5 synthetic Windows focuses, level 2.** Each result belongs to the
+checkout named by its run. Logs, JUnit and receipts are under the run
+names in the Windows focus evidence directory above.
+
+| Run and checkout | Pytest result | Scope and limits |
+| --- | --- | --- |
+| `m5-c-accessibility-green-f5baecb` · `f5baecb5b3a6423c74d7f4b4a47c19b1cd94604e` | 12 passed in 5.11 s | The offscreen focus passed, including first-run and Settings focus visibility in both themes. About accessibility and installed visual inspection remain pending. |
+| `m5-c-db-backup-proof-regression-5d7e0b0` · `5d7e0b0808d47b9fc4568307f7efa346ae65c78e` | 17 passed and one symlink privilege skip in 1.29 s | Database regression. The preceding `m5-c-backup-proof-regression-5d7e0b0` invocation collected zero tests because the upgrade selector was absent from that branch. The database-only invocation supplied this separate result. |
+| `m5-c-upgrade-green-e11e870` · `e11e870da82424b731a1c9e665103edc5442d9f0` | 9 passed in 5.89 s | Upgrade harness and backup controls before the isolated profile guard decision. The real installer upgrade remains pending. |
+| `m5-c-upgrade-profile-red-f6e6021` · `f6e6021d4b930ae534bad91dbd143dcb7d6eace5` | 14 failed, two symlink privilege skips and nine deselected in 7.36 s | The profile receipt reader was absent. The chosen guard reads the isolated `upgrade-inputs.json` receipt and avoids HKLM provisioning. Its GREEN is pending. |
+
+| Run | JUnit SHA-256 |
+| --- | --- |
+| `m5-c-accessibility-green-f5baecb` | `d748bd4cdd360f347ebd577ff405b068724e3351ae6d7af6a02112dc7d8f7a08` |
+| `m5-c-db-backup-proof-regression-5d7e0b0` | `dcaf919c1b5a4c048b7cb0b05e1d546deeb67205aeede6cd3fa53384cac35136` |
+| `m5-c-upgrade-green-e11e870` | `305f6b3aa8935c285caef2b78c782fe163f92c81669c1efc8ea93ba0ea8f0312` |
+| `m5-c-upgrade-profile-red-f6e6021` | `4368788ebb329703450e1ced980d9eb7297c13fb522f893e78ce202bc45cbddb` |
+
+R104 is reserved for durable R93 cleanup restrictions. R105 is reserved
+for the isolated profile guard after verification. The 1.0.0 candidate,
+its release gates and the level-3 rows remain pending. The two-hour
+capture remains **omitida por ruling 5**.
