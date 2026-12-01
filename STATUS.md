@@ -8,7 +8,7 @@ la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 
 ### Punto de reanudación del 30 de noviembre, revisión de M5 A
 
-La integración de A está publicada en `f7f2e50`, rama `codex/m5-settings`.
+La integración de A está publicada en `38a987f`, rama `codex/m5-settings`.
 El worktree de integración es `m5-t2-integration/here` en la rama
 `codex/m5-t2-integration`. Incluye el runtime `6f104c1`, los rulings 92 a 96
 y las cinco correcciones de la primera revisión. El PR de grupo y sus gates
@@ -76,9 +76,17 @@ muestras antes de fallar, sin llegar a devolver el handle al controlador.
 El chat de borrado tiene `codex/m5-a-native-start-failure-red` y `-green`,
 worktrees homónimos. En `b8c7395`, Ajustes informó completado mientras el WAV
 seguía presente, con y sin traslado. Pasaron los controles de cancelación y
-conservación del importado. El chat tiene la ventana de Windows para verificar
-la corrección. B completó el mapa estático de 14 casillas del plan de
-portabilidad. C adapta el protocolo del paquete instalado a R94/R96.
+conservación del importado. La corrección `e395b30` pasó 18/18 con revisión
+independiente. El integrado `da38ca0` pasó Ruff y formato en sus 77 archivos
+Python modificados, sin diagnósticos nuevos en mypy. La revisión de grupo
+aprobó la fuente y confirmó el head `38a987f` con el ledger actualizado.
+La primera corrida `m5-a-full-38a987f` construyó el wheel y terminó antes
+de pytest por un error de parámetros de PowerShell. La corrida nueva en el
+mismo head es `m5-a-full-38a987f-02`, en `m5-settings-20261130-01`. Para
+reanudar, consultar antes su `pytest.log` y `receipt.json`. El orquestador
+tiene la ventana Windows. B completó el mapa estático de 14 casillas del plan
+de portabilidad. C publicó el protocolo R94/R96 en `ee03482` tras revisión
+estática. El gate del paquete instalado aún corresponde al candidato de C.
 
 ### Reanudación del 30 de noviembre después de la pausa de las 19:35
 
