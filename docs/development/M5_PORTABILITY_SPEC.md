@@ -448,8 +448,9 @@ After excluding and draining work, and before the relocation takes its meeting
 leases, inventories, copies or activates the destination, run B's narrow export
 recovery under the publication lock held by A's `catalog_read_view`.
 For each registration, use B's bounded native-before-catalog meeting lease order.
-Invoke the recovery through the composed memory owner while the source view is open.
-It opens no additional connection or nested read view. It may
+Invoke the dedicated export recovery through the composed memory owner while the
+source view is open. Keep general reconciliation at its existing startup boundary.
+The export recovery opens no additional connection or nested read view. It may
 retire the registration after removing a proven temporary or verifying its
 absence under the proven parent. It never follows or copies the final export
 destination.
@@ -477,8 +478,9 @@ A moved absolute origin can identify historical provenance only after the
 relocation proof binds it to the current group. It cannot supply a playback path.
 An unavailable or unverifiable WAV leaves the guarded text and timing available
 under the existing citation contract.
-R98 protects the fixed settings publication boundary. Portable identity and format
-retain their existing contract.
+External ZIPs supply portable metadata and payloads during import. Playback
+authority comes from the verified active import group alone. R98 protects the fixed
+settings publication boundary. Portable identity and format retain their contract.
 
 ### UI and CLI
 

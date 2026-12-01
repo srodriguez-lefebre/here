@@ -218,9 +218,13 @@ R89 carries the recorded question with eligible answers after full R85 closure,
 including uncited sources. Qt displays it for consultation with verified citations.
 A fresh query still requires explicit user action.
 
-CLI and Qt still need to expose partial answer publication while preserving the
-meeting report. The R92 focus used synthetic total catalog loss. The real-process
-focus verified the interruption before the answer commit with the same catalog.
+At `e8d4ed5` the partial report was available in the import service. On top of
+that checkpoint, `cf1e599` exposed partial answer publication in CLI and Qt
+while preserving the committed meeting report. The independently reviewed focus
+`m5-b-partial-answer-adapters-green-cf1e599` passed 28/28 in Windows, level 2
+for that pre-integration candidate. Rerun the composed adapters on A+B.
+The R92 focus used synthetic total catalog loss. The real-process focus verified
+the interruption before the answer commit with the same catalog.
 The remaining crash windows and rebuild checks at receipt and group-proof
 boundaries are pending.
 
