@@ -17,8 +17,8 @@ from memory_fixtures import MEETING_ID
 from test_application_migration import library as library
 from test_application_native_recording_deletion import (
     ORIGINALS,
-    recording,
 )
+from test_application_native_recording_deletion import recording as recording
 from test_portability_export_recovery import _kill, _paused_export, _registration, _temporary
 
 
@@ -47,19 +47,28 @@ def _assert_purged(cases: WholeLibraryDeleteCases, root: Path):
     if not catalog.exists():
         return
     with closing(sqlite3.connect(f"{catalog.as_uri()}?mode=ro", uri=True)) as connection:
-        assert connection.execute(
-            "SELECT id FROM meetings WHERE id IN (?, ?)", cases.meeting_ids
-        ).fetchall() == [], root
-        assert connection.execute(
-            "SELECT id FROM participants WHERE id = ?", (cases.participant_id,)
-        ).fetchall() == [], root
+        assert (
+            connection.execute(
+                "SELECT id FROM meetings WHERE id IN (?, ?)", cases.meeting_ids
+            ).fetchall()
+            == []
+        ), root
+        assert (
+            connection.execute(
+                "SELECT id FROM participants WHERE id = ?", (cases.participant_id,)
+            ).fetchall()
+            == []
+        ), root
         if connection.execute(
             "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'segments_fts'"
         ).fetchone():
-            assert connection.execute(
-                "SELECT meeting_id FROM segments_fts WHERE meeting_id IN (?, ?)",
-                cases.meeting_ids,
-            ).fetchall() == [], root
+            assert (
+                connection.execute(
+                    "SELECT meeting_id FROM segments_fts WHERE meeting_id IN (?, ?)",
+                    cases.meeting_ids,
+                ).fetchall()
+                == []
+            ), root
 
 
 def _assert_preserved(paths: dict[Path, bytes]):

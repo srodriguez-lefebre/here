@@ -819,9 +819,8 @@ def _deletion_registry(
             value = json.loads(path.read_text(encoding="utf-8"))
             if (
                 not isinstance(value, dict)
-                or set(value) - {"cleanup_scope"} != {
-                    "schema_version", "meeting_id", "origins", "phase"
-                }
+                or set(value) - {"cleanup_scope"}
+                != {"schema_version", "meeting_id", "origins", "phase"}
                 or ("cleanup_scope" in value and value["cleanup_scope"] != "whole_library")
                 or type(value["schema_version"]) is not int
                 or value["schema_version"] != 1
@@ -1291,13 +1290,13 @@ def _remove_tree(
 def _whole_library_sessions(root: Path, candidates: Iterable[Path]) -> tuple[Path, ...]:
     roots = {root / "sessions"}
     roots.update(
-        path for path in candidates
+        path
+        for path in candidates
         if path != root and path.is_relative_to(root) and ".." not in path.parts
     )
     for sessions in roots:
         validate_session_directory(sessions)
     return tuple(sorted(roots))
-
 
 
 class MemoryService:

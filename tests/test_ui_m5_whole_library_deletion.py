@@ -103,7 +103,9 @@ def test_settings_cancel_whole_library_deletion_keeps_inventory(library_cases, q
     _assert_preserved(library_cases)
 
 
-def test_settings_confirm_whole_library_deletion_cleans_verified_roots(library_cases, qtbot) -> None:
+def test_settings_confirm_whole_library_deletion_cleans_verified_roots(
+    library_cases, qtbot
+) -> None:
     desktop, settings = _settings(qtbot)
     confirmation = _ask_to_erase(qtbot, settings)
     _answer(qtbot, desktop, confirmation, CONFIRM_ERASURE)

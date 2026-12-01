@@ -283,9 +283,7 @@ def _backup_directory(directory: Path) -> Iterator[tuple[_Windows, int, str]]:
         yield windows, ancestors[-1], volume
 
 
-def _publish_backup_receipt(
-    path: Path, document: dict[str, object]
-) -> tuple[int, int]:
+def _publish_backup_receipt(path: Path, document: dict[str, object]) -> tuple[int, int]:
     payload = json.dumps(document, separators=(",", ":")).encode()
     if os.name == "nt":
         with _backup_directory(path.parent) as (windows, parent, _volume):
@@ -579,8 +577,9 @@ def _backup(library: LibraryConnection, version: int) -> Path:
             with (
                 suppress(OSError, ValueError, LibraryError),
                 _backup_directory(directory) as (windows, parent, volume),
-                _verified_backup_handle(windows, parent, volume, path.name, created_identity)
-                as handle,
+                _verified_backup_handle(
+                    windows, parent, volume, path.name, created_identity
+                ) as handle,
             ):
                 windows.dispose(handle)
         raise

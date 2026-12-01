@@ -609,9 +609,7 @@ def _whole_library_roster(
         return tuple(sorted(ids))
 
 
-def _whole_root_check(
-    expected: RelocatedRoot, recheck_selection: Callable[[], None]
-) -> None:
+def _whole_root_check(expected: RelocatedRoot, recheck_selection: Callable[[], None]) -> None:
     recheck_selection()
     if _relocated_root(expected.path) != expected:
         raise LibraryError("The deletion catalog generation changed.")
@@ -710,6 +708,7 @@ def delete_library_data(memory: MemoryService) -> LibraryDeletionResult:
 
                 def erase_retained() -> bool:
                     with admission.relocation(retained.source.path, retained.source.path):
+
                         def check_retained() -> None:
                             _whole_root_check(retained.source, check_selection)
 
@@ -719,7 +718,9 @@ def delete_library_data(memory: MemoryService) -> LibraryDeletionResult:
                 result = (
                     _library_root_result(retained.source.path, erase_retained)
                     if active_settled
-                    else LibraryRootDeletionResult(retained.source.path, "pending", "active_pending")
+                    else LibraryRootDeletionResult(
+                        retained.source.path, "pending", "active_pending"
+                    )
                 )
                 results.append(result)
             complete = all(entry.status == "completed" for entry in results)

@@ -9,7 +9,7 @@ from here.ui.settings import SettingsDialog
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAccessible, QColor, QPalette
 from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLabel, QLineEdit, QPushButton
-from test_ui_intelligence import ui_intelligence  # noqa: F401 (pytest fixture)
+from test_ui_intelligence import ui_intelligence as ui_intelligence
 from test_ui_library import _detail, _luminance, _open_detail, dto, library  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("owned_desktops")

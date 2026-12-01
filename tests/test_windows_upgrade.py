@@ -328,7 +328,15 @@ def _read_profile_receipt(harness, evidence):
     }
     environment.update(TMP=str(harness.parent), TEMP=str(harness.parent))
     return subprocess.run(
-        ["pwsh", "-NoProfile", "-NonInteractive", "-File", str(harness), str(SCRIPT), str(evidence)],
+        [
+            "pwsh",
+            "-NoProfile",
+            "-NonInteractive",
+            "-File",
+            str(harness),
+            str(SCRIPT),
+            str(evidence),
+        ],
         cwd=harness.parent,
         env=environment,
         capture_output=True,
