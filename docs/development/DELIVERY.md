@@ -1371,6 +1371,18 @@ Los rulings nuevos se escriben en español por el ruling 6.
     históricas y repetir los controles de arranque y preservación de
     preferencias.
 
+97. **2026-11-30 — Custodia de originales nativos tras contención y recuperación.**
+    **Ruling:** decisión técnica del orquestador al aplicar R95. La marca
+    local de la lease identifica un original potencial. Si falta prueba
+    de custodia, la copia se informa como pendiente. El registro auditado
+    de la creación fresca puede reintentarse bajo la lease viva y con
+    la misma identidad de directorio. El borrado requiere el inventario,
+    la publicación, la prueba de pertenencia y el consentimiento ya
+    acordados. La custodia portable queda fuera de esta decisión.
+    **Cost if wrong:** corregir la vinculación entre creación, lease e
+    identidad del directorio y repetir los controles de contención,
+    recuperación y borrado pendiente de R95.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
