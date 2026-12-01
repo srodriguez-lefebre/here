@@ -194,6 +194,13 @@ destination writer, including when meetings are unchanged. R51 still purges
 dependent answers on deletion. Restored answers stay outside the R83 cache.
 The catalog remains the durable local store for questions and answers. Meeting
 receipts carry no answer data, and rebuild does not import archives automatically.
+In mixed histories, rebuild keeps portable and native revision roles distinct.
+R95/R97 proof for a Here-created original is local to the producing library
+and its verified relocation chain. A portable receipt, imported WAV or
+reimported answer cannot supply that proof or extend cleanup to an external
+archive or original. A native revision can rely on independently verified
+local custody for its own original. Preserve pending cleanup when proof is
+missing.
 
 The decisions pending at the accepted handoff are in
 [M5_PORTABILITY_PLAN.md](M5_PORTABILITY_PLAN.md#claims-and-answers-handoff).
@@ -417,9 +424,13 @@ The composed application uses M5 A's [root admission and relocation contract](M5
 Relocation excludes new work on both roots and drains admitted jobs
 cooperatively. ZIP export, import and Markdown export acquire admission before
 root-dependent I/O and hold it through snapshot or staging, streaming,
-publication, cancellation and cleanup. Admission only around a catalog operation
-leaves staging and cleanup outside the gate. Use the composed owner and its
-existing catalog lock and connection lifecycle. Standalone central-directory
+publication, cancellation, handle closure and cleanup. Use one admitted root
+for the job even if UI state changes or the worker reports cancellation.
+Keep the CLI bootstrap's pinned configuration through command teardown.
+Qt workers use the controller's injected memory owner and retain its active
+root admission until the service call and cleanup return. A stale desktop
+selection fails before root I/O. Keep root admission outside the existing
+catalog lock and connection lifecycle. Standalone central-directory
 inspection that does no root I/O retains its existing contract.
 
 Transfer a legitimate portable audio asset marked `missing` with its ID,
@@ -437,8 +448,10 @@ retire the registration after removing a proven temporary or verifying its
 absence under the proven parent. It never follows or copies the final export
 destination.
 
-Verify remaining export registrations under the same lock. Startup recovery
-can return without resolving a busy registration. If any operation remains
+Check target collisions before publication, including entries under `.exports`,
+without adopting target registrations as source authority. Verify remaining
+source registrations under the same catalog lock. Startup recovery can return
+without resolving a busy registration. If any operation remains
 pending or its authority cannot be checked, return a generic blocked result
 without exposing paths or archive details. Leave the active root, configuration,
 published ZIP and unresolved material intact. Retry the move after the owner
@@ -451,9 +464,15 @@ asset and ordinal membership. The group's canonical relative WAV entry supplies
 the bytes for size and digest verification without opening the retained origin.
 Preserve the identity of active and historical revisions and
 the existing behavior of native citations, R42 suppression and missing audio.
-The previous absolute origin is historical provenance data. An external ZIP
-provides no authority to open a local WAV. Pin the proof mechanism after the
-reviewed M5 A handoff without changing portable identity or format.
+For a native revision that reuses a portable audio asset, verify the cited
+revision's exact link and the portable owner's receipt and asset registration.
+A moved absolute origin can identify historical provenance only after the
+relocation proof binds it to the current group. It cannot supply a playback path.
+An unavailable or unverifiable WAV leaves the guarded text and timing available
+under the existing citation contract.
+An external ZIP provides no authority to open a local WAV. Pin the proof
+mechanism after the reviewed M5 A handoff without changing portable identity
+or format.
 
 ### UI and CLI
 

@@ -229,16 +229,20 @@ Apply the [configured root and relocation contract](M5_PORTABILITY_SPEC.md#confi
 A owns admission, composition and relocation. B owns portable job lifetimes,
 export recovery and citation provenance. The existing `RootAdmission`,
 `_recover_exports_locked` and R50 catalog lock are audit references. Repin the
-actual cutover seam, lock and shared-file ownership against A's reviewed and merged
-head. Root coordinates the reanchor of this delta and R92 (`d1f4cda`) onto
-post-A `main`, the R14 documentation PR, ownership, evidence and gates.
+actual cutover seam, lock and shared-file ownership once A's accepted commit
+has merged. Root reanchors this delta and R92 (`d1f4cda`) onto that merge
+for the R14 documentation PR and coordinates ownership, evidence and gates.
 
-In the composed root, measure admission for ZIP export, import and Markdown
-export across cancellation and cleanup. For pending `.exports` registrations,
-confirm B recovers proven temporaries under A's single catalog lock, and check
-that an unresolved registration blocks before copying or activation while
-preserving the current root, settings and published ZIP. Fixture `962369e`
-is separate and may supply synthetic inputs after handoff.
+In the composed root, verify admission for ZIP export, import and Markdown
+export from the injected Qt memory owner and the CLI's pinned configuration.
+Pause a worker through cancellation, handle closure and cleanup. Attempt
+relocation before and after release, and verify that a stale desktop cannot
+start work against its previous root. For pending `.exports` registrations,
+confirm B recovers proven temporaries before copying under A's single catalog
+lock. Exercise both a target collision and an unresolved source registration.
+They block the move before copy or activation and preserve the current root,
+settings, published ZIP and unresolved material. Fixture `962369e` is
+separate and may supply synthetic inputs after handoff.
 
 For the transfer check, reuse `make_cross_group_sessions` from
 `tests/fixtures/m5_portability_cross_group.py` and its original-to-retry sequence.
@@ -251,6 +255,13 @@ same fixture with audio included to check local citation authority after the mov
 Verify that playback uses the group's canonical relative WAV under the active
 root, proves exact meeting, revision, asset and ordinal membership using A's
 verified relocation authority, and leaves the retained origin unopened.
+Include a later native revision that reuses a portable asset. Confirm that
+receipt rebuild preserves both revision roles under R92 and that explicit
+reimport verifies the answer's full dependency inventory and citations.
+Portable evidence still cannot authorize R95/R97 deletion of a native
+original. Verify that independently proven native custody can authorize
+its own cleanup, and use imported originals and an external ZIP as
+preservation controls.
 The existing focused runs did not exercise this transfer.
 
 Milestone [criterion 5](../MILESTONE_5_PLAN.md#criterios-verificables-de-terminado)
