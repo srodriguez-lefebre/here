@@ -66,3 +66,30 @@ def test_preferences_update_survives_a_concurrent_reader(tmp_path, monkeypatch):
     assert observed in (previous, expected)
     assert committed == expected
     assert PreferencesService().load() == expected
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Exercises Windows file sharing")
+def test_preferences_update_preserves_file_while_external_reader_stays_open(
+    tmp_path, monkeypatch
+):
+    from here.config.paths import get_preferences_path
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "user"))
+    fixed_file = get_preferences_path()
+    library = tmp_path / "library"
+    writer = PreferencesService()
+    previous = writer.update(data_dir=library, accent="#123456", log_level="WARNING")
+    expected = Preferences(data_dir=library, accent="#654321", log_level="WARNING")
+    previous_entries = set(fixed_file.parent.iterdir())
+
+    with fixed_file.open("rb") as reader:
+        previous_bytes = reader.read()
+        with pytest.raises(PermissionError):
+            writer.update(accent="#654321")
+        assert fixed_file.read_bytes() == previous_bytes
+        assert set(fixed_file.parent.iterdir()) == previous_entries
+        assert PreferencesService().load() == previous
+
+    assert writer.update(accent="#654321") == expected
+    assert PreferencesService().load() == expected
+    assert set(fixed_file.parent.iterdir()) == previous_entries
