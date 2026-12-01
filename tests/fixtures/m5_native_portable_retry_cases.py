@@ -16,6 +16,7 @@ import pytest
 from here.application import ApplicationState, HereApplicationController
 from here.application.processing import SessionProcessor
 from here.memory.models import Citation, MeetingDetail
+from here.memory.native_originals import NativeDeletion
 from here.memory.service import MemoryService
 from here.output.session_writer import read_session_metadata
 from memory_fixtures import (
@@ -92,6 +93,10 @@ def native_portable_retry_cases(recording, tmp_path: Path) -> NativePortableRetr
         assert scope is not None and scope.custody is not None
         assert scope.custody.directory(memory.data_dir) == directory
         inventory = memory._original_hashes(repo, native_id, scope.custody)
+        measured = NativeDeletion.measure(memory.data_dir, scope.custody, inventory).hashes()
+    assert all(
+        measured[path.name] == sha256(expected).hexdigest() for path, expected in originals.items()
+    )
     assert (
         inventory["session.json"] == sha256((directory / "session.json").read_bytes()).hexdigest()
     )
