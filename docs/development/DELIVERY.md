@@ -1447,6 +1447,37 @@ Los rulings nuevos se escriben en español por el ruling 6.
      **Cost if wrong:** revisar la propagación de versión y reconstruir
      los artefactos exactos.
 
+104. **2026-12-01 — Alcance restrictivo persistente del borrado integral.**
+     **Ruling:** el recibo R42 admite el campo aditivo
+     `cleanup_scope: whole_library` para el borrado integral confirmado
+     de R93. Mantener esa restricción al reintentar, reconciliar y
+     reconstruir el catálogo. El recibo conserva la supresión. Las
+     operaciones sobre archivos requieren prueba de pertenencia y se
+     limitan al inventario administrado verificado de cada raíz.
+     Preservar originales importados, material ajeno, ubicaciones
+     externas y temporales de exportación fuera del alcance de R93.
+     El borrado seleccionado mantiene su recibo y su alcance.
+     **Cost if wrong:** corregir el recibo y los límites de recuperación,
+     y repetir los canarios de borrado, reintento y preservación.
+
+105. **2026-12-01 — Autorización de perfil aislado para el upgrade.**
+     **Ruling:** preparar la autorización explícita de la cuenta
+     desechable en `upgrade-inputs.json` en su directorio aislado
+     de evidencia. Verificar el SID, perfil y Known Folders efectivos,
+     el hash exacto del instalador 1.0.0 y las rutas admitidas. Revalidar
+     antes de los relanzamientos. Se conserva el proceso de aceptación
+     de usuario estándar sin aprovisionamiento adicional en HKLM.
+     **Cost if wrong:** repetir el preflight y la prueba exacta de upgrade.
+
+106. **2026-12-01 — Margen de tiempo para Windows CI de C.**
+     **Ruling:** fijar el máximo del job de Windows CI en 30 minutos
+     con `b2ac5b7`. La suite del relevo #39 tomó 1126,62 s y el job
+     completo 19 min 26 s. Los focos agregados de C exceden el margen
+     restante de 34 s. Se conservan comando, matriz, casos, umbrales
+     funcionales y condiciones de merge.
+     **Cost if wrong:** revisar el tiempo del job y repetir los gates del
+     head exacto.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4314,3 +4345,48 @@ focus evidence directory above. The JUnit SHA-256 is
 `b1bc22b6c38c50a4e4e66019c64191ccdd990af869d41c79b0f40c04f79058bb`.
 The installed upgrade and level-3 acceptance remain pending.
 The two-hour capture remains **omitida por ruling 5**.
+
+## 2026-12-01 — M5 C whole-library erasure and Settings admission
+
+The first combined focus `m5-c-r93-green-549387b` on
+`549387bab1c07a48ab9701dfd56b4ad9f703586d` recorded 18 passes,
+two failures and 12 warnings in 37.98 s. The failing Settings cases
+were confirmation and retry of whole-library erasure.
+
+Two diagnostic probes on that checkout,
+`m5-c-r93-qt-diagnostic-549387b` and
+`m5-c-r93-qt-admission-probe-549387b`, each reproduced the confirmation
+failure in 5.21 s and 5.19 s respectively. The initial Settings
+`QTimer` submitted the meeting read after the erase submission and
+before the worker obtained exclusive root admission. The probe observed
+`LeaseBusy` and a `library_unavailable` rejection before publication
+or erasure. The correction marks erasure active before submission,
+defers Settings reads during erasure and resumes list loading when
+the job settles.
+
+The Level-2 rerun `m5-c-r93-green-d7161e8` on
+`d7161e8b4a371478c5c44b95c9c3040b156694a0`, tree
+`b88b0bd14d72f2f61be404297ad19b98644abf4e`, passed 20 of 20 in
+41.43 s. It covered four application cases, four Settings cases and
+12 accessibility cases, with 12 Qt deprecation warnings from the
+test helper. The application cases cover verified roots, retained
+pending cleanup and retry, custody of native originals, and external
+export temporary preservation during cold reconciliation.
+
+| Run | JUnit SHA-256 |
+| --- | --- |
+| `m5-c-r93-green-549387b` | `a684cd7fc612def10079febc089693eca6c4783a7d4d073b8815ea302b05f934` |
+| `m5-c-r93-qt-diagnostic-549387b` | `7e20e9ba39f3e6814dde2d5f69aa1928e56ed81696b942ca19d9b8924afff1ea` |
+| `m5-c-r93-qt-admission-probe-549387b` | `04169682e69bddc149346eb3b08d5effd47d740d2ea9bebd161f3c1fd800304f` |
+| `m5-c-r93-green-d7161e8` | `5786ee449af21358aec10f4c81ca392442d827450778e4b9dad8e19dbf2b651a` |
+
+Logs and JUnit are under the run names in the Windows focus evidence
+directory above. The initial and corrected runs have `receipt.json`.
+The diagnostic folders retain their instrumented `probe.py`.
+
+R104 records the durable R93 restriction. R105 records the verified
+upgrade profile input and R106 records the Windows CI timeout change.
+The release-head Windows suite and package, installed upgrade and
+deletion, visual inspection, and the R19 provider runs on the final
+head remain pending. The two-hour capture remains
+**omitida por ruling 5**.
