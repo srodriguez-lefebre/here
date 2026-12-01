@@ -2499,3 +2499,10 @@ variantes de arranque, con una omisión del benchmark opt-in, en 82,67 s.
 CI y paquete Windows se reiniciaron sobre el nuevo head. Sus resultados y
 el merge de #38 siguen pendientes. El relevo R14 de C queda ligado al
 merge real. La prueba de dos horas sigue **omitida por ruling 5**.
+
+En `ce9f3c2`, el foco `m5-b-wheel-ce9f3c2-01` pasó los dos smokes de
+entrada de la wheel no editable en 7,05 s como evidencia de nivel 2.
+R101 registra la decisión del fixture de inicio minimizado y conserva
+el smoke de salida de la aplicación instalada de R99. Las dos corridas
+hospedadas siguen en progreso.
+[CI 46693767630](https://github.com/srodriguez-lefebre/here/actions/runs/46693767630) · [Paquete 46693767577](https://github.com/srodriguez-lefebre/here/actions/runs/46693767577)

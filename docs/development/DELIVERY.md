@@ -1419,6 +1419,15 @@ Los rulings nuevos se escriben en español por el ruling 6.
      **Cost if wrong:** ajustar la verificación de procedencia y repetir los
      controles de citas, reconstrucción R92 y custodia mixta.
 
+101. **2026-12-01 — Bucle de eventos en el fixture de inicio minimizado.**
+     **Ruling:** la prueba de inicio minimizado sustituye la fábrica de
+     QApplication (`gui.application_instance`) para que `exec()` devuelva
+     un código centinela que la prueba verifica. El fixture usa el escritorio
+     y los widgets reales y conserva los cuatro escenarios de arranque.
+     Se conserva el smoke de salida de la aplicación instalada de R99.
+     **Cost if wrong:** reimplementar el control del bucle en la prueba y
+     repetir el foco, CI y la verificación del payload.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -3986,3 +3995,17 @@ and the merge of #38 remain pending. The first round's package and
 volume receipts remain evidence for `45056a4`. Copilot remains omitted
 under ruling 64. The R14 handoff and level 3 stay with M5 C, and the
 two-hour test remains **omitida por ruling 5**.
+
+### Second-round distribution and hosted gates
+
+The exact-head 0.5.0 wheel focus `m5-b-wheel-ce9f3c2-01` on
+`ce9f3c297198f7eb134418fc23e3466ba0c243ed` passed both non-editable
+entrypoint smokes in 7.05 s. The wheel SHA-256 is
+`2ae82173f1370e87074f14e29bafc662cdeb16f3e53c00771241edcc7cf3e584`.
+The receipt and JUnit are under that run name in the evidence directory
+above. This is level 2 evidence. R101 records the test fixture decision
+and preserves the R99 installed app exit smoke.
+
+The hosted Windows gates are in progress on the same head. The
+gate results and merge of #38 remain pending.
+[CI 46693767630](https://github.com/srodriguez-lefebre/here/actions/runs/46693767630) · [Package 46693767577](https://github.com/srodriguez-lefebre/here/actions/runs/46693767577)
