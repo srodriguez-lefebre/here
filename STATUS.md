@@ -37,6 +37,39 @@ Los RED comparten base y se escriben en paralelo. Sus corridas Windows
 van en serie después del foco de Chat B. C conserva el plan preparado
 en `812a945` y espera el cierre de B.
 
+### Integración de los cruces A+B
+
+En `ad820c7` la compatibilidad pasó 14/14, nivel 2. El primer canario de
+privacidad pasó y el de borrado se detuvo en el traslado por el audio
+omitido. El RED común `713f69a` registró 16 fallos y dos controles. La
+sonda encontró errores de E/S con el prefijo temporal largo, en archivos
+sintéticos de hasta 277 caracteres. El RED corto del mismo commit registró
+15 fallos causales y tres controles, incluidos los dos de CLI.
+
+El integrado `064f528312d4f605843dc81e476a4501b511fa31` pasó **27 casos y
+omitió uno**, nivel 2, en `m5-b-ab-green-064f528` (77,45 s). Pasaron las
+citas activas y antiguas, la reconstrucción, la custodia mixta y ambos
+canarios. El segundo volumen sigue sin medición local. `357b2ec` obtuvo
+25 pases y una omisión por privilegio de symlink, y `8e31a18` obtuvo 11/11
+en admisión y 3/3 regresiones Qt. `87ab5c4` permitió el audio omitido
+verificado. El canario pasó tras componer su reimport con el dueño
+explícito de sesiones, en `be62c72`. Los recibos están en
+`m5-b-windows-foci-20261130`.
+
+- `m5_b_static_green_sol` corrige seis diagnósticos nuevos de mypy y
+  tres archivos de tests con formato pendiente en `codex/m5-b-static-quality`,
+  worktree homónimo, base `064f528`. El orquestador revalida tipos.
+- `m5_b_integrated_evidence_sol` tiene DELIVERY y ACCEPTANCE en
+  `codex/m5-b-integrated-evidence`, worktree homónimo, base `064f528`.
+  Integra el ledger `90e9909` y los recibos medidos.
+- Chat de borrado nativo revisa README y ARCHITECTURE en
+  `codex/m5-b-integrated-product-docs`, worktree homónimo. Chat B coteja
+  la cobertura de las 14 casillas y sus próximos focos.
+
+El orquestador conserva la ventana local para los benchmarks de B
+cuando quede fijo el código. Quedan pendientes el full, la revisión
+exacta del grupo, CI y paquete. M5 C conserva su preparación.
+
 ### Merge de A y relevo a B, 1 de diciembre
 
 El [PR #36](https://github.com/srodriguez-lefebre/here/pull/36) se mergeó
