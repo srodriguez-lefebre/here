@@ -2364,3 +2364,34 @@ criterios 3, 5 y 13, y la aceptación de producto de M5 B. El nivel 3
 de M5 C sigue pendiente para instalación limpia, primer inicio instalado y
 actualización real de 0.2.0 al candidato 1.0.0. La prueba de dos horas sigue
 **omitida por ruling 5**.
+
+
+### M5 B · Integración local de portabilidad · 2026-12-01
+
+**Nivel 2 focalizado.** El candidato
+`064f528312d4f605843dc81e476a4501b511fa31` pasó 27 casos y omitió uno
+en 77,45 s de pytest en Windows. La integración partió del merge
+`9c351fc` y de la base sintética `ad820c7`, con GO estático independiente.
+En esa base pasaron los 14 controles de compatibilidad en 43,22 s.
+La corrida previa de canarios dio un pase y un fallo en 7,01 s. El canario
+de borrado quedó bloqueado al mover una reunión cuyo audio se había omitido.
+
+| Alcance del foco A+B | Resultado |
+| --- | --- |
+| Criterio 5, privacidad | Pasó el canario de grabación sintética, búsqueda, pregunta explícita, exportación y borrado. Verificó la ausencia de frases canario en logs retenidos y los límites de rotación. |
+| Criterio 13, borrado de la selección | Pasó el canario tras dos traslados, con purga de la reunión seleccionada, protección del material de control y reimportación sujeta a supresión. |
+| Admisión Qt y CLI, traslado y exportes | Pasaron los bloqueos mientras el trabajo conserva recursos, el rechazo de escritorios obsoletos, la raíz fijada de CLI y la recuperación o bloqueo por registros de exportación. Pasó la publicación ZIP en el mismo volumen. |
+| Traslado, citas y custodia | Pasaron los cuatro casos de audio omitido, WAV portable en la raíz activa, revisión nativa que reutiliza audio portable e historial mixto con reconstrucción R92 y custodia diferenciada. |
+| Publicación ZIP en otro volumen | Omitida en este equipo. TEMP y TMP estaban en el único volumen temporal autorizado y RUNNER_TEMP no estaba definido. Pendiente el foco hospedado con un segundo volumen elegible. |
+
+El JUnit integrado es `m5-b-ab-green-064f528/pytest.xml`, con SHA-256
+`6de424ade2d845ee3e8d26347c6ec3a3fb3c118dd06ee25454dad4817563ec48`,
+bajo `C:/Users/savar/.codex/evidence/here/m5-b-windows-foci-20261130/`.
+El [ledger](DELIVERY.md#2026-12-01--m5-b-integrated-local-windows-evidence)
+conserva los recibos y fallos anteriores, incluido el RED de rutas largas
+y su repetición con temporales más cortos.
+
+Quedan pendientes las mediciones de rendimiento, la suite completa,
+CI y paquete Windows sobre el head final, la revisión y aceptación del
+grupo y la certificación de nivel 3 de M5 C. La prueba de dos horas sigue
+**omitida por ruling 5**.

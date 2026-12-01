@@ -1407,6 +1407,18 @@ Los rulings nuevos se escriben en español por el ruling 6.
     **Cost if wrong:** corregir la preparación del perfil y repetir el
     smoke del instalador y los controles de primer inicio afectados.
 
+100. **2026-12-01 — Reproducción portable tras reconstruir un catálogo trasladado.**
+     **Ruling:** tras una pérdida de catálogo R92, el directorio activo debe
+     coincidir con el destino verificado del traslado. Si cambia la identidad
+     del archivo SQLite y falta el journal de publicación portable anterior,
+     la reproducción de solo lectura requiere el grupo completo sellado, la
+     fuente restaurada exacta en el catálogo, el recibo del enlace de audio y
+     el historial verificado de traslado para esa reunión. El WAV se abre en
+     la raíz activa. El origen anterior queda fuera de las operaciones de
+     archivos y las reglas de custodia y borrado R95/R97 conservan su autoridad.
+     **Cost if wrong:** ajustar la verificación de procedencia y repetir los
+     controles de citas, reconstrucción R92 y custodia mixta.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -3744,3 +3756,68 @@ The composed A+B checks, including criteria 3, 5 and 13, and the M5 B
 product acceptance remain pending. Level 3 clean Windows installation,
 installed first run and upgrade from the original 0.2.0 remain with M5 C
 on the exact 1.0.0 candidate. The two-hour test remains **omitida por ruling 5**.
+
+
+## 2026-12-01 — M5 B integrated local Windows evidence
+
+Merge `9c351fc` composed the prepared portability product from `cf1e599`
+with the M5 A handoff. `ad820c7` added the reviewed synthetic controls.
+`m5_b_baseline_independent_sol` gave static GO on that exact baseline.
+Compatibility passed 14/14 in 43.22 s of pytest. The privacy canary
+passed and selected deletion failed when relocation blocked on absent
+portable audio, for one pass and one failure in 7.01 s.
+
+The first integrated RED on `713f69a` recorded 16 failures and two passes
+in 40.69 s. The isolated diagnostic reproduced three failures in 10.23 s
+and captured `FileNotFoundError` in Windows relocation copy (WinError 3)
+and portable receipt publication under the long temporary prefix.
+The short-prefix rerun on the same source and selectors, with existing
+product defaults, gave 15 causal failures and three passes in 49.13 s.
+Both CLI pinned-root controls and the occupied-destination control passed
+in that rerun. The first RED and diagnostic retain their measured failures.
+
+- T1 registered export recovery `357b2ec` received independent GO from
+  `m5_b_exports_independent_sol`. The relocation and export focus passed
+  25 cases in 29.25 s, with one directory-symlink privilege skip.
+- T2 Qt root admission `8e31a18` received independent GO. The focused
+  admission run passed 11/11 in 35.701 s of JUnit and the Qt regression
+  run passed 3/3 in 4.481 s of JUnit.
+- The omitted-audio relocation guard `87ab5c4` received GO and
+  `test_move_preserves_omitted_audio_and_citation_evidence` passed.
+  The selected-deletion canary reached reimport and failed there because
+  its constructor lacked the explicit sessions root required for cleanup.
+  The focus recorded one pass and one failure in 13.04 s. `be62c72`
+  corrected only that fixture, integrated as `064f528`.
+- `m5_b_citation_independent_sol` gave GO on `c9a4096` for audio
+  provenance in the verified moved library, including R100.
+
+**Focused level 2.** The integrated local run on
+`064f528312d4f605843dc81e476a4501b511fa31` passed 27 cases and skipped
+one in 77.45 s. Both integrated canaries and all four relocation,
+citation and custody cases passed. Same-volume ZIP publication passed.
+The cross-volume test was skipped because TEMP and TMP were on the
+library's only authorized temporary volume and RUNNER_TEMP was unset.
+
+JUnit paths below are relative to
+`C:/Users/savar/.codex/evidence/here/m5-b-windows-foci-20261130/`.
+The run directories also contain pytest logs. The diagnostic includes its
+instrumented runner, and the other directories include execution receipts.
+
+| JUnit path | SHA-256 |
+| --- | --- |
+| `m5-b-integrated-baseline-compatibility-ad820c7/pytest.xml` | `5ffea65e2eec58e761d8cf5fd161e2692b2d9f2d30c7ba683ebc9351ccc41e07` |
+| `m5-b-integrated-baseline-canaries-ad820c7/pytest.xml` | `8a269d631e288a1835763e69c5763cdea4dd4f8c3cc117232a2b96aef55d722a` |
+| `m5-b-ab-red-713f69a/pytest.xml` | `9bd236906b6da5de50d08d432985cade8f8e45789832986903d436550f3a4e6b` |
+| `m5-b-relocation-diagnostic-713f69a/pytest.xml` | `2be2053a6cfb45d2d0e39a77fc38b32fedda2cda1c4f17cf7bb5f306c7586769` |
+| `m5-b-ab-red-713f69a-short/pytest.xml` | `137cda7db2d110cb45fcdc682a23c9d93bafa8f22e3ea31d33ac0ca24d1776f7` |
+| `m5-b-relocation-exports-green-357b2ec/pytest.xml` | `8e260a579604a2b173eafbb6b8507ce1fb873675b98f42153a0f85fd930bfa5d` |
+| `m5-b-qt-admission-green-8e31a18-short/pytest.xml` | `97248511e547bcb0df491d1afd5d4c48650b95aa5973a6f1fffb1c91f0aee82c` |
+| `m5-b-qt-admission-regressions-8e31a18-short/pytest.xml` | `c9e68b6fd03566b97153463ddd587e12ae0d90b5d0c240e252fbae6983100aec` |
+| `m5-b-relocation-audio-green-87ab5c4/pytest.xml` | `597e0876dabd67de18793da3b6680375022b3bd48a212805fb146b87018b9119` |
+| `m5-b-ab-green-064f528/pytest.xml` | `6de424ade2d845ee3e8d26347c6ec3a3fb3c118dd06ee25454dad4817563ec48` |
+
+Performance timings, the full suite, the hosted second-volume run, final-head
+Windows CI and packaging, and final group review and acceptance remain
+pending. Level 3 clean installation, installed first run and upgrade from
+the original 0.2.0 remain with M5 C. The two-hour test remains **omitida por
+ruling 5**.
