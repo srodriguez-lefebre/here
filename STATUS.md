@@ -8,7 +8,7 @@ la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 
 ### Punto de reanudación del 30 de noviembre, revisión de M5 A
 
-La integración de A está publicada en `7402299`, rama `codex/m5-settings`.
+La integración de A está publicada en `f7f2e50`, rama `codex/m5-settings`.
 El worktree de integración es `m5-t2-integration/here` en la rama
 `codex/m5-t2-integration`. Incluye el runtime `6f104c1`, los rulings 92 a 96
 y las cinco correcciones de la primera revisión. El PR de grupo y sus gates
@@ -53,7 +53,7 @@ está en verificación Windows. En recuperación después de un reinicio, la
 corrida `t1-r95-recovered-originals-red-bc1b6d3` terminó con dos errores al
 preparar el catálogo sintético. No llegó a comprobar el comportamiento. El
 autor de tests corrigió el fixture en `493ef6c` y agregó el caso de final
-normal tras contención en `6ec2cea`. Los tres casos esperan su corrida.
+normal tras contención en `6ec2cea`.
 Codex interrumpió el turno del chat C con una alerta automática. El
 orquestador retoma el flujo de recuperación en un worktree propio después
 del relevo de `processing.py` y `memory/service.py` por el chat de borrado.
@@ -65,11 +65,20 @@ worktree `m5-a-managed-recovery-fix/here`. La corrida de `6ec2cea` alcanzó
 las tres aserciones de borrado y reprodujo los tres fallos. `a3ea9c3`
 pasó los 26 casos de recuperación y regresión, nivel 2. La indisponibilidad
 de SQLite durante la creación de la carpeta reprodujo un fallo en `230a82c`
-y dos en `6544671` al incluir el reinicio. El candidato integrado `793ddb2`
-está en revisión independiente y en su foco Windows. Ruff y formato pasaron
-sobre sus 74 archivos Python modificados. `m5_capture_offline_red_sol` es
-el autor del test de contención, rama `codex/m5-a-capture-unavailable-test`
-y worktree homónimo. El chat B continúa el relevo del plan de portabilidad.
+y dos en `6544671` al incluir el reinicio. En `793ddb2` pasaron 45 casos y
+se omitió uno por permisos de symlink en 225,098 s de JUnit, nivel 2. Ruff
+y formato pasaron en sus 74 archivos Python modificados y mypy añadió cero
+diagnósticos respecto de `b5e95da`. `m5_capture_offline_red_sol` escribió
+el test de contención en `codex/m5-a-capture-unavailable-test`, worktree homónimo.
+
+La revisión en `793ddb2` pidió cubrir el caso del dispositivo que guardó
+muestras antes de fallar, sin llegar a devolver el handle al controlador.
+El chat de borrado tiene `codex/m5-a-native-start-failure-red` y `-green`,
+worktrees homónimos. En `b8c7395`, Ajustes informó completado mientras el WAV
+seguía presente, con y sin traslado. Pasaron los controles de cancelación y
+conservación del importado. El chat tiene la ventana de Windows para verificar
+la corrección. B completó el mapa estático de 14 casillas del plan de
+portabilidad. C adapta el protocolo del paquete instalado a R94/R96.
 
 ### Reanudación del 30 de noviembre después de la pausa de las 19:35
 
