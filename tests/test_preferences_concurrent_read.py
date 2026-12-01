@@ -69,9 +69,7 @@ def test_preferences_update_survives_a_concurrent_reader(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Exercises Windows file sharing")
-def test_preferences_update_preserves_file_while_external_reader_stays_open(
-    tmp_path, monkeypatch
-):
+def test_preferences_update_preserves_file_while_external_reader_stays_open(tmp_path, monkeypatch):
     from here.config.paths import get_preferences_path
 
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "user"))
