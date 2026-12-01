@@ -2481,3 +2481,21 @@ El relevo documental de C debe anclarse al merge real de B bajo R14.
 El nivel 3 de instalación limpia, primer inicio instalado y actualización
 real desde 0.2.0 queda para el candidato exacto 1.0.0. La prueba de dos
 horas sigue **omitida por ruling 5**.
+
+### M5 B · Segunda ronda del PR de portabilidad · 2026-12-01
+
+La sonda en orden `m5-b-ci-ui-order-45056a4` reprodujo el bloqueo
+durante el arranque minimizado y se detuvo de forma controlada. La traza
+terminó en el bucle nativo de Qt. El cambio `27668e7` añadió nombres
+accesibles a los cuatro botones de portabilidad y su foco pasó 28/28 en
+10,39 s. El cambio `f09d16a` acotó el stub del bucle a la factory de
+aplicación del fixture de arranque.
+
+La segunda ronda de #38 recibió GO independiente de
+`m5_b_group_independent_sol` sobre
+`ce9f3c297198f7eb134418fc23e3466ba0c243ed`. El foco ordenado de ese head
+pasó 201 casos, incluidas las comprobaciones de accesibilidad y las cuatro
+variantes de arranque, con una omisión del benchmark opt-in, en 82,67 s.
+CI y paquete Windows se reiniciaron sobre el nuevo head. Sus resultados y
+el merge de #38 siguen pendientes. El relevo R14 de C queda ligado al
+merge real. La prueba de dos horas sigue **omitida por ruling 5**.

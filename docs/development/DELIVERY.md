@@ -3958,3 +3958,31 @@ M5 C still owns the R14 release handoff and level 3 clean Windows
 installation, installed first run and upgrade from the original 0.2.0
 on the exact 1.0.0 candidate. The two-hour test remains
 **omitida por ruling 5**.
+
+## 2026-12-01 — M5 B portability product candidate, second round
+
+The ordered Qt probe `m5-b-ci-ui-order-45056a4` reproduced the
+minimized startup stall after running the preceding suite cases and was
+stopped in a controlled manner. The faulthandler trace reached the native
+event loop at `src/ui/gui.py:98` from `tests/test_ui_tray.py:252`.
+
+Commit `27668e7` assigns accessible names to the four portability
+buttons. The focused run `m5-b-ci-a11y-green-27668e7` passed 28 of 28
+cases in 10.39 s. Commit `f09d16a` scopes the event-loop stub to the
+application factory in the login test fixture. The production event loop
+and the four startup assertions are preserved.
+
+Independent reviewer `m5_b_group_independent_sol` gave GO on the
+second head `ce9f3c297198f7eb134418fc23e3466ba0c243ed`, tree
+`f1c8d1fc874b74ba8c8a105fcd146444f8b63eba`. The ordered run
+`m5-b-ci-ui-order-green-ce9f3c2` on that head passed 201 cases in 82.67 s,
+including accessibility and all four startup variants. The one skip was
+the opt-in UI heartbeat benchmark. Logs and receipts for the three local
+runs are in the evidence directory above under their run names.
+[Product PR #38](https://github.com/srodriguez-lefebre/here/pull/38)
+
+Both hosted Windows gates restarted on the second head. Their results
+and the merge of #38 remain pending. The first round's package and
+volume receipts remain evidence for `45056a4`. Copilot remains omitted
+under ruling 64. The R14 handoff and level 3 stay with M5 C, and the
+two-hour test remains **omitida por ruling 5**.
