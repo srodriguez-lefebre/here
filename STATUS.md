@@ -4,7 +4,37 @@ Actualizado el 2026-12-01. Leé `CLAUDE.md`, este archivo,
 `docs/MASTER_PLAN.md` y el SPEC y PLAN del grupo activo. Los rulings y
 la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 
-## M5 A integrado · M5 B en curso
+## M5 B en PR · Relevo documental a M5 C en preparación
+
+El [PR #38](https://github.com/srodriguez-lefebre/here/pull/38) está abierto
+contra `main` en `45056a4278eeeba180ea72ef332b6e334d70dbfb`, rama
+`codex/m5-portability-group`, worktree `m5-portability-group/here`. La
+revisión independiente de `m5_b_group_independent_sol` dio GO sobre ese
+head y el árbol `37963bdee3d29f5652ed48fe10a61481af71e0aa`. Copilot se
+omite por ruling 64. El orquestador conserva la verificación de los checks
+y el merge guardado.
+
+**Nivel 2 local.** El canario de borrado pasó en `e93e173` con el fixture
+temporal acotado, conservando sus comprobaciones. El wheel no editable pasó
+2/2 en `m5-b-wheel-dbd04df-01`, con los mismos archivos de ejecución y tests
+del PR. La medición `m5-b-native-timing-13db9a8` registró 401,304610 ms p95
+y 8,4857 ms de intervalo máximo en el heartbeat de Qt. Quedan el nivel 1
+en la suite hospedada y el nivel 2 del paquete sobre el head exacto. Se
+verifica por separado el resultado del caso con dos volúmenes. La instalación
+limpia y el upgrade real siguen pendientes para el nivel 3 de C.
+[CI 46688432348](https://github.com/srodriguez-lefebre/here/actions/runs/46688432348)
+· [Paquete 46688432248](https://github.com/srodriguez-lefebre/here/actions/runs/46688432248).
+
+| Frente y límites | Responsable | Rama y worktree bajo `C:/Users/savar/.codex/worktrees/` |
+| --- | --- | --- |
+| Gates #38 y estado | Orquestador | `codex/m5-portability-group`, `m5-portability-group/here` |
+| Contrato R14 de C, SPEC y PLAN de release | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc`, Sol | `codex/m5-release-prep`, worktree homónimo, `5dfa403` publicado |
+| Cierre del PLAN de B y criterios 10–12 | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, Sol | `codex/m5-b-closeout-prep`, worktree homónimo, `45056a4` |
+| Evidencia de B, DELIVERY y ACCEPTANCE | Chat `01a22ec0-e793-7043-ac0e-df2c72e3cfba`, Sol | `codex/m5-b-closeout-ledger`, worktree homónimo, `45056a4` |
+| Preparación de archivos y roles T4/T5, solo lectura | Chat `01a1af04-e779-7363-be61-c840651b0b18`, Sol | `m5-c-entrypoint-preflight/here` separado en `45056a4` si lo necesita |
+
+Las tareas de implementación de C esperan el merge de B y el relevo R14.
+La prueba de dos horas sigue **omitida por ruling 5**.
 
 ### Arranque de M5 B, 1 de diciembre
 
