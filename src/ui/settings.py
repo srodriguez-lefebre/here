@@ -276,7 +276,12 @@ class SettingsDialog(QDialog):
 
     def _load_meetings(self, cursor: str | None) -> None:
         actions = self._actions
-        if actions is None or self._closed or self._meetings_request is not None:
+        if (
+            actions is None
+            or self._closed
+            or self._deleting_library
+            or self._meetings_request is not None
+        ):
             return
 
         def load() -> tuple[MeetingPage, dict[str, int], tuple[str, ...]]:
@@ -499,10 +504,12 @@ class SettingsDialog(QDialog):
                         "el audio antes de volver a intentarlo."
                     )
                 else:
+                    self._deleting_library = True
+                    self._close_button.setEnabled(False)
                     self._show_library_deletion_status("Borrando datos de la biblioteca…")
                     self._request = self._jobs.submit("settings-erase-library", delete)
-                    self._deleting_library = self._request is not None
-                    self._close_button.setEnabled(not self._deleting_library)
+                    if self._request is None:
+                        self._finish_library_deletion(None)
             self._update_actions()
 
         dialog.finished.connect(finished)
@@ -519,6 +526,8 @@ class SettingsDialog(QDialog):
             self._show_library_deletion_status(
                 "No se pudo completar el borrado. Podés volver a intentarlo aquí."
             )
+            if not self._meeting_rows:
+                self._load_first_meetings()
             return
 
         messages = {
@@ -542,6 +551,7 @@ class SettingsDialog(QDialog):
             self._next_meetings = None
             self._meetings.addItem("Elegí una reunión")
             self.libraryDeletionFinished.emit()
+        if result.status != "rejected" or not self._meeting_rows:
             self._load_first_meetings()
 
     def _finish_delete(self, result: DeletionResult | None) -> None:
