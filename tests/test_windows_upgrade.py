@@ -281,3 +281,146 @@ def test_upgrade_backup_control_preserves_v1_state_with_current_migrations(tmp_p
             _assert_integrity(backup_db)
     finally:
         library.close()
+
+
+PROFILE_RECEIPT_HARNESS = r"""
+param($Script, $Evidence)
+$ErrorActionPreference = 'Stop'
+. $Script
+if (-not (Get-Command Read-HereUpgradeProfileReceipt -CommandType Function -ErrorAction Ignore)) {
+    throw 'Missing profile receipt reader'
+}
+try {
+    $receipt = Read-HereUpgradeProfileReceipt -EvidenceDirectory $Evidence
+} catch {
+    [Console]::Error.WriteLine($_.Exception.Message)
+    exit 11
+}
+$receipt | ConvertTo-Json -Depth 5 -Compress
+"""
+
+
+@pytest.fixture
+def profile_receipt(tmp_path):
+    if os.name != "nt":
+        pytest.skip("Windows PowerShell upgrade profile receipt")
+    evidence = tmp_path / "private evidence"
+    evidence.mkdir()
+    document = {
+        "version": 1,
+        "purpose": "here-clean-windows-upgrade",
+        "sid": "S-1-5-21-10-20-30-1001",
+        "profile_directory": str(tmp_path / "authorized profile"),
+        "local_app_data": str(tmp_path / "authorized profile" / "Local"),
+        "programs": str(tmp_path / "authorized profile" / "Programs"),
+        "new_installer_sha256": "a" * 64,
+    }
+    harness = tmp_path / "read receipt.ps1"
+    harness.write_text(PROFILE_RECEIPT_HARNESS, encoding="utf-8")
+    return evidence, document, harness
+
+
+def _read_profile_receipt(harness, evidence):
+    environment = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.upper().startswith(("HERE_", "OPENAI_", "INTELLIGENCE_", "TRANSCRIPTIONS_"))
+    }
+    environment.update(TMP=str(harness.parent), TEMP=str(harness.parent))
+    return subprocess.run(
+        ["pwsh", "-NoProfile", "-NonInteractive", "-File", str(harness), str(SCRIPT), str(evidence)],
+        cwd=harness.parent,
+        env=environment,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+    )
+
+
+def _assert_receipt_refused(result, evidence, document):
+    assert result.returncode == 11, result.stderr
+    assert result.stdout == ""
+    assert "Upgrade profile receipt" in result.stderr
+    assert str(evidence) not in result.stderr
+    assert document["sid"] not in result.stderr
+    for field in ("profile_directory", "local_app_data", "programs", "new_installer_sha256"):
+        assert document[field] not in result.stderr
+
+
+def test_upgrade_profile_receipt_reads_explicit_authorization(profile_receipt):
+    evidence, document, harness = profile_receipt
+    (evidence / "upgrade-inputs.json").write_text(json.dumps(document), encoding="utf-8")
+
+    result = _read_profile_receipt(harness, evidence)
+
+    assert result.returncode == 0, result.stderr
+    observed = json.loads(result.stdout)
+    assert {key: observed[key] for key in document} == document
+    assert type(observed["version"]) is int
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "absent",
+        "malformed",
+        "array",
+        "wrong-purpose",
+        "string-version",
+        "boolean-version",
+        "float-version",
+        "invalid-sid",
+        "nonstring-programs",
+        "relative-profile",
+        "relative-local",
+        "drive-relative-programs",
+        "invalid-sha256",
+    ],
+)
+def test_upgrade_profile_receipt_rejects_unusable_authorization(profile_receipt, scenario):
+    evidence, document, harness = profile_receipt
+    receipt = evidence / "upgrade-inputs.json"
+    changes = {
+        "wrong-purpose": {"purpose": "another-purpose"},
+        "string-version": {"version": "1"},
+        "boolean-version": {"version": True},
+        "float-version": {"version": 1.0},
+        "invalid-sid": {"sid": "synthetic-invalid-sid"},
+        "nonstring-programs": {"programs": [document["programs"]]},
+        "relative-profile": {"profile_directory": "relative/profile"},
+        "relative-local": {"local_app_data": "relative/local"},
+        "drive-relative-programs": {"programs": "C:relative"},
+        "invalid-sha256": {"new_installer_sha256": "g" * 64},
+    }
+    if scenario == "malformed":
+        receipt.write_text("{", encoding="utf-8")
+    elif scenario == "array":
+        receipt.write_text(json.dumps([document]), encoding="utf-8")
+    elif scenario != "absent":
+        receipt.write_text(json.dumps(document | changes[scenario]), encoding="utf-8")
+
+    _assert_receipt_refused(_read_profile_receipt(harness, evidence), evidence, document)
+
+
+@pytest.mark.parametrize("link_kind", ["directory", "leaf"])
+def test_upgrade_profile_receipt_rejects_reparse_points(profile_receipt, link_kind):
+    evidence, document, harness = profile_receipt
+    target = evidence / "upgrade-inputs.json"
+    target.write_text(json.dumps(document), encoding="utf-8")
+    try:
+        if link_kind == "directory":
+            alias = evidence.with_name("linked evidence")
+            alias.symlink_to(evidence, target_is_directory=True)
+            evidence = alias
+        else:
+            outside = evidence.with_name("outside receipt.json")
+            target.rename(outside)
+            target.symlink_to(outside)
+    except OSError as error:
+        if getattr(error, "winerror", None) != 1314:
+            raise
+        pytest.skip("Creating Windows symlinks requires an unavailable privilege")
+
+    _assert_receipt_refused(_read_profile_receipt(harness, evidence), evidence, document)
