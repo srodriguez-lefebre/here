@@ -5,7 +5,37 @@ docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
-## M5 A integrado · relevo documental de M5 B pendiente
+## M5 A integrado · M5 B en verificación
+
+El PR documental #37 se mergeó en `9f0cfd898000a278b6ceb90cbee49d70a1032362`
+y fija el contrato de portabilidad sobre A. El grupo de producto vive en
+`codex/m5-portability-group`, worktree `m5-portability-group/here`. Su
+fuente verificada es `13db9a8`. El canario de borrado incorporó el ajuste
+de fixture en `e93e173`. [PR documental #37](https://github.com/srodriguez-lefebre/here/pull/37)
+
+- **Nivel 2 local.** Los dos canarios y los cruces de admisión, traslado,
+  exportación y citas tienen corridas nombradas. El control de recibo
+  nativo de `31718e5` reprodujo el fallo y la corrección `12d986b`
+  recibió revisión independiente. En la corrida larga de `13db9a8`
+  pasaron 27 pruebas, se omitió una por volumen y falló la preparación
+  del canario de borrado. En `e93e173` el canario pasó 1/1 con el
+  directorio de prueba acortado y las mismas aserciones.
+- **Nivel 2 de rendimiento.** `m5-b-native-timing-13db9a8` registró
+  401,304610 ms p95 (5+40 en 1.000 reuniones y 100.000 segmentos) y
+  8,4857 ms de heartbeat máximo. Los dos límites se verificaron.
+  Mypy no añadió diagnósticos respecto de `b5e95da`.
+- La suite completa, CI y paquete hospedados corresponden al head
+  del PR de producto. La instalación limpia y el upgrade quedan
+  para M5 C, cuya preparación está en `5dfa403`. La prueba de dos
+  horas queda **omitida por ruling 5**.
+
+El orquestador conserva los archivos productivos que compartieron A y B.
+Chat A coordinó la admisión de Qt. Chat B verificó los canarios y el PLAN.
+El chat de borrado nativo revalidó los docs de uso. El chat C mantiene
+la preparación de release en `codex/m5-release-prep`. Los estados
+y recibos completos están en ACCEPTANCE y DELIVERY.
+
+### Registro del merge de M5 A
 
 El PR #36 se mergeó en `a417059dcd5075536da431df76a8d9f3d6b03e9a` el
 1 de diciembre de 2026 a las 12:11:31 de Montevideo. El segundo padre
