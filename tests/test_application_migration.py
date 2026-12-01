@@ -2,12 +2,14 @@ import json
 import os
 import shutil
 import sqlite3
+import stat
 import subprocess
 import sys
 import time
 from contextlib import closing, contextmanager
 from pathlib import Path
 from threading import Event
+from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
@@ -404,6 +406,38 @@ def test_unsafe_destination_is_rejected_before_staging(library, tmp_path, monkey
     assert list(installation.iterdir()) == [executable]
     if target != installation:
         assert not target.exists()
+    _retained(memory, fixed_file, original)
+
+
+def test_windows_redirect_metadata_blocks_move_before_admission(library, tmp_path, monkeypatch):
+    from here.application.migration import MigrateDataRoot
+
+    memory, fixed_file, _ = library
+    original = fixed_file.read_bytes()
+    parent = tmp_path / "destination-parent"
+    parent.mkdir()
+    target = parent / "destination"
+    lstat = Path.lstat
+    parent_info = lstat(parent)
+
+    def lstat_with_redirect(path):
+        if path == parent:
+            return SimpleNamespace(
+                st_mode=parent_info.st_mode,
+                st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT,
+            )
+        return lstat(path)
+
+    def unexpected_admission(source, destination):
+        pytest.fail("A rejected destination must not reach migration admission")
+
+    # Exercise Windows metadata handling without requiring symlink privileges.
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "lstat", lstat_with_redirect)
+        result = MigrateDataRoot(memory, admission=unexpected_admission).run(target)
+
+    assert result.status == "blocked", result
+    assert list(parent.iterdir()) == []
     _retained(memory, fixed_file, original)
 
 
