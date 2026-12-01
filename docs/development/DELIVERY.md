@@ -3488,3 +3488,19 @@ assertion, so causal RED and GREEN evidence for these paths are pending.
 Full local verification, exact-head group review and hosted CI and package
 gates remain pending. Installed and hardware certification retain their
 separate scope.
+
+### R95 follow-up — Retry and capture recovery
+
+The [R95 acceptance record](ACCEPTANCE.md#r95--reintento-nativo-y-recuperación-tras-contención-del-catálogo)
+indexes the causal retry and recovery REDs and the separate GREEN focuses:
+56 passes on `c431b02` and 26 on `a3ea9c3`. The integrated
+`t1-r95-joined-recovery-green-793ddb2` receipt records 45 passes, one
+directory symlink skip and zero failures or errors in 225.098 s (JUnit)
+on `793ddb2690d83525197f11d4451f1e2134f4372b`. This is scoped local
+level 2 evidence.
+
+The integrated review requested a further case for a device failure
+during audio startup before the constructor returns a handle. Chat D
+is working on it. The full criterion 13 canary still depends on M5 B;
+the full suite, hosted gates and M5 C certification retain their own
+evidence requirements.
