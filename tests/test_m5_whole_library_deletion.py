@@ -205,11 +205,13 @@ def test_cold_reconcile_preserves_external_export_temporary_after_whole_library_
     result = _delete_library_data(cases.memory)
 
     assert result.status == "completed"
+    retired_on_completion = not registration.exists()
     assert sibling.read_bytes() == sibling_bytes
     assert not destination.exists()
 
     restarted = _restart(cases)
     restarted.reconcile()
+    retired_after_reconcile = not registration.exists()
 
     assert sibling.read_bytes() == sibling_bytes
     assert not destination.exists()
@@ -224,3 +226,6 @@ def test_cold_reconcile_preserves_external_export_temporary_after_whole_library_
     assert moved.status == "completed", moved
     assert configuration_paths().data_dir == target
     assert not (target / ".exports").exists()
+    assert retired_on_completion, "R93 completed with the local registration still present"
+    assert retired_after_reconcile, "Cold reconcile left the local registration present"
+    assert not registration.exists()
