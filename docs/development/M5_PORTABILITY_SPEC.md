@@ -1,10 +1,11 @@
 # M5 portability specification
 
-Status as of 2026-11-30. The permitted M5 B core and adapters are integrated at
-`750e7bb1ff75dd368fb967c4a3ee1afef721c58a` on the accepted M3 B foundation.
-M4 B PR #34 merged and supplies the source dependency for the answers handoff.
-R14 gates the claims RED tests and implementation on the merge of the M5 B
-documentation contract, followed by root's dispatch. M5 A supplies the final
+Status as of 2026-11-30. The permitted M5 B core and adapters reached checkpoint
+`750e7bb1ff75dd368fb967c4a3ee1afef721c58a` on the historical
+`codex/m5-b-post-m3-integration` branch, on the accepted M3 B foundation.
+PR #34 supplied M4 B for the answers handoff. PR #35 merged at `b5e95da` on
+2026-11-30, fulfilling the initial R14 documentation requirement before root
+dispatched the claims RED tests and implementation. M5 A supplies the final
 settings-root integration. The governing design is `PRODUCT_DESIGN.md` §7
 ("Exportación/importación portable", ruling 3). Criteria 10–12 in
 `../MILESTONE_5_PLAN.md` define milestone acceptance.
@@ -126,7 +127,9 @@ Represent revision audio links by their meeting, revision, asset and ordinal wit
 the validated source basename as a label. Resolve package audio through the asset
 UUID and its package-relative entry, independent of that label.
 Keep local revision origins, managed storage paths, warnings, local row versions,
-operation markers, receipts and suppression evidence out of the archive. Keep
+operation markers, receipts and suppression evidence out of the archive. R95
+ownership proof for native originals and pending cleanup state for retained
+copies also stay local. Keep
 hashes and sizes for all listed payloads and validate the projection on import.
 Apply R68 before loading full JSON payloads on import and before publishing an
 export. Cap the manifest at 8 MiB and all JSON at 32 MiB combined, including the
@@ -180,8 +183,24 @@ required before claims RED tests or implementation.
   inventory or citation in the final delete transaction. Foreign-key cascades
   remove claims and citations. On purge failure, rollback leaves deletion
   pending. R42 excludes suppressed or deleting sources from exposure,
-  publication and recovery. Current meeting-group recovery covers meetings.
-  Any replay contract for answers must preserve R42 after catalog loss.
+  publication and recovery.
+
+R92 governs total loss of the local catalog. Rebuild restores meetings from
+complete, verified managed receipts after applying R42 suppression. A portable
+answer can return only when the user explicitly selects a valid ZIP to import
+again. Recheck current suppression, the full R85 inventory including uncited
+dependencies, all citations, and answer and claim collision rules under the
+destination writer, including when meetings are unchanged. R51 still purges
+dependent answers on deletion. Restored answers stay outside the R83 cache.
+The catalog remains the durable local store for questions and answers. Meeting
+receipts carry no answer data, and rebuild does not import archives automatically.
+In mixed histories, rebuild keeps portable and native revision roles distinct.
+R95/R97 proof for a Here-created original is local to the producing library
+and its verified relocation chain. A portable receipt, imported WAV or
+reimported answer cannot supply that proof or extend cleanup to an external
+archive or original. A native revision can rely on independently verified
+local custody for its own original. Preserve pending cleanup when proof is
+missing.
 
 The decisions pending at the accepted handoff are in
 [M5_PORTABILITY_PLAN.md](M5_PORTABILITY_PLAN.md#claims-and-answers-handoff).
@@ -382,6 +401,10 @@ their managed storage paths from validated local IDs.
 Treat package fingerprints as local import provenance and use the existing UUID
 and exact normalized origin/fingerprint pairs for suppression. Never accept a
 package-provided origin, tombstone, receipt or state as local authority.
+An imported meeting retains its imported provenance after catalog rebuild.
+Neither the package nor the managed import group establishes R95 ownership or
+deletion authority over original native sessions, even when the import copied WAV
+bytes into the library.
 
 For `audio_included=false`, preserve asset IDs, sizes, hashes, recorded metadata
 and exact revision links, using the existing `missing` state and a locally derived
@@ -394,6 +417,68 @@ unchanged for a package with audio bytes.
 Nothing in a package is executed, opened as code, or followed as a path outside
 staging. Imported audio becomes a managed copy; deleting the meeting later deletes the
 copy, not the package.
+
+### Configured root and relocation handoff
+
+The composed application uses M5 A's [root admission and relocation contract](M5_SETTINGS_SPEC.md)
+from [PR #36](https://github.com/srodriguez-lefebre/here/pull/36), merge
+`a417059dcd5075536da431df76a8d9f3d6b03e9a`, reviewed head
+`4565d628779f0d7ac879de2314087e0931ffb2a5`. The reviewed tree defines
+`RootAdmission.active_work(root)` for ordinary jobs,
+`RootAdmission.relocation(source, target)` for cutover, and `MigrateDataRoot`
+for verified transfer and settings activation. Relocation excludes new work on both roots and drains admitted jobs
+cooperatively. ZIP export, import and Markdown export acquire admission before
+root-dependent I/O and hold it through snapshot or staging, streaming,
+publication, cancellation, handle closure and cleanup. Use one admitted root
+for the job even if UI state changes or the worker reports cancellation.
+Keep the CLI bootstrap's pinned configuration through command teardown.
+Qt workers use the controller's injected memory owner and retain its active
+root admission until the service call and cleanup return. A stale desktop
+selection fails before root I/O. Keep root admission outside the existing
+catalog lock and connection lifecycle. Standalone central-directory
+inspection that does no root I/O retains its existing contract.
+
+Transfer a legitimate portable audio asset marked `missing` with its ID,
+metadata, size, digest and exact revision links intact. Preserve the transcript,
+recorded or absent timing and absence of WAV bytes. Available assets still
+require verified bytes. The move neither promotes missing audio nor infers
+timing from files or paths.
+
+After excluding and draining work, and before the relocation takes its meeting
+leases, inventories, copies or activates the destination, run B's narrow export
+recovery under the publication lock held by A's `catalog_read_view`.
+For each registration, use B's bounded native-before-catalog meeting lease order.
+Invoke the recovery through the composed memory owner while the source view is open.
+It opens no additional connection or nested read view. It may
+retire the registration after removing a proven temporary or verifying its
+absence under the proven parent. It never follows or copies the final export
+destination.
+
+Check target collisions before publication, including entries under `.exports`,
+without adopting target registrations as source authority. Verify remaining
+source registrations under the same catalog lock. Startup recovery can return
+without resolving a busy registration. If any operation remains
+pending or its authority cannot be checked, return a generic blocked result
+without exposing paths or archive details. Leave the active root, configuration,
+published ZIP and unresolved material intact. Retry the move after the owner
+resolves the pending operation.
+
+For an imported citation after relocation, bind the historical root to the current
+library through A's verified `retained_moves` chain and active directory and
+catalog identities. Under the active root, use the complete managed import group
+and its durable receipt. Verify exact meeting, revision, audio asset and ordinal
+membership. The group's canonical relative WAV entry supplies
+the bytes for size and digest verification without opening the retained origin.
+Preserve the identity of active and historical revisions and
+the existing behavior of native citations, R42 suppression and missing audio.
+For a native revision that reuses a portable audio asset, verify the cited
+revision's exact link and the portable owner's receipt and asset registration.
+A moved absolute origin can identify historical provenance only after the
+relocation proof binds it to the current group. It cannot supply a playback path.
+An unavailable or unverifiable WAV leaves the guarded text and timing available
+under the existing citation contract.
+R98 protects the fixed settings publication boundary. Portable identity and format
+retain their existing contract.
 
 ### UI and CLI
 
