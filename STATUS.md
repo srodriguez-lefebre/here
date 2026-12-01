@@ -58,6 +58,19 @@ Codex interrumpió el turno del chat C con una alerta automática. El
 orquestador retoma el flujo de recuperación en un worktree propio después
 del relevo de `processing.py` y `memory/service.py` por el chat de borrado.
 
+El chat de borrado devolvió los archivos y Windows con `c431b02` aprobado
+por revisión independiente y 56/56 en el foco sintético, nivel 2. El
+orquestador integró ese candidato en `codex/m5-a-managed-recovery-fix`,
+worktree `m5-a-managed-recovery-fix/here`. La corrida de `6ec2cea` alcanzó
+las tres aserciones de borrado y reprodujo los tres fallos. `a3ea9c3`
+pasó los 26 casos de recuperación y regresión, nivel 2. La indisponibilidad
+de SQLite durante la creación de la carpeta reprodujo un fallo en `230a82c`
+y dos en `6544671` al incluir el reinicio. El candidato integrado `793ddb2`
+está en revisión independiente y en su foco Windows. Ruff y formato pasaron
+sobre sus 74 archivos Python modificados. `m5_capture_offline_red_sol` es
+el autor del test de contención, rama `codex/m5-a-capture-unavailable-test`
+y worktree homónimo. El chat B continúa el relevo del plan de portabilidad.
+
 ### Reanudación del 30 de noviembre después de la pausa de las 19:35
 
 El orquestador retomó desde `9c3c587`. `main` está en `b5e95da` y el
