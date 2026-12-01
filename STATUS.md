@@ -8,12 +8,17 @@ la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 
 ### Punto de reanudación del 30 de noviembre, revisión de M5 A
 
-La integración de A está publicada en `38a987f`, rama `codex/m5-settings`.
-El worktree de integración es `m5-t2-integration/here` en la rama
-`codex/m5-t2-integration`. Incluye el runtime `6f104c1`, los rulings 92 a 96
-y las cinco correcciones de la primera revisión. El PR de grupo y sus gates
-siguen pendientes. Los cuatro chats usan GPT-6.2 Sol y el orquestador asigna
-una sola ventana Windows para los focos y el full.
+La integración de A está publicada en `8387ea77070f6a8c8b65c1ff9416b85d9e16f005`,
+rama `codex/m5-settings`, worktree `m5-settings-group/here`. El orquestador
+corre la suite `m5-a-full-8387ea7-01` en el mismo head de
+`codex/m5-t2-integration`, worktree `m5-t2-integration/here`. Para retomar,
+consultar su `pytest.log` y `receipt.json` bajo `m5-settings-20261130-01` antes
+de iniciar otra suite. La revisión independiente aprobó el head exacto.
+El foco Windows de `4b43349` pasó 94 casos, con una omisión por privilegio
+de symlink y cero fallos o errores, en 47,868 s de JUnit. Ruff y formato
+pasaron para los 79 archivos Python y mypy añadió cero diagnósticos frente
+a `b5e95da`. Incluye R97 y R98. El PR, CI y paquete esperan el full.
+Los cuatro chats usan GPT-6.2 Sol.
 
 | Responsable | Rama y worktree | Trabajo abierto y evidencia |
 | --- | --- | --- |
@@ -96,8 +101,8 @@ full fallido se documentó en `84b55c4`. El nivel 1 del grupo sigue abierto.
 
 B completó el mapa estático de 14 casillas del plan. El foco de `c0423a8`
 pasó los cuatro casos en 11,542 s de JUnit, nivel 2 de B antes de integrar A.
-El chat A recibe Windows para medir los seis casos de presentación en
-`de5e131`. El chat de borrado preparó el README y la arquitectura de B en
+En los seis casos de presentación `de5e131` reprodujo cuatro fallos. El
+chat A verificó el arreglo `cf1e599` con 28/28, nivel 2. El chat de borrado preparó el README y la arquitectura de B en
 `d653661`, rama `codex/m5-b-portability-product-docs`, worktree homónimo.
 El contrato de B `324bffb` espera el merge real de A. C publicó el protocolo
 R94/R96, el recorrido separado para «Borrar mis datos» y la verificación del
@@ -106,10 +111,11 @@ mismo instalador, ZIP y avisos desde la aceptación hasta la entrega en
 
 | Preparación concurrente durante la suite de A | Rama y worktree bajo `C:/Users/savar/.codex/worktrees/` | Relevo |
 | --- | --- | --- |
-| Chat B · respuestas portables | `codex/m5-b-answers-contract-controls-red`, `m5-b-answers-contract-controls-red/here` | `c0423a8` sobre `e8d4ed5`. Cuatro casos para selección, colisión de ID y revalidación. Revisión estática aprobada. Espera Windows. |
+| Chat B · respuestas portables | `codex/m5-b-answers-contract-controls-red`, `m5-b-answers-contract-controls-red/here` | `c0423a8` sobre `e8d4ed5`, cuatro controles aprobados en Windows. |
 | Chat B · historial nativo y portable | `codex/m5-b-native-portable-retry-fixture`, `m5-b-native-portable-retry-fixture/here` | Fixture sintético `a9ef4fd` sobre `38a987f`. Revisión estática aprobada. La verificación del traslado y borrado mixtos requiere A+B. |
-| Chat A · respuesta parcial de importación | `codex/m5-b-partial-answer-adapters-red`, `m5-b-partial-answer-adapters-red/here` | Asignados los tests Qt y CLI sobre `e8d4ed5` para reuniones confirmadas cuando falla o se cancela la publicación de respuestas. |
-| `m4_product_contract_review_sol` · contrato de B | `codex/m5-b-root-contract-delta`, `m5-b-root-contract-delta/here` | Prepara las precisiones del SPEC y PLAN sobre `d4d8850`. El PR documental se ancla al merge efectivo de A antes de integrar el producto. |
+| Chat A · respuesta parcial de importación | `codex/m5-b-partial-answer-adapters-red` y `-green`, worktrees homónimos | `cf1e599` revisado y medido, listo para integrar en B. El chat prepara ahora el cierre del PLAN de A en `codex/m5-a-plan-closeout`, worktree homónimo. |
+| `m4_product_contract_review_sol` · contrato de B | `codex/m5-b-root-contract-delta`, `m5-b-root-contract-delta/here` | SPEC y PLAN preparados en `324bffb`. El PR documental se ancla al merge efectivo de A antes de integrar el producto. |
+| Orquestador · concurrencia de Ajustes y cancelación | `codex/m5-a-preferences-reader-red` y `-green`, `codex/m5-a-move-cancel-before-replace-red` y `-green`, worktrees homónimos | `d042b7a` midió WinError 5 real; `1801363` reprodujo una activación posterior a Cancelar. `4b43349` pasó ambos casos, incluido rollback. Evidencia a cargo de `m5_logging_evidence_sol` en `e7eae08`. |
 
 ### Reanudación del 30 de noviembre después de la pausa de las 19:35
 
