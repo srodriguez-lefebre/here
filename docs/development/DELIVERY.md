@@ -1282,6 +1282,121 @@ Los rulings nuevos se escriben en español por el ruling 6.
     **Cost if wrong:** ajustar el formato y las pruebas de exportación e
     importación, incluidas las de dependencias y supresión.
 
+90. **2026-11-30 — Coordinación del log local de M5 A.**
+    **Ruling:** la escritura, rotación y poda del log, así como su lectura
+    para diagnóstico, usan un `FileLease` compartido por raíz de datos.
+    Si el log no se puede escribir, la operación del usuario sigue. Al
+    cambiar de raíz se desvincula el sink anterior, incluso si el destino
+    no admite escritura. Si la lease está ocupada temporalmente, se
+    descarta solo el evento en contención. Un sink válido vuelve a operar
+    cuando se libera la lease. La salida intencional de la CLI y sus
+    mensajes seguros se emiten por sus streams correspondientes, fuera
+    del log. Siguen vigentes la retención de la biblioteca y los criterios
+    de aceptación.
+    **Cost if wrong:** revisar la coordinación entre procesos y repetir las
+    pruebas de contención, rotación, cambio de raíz, diagnóstico y salida CLI.
+
+91. **2026-11-30 — Borrado tras una cadena de traslados en M5 A.**
+    **Ruling:** decisión explícita del usuario del 2026-11-30: «Borrar en
+    todas las copias administradas verificadas (recomendado). Here conserva
+    la cadena de traslados y elimina la reunión seleccionada en C, B y A al
+    confirmar.» Complementa R88. Se verifica la pertenencia de cada raíz
+    y del material de la reunión antes de modificar una copia retenida.
+    El traslado conserva las copias. Si queda una copia registrada por
+    verificar o limpiar, se informa como pendiente y la reunión sigue
+    suprimida en la raíz activa.
+    **Cost if wrong:** corregir el registro de la cadena, la verificación de
+    pertenencia y el reintento de borrado entre raíces.
+
+92. **2026-11-30 — Recuperación de respuestas portables tras perder el catálogo.**
+    **Ruling:** las preguntas y respuestas portables se conservan en el
+    catálogo existente. Si se pierde por completo el catálogo local, la
+    reconstrucción usa los recibos de reuniones. Una respuesta portable
+    vuelve a publicarse solo si el usuario reimporta explícitamente el ZIP
+    y Here verifica el inventario R85 completo, incluidas las dependencias
+    sin cita visible, y todas las citas. Se conserva el replay de
+    supresión R42 y la purga R51 para impedir la reaparición de respuestas
+    eliminadas. Las respuestas importadas siguen fuera de la caché R83.
+    Se usan el almacenamiento y el flujo de importación vigentes.
+    **Cost if wrong:** revisar la reconstrucción y el reintento de
+    importación, y repetir los controles de dependencias R85, supresión
+    tras perder el catálogo y exclusión de caché.
+
+93. **2026-11-30 — Alcance de «Borrar mis datos» después de un traslado.**
+    **Ruling:** decisión explícita del usuario: «La biblioteca activa y todas
+    sus copias administradas verificadas». «Borrar mis datos» requiere una
+    acción explícita con confirmación. Con o sin traslados, se conservan
+    las credenciales y los archivos ajenos. Antes de intervenir se verifica
+    la pertenencia de cada ubicación y de su material administrado. Las
+    ubicaciones desconocidas y las rutas externas quedan fuera del alcance.
+    La desinstalación conserva los datos. R88 y R91 siguen rigiendo la acción
+    de borrado de una reunión seleccionada.
+    **Cost if wrong:** corregir la verificación de pertenencia y repetir
+    los controles de borrado, desinstalación y preservación de datos ajenos.
+
+94. **2026-11-30 — Fuente dotenv en el primer arranque instalado tras un traslado en desarrollo.**
+    **Ruling:** por decisión explícita del usuario, si al trasladar la
+    biblioteca en desarrollo la única fuente dotenv implícita era la del
+    repositorio, el primer arranque instalado o frozen usa el archivo
+    `.env` de usuario. Si ese archivo falta, la credencial queda ausente.
+    El arranque instalado lee el archivo del repositorio únicamente si
+    el usuario lo selecciona explícitamente. `HERE_ENV_FILE` conserva
+    su prioridad. Un traslado normal conserva la fuente implícita de
+    usuario que corresponda según R87.
+    **Cost if wrong:** corregir la selección de dotenv en el límite entre
+    desarrollo e instalación y repetir los controles de primer arranque
+    y de continuidad de la fuente de usuario.
+
+95. **2026-11-30 — Material original al eliminar una reunión.**
+    **Ruling:** por decisión explícita del usuario, al confirmar «Eliminar
+    reunión» se borran también el audio y la transcripción originales de
+    la grabación creada por Here en `sessions`, cuando se verifica su
+    pertenencia. El alcance incluye la biblioteca activa y todas las copias
+    administradas verificadas. Si falta prueba de pertenencia de una copia
+    de la grabación propia, esa copia se informa como pendiente. El
+    material importado y el ajeno se conservan. Se aplican R42, R50, R51,
+    R52, R88 y R91. R93 rige la acción separada «Borrar mis datos».
+    **Cost if wrong:** corregir la prueba de pertenencia y repetir los
+    controles de borrado y preservación de originales en cada raíz.
+
+96. **2026-11-30 — Referencias dotenv históricas sin prueba de procedencia.**
+    **Ruling:** por decisión explícita del usuario, si `settings.json`
+    conserva una referencia de desarrollo histórica que guarda solo la
+    ruta del `.env`, sin prueba de procedencia, el arranque instalado usa
+    el `.env` de usuario. `HERE_ENV_FILE` permite elegir explícitamente
+    la ruta anterior. El arranque conserva los datos de `settings.json`
+    sin inspeccionar la biblioteca antigua ni escribir una migración.
+    R87 y R94 siguen vigentes para fuentes con procedencia comprobada.
+    **Cost if wrong:** corregir la selección de fuente para referencias
+    históricas y repetir los controles de arranque y preservación de
+    preferencias.
+
+97. **2026-11-30 — Custodia de originales nativos tras contención y recuperación.**
+    **Ruling:** decisión técnica del orquestador al aplicar R95. La marca
+    local de la lease identifica un original potencial. Si falta prueba
+    de custodia, la copia se informa como pendiente. El registro auditado
+    de la creación fresca puede reintentarse bajo la lease viva y con
+    la misma identidad de directorio. El borrado requiere el inventario,
+    la publicación, la prueba de pertenencia y el consentimiento ya
+    acordados. La custodia portable queda fuera de esta decisión.
+    **Cost if wrong:** corregir la vinculación entre creación, lease e
+    identidad del directorio y repetir los controles de contención,
+    recuperación y borrado pendiente de R95.
+
+98. **2026-11-30 — Reintento acotado del reemplazo de ajustes en Windows.**
+    **Ruling:** decisión técnica delegada del orquestador. Ante acceso
+    denegado o una infracción de compartición o bloqueo de Windows
+    (códigos 5, 32 o 33), mantener la lease de escritura y los mismos
+    bytes preparados, revalidar ambas rutas y reintentar el reemplazo
+    atómico dentro de la ventana de contención de 250 ms de FileLease.
+    Antes de cada intento de publicación de un traslado se vuelve a
+    comprobar si se solicitó Cancelar. Si se solicitó antes del reemplazo,
+    se conserva la biblioteca anterior.
+    Si persiste el fallo, informarlo y conservar intactos los ajustes
+    anteriores. Se conserva la política de datos vigente.
+    **Cost if wrong:** corregir el límite y las guardas del reintento,
+    y repetir los controles con lectores concurrentes y fallo persistente.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -3253,3 +3368,296 @@ Level 3 remains scoped to the real R19 provider smoke with synthetic
 text on `688a49cb5816faa76315d60693c972bca5e02d87`. The two-hour run
 remains omitted under ruling 5.
 [Acceptance audit](ACCEPTANCE.md#cierre-de-m4--050--2026-11-30)
+
+## 2026-11-30 — M5 A and B contracts merged
+
+Docs-only PR #35 merged at 18:21:43 UTC as
+`b5e95dadd8bd97404e222bfe8eb8bf67035f9fe0`. Independent reviewers
+`m4_product_contract_review_sol` (M4 closure and M5 A) and
+`m5_portability_claim_contract_review_sol` (M5 B) approved exact head
+`69ed682f251ded8b8bd6787d889f11398a31aaeb`. Copilot was omitted under
+ruling 64. Root ran
+`gh pr merge 35 --merge --admin --match-head-commit 69ed682f251ded8b8bd6787d889f11398a31aaeb`.
+The reviewed head is the second parent and shares the merge tree.
+[PR #35](https://github.com/srodriguez-lefebre/here/pull/35)
+
+On that head, Windows CI passed 1,902 tests with 106 skips and two
+warnings in 677.87 s. `uv build` produced the 0.5.0 wheel and sdist.
+The Windows package run passed and uploaded `here-0.5.0-windows-x64`
+as artifact `15406074356` with archive digest
+`sha256:03ae79647cc5a689d1f025f45e159b9e386e81041e619049f7794e9b6d72564e`.
+Both runs supply synthetic level 2 evidence for the 0.5.0 source at
+the documentation checkpoint. M5 implementation and certification
+remain separate milestones in the delivery record.
+[Windows CI 46480926424](https://github.com/srodriguez-lefebre/here/actions/runs/46480926424) ·
+[Windows package 46480926409](https://github.com/srodriguez-lefebre/here/actions/runs/46480926409/artifacts/15406074356)
+
+## 2026-11-30 — M5 A T1 local log and diagnostics checkpoint
+
+Synthetic Windows receipts are under `m5-settings-20261130-01` in the local
+Here evidence directory. This checkpoint covers the redacted product log,
+the diagnostic preview and ZIP writer, and startup wiring for the GUI, CLI
+and standalone `record`. The wiring runs after each entrypoint's applicable
+helper or smoke dispatch and keeps deliberate CLI output separate.
+
+| Receipt | Recorded result |
+| --- | --- |
+| `t1-redaction-red-96711d9` | Four failures because the log and diagnostics modules were absent. |
+| `t1-log-integration-baseline-c069fbc` | Three log tests passed. Three entrypoints failed to log under the selected root. The diagnostic fixture also failed on its raw JSON encoding assertion. |
+| `t1-log-integration-green` | Eight passed after the fixture and entrypoint wiring were corrected, on `94eea87`, tree `929f811dbb681299f8b809e8c97305014b165340`. |
+| `t1-log-review-red-63dd238` | Four failures reproduced the review findings on shared write and rotation ownership, startup with an unavailable log directory, and oversized retained logs, plus loss of CLI result output. |
+| `t1-log-review-green-8932787` | 69 passed in 27.94 s, with zero failures, errors or skips. |
+| `t1-log-followup-red-5a40f70` | Two failures reproduced the recheck findings. Startup lease contention disabled later logging, and a CLI error lost its safe stderr message. |
+| `t1-log-followup-green-3168458` | 71 passed in 23.00 s, with zero failures, errors or skips, on tree `bc8258cd9c3c06f2a47d97cc7703fcdc2103e2df`. |
+
+Independent reviewer `m4_product_contract_review_sol` approved the slice on
+`31684586f3ba7808bd0384a0df1103f3c616d5fc` after the follow-up fixes.
+This is scoped level 1 and local synthetic evidence. The Qt diagnostic action
+and end-to-end privacy canary, integrated Windows CI and level 3 certification
+remain pending.
+
+## 2026-11-30 — M5 A T1 first-run dialog checkpoint
+
+The standalone Qt dialog has local synthetic offscreen evidence for
+plain-text paths, keyboard access to Continue, credential availability,
+and the distinction between local storage and provider transmission.
+Receipts are under `m5-settings-20261130-01` in the local Here evidence
+directory.
+
+| Receipt | Recorded result |
+| --- | --- |
+| `t1-first-run-red-e97c773` | Three failures because the first-run module was absent. |
+| `t1-first-run-green` | Three passed in 3.71 s on `46e6654`. |
+| `t1-first-run-disclosure-red-a249ef2` | The new disclosure check failed and three controls passed. |
+| `t1-first-run-disclosure-green` | Three passed and the disclosure check still failed because its regex did not match the accented wording in the revised copy. |
+| `t1-first-run-disclosure-green-final` | Four passed in 9.31 s on tree `2a2dfea85b68bc36ebc87da873273981dbcb3e69`. |
+
+Independent reviewer `m4_product_contract_review_sol` identified that the
+initial copy omitted that **Nueva grabación** starts sending audio to OpenAI
+during capture. The reviewer approved the corrected component at
+`046deeba0ebb6f1aff7a34e3ce26acfc3b3e7eb9`. Production Qt wiring to the
+R86 preferences and integrated M5 acceptance remain pending.
+
+## 2026-11-30 — M5 A T1 integrated evidence and T2 startup helper
+
+The preceding log and first-run entries preserve the component history.
+[ACCEPTANCE.md](ACCEPTANCE.md#checkpoint-de-m5-a-t1--arranque-y-preferencias--2026-11-30)
+records the subsequent production Qt wiring, startup admission, relocation
+and local deletion coverage. The T1 evidence checkpoint is `d351f98`.
+
+- **Level 2, integrated T1 focus.** `t1-settings-integrated-gate-88255ce`
+  passed 241 cases with one skip for directory symlink privileges and zero
+  failures or errors in 172.894 s of JUnit time. The tested commit is
+  `88255ce4ce2fb5e9e78b9808ca96b65d18839189`, tree
+  `1512eacd7fc5058bd7e3e27988d6076d380a167d`.
+- **Level 2, isolated T2 helper.** `t2-windows-startup-green-a4614fc`
+  passed 2/2 in 0.71 s using simulated `winreg` on
+  `a4614fc79fe0b995c95ff4c86752596b1d8d74f0`.
+  `m4_product_contract_review_sol` gave static GO on that source.
+  The detailed receipt scope is recorded in `0ade4d5`.
+
+Both receipts are under `m5-settings-20261130-01` in the local Here
+evidence directory. Criterion 5 still requires the full privacy canary
+with M5 B portable exports. Criterion 9 still requires Settings and
+entrypoint wiring and Windows package verification. Criterion 13 still
+requires the cross-group canary with the verified portability and backup
+inventory, including all registered retained copies. T2 and the group's
+exact-head review, Windows CI and package gates remain open. Hardware
+and clean-machine certification remain pending. The two-hour run
+remains omitted under R5.
+
+## 2026-11-30 — M5 A R94 and R96 dotenv startup evidence
+
+The local Windows source runs under `m5-settings-20261130-01` used
+simulated frozen flags. Times below are from JUnit.
+
+| Receipt | Source | Result |
+| --- | --- | --- |
+| `m5-a-r94-red-first` | `5e41e2f` | Eight failures and three passes in 8.609 s. |
+| `m5-a-r94-red-history` | `b5f7693` | One failure and one pass in 7.049 s. The passing control represented the previous policy. |
+| `m5-a-r96-red` | `dae53e0` | Seven failures and one pass in 4.658 s. |
+| `m5-a-r94-r96-green-558dae0` | `558dae06fd58723b89f77ee80840a7567c42a3a1` | 58 passes in 21.935 s, with zero failures, errors or skips. |
+
+The GREEN is scoped level 2 evidence for source selection across the
+development-to-frozen boundary, including legacy references with and without
+verifiable provenance. Installer, real provider and hardware checks remain
+outside this evidence. The full group suite remains pending.
+
+Independent reviewer `m5_settings_group_review_sol` gave GO on
+`558dae06fd58723b89f77ee80840a7567c42a3a1`, tree
+`565e27348210897e9c6ac2492f7c3447345e95de`, after inspecting the source
+and JUnit receipts. The review reused the recorded runs.
+
+## M5 A — Second group review and recovered native originals
+
+The second review examined integrated source `76bcb04`. Its five
+previously accepted corrections retain scoped local level 2 evidence:
+the UNC and known sync-location warning (`9079a9e`, 9 passes after the
+fixture alignment), the CLI diagnostic boundary (`2328acc`, 23 passes),
+effective intelligence mode and provider consent (`2e9077d`, 9 focused
+and 14 regression passes), R94/R96 dotenv selection (see the preceding
+58-pass checkpoint), and R95 verified native originals (`e4f4e83`,
+54 passes and one directory symlink skip). The detailed RED and GREEN
+receipts for those slices are indexed in [ACCEPTANCE.md](ACCEPTANCE.md).
+
+The review left two recovery paths open under R95: an interrupted native
+capture whose catalog reservation was blocked by a busy database, and one
+whose reservation had succeeded. Both need to prove custody of the
+recovered originals through transcription and confirmed deletion, with
+imported and external controls preserved.
+
+The first fixture attempt, `t1-r95-recovered-originals-red-bc1b6d3` in
+`m5-settings-20261130-01`, ended with two setup errors in 2.95 s
+(pytest summary). The seed-session import returned `rejected` where the
+shared fixture expected `inserted`. Neither recovery case reached the
+assertion, so causal RED and GREEN evidence for these paths are pending.
+Full local verification, exact-head group review and hosted CI and package
+gates remain pending. Installed and hardware certification retain their
+separate scope.
+
+### R95 follow-up — Retry and capture recovery
+
+The [R95 acceptance record](ACCEPTANCE.md#r95--reintento-nativo-y-recuperación-tras-contención-del-catálogo)
+indexes the causal retry and recovery REDs and the separate GREEN focuses:
+56 passes on `c431b02` and 26 on `a3ea9c3`. The integrated
+`t1-r95-joined-recovery-green-793ddb2` receipt records 45 passes, one
+directory symlink skip and zero failures or errors in 225.098 s (JUnit)
+on `793ddb2690d83525197f11d4451f1e2134f4372b`. This is scoped local
+level 2 evidence.
+
+The integrated review requested a further case for a device failure
+during audio startup before the constructor returns a handle. Chat D
+is working on it. The full criterion 13 canary still depends on M5 B;
+the full suite, hosted gates and M5 C certification retain their own
+evidence requirements.
+
+### R95 follow-up — Device failure before a capture handle is returned
+
+The [acceptance record](ACCEPTANCE.md#r95--fallo-de-dispositivo-durante-el-arranque-de-captura)
+ties the requested startup case to two causal failures and two passing
+controls on `b8c7395`, then 18/18 with a scoped review GO on `e395b30`.
+The integrated commit `da38ca0` has identical `src/` and `tests/`.
+The Windows focus is local level 2 evidence. Full verification and group
+review are pending, along with hosted gates and certification.
+
+## M5 A — Integrated suite with Qt exit failures
+
+The [acceptance record](ACCEPTANCE.md#m5-a--suite-integrada-y-fallos-qt-dependientes-del-orden)
+records the full Windows run on `38a987f`, with 2,118 passes, two
+Qt cutover exit failures, 121 skips and zero errors. Both non-editable
+0.5.0 wheel entrypoint smokes passed locally. The two cutover cases
+passed in a fresh run and failed after the prior terminal-and-completion
+exit case in the ordered focus. Both moves activated their destination.
+Diagnosis and group level 1 remain pending. Hosted Windows gates and
+release certification retain their separate scope.
+
+### M5 A follow-up — Qt exit diagnosis and atomic settings replacement
+
+The instrumented exit RED on `ec9c080` observed that the application
+dispatched exit after both cutovers while the shared Qt method was
+shadowed by a prior test spy. `3581972` restored the test spies. Its
+initial 47-case focus still had one failure before destination activation.
+The instrumented rerun passed all 47 cases and seven individual moves
+completed. The earlier activation failure remains undiagnosed.
+
+The separate `d042b7a` RED reproduced a real Windows access denial
+during public settings operations and an inherited Qt `exec` spy issue.
+R98 records the bounded replacement decision. The detailed receipts
+are indexed in [ACCEPTANCE.md](ACCEPTANCE.md). Verification of the
+proposed fixes was completed in the scoped Windows follow-up below.
+Group level 1 and hosted gates remain pending.
+
+The initial replacement and Qt focus on `47e9eaf` passed 10/10 in
+8.755 s of JUnit time. Independent review found a cancellation gap:
+`1801363` returned completed after a real denial and a cancellation
+request. `4b43349` rechecks cancellation before every publication
+attempt. It received independent code GO and passed 94 cases with one
+directory symlink skip in 47.868 s of JUnit time. See [ACCEPTANCE.md](ACCEPTANCE.md)
+for the level 2 receipts.
+
+## M5 A — PR #36 local suite and hosted Windows failures
+
+[PR #36](https://github.com/srodriguez-lefebre/here/pull/36) was independently
+approved at `8387ea77070f6a8c8b65c1ff9416b85d9e16f005`, tree
+`7653abc6dcca723305351809a71ab2041d72f059`. Copilot was omitted
+under ruling 64.
+
+**Level 1.** The local Windows suite `m5-a-full-8387ea7-01` on that
+head passed 2,123 tests with 121 skips and zero failures or errors
+in 1,030.822 s of JUnit time. Both non-editable 0.5.0 wheel entrypoint
+smokes passed. Ruff and its format check passed across the 79 changed
+Python files, and mypy added zero diagnostics relative to `b5e95da`.
+The local receipt, JUnit checksum and log are indexed in the
+[acceptance record](ACCEPTANCE.md#m5-a--suite-local-y-gates-hospedados-de-pr-36).
+
+**Level 2.** The hosted Windows gates failed on the same exact head.
+[CI 46552462176, Tests (windows-latest, Python 3.13), job 142319054404](https://github.com/srodriguez-lefebre/here/actions/runs/46552462176/job/142319054404)
+ran 2,137 passes, 106 skips and one failure in 664.34 s. The alias
+case of `test_unsafe_destination_is_rejected_before_staging` returned
+`failed` where `blocked` was expected.
+[Windows package 46552462154, Locked Windows bundle and installer, job 142319053949](https://github.com/srodriguez-lefebre/here/actions/runs/46552462154/job/142319053949)
+failed the stable-AppId installation check at `scripts/smoke_windows.ps1:145`.
+The installed inventory, Start shortcut launch and refusal to replace the
+active application had passed, along with the build, shipped SQLite checks
+and Qt Multimedia audit. The smoke failed to confirm idle GUI exit with
+`CloseMainWindow()` and a 10 s exit bound. The condition short-circuits if
+`CloseMainWindow()` returns false, and the receipt leaves it undetermined
+whether the exit wait was reached.
+The [uploaded artifact 15442730343](https://github.com/srodriguez-lefebre/here/actions/runs/46552462154/artifacts/15442730343)
+is retained for diagnosis of the failed workflow. Its SHA-256 digest is
+`73a5c4ce1e97562a10d947e1e3d632ce8fb373b1e77d792abd24ba182ed05bbd`.
+Both gates remain open for a corrected head and exact-head review.
+
+**Level 3.** Clean Windows installation and upgrade over the real 0.2.0
+installation remain open for M5 C. The two-hour test remains
+**omitida por ruling 5**.
+
+### M5 A follow-up — Local reproduction of the hosted failures
+
+[The acceptance record](ACCEPTANCE.md#m5-a--reproducciones-locales-de-los-fallos-hospedados)
+indexes the scoped Windows level 2 receipts. The destination RED on
+`661ed74763b9c4eae84d649c551deedf5795beed` reproduced the
+`failed` versus `blocked` mismatch with one causal failure, three passes
+and one symlink skip in 16.55 s of pytest. The existing validator rejects
+`FILE_ATTRIBUTE_REPARSE_POINT` before normalization or admission.
+`58d9bf61f4b86cf6c3926ecde3858725bac2ec4c` classifies the specific typed
+destination rejection at first validation and at both rechecks. Independent
+reviewer `m5_a_hosted_independent_sol` gave GO on that commit. Its first
+focus with the longer temporary prefix recorded eight passes, one skip
+and 14 failures. The same source with only the temporary prefix shortened
+recorded 22 passes and one symlink skip in 31.85 s of pytest.
+
+The isolated-settings RED on `213e46b5bb026495cf788c78a777e051ca7ddf54`
+recorded one failure in 3.54 s of pytest and showed that the caller's fixed
+preferences could reach the child process. `portable-modal-vs-idle.json`
+records a local test of the exact portable package from artifact
+`15442730343`. With the fixed JSON absent, first run was visible, the
+main window was disabled and `CloseMainWindow()` returned false. With
+isolated seeded preferences, the main window was enabled, the close
+request returned true and exit code 0 arrived within 10 s. Cleanup left
+zero residual processes. The hosted receipt leaves the branch and timing
+of its failure undetermined. The idle-exit candidate and exact integrated
+head still require their verification.
+
+### M5 A follow-up — Scoped idle-exit smoke verification
+
+The [acceptance record](ACCEPTANCE.md#m5-a--verificación-dirigida-del-smoke-de-salida-en-reposo)
+indexes the local level 2 receipts. Supplemental RED
+`hosted-idle-exit-red-preseed-6c96b6a` on
+`6c96b6a7188abfdb6503e36c795360ea64fd3757` recorded one causal
+failure in 1.53 s of pytest. `hosted-idle-exit-green-8276dcc` recorded
+38 passes and three opt-in skips (two wheel and one onedir) in 17.62 s
+on `8276dcc99b2856733485647ec2982a60622be1fa`, tree
+`198aacc2559c9565f5d985ad1b628daf4cc88279`, with an independent
+review GO from Chat A.
+
+The smoke script uses an isolated `LOCALAPPDATA` for fixed preferences
+and seeds initialized defaults with tray and login startup off. It
+validates the real main window by title, records the close outcome and
+exit code, retains the handle for cleanup and restores the environment.
+Its portable-only run on the verified `8387ea7` executable passed,
+preserved the synthetic caller canaries and left zero residual processes.
+Receipts are under `m5-a-hosted-idle-exit-20261201/`, including
+`portable-candidate-smoke-8276dcc`. The full suite, hosted CI and
+installation smoke remain pending for the exact integrated head.
+Clean-machine acceptance remains with M5 C.

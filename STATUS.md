@@ -5,6 +5,30 @@ docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
+## Reanudación de M5 tras la suite integrada de A
+
+La suite `m5-a-full-38a987f-02` dio 2.118 pases, dos fallos Qt,
+121 omisiones y cero errores. Pasaron los dos smokes del wheel 0.5.0
+no editable. Los dos casos Qt pasan aislados y fallan tras el caso de
+salida que espera terminal y finalización. Ambas mudanzas activan el
+destino. El RED instrumentado confirmó que la aplicación despachó la
+salida con el método Qt oculto por un spy de prueba. La repetición de
+47 casos tras corregir los spies pasó. La causa del fallo previo de
+activación sigue sin confirmación. R98 tuvo un RED de cancelación en
+`1801363` y GO de código y foco Windows de nivel 2 en `4b43349`
+(94 pases, una omisión por symlink). A verifica el candidato integrado.
+El nivel 1 y los gates hospedados siguen pendientes.
+
+| Frente | Rama y worktree bajo `C:/Users/savar/.codex/worktrees/` | Relevo |
+| --- | --- | --- |
+| Chat A · cancelación durante publicación | `codex/m5-a-move-cancel-before-replace-red`, `m5-a-move-cancel-before-replace-red/here` y `codex/m5-a-move-cancel-before-replace-green`, `m5-a-move-cancel-before-replace-green/here` | RED `1801363`, GREEN `4b43349`. |
+| Chat B · respuestas portables | `codex/m5-b-answers-contract-controls-red`, `m5-b-answers-contract-controls-red/here` | `c0423a8` sobre `e8d4ed5`, revisión estática aprobada y 4/4 Windows, nivel 2. |
+| Chat B · historial mixto | `codex/m5-b-native-portable-retry-fixture`, `m5-b-native-portable-retry-fixture/here` | Fixture `a9ef4fd`, revisión estática aprobada. Verificación de traslado y borrado con A+B. |
+| Chat A · adaptadores de B | `codex/m5-b-partial-answer-adapters-red`, `m5-b-partial-answer-adapters-red/here` | RED `de5e131`. GREEN `cf1e599`, 28/28 en 21,31 s de pytest, nivel 2 y GO propio, en `codex/m5-b-partial-answer-adapters-green`, `m5-b-partial-answer-adapters-green/here`. |
+| `m4_product_contract_review_sol` · contrato de B | `codex/m5-b-root-contract-delta`, `m5-b-root-contract-delta/here` | `324bffb`. Reanclar el PR documental al merge efectivo de A. |
+| Chat D · documentación de B | `codex/m5-b-portability-product-docs`, `m5-b-portability-product-docs/here` | README y arquitectura de portabilidad. |
+| Chat C · release | `codex/m5-release-prep`, `m5-release-prep/here` | Plan `812a945`. Verificación espera A+B y el candidato exacto. |
+
 ## M4 cerrado en 0.5.0
 
 El PR de M4 B entró a main a las 15:00:40 de Montevideo como
@@ -26,24 +50,70 @@ Copilot se omitió por ruling 64. [PR #34](https://github.com/srodriguez-lefebre
 
 ## M5 en curso
 
-El siguiente frente es M5 A. Su implementación empieza cuando el ajuste
-documental entra a main. Las preferencias usan el settings.json fijo por
-usuario (R86) y el traslado conserva la fuente dotenv efectiva anterior
-(R87). El borrado confirmado desde Ajustes alcanza la raíz activa y el
-origen retenido cuya pertenencia se pruebe (R88).
+M5 A trabaja sobre el contrato del [PR #35](https://github.com/srodriguez-lefebre/here/pull/35),
+merge `b5e95da`. En su rama de desarrollo, el foco de T1 sobre `88255ce`
+pasó 241 pruebas y omitió una por privilegios de symlink. Acredita nivel 2
+para los ajustes fijos de R86, la continuidad de la fuente `.env` (R87),
+el traslado, el borrado de la reunión seleccionada en las copias
+verificadas (R88/R91), los logs y el diagnóstico. El foco posterior de
+`43e6da9` pasó 9/9 para logging y traslado.
 
-M5 B conserva el trabajo adelantado hasta 750e7bb. Los ensayos sintéticos
-de reproducción mixta, interoperabilidad y adaptadores CLI, Qt y Markdown
-alcanzaron nivel 2 en ese head. Tras el contrato documental, el adaptador
-de claims puede avanzar en los archivos independientes. El cierre de
-portabilidad espera la composición de raíz de M5 A. Las respuestas visibles
-con todas sus fuentes incluidas pueden exportar la pregunta original (R89).
-La respuesta importada queda consultable y fuera de la caché de consultas.
+En T2, el foco integrado de instancia única y bandeja en `83cedc9` pasó
+59/59. El smoke Qt sobre fuente en `faa7e90` pasó 3/3, incluidos los
+controles de fallo de IPC y bandeja. Ambos aportan nivel 2 local. Quedan
+pendientes la suite completa del grupo, su revisión final y los checks del
+head que se presente a GitHub.
 
-M5 C espera los grupos previos. El 0.2.0 original de GitHub Actions
-está disponible para la prueba N→N+1. El ejecutable conservado coincide
-con el SHA-256 de su artefacto. La máquina limpia se solicita cuando el
-candidato exacto requiera la corrida de nivel 3.
+La revisión independiente de `61571b9` pidió cinco correcciones. En Windows,
+`558dae0` pasó 58/58 para R94 y R96, con directorios temporales y modo frozen
+simulado. Un recibo del primer traslado acredita una fuente `.env` de usuario.
+Una referencia histórica sin esa prueba usa el `.env` fijo por usuario, sin
+inspeccionar la biblioteca anterior ni reescribir los ajustes. `HERE_ENV_FILE`
+mantiene su prioridad. La CLI pasó 23/23 en `2328acc`, el aviso de ubicación
+pasó 9/9 en `9079a9e` y las vistas de inteligencia pasaron 9/9 casos y 14/14
+regresiones en `2e9077d`. Para R95 se reprodujeron cuatro fallos con capturas
+sintéticas en `46a5669` y la omisión de la copia pendiente en Ajustes en
+`86b65c6`. El candidato `e4f4e83` pasó 54 casos y omitió uno por permisos
+de symlink. La revisión independiente verificó el origen de los archivos y
+el reintento. El foco cubrió grabaciones propias tras dos traslados y conservó
+el original importado de control. Todos estos focos son de nivel 2.
+
+La revisión del grupo encontró dos casos adicionales de recuperación.
+El reintento fallido o cancelado y la conservación de la revisión activa
+pasaron 56/56 en `c431b02`. La captura recuperada después de reiniciar
+y el cierre tras encontrar SQLite ocupado pasaron 26/26 en `a3ea9c3`.
+La corrida conjunta de `793ddb2` pasó 45 pruebas y omitió una por permisos
+de symlink en 225,098 s de JUnit. Incluyó la indisponibilidad de SQLite
+hasta después de reiniciar. Son verificaciones automáticas de nivel 2
+sobre fuente Windows. Ruff y formato pasaron en los 74 archivos Python del
+grupo. La comparación de mypy con `b5e95da` retiró dos errores y agregó cero.
+En ese mismo candidato, la revisión pidió cubrir el dispositivo que guarda
+muestras y falla antes de que el controlador reciba el handle. `b8c7395`
+reprodujo el defecto en la raíz activa y tras el traslado. El foco de la
+corrección `e395b30` pasó 18/18 y obtuvo revisión independiente. Son
+pruebas de nivel 2 con muestras sintéticas. En el integrado `da38ca0`,
+los 77 archivos Python modificados pasaron Ruff y formato. La suite de
+grupo, su revisión final y los gates de GitHub se verifican por separado.
+
+M5 B conserva el adelanto de portabilidad en `e8d4ed5`. Los focos de
+exportación e importación de respuestas completas, historial con pregunta
+original (R89), exclusión de caché, supresión y caída del importador
+tienen evidencia parcial de nivel 2. La integración con la raíz activa,
+los adaptadores pendientes y los canarios de privacidad y borrado de
+los criterios 3, 5 y 13 siguen abiertos. El siguiente PR documental parte
+del SPEC y PLAN preparados en `d4d8850` y se reancla al merge de A.
+R92 permite la reimportación explícita de respuestas tras perder el catálogo.
+El paquete portable conserva la procedencia importada. La prueba de pertenencia
+para borrar originales propios de R95 queda en la biblioteca que la generó.
+
+M5 C espera A y B. Por R93, la acción confirmada «Borrar mis datos»
+alcanzará la biblioteca activa y todas sus copias administradas
+verificadas. Se conservan credenciales y archivos ajenos. La desinstalación
+conserva los datos. El 0.2.0 original de M1 está disponible para el
+upgrade. Su setup tiene SHA-256
+`7474cb69e2584dc6c04cb7c1926e89a8835754f7c107240339f0808952df4943`.
+La instalación limpia y el upgrade requieren el candidato exacto 1.0.0 y
+su corrida de nivel 3.
 [Artefacto original 0.2.0](https://github.com/srodriguez-lefebre/here/actions/runs/37153737648/artifacts/11284653479)
 
 ## Orden de grupos
@@ -56,8 +126,8 @@ candidato exacto requiera la corrida de nivel 3.
 | M3 B | M3_LIBRARY | [Merge #30](https://github.com/srodriguez-lefebre/here/pull/30), 0.4.0 |
 | M4 A | M4_GROUNDED | [Merge #32](https://github.com/srodriguez-lefebre/here/pull/32), a626190 |
 | M4 B | M4_PRODUCT | [Merge #34](https://github.com/srodriguez-lefebre/here/pull/34), ad110cc, 0.5.0 |
-| M5 A | M5_SETTINGS | Contrato post-M4 en codex/m5-settings-contract y luego T1 RED |
-| M5 B | M5_PORTABILITY | Core y adaptadores en 750e7bb. Claims esperan ajuste documental |
+| M5 A | M5_SETTINGS | T1 con foco integrado de nivel 2. T2 y los gates del grupo en curso |
+| M5 B | M5_PORTABILITY | Portabilidad y respuestas con focos de nivel 2 en su rama. La integración de raíz espera el cierre de A |
 | M5 C | M5_RELEASE | Espera A/B y la fase de lanzamiento 1.0.0 |
 
 ## Ramas, chats y reanudación
@@ -70,18 +140,15 @@ contratos compartidos, las migraciones, pyproject y versiones en serie.
 | Frente | Rama y worktree | Responsable y checkpoint |
 | --- | --- | --- |
 | M4 B, cerrado | codex/m4-product, m4-product-group/here | Orquestador y chat 01a22d1d-191a-7481-b7c4-f6ecc89a4ccc. Head d852d96, merge ad110cc |
-| M4, evidencia del cierre | codex/m4-product-merge-ledger, m4-product-merge-ledger/here | m4_grounded_checkpoint_docs_sol, 132c41e. Integra rulings 88 y 89 |
-| M5, contrato documental | codex/m5-settings-contract, m5-settings-contract/here | Orquestador, base M4 ad110cc. Revisión independiente y gates exactos por pasar |
-| M5 A, preparación | codex/m5-settings-contract-prep, m5-settings-contract-prep/here | Chat 01a1af04-e779-7363-be61-c840651b0b18, cb1eae3. Revisión de m4_product_contract_review_sol |
-| M5 A, fixtures | codex/m5-settings-fixtures, m5-settings-fixtures/here | m4_cache_fixture_sol, 62a3742. Transferir al autor RED una vez mergeado el contrato |
-| M5 B, core y adaptadores | codex/m5-b-post-m3-integration, m5-b-post-m3-integration/here | Chat 01a1af04-b158-75a2-8933-98783880f3e8, 750e7bb. Conservar trabajo y retomar sobre el siguiente head documentado |
-| M5 B, contrato de claims | codex/m5-portability-claims-contract-prep, m5-portability-claims-contract-prep/here | Mismo chat, candidato 9f842f4, revisión independiente m5_portability_claim_contract_review_sol |
-| M5 B, fixture de claims | codex/m5-claims-fixtures, m5-claims-fixtures/here | m4_a_architecture_docs_sol, e2f1058. Transferir con el fixture M4 al autor RED |
-| M5 C | Por asignar | Orquestador. Primero cerrar A y B |
+| M5 A, ajustes y runtime | `codex/m5-settings`, `m5-settings-group/here`. Integración de T2 en `codex/m5-t2-integration`, `m5-t2-integration/here` | Chat `01a1af04-e779-7363-be61-c840651b0b18`, pruebas Windows locales y código. Orquestador para la revisión del grupo y el merge |
+| M5 A, smoke de IPC y bandeja | `codex/m5-a-t2-packaged-runtime`, `m5-a-t2-packaged-runtime/here` | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc`, entrega `faa7e90` para T2 |
+| M5 A, originales de grabación | `codex/m5-a-native-delete-red` y `codex/m5-a-native-delete-green`, worktrees homónimos | Chat `01a22ec0-e793-7043-ac0e-df2c72e3cfba`. R95 alcanza los originales propios verificados en activa y copias registradas. Los originales importados quedan preservados |
+| M5 A, recuperación y contención | `codex/m5-a-managed-recovery-fix`, `m5-a-managed-recovery-fix/here`. Tests en `codex/m5-a-recovered-originals-red` y `codex/m5-a-capture-unavailable-test`, worktrees homónimos | Orquestador para la corrección, chat C y `m5_capture_offline_red_sol` para los tests, `m5_settings_group_review_sol` para la revisión. Fuente integrada `793ddb2` |
+| M5 A, fallo temprano del dispositivo | `codex/m5-a-native-start-failure-red` y `codex/m5-a-native-start-failure-green`, worktrees homónimos | Chat `01a22ec0-e793-7043-ac0e-df2c72e3cfba`. RED `b8c7395`, corrección `e395b30` aprobada y verificada en el foco Windows |
+| M5 B, portabilidad | `codex/m5-b-post-m3-integration`, `m5-b-post-m3-integration/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, adelanto en `e8d4ed5` |
+| M5 B, contrato y fixtures | `codex/m5-b-contract-for-main`, `m5-b-contract-for-main/here`. Fixtures en `codex/m5-privacy-canary-fixture` y `codex/m5-selected-delete-canary-fixture`, worktrees homónimos | Mismo chat. `c7c5c22` y `accab21` están revisados estáticamente. La corrida integrada requiere los grupos A y B |
+| M5 C, preparación | `codex/m5-release-prep`, `m5-release-prep/here`. Fixture en `codex/m5-release-acceptance-fixture`, `m5-release-acceptance-fixture/here` | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc`. El orquestador coordina los artefactos y la máquina limpia |
 
-Al reanudar, verificar el merge y la evidencia exacta del ajuste documental
-de M5. Asignar worktrees de RED, GREEN, review independiente y docs según
-cada PLAN. Evitar escritores simultáneos en CLI, servicio/repositorio
-de memoria, contrato Qt y biblioteca Qt, que cruzan A y B. La evidencia
-local de M4 B se conserva en m4-product-20261130. Los tres focos Windows
-de M5 B se conservan en m5-b-windows-foci-20261130.
+Los JUnit y los recibos se conservan en `m5-settings-20261130-01` y
+`m5-b-windows-foci-20261130` dentro de la carpeta de evidencia de Here.
+La prueba de dos horas sigue **omitida por ruling 5**.

@@ -1586,3 +1586,733 @@ Windows limpia queda pendiente para M5 C.
 El nivel 3 se limita al smoke real R19 de Responses con evidencia literal
 verificada y texto sintético en `688a49cb5816faa76315d60693c972bca5e02d87`.
 La prueba de dos horas permanece **omitida por ruling 5**.
+
+## Checkpoint de M5 A T1 · Arranque y preferencias · 2026-11-30
+
+**Nivel 2, foco local sintético.** En Windows con Python 3.13.15,
+Qt offscreen y raíces temporales, se ejecutaron `test_config_paths.py`
+y `test_config_preferences.py`. La fuente exacta fue
+`64748b49e538cc7b9f3c6eb73078a75d9d6992fb`, árbol
+`76b48dd9ec87939462da831b7e2fee4ce6c5418e`. El foco cubrió la selección
+de raíz desde preferencias fijas (R86), el arranque sin clave, la
+precedencia de configuración y la continuidad de dotenv desde la
+biblioteca anterior y desde el fallback de desarrollo (R87). Cada
+prueba que necesitó dotenv creó su propio archivo sintético.
+
+| Corrida | Resultado |
+| --- | --- |
+| `t1-bootstrap-causal-red-4a10a76` | Siete fallos de preparación al crear directorios y cuatro controles aprobados. |
+| `t1-bootstrap-causal-red-c487341` | Con la preparación corregida, siete fallos causales y cuatro controles aprobados. Los fallos cubren selección de raíz guardada, bloqueo ante preferencias inválidas, conservación de la fuente dotenv, precedencia del modelo y actualización de preferencias al iniciar una operación. |
+| `t1-bootstrap-green-64748b4` | 32 pases y un fallo del arnés al detectar una instancia duplicada por el aislamiento de QSettings. |
+| `t1-bootstrap-green-isolated-64748b4` | Con QSettings aislado en el lanzador y el mismo árbol de código, 33 pases, cero fallos, errores u omisiones, salida 0, 5,22 s de pytest y 7,41 s de reloj. |
+
+Cada corrida conserva `receipt.json`, `pytest.xml` y `pytest.log` bajo
+`C:/Users/savar/.codex/evidence/here/m5-settings-20261130-01/`.
+
+**Revisión de fuente pendiente de resolución.** La revisión de
+`64748b4` pidió aislar el anclaje de preferencias en
+`src/distribution.py::_isolated_environment` (P1, a cargo de Root)
+y emitir un diagnóstico claro sobre el manifiesto aun cuando haya
+una raíz habilitada por override (P2). La integración queda pendiente
+de esos cambios. La suite completa, CI, paquete y certificación en
+hardware quedan fuera de este foco.
+
+### Ronda de revisión de arranque y preferencias
+
+**Nivel 2, foco local sintético.** El RED
+`t1-bootstrap-review-red-c57fa53`, commit
+`c57fa533f0cb0737987561be68b13468ff79754d`, registró dos fallos
+causales y un control aprobado, salida 1. Los casos cubren el
+aislamiento del anclaje de preferencias en distribución y el
+diagnóstico de un manifiesto ilegible aun con una raíz autorizada
+por override.
+
+El GREEN `t1-bootstrap-review-green-1f5ab27` registró 35 pases,
+cero fallos, errores u omisiones, salida 0 y 4,62 s de pytest.
+`m5_bootstrap_reviewer_sol` aprobó en revisión estática independiente
+ambas correcciones en el commit exacto
+`1f5ab2715fce459ae36f8c216557d02ba0934c53`, árbol
+`097ba687ef47c91e93468e3654d4547dca010a8d`. Queda pendiente presentar
+el error tipado en Qt y CLI. La suite completa, CI y paquete se
+verifican por separado.
+
+### RED de traslado
+
+El foco sintético `t1-relocation-red-2e92108`, commit
+`2e92108c4e1a232871913d3add2dc9869b07310e`, árbol
+`ce46ac179c1132cb0358a24dd97cc521e91cd7c4`, terminó con salida 1,
+12 fallos causales por implementación ausente, un control aprobado y
+una omisión por privilegios de enlaces simbólicos. El GREEN queda
+pendiente.
+
+Cada corrida conserva `receipt.json`, `pytest.xml` y `pytest.log` bajo
+`C:/Users/savar/.codex/evidence/here/m5-settings-20261130-01/`.
+
+### Núcleo de traslado y exclusión de operaciones por raíz
+
+**Nivel 2, focos locales sintéticos.** La activación de la biblioteca
+verificó el reemplazo de las preferencias fijas (R86), la conservación de
+la fuente dotenv (R87) y el rechazo ante cambios concurrentes de raíz o
+fuente. El foco integrado cubrió también la conservación del origen, el
+rechazo de destinos inseguros y el fallo o cancelación antes de activar.
+
+| Corrida | Resultado |
+| --- | --- |
+| `t1-activation-red-d18020f` | Tres fallos causales y un control aprobado. |
+| `t1-activation-green-89c919a` | 11 pases. |
+| `t1-relocation-review-red-and-baseline-89c919a` | Tres fallos causales, 14 pases y una omisión por privilegios de enlaces simbólicos. |
+| `t1-relocation-integrated-green-a81ffb0` | 31 pases y una omisión. La revisión estática pidió corregir el fallo de cierre posterior a la activación y preservar los datos opacos del origen. |
+| `t1-relocation-unwind-red-c39b1c4` | Dos fallos causales y un control aprobado. |
+| `t1-relocation-unwind-green-8aa8329` | Siete pases en 9,50 s de pytest. Verificó que el destino sigue activo ante un fallo al liberar el bloqueo de preferencias después del corte y que el traslado conserva la identidad de reintento y los bytes nativos opacos. |
+| `t1-root-admission-red-046e398` | Cuatro fallos por ausencia de la API de exclusión. Los controles cubren operaciones compartidas y exclusión del origen y del destino, incluso entre procesos. |
+
+`m5_relocation_reviewer_sol` aprobó el núcleo verificado en el commit
+exacto `8aa8329d8f2b9a4b2582927121c6caf0df18f128`, árbol
+`d0968d32c7b30692c10a0f0f21db6ce13fa859f8`. La ejecución del GREEN de
+exclusión y su revisión quedan pendientes. También quedan pendientes la
+integración en los puntos de entrada de producción, el borrado R88 y la
+evidencia del criterio 13 y de portabilidad M5 B.
+
+Los archivos `receipt.json`, `pytest.xml` y `pytest.log` de cada
+corrida están bajo
+`C:/Users/savar/.codex/evidence/here/m5-settings-20261130-01/`.
+
+En el foco sintético de exclusión por raíz, el RED
+`t1-root-admission-review-red-f2be659` registró un fallo causal por borrar
+un archivo ajeno con nombre similar al de un marcador de trabajo y cinco
+controles aprobados, salida 1. El GREEN `t1-root-admission-review-green-9a21dd8`
+registró seis pases en 8,16 s de pytest, salida 0.
+`m5_root_admission_reviewer_sol` aprobó la primitiva en revisión estática
+independiente del commit exacto `9a21dd8c702a79073fb9aa7fffdcd21adfeaf310`,
+árbol `70ce87af0eb5312948ce1934cf2de700d8a590a9`. Ambos focos son de nivel 2
+y conservan `receipt.json`, `pytest.xml` y `pytest.log` en el directorio
+de recibos de M5 A. Quedan pendientes la integración en los puntos de
+entrada de CLI, Qt y portabilidad (M5 B) y el control que rechaza
+operaciones con una generación anterior.
+
+### Foco del grupo y primer arranque en Qt
+
+**Nivel 2, focos locales sintéticos.** `t1-settings-baseline-7f39c7e`
+pasó 137 pruebas en 62,82 s de pytest, con una omisión por falta de
+privilegios para crear enlaces simbólicos de directorio y salida 0.
+Corresponde al commit `7f39c7ebd75386414e372df0cb29d063a1509acd`,
+árbol `40421a51c085f4a1dd6a3da9b5d63ee0b04ac12d`. El alcance
+figura en `test-files.txt`. La suite completa, la integración
+del primer arranque en Qt y R88 quedan fuera de esa corrida.
+
+| Corrida | Resultado |
+| --- | --- |
+| `t1-qt-first-run-wiring-red-fbff35a` | Cinco fallos causales de integración y cuatro controles de widgets aprobados. |
+| `t1-qt-first-save-review-red-4a6e972` | Un fallo por conservar el color de acento anterior y nueve pases. |
+| `t1-qt-dismissal-red-e6c9762` | Intento histórico con un fallo, 11 pases y dos errores de desmontaje del arnés. |
+| `t1-qt-dismissal-causal-red-4fb7818` | Con el arnés corregido, dos fallos causales al cerrar el diálogo o pulsar Escape y 11 pases. |
+| `t1-qt-first-run-wiring-green-faaaeae` | 15 pases en 5,53 s de pytest, salida 0. Cerrar el diálogo o pulsar Escape guarda preferencias. El cierre de la aplicación y un fallo de escritura conservan la ausencia del archivo en los casos probados. |
+| `t1-r88-relocated-deletion-red-631bb28` | Tras un traslado real de una biblioteca sintética, dos fallos esperados por la ausencia de la integración de borrado en ambas raíces. El GREEN de R88 queda pendiente. |
+
+`m5_qt_wiring_reviewer_sol` aprobó la integración de primer arranque
+en el commit exacto `faaaeae5099b7a8cbb3cde0060bc2b0a383f180c`,
+árbol `2be22d7dc6b808b7b0cf9f8b45b8e7be46e60dad`. El foco de grupo
+conserva `exit.txt`, `tree.txt`, `test-files.txt`, `pytest.xml`
+y `pytest.log`. Las demás corridas conservan `receipt.json`,
+`pytest.xml` y `pytest.log` bajo el mismo directorio de recibos de M5 A.
+
+### Admisión en consola y diagnóstico desde Ajustes
+
+**Nivel 2, focos locales sintéticos.** En consola, el RED
+`t1-console-admission-review-red-1166403` registró dos fallos causales
+y 15 controles aprobados. Con preferencias ilegibles, las entradas
+normales de CLI y grabación debían rechazar la operación con un
+diagnóstico seguro. El GREEN `t1-console-admission-review-green-6187605`
+pasó 17 pruebas en 4,55 s, salida 0. `m5_root_admission_reviewer_sol`
+aprobó el commit `6187605c94c109b023749ed56861c6bb93a86709`, árbol
+`e831b4d6c17757e05fa21c7aa4d3d830e7879845`.
+
+En Qt, el RED inicial `t1-qt-settings-red-60080d0` registró un fallo
+por falta de una acción accesible de Ajustes. El RED de revisión
+`t1-qt-settings-review-red-7e15121` registró dos fallos causales y un
+control aprobado. Los casos exigían rechazar la vista previa y la
+escritura del ZIP de diagnóstico cuando había cambiado la biblioteca
+activa. El GREEN `t1-qt-settings-review-green-863209d` pasó ocho
+pruebas en 7,63 s, salida 0. `m5_qt_settings_reviewer_sol` aprobó el
+commit `863209d2640a3395abdea86aebdb92e42a7c71ac`, árbol
+`65dc4d40aa8cae2b3282d4fff1e7780ca098fb37`.
+
+Cada corrida conserva `receipt.json`, `pytest.xml` y `pytest.log`
+en el directorio de recibos de M5 A.
+
+### Borrado confirmado después de un traslado (R88)
+
+**Nivel 2, foco local sintético de un solo traslado.** El RED inicial
+`t1-r88-relocated-deletion-red-631bb28` registró dos fallos al probar el
+borrado de ambas copias verificadas y el reintento de la limpieza pendiente
+después de reiniciar. `t1-r88-review-red-88834e1` registró tres fallos
+causales y dos pases. Cubrió el rechazo ante preferencias ilegibles,
+la negativa de la barrera activa y la prueba de pertenencia más allá
+de un marcador mínimo. El RED `t1-r88-acceptance-boundary-red-ef2b873`
+registró dos fallos causales y cinco pases. Cubrió el retiro de la
+intención persistida cuando el reintento se rechaza y nunca hubo una
+barrera activa, y el bloqueo del borrado si cambia la raíz durante
+la confirmación de liberación.
+
+`t1-r88-acceptance-boundary-green-51d44ca` registró siete pases en
+32,65 s de pytest, salida 0. `m5_r88_core_review_sol` aprobó el núcleo
+en el commit exacto `51d44ca9c0b93e4e9b8d8b6a2843ae16996ea9cc`, árbol
+`0761b60071a9e528c53795b8ed7fb3d989018f73`.
+
+### Borrado después de varios traslados (R91)
+
+El RED `t1-r91-multihop-red-b7dea3c` registró dos fallos causales.
+La copia más antigua seguía visible tras el borrado confirmado y
+su indisponibilidad debía mantener la limpieza pendiente hasta un
+reintento verificable. `t1-r91-multihop-green-28e7e7b` registró
+46 pases en 48,79 s. La revisión independiente halló un P1 en ese
+candidato. La selección persistida podía reactivar la raíz anterior.
+La aprobación de R91 queda pendiente.
+
+Cada corrida conserva `receipt.json`, `pytest.xml` y `pytest.log`
+en el directorio de recibos de M5 A.
+
+### Revisión de selección de raíz anterior (R91)
+
+**Nivel 2, focos locales sintéticos.** El RED
+`t1-r91-selection-review-red-6ec837d` registró cuatro fallos causales.
+Cubrió el rechazo al reactivar por selección implícita un origen con
+limpieza pendiente, tanto en la lectura como en la escritura de
+preferencias, y la continuidad de una raíz explícita independiente.
+
+`t1-r91-selection-review-green-0721ed0` registró 49 pases y un fallo,
+salida 1. La aserción anterior esperaba que una edición implícita
+inválida durante la confirmación de liberación cambiara la raíz
+seleccionada. El contrato R91 exige rechazar esa edición.
+`m5_r88_core_review_sol` aprobó la fuente de producción exacta
+`0721ed0d8b7e0c15cfc010d8dbfc5ecd317782f0`, árbol
+`b2b2ef83115543f6e61345e48b2381dbacc0f66b`. El foco
+`t1-r91-selection-contract-aligned-db2554e`, con esa misma fuente y
+la aserción alineada, pasó los cinco casos en 35,09 s de pytest,
+salida 0. Corresponde al commit
+`db2554e114ccfd6cded3987f766c83da85b9dc74`, árbol
+`21e326c3a76a5ac45a963c38568687f08225d0d2`.
+
+### Admisión de operaciones en Qt
+
+`t1-qt-admission-red-51d3af1` registró tres fallos causales en la
+admisión antes de abrir el catálogo, la protección hasta que termina
+la recuperación y el rechazo de consultas desde una ventana de la
+biblioteca anterior tras activar el destino.
+`t1-qt-admission-green-c0cf633` registró 51 pases y dos advertencias
+preexistentes de JUnit en 6,32 s de pytest, salida 0. La revisión
+independiente mantiene pendiente un P1 de reproducción nativa desde
+una ventana obsoleta. El RED específico `09994c0` sigue pendiente
+de ejecución.
+
+Cada corrida medida conserva `receipt.json`, `pytest.xml` y
+`pytest.log` en el directorio de recibos de M5 A.
+
+### Acciones de biblioteca, reproducción y edición de preferencias en Qt
+
+**Nivel 2, focos locales sintéticos.** Las corridas conservan
+`receipt.json`, `pytest.xml` y `pytest.log` en el directorio de
+recibos de M5 A.
+
+| Corrida | Resultado |
+| --- | --- |
+| `t1-qt-library-actions-red-96e244a` | Dos fallos en 10,71 s al probar el traslado y el borrado confirmado. |
+| `t1-qt-library-actions-candidate-fd29e9f` | Dos pases y tres fallos en 26,20 s. Dos fallos se debieron a una colisión entre solicitudes de diagnóstico. El tercero usó un fixture que exigía borrar material nativo heredado en el origen fuera del alcance de R91. |
+| `t1-qt-library-actions-review-red-9ed31d8` | Dos fallos causales en 11,05 s. Cubrieron el retiro de la ventana anterior aunque se cierre Ajustes después de confirmar el traslado y la identificación de reuniones con el mismo título al confirmar el borrado. |
+| `t1-qt-library-actions-review-green-838d576` | Seis pases en 17,70 s. `m5_qt_settings_reviewer_sol` aprobó el commit `838d57677d7baf63b3173218be456f2a4214c08e`. |
+| `t1-qt-playback-admission-red-09994c0` | Dos fallos causales en 5,34 s. Cubrieron el bloqueo del traslado mientras hay un WAV cargado y el rechazo de un WAV de la raíz anterior tras el cambio de biblioteca. |
+| `t1-qt-playback-admission-green-f57c5bb` | 74 pases en 25,28 s. `m5_root_admission_reviewer_sol` aprobó estáticamente el commit `f57c5bbc8f802c3e77708efbe9b1283588de440f`. |
+| `t1-qt-preferences-editor-red-cc9832d` | Un fallo por ausencia del editor en 3,77 s. |
+| `t1-qt-editor-disjoint-review-red-f394858` | Un fallo causal en 4,30 s. Un editor abierto podía sobrescribir cambios ajenos hechos en otro editor. La fuente corregida se revisó en `1c37a87`. |
+| `t1-qt-settings-r91-integrated-e01b2eb` | 23 pases y un fallo en 34,45 s por una columna incorrecta en el fixture de R91. |
+
+El foco final `t1-qt-settings-candidate-bf7ddf7` pasó 26 pruebas en
+29,37 s de pytest, salida 0, sobre
+`bf7ddf7cec1b21e268c004380fd15074f77e67c1`, árbol
+`3952605fd6a30494d9e975befca342c87ae8d23d`. Incluyó el alcance corregido
+de R91 para el material heredado, la desvinculación diferida de Qt tras
+el traslado y la conservación de cambios en campos distintos al guardar
+desde dos editores. La verificación en disco tiene evidencia separada.
+
+### Precheck de arranque con preferencias ilegibles
+
+**Nivel 2, foco local sintético.** Los recibos
+`m5-settings-20261130-01/t1-startup-precheck-red-b957fdc` y
+`m5-settings-20261130-01/t1-startup-precheck-green-cf25ebb` conservan el
+resultado del precheck. El RED en
+`b957fdc3286fec8b581a000306a9814dc4b2f71e` dio tres fallos causales y
+un control aprobado en 4,19 s. El GREEN en
+`cf25ebbec05c97987237a950e96a976274e3c42c` pasó 35/35 en 6,38 s.
+`m4_product_contract_review_sol` dio GO estático sobre ese commit exacto.
+
+El parser de preferencias y el sink usan los mismos niveles de log
+válidos. Un valor desconocido deja los bytes del archivo intactos.
+Con un override válido, CLI y `record` continúan con valores seguros
+y emiten el diagnóstico en stderr, conservando la salida del comando
+y su código de salida. El canario integral de privacidad queda
+pendiente.
+
+### Foco integrado de T1 y revisión pendiente
+
+**Nivel 2, foco local sintético.** `t1-settings-integrated-gate-414a533`
+registró 239 pases en 178,59 s de pytest, salida 0, dos advertencias
+preexistentes de pytest por el formato xUnit2 y una omisión por falta de
+privilegios para crear enlaces simbólicos de directorio en Windows.
+La corrida abarcó los 27 archivos identificados en `receipt.json`, en
+el commit `414a5332a89a38e83231221cd05bc7057defbcba`, árbol
+`527f5959a105a71722b56e18cc3c814109e6afdd`. La revisión independiente
+detectó un P2 de duración. El cálculo de la huella del WAV mantenía
+tomado el bloqueo R50. El hallazgo deja pendiente el cierre de T1.
+
+| Corrida | Resultado |
+| --- | --- |
+| `t1-qt-exit-detach-red-a5a9e84` | Un fallo en 4,57 s. La salida debía esperar tanto la desvinculación fallida del reproductor como el trabajo en segundo plano. |
+| `t1-qt-exit-detach-green-ec5bc39` | 50 pases en 16,25 s, antes de detectar la carrera de detención. |
+| `t1-qt-exit-stop-race-red-dac5f8a` | Un fallo causal en 5,30 s cuando la captura fallaba entre la lectura de su estado y la solicitud de detenerla. Fuente corregida revisada en `4801d32`. |
+| `t1-unregistered-recovery-red-29245ae` | Un fallo causal en 7,65 s. Una sesión nativa recuperable sin registrar debía impedir la activación. |
+| `t1-recovery-open-failure-red-a0faa6e` | Un fallo causal y un control aprobado en 7,26 s. El fallo al abrir audio de recuperación temporal debía impedir la activación. Fuente de recuperación revisada en `6716f09`. |
+| `t1-library-usage-review-red-32729b3` | Tres fallos y dos pases en 5,78 s. Cubrió la creación involuntaria del catálogo, la conservación del modo de journal y el cómputo del WAV verificado con borrado pendiente. |
+| `t1-library-usage-qt-candidate-8f7f603` | Seis fallos en 16,27 s por faltar el import de SQLite. Cinco fueron `NameError` y uno fue un timeout de Qt. |
+| `t1-disk-race-red-import-aligned-7b4b6b1` | Un fallo causal y cinco pases en 7,58 s. La medición podía combinar tamaños de antes y después de un checkpoint de WAL. |
+| `t1-library-usage-qt-green-707316a` | Siete pases en 7,06 s y revisión de la fuente. |
+
+Los archivos `receipt.json`, `pytest.xml` y `pytest.log` se conservan
+en el directorio de recibos de M5 A.
+
+### Medición de uso sin abrir WAV y nuevo foco integrado de T1
+
+**Nivel 2, focos locales sintéticos.** El RED
+`t1-library-usage-no-audio-read-red-ca1aec3` registró un fallo causal
+en 4,46 s de pytest, salida 1. La medición abrió un WAV registrado
+mientras se mantenía el bloqueo R50. Pasó el control que excluye un
+WAV sin registro válido aunque exista una fila en el catálogo.
+
+`t1-library-usage-no-audio-read-green-5765da9` pasó 21 pruebas en
+39,43 s de pytest, salida 0. El foco comprobó el cómputo del WAV
+registrado sin abrirlo y la exclusión del WAV sin registro válido.
+`m5_r88_core_review_sol` y la revisión transversal del orquestador
+aprobaron la corrección en el commit exacto
+`5765da93efbc5f8d2bee3d5bf78ba66a9868d1b1`, árbol
+`393c235f5c4a53f108a2057d730df42d68812d8b`.
+
+El nuevo foco `t1-settings-integrated-gate-88255ce` pasó 241 de
+242 casos en 174,51 s de pytest, salida 0, con una omisión por falta
+de privilegios para crear enlaces simbólicos de directorio en Windows
+y dos advertencias preexistentes de pytest por el formato xUnit2.
+Se ejecutó sobre `88255ce4ce2fb5e9e78b9808ca96b65d18839189`, árbol
+`1512eacd7fc5058bd7e3e27988d6076d380a167d`. El alcance conserva los
+27 archivos de la corrida anterior e incorpora los dos controles de
+medición de uso. Cada corrida conserva `receipt.json`, `pytest.xml`
+y `pytest.log` en el directorio de recibos de M5 A.
+
+### Helper de registro de inicio de sesión en Windows
+
+**Nivel 2, foco local con `winreg` simulado.** El RED
+`m5-settings-20261130-01/t2-windows-startup-red-b3b21c0` registró dos
+fallos causales por ausencia del módulo en `b3b21c0`, en 0,65 s.
+El GREEN `m5-settings-20261130-01/t2-windows-startup-green-a4614fc`
+pasó 2/2 en 0,71 s en
+`a4614fc79fe0b995c95ff4c86752596b1d8d74f0`.
+`m4_product_contract_review_sol` dio GO estático sobre ese commit.
+
+El foco comprobó alta y baja idempotentes, la ruta del ejecutable
+entre comillas seguida de `--minimized`, la conservación de entradas
+ajenas y el rechazo de alta en desarrollo sin escrituras. El criterio 9
+sigue pendiente de integrar el helper con Ajustes y el arranque de la
+aplicación, y de verificar el paquete Windows.
+
+
+### T2 · Bandeja, instancia, captura e inicio de sesión
+
+**Nivel 2, focos locales sintéticos de ramas aisladas.** Los tiempos de
+la tabla provienen de JUnit. Cada ID identifica un directorio bajo
+`C:/Users/savar/.codex/evidence/here/m5-settings-20261130-01/` con
+`receipt.json`, `pytest.xml` y `pytest.log`. El recibo fija el worktree,
+los nodos, la versión de Python, el árbol y el código de salida. Las
+corridas usaron CPython 3.13.15 en Windows, Qt offscreen, raíces
+temporales y dotenv ausente para el proceso base o sintético por caso.
+El SHA-256 del lanzador de estos focos fue
+`988f0ee297f13e1fa3cd9ff3a0044d7f67fa44db551a7301bb35af6c41f045c8`.
+
+| Corrida | Commit exacto / árbol | Resultado y alcance |
+| --- | --- | --- |
+| `t2-single-instance-red-194bec8` | `194bec83eba9b3e29b3127d0e96c24ef93ad9e36` / `8c1159821d3dba3559972bf6f5bbd68d20001e2f` | 2 fallos causales y 3 controles pasan, 40,196 s. Dos lanzamientos simultáneos componían sendos escritorios y la instancia secundaria iniciaba el bootstrap pese a que la primaria seguía viva. |
+| `t2-single-instance-green-f70768d` | `f70768d4949d728ffddaa21977ddf3574b25e942` / `854547c08e5db08e2aaa8c96ffeba8d71da1b2af` | 13 pases provisionales, 48,382 s. Instancia, entrypoint, logging y diagnóstico de arranque. |
+| `t2-single-slow-red-542c89e` | `542c89e8dff3369b0d318373f1b17bd5c35e3998` / `039b8a1482d52f50f07c07968ecd644abc9371c9` | 1 fallo causal, 19,421 s. Con la composición primaria detenida en una barrera de prueba, el bucle Qt de la GUI aún no corría. El lanzamiento secundario agotó el plazo IPC de 8 s y salió con código 1. |
+| `t2-tray-red-6f0b4ac` | `6f0b4ace1ed429d56c632c5958664111a018e606` / `1ac6bcb22bd138a2116fe0273a94f0d798ebeed6` | 6 fallos causales y 4 controles pasan, 5,759 s. Faltaban icono, preferencia y residencia al cerrar en reposo o terminar trabajo oculto. El caso residente de `--minimized` seguía mostrando la ventana. |
+| `t2-tray-error-red-5a50b6f` | `5a50b6f586b890a30cd7e01bd1834b41a65013b2` / `55cf106141e95bf61c84052a958b8cc79b84ea69` | 1 fallo causal, 4,970 s. Nueva grabación invocada desde la bandeja dejaba oculto el error de admisión de raíz. |
+| `t2-capture-red-14d259c` | `14d259cfecffbeffdfc3a04b5341ea33f9885dae` / `94025ca0b6e287ef53e360aafeb8ea11f8e62e11` | 6 fallos causales, 5,357 s. GUI, CLI y `record` alcanzaban la apertura simulada de dispositivos con otro proceso titular. El flujo no señalaba la exclusión esperada ni generaba la reserva canónica para verificar su vigencia durante la limpieza nativa. |
+| `t2-capture-green-1b07038` | `1b070388e71d5685674b17d63135226db372e5c1` / `e2cf08ee4bfc62085f1abdf52156803a0341d378` | 50 pases provisionales, 22,715 s. Bloqueo de captura, controlador y admisión de raíz de aplicación y runtime. |
+| `t2-startup-callsite-red-beffa9a` | `beffa9af2a3b22a423f4dc4f9f8823f0efbb67b7` / `705032a838f921f7597039ebf29261b4196f4b06` | 2 fallos de fixture, 4,173 s. El editor Qt ya había sido destruido cuando el test buscó el control. |
+| `t2-startup-callsite-red-aed3859` | `aed3859cef15e953906f8be443f2eed2d137007f` / `65041672c2e5aee09abe4ee411efabed505193df` | 2 fallos causales tras corregir el fixture, 5,444 s. Ajustes carecía del control de inicio opcional tanto en modo congelado simulado como en desarrollo. |
+
+La revisión estática de instancia aprobó
+`83a4f169ecc764819fca651cd8178f3887b1d032`. El listener acepta y
+confirma la intención desde un QThread independiente y encola la
+restauración en el hilo GUI. La revisión estática de bandeja aprobó
+`6e2e81ab9e9d3cb619b439ac1c67493bac118794` para mostrar el rechazo
+de admisión tras un corte. Los hallazgos sobre captura e inicio de sesión
+aún esperan su reproducción focal. En captura, un fallo al iniciar el
+hilo dueño o consumidor puede dejar un helper vivo o sin señal, y la
+contención en CLI requiere un diagnóstico controlado. En Ajustes, la
+visibilidad del control usaba el booleano guardado en vez del estado
+efectivo y la compensación de un fallo de JSON podía reescribir el
+comando anterior.
+
+Las corridas de la tabla registraron cero errores de colección y cero
+omisiones. Los pases provisionales corresponden a los candidatos aislados
+indicados. Quedan pendientes el foco y la suite del head integrado,
+su revisión independiente y los gates de CI y paquete Windows. El
+canario integral con exportación portable corresponde a la integración A+B.
+
+
+### T2 · Seguimiento de revisión y focos integrados
+
+**Nivel 2, focos locales sintéticos.** Recibos en el mismo directorio de
+M5 A. Los tiempos de esta tabla son los del resumen de pytest en cada
+`pytest.log`. Los JUnit registraron cero errores de colección.
+
+| Corrida | Commit exacto / árbol | Resultado y alcance |
+| --- | --- | --- |
+| `t2-startup-drift-red-ac30651` | `ac3065167bbaf3f6026f7166fca831fcd272105e` / `bc5e07331ed5f8b3173a8d41fe63d7a47b1c2ade` | 2 fallos causales y 2 controles pasan, 4,52 s. Con el booleano desactualizado no se podía desactivar el valor Run activo. Un error al guardar JSON cambiaba la ruta original del valor Run simulado. |
+| `t2-capture-helper-red-fc3f924` | `fc3f924308b7ca3fa7eb54dd27d8f9c349772573` / `f3fcd377d73d9eb118be471842790eacf88120dd` | 4 fallos causales y 1 control pasa, 8,72 s. El fallo de `Thread.start` del dueño o consumidor dejaba vivo al helper. CLI y `record` emitían un error genérico en vez del diagnóstico de contención. Pasó el control GUI. |
+| `t2-helper-ipc-red-84def77` | `84def77d08548136e0648dd54e6b54712f37f5e1` / `5b2fea657e11b62067847e340efa5e41b878a1a2` | 2 fallos causales, 2,48 s. Ambos fallos de inicio de hilos IPC dejaban vivo al hijo simulado hasta la limpieza controlada del fixture. |
+| `t2-instance-exit-red-b2fa8c4` | `b2fa8c486628eb44d1720fec908aecdd0e4bc934` / `19cd4da39b6d9f5b0bb8924131015fecd77269e9` | 1 fallo causal, 7,44 s. La instancia que drenaba por Salir confirmaba una restauración que no iba a ejecutar. |
+| `t2-tray-instance-integrated-83cedc9` | `83cedc904abf4cb98a59b5a69bc2f5bb05ad1c78` / `80b22d36d6ac2279a13cb74721396f41b9a9fec5` | 59 pases, 49,14 s. Bandeja, instancia, ciclo de vida, controles de escritorio, entrypoint, primera ejecución y logging. Incluyó composición lenta y diagnóstico visible ante el rechazo de admisión. |
+| `t2-capture-startup-integrated-e8c7c86` | `e8c7c86069cf6a82b592e0d02c93aca419b7e142` / `986375fcbd8be21b4ca1adcab5fa29f04068f7ae` | 85 pases y 3 omisiones opt-in, 115,42 s. Captura y controlador, helper con hijo simulado, fallos de IPC y de hilos dueño/consumidor, contención y consultas, Ajustes con registro simulado y controles de distribución. Se omitieron dos smokes de wheel y uno de onedir. |
+| `t2-instance-exit-ipc-green-61571b9` | `61571b97cdd2d30fbc987f894b9ed120eb8201d4` / `4cd5f17815eb4215896cf0efe1685a4dbb0f15a9` | 4 pases, 4,95 s. El nuevo lanzamiento toma la instancia tras el drenaje sin recibir una confirmación falsa. El cuerpo de captura espera la salida efectiva del hijo y lo recoge cuando falla el inicio IPC. |
+
+Las revisiones independientes aprobaron las fuentes de captura
+(`m5_t2_capture_review` en `0ba7c2014467ba63137e0bd8c991bed639b7fa0c`),
+inicio (`m5_t2_startup_review_sol` en `348546576a08f09f5e861d369ae021875854920a`)
+e instancia (`m5_t2_single_review` en `fac93cfed780efdd18bdc4bff8c40e2ef21a8824`).
+La revisión del ensamblado dio GO estático en
+`7262be1a299f145c1e2660eeff47e17e8642751c` (`m5_t2_single_review`).
+El control de tipos de ese head detectó dos avisos en archivos del grupo y
+dos de distribución. La medición final de tipos, el foco y la suite exactos
+quedan pendientes. Los controles con distribución simulada se acreditan en
+su propio alcance. El paquete Windows hospedado conserva su gate separado.
+
+### T2 · Foco del candidato integrado c3417bc
+
+**Nivel 2, foco local sintético.** `t2-integrated-focus-c3417bc`
+pasó 121 casos en 70,53 s de pytest, con tres omisiones opt-in
+(dos smokes de wheel, CLI y GUI, y uno de onedir) y salida 0.
+La corrida usó el commit `c3417bcae52bdd3c5b614c48a2de9ec04750f7ca`,
+árbol `ec785338eea88007ef97be224779e64fed6b115c`, con el mismo
+lanzador, CPython 3.13.15 y Qt offscreen. El recibo lista los once módulos
+del foco, con controles de bandeja, instancia, inicio de sesión, captura
+y helper, ciclo de vida, rutas, admisión y distribución.
+
+`m5_t2_single_review` dio GO estático en ese commit. Ruff pasó lint y
+formato en los 18 archivos del foco de calidad, con una advertencia
+preexistente sobre la ubicación de `ruff.select`. Frente al resultado
+`t1-static-quality-88255ce`, `t2-mypy-c3417bc` redujo los errores
+preexistentes de 84 a 82, sin errores ni notas nuevos. Mypy salió con
+código 1 por los errores restantes de la base. Las comparaciones
+anteriores conservan sus propios resultados y commits.
+
+La suite completa espera los ajustes transversales y su candidato
+exacto. El gate hospedado de CI y paquete, y el canario de borrado
+integral con portabilidad de B, requieren sus propios recibos.
+
+### T1 · Diagnóstico seguro en CLI
+
+**Nivel 2, focos locales sintéticos con el sink R90 real.** El RED
+`t1-cli-diagnostic-red-c72819a` tuvo cinco fallos causales y cinco
+controles pasaron en 5,12 s de pytest. La enumeración de dispositivos
+y las pruebas de micrófono y audio del sistema no emitían un diagnóstico
+en stderr. `record` y `trans` emitían un error genérico ante la falta
+de credencial. El commit fue `c72819a91cbecb574a7df9d94396970cca05e9b2`,
+árbol `1d1429741ffda28fbca8091921f502865cfd3dcb`.
+
+El GREEN `t1-cli-diagnostic-green-2328acc` pasó 23 casos en 7,58 s,
+salida 0, en `2328acceed1547a270563efbc45a14af687082fe`, árbol
+`209853ccbc5e9b4feb54c81cd2413ee5ff138499`, con revisión independiente
+aprobada. El foco ejercitó el mensaje stderr seguro por operación, la
+falta de credencial simulada, la salida intencional de CLI y el drenaje
+del worker. Los recibos fijan la fuente exacta, CPython 3.13.15, Qt
+offscreen y dispositivos simulados. El cambio se incorporó al candidato
+`c9f7bc0`.
+
+### T1 · Fuente dotenv en arranque instalado (R94 y R96)
+
+**Nivel 2, focos locales sintéticos.** Los recibos del directorio de M5 A
+fijan la fuente, los nodos, el entorno Qt offscreen y los resultados.
+Los tiempos corresponden al resumen de pytest.
+
+| Corrida | Commit exacto / árbol | Resultado y alcance |
+| --- | --- | --- |
+| `m5-a-r94-red-first` | `5e41e2f98a409a57106f3b3150b5d761dd4d78b3` / `480c7870655296f1bc6f2c8c8afc790be11a6724` | 8 fallos causales y 3 controles pasan, 9,13 s. Tras una o dos mudanzas, el modo instalado simulado heredaba el dotenv implícito del checkout. |
+| `m5-a-r94-red-history` | `b5f7693f52ddb5c6f5160aeca42593e54cb02269` / `78dc137998f21e9a2b1c3e45b8ef603d1e594c59` | 1 fallo causal y 1 control pasa, 7,13 s. Un ajuste histórico que guardaba solo la ruta seguía eligiendo el dotenv del checkout. |
+| `m5-a-r96-red` | `dae53e02679ee0615979d2b3b24ff45f56510205` / `1f7cdef8a51c6d51499d98c250d23a6c482fa6d2` | 7 fallos causales y 1 control pasa, 4,70 s. Las referencias históricas sin procedencia verificable desplazaban la ubicación de usuario prevista por R96. |
+| `m5-a-r94-r96-green-558dae0` | `558dae06fd58723b89f77ee80840a7567c42a3a1` / `565e27348210897e9c6ac2492f7c3447345e95de` | 58 pases en 21,97 s de pytest (21,935 s en JUnit), salida 0. Arranque instalado simulado, rutas, preferencias y activación con snapshot verificado. |
+
+El contrato R96 en SPEC y PLAN fue aprobado en
+`46664380c12ec49ae8393455dd21ac514b1ce024`. La revisión independiente
+aprobó la fuente exacta del GREEN. El foco comprobó el uso del dotenv
+de usuario ante una referencia histórica sin procedencia, la continuidad
+de una fuente anterior legítima respaldada por recibos y la prioridad de
+`HERE_ENV_FILE`. Los cinco commits quedaron integrados en `f27b45a`.
+La validación del paquete instalado corresponde a su gate separado.
+
+### T1 · Advertencias de ubicación antes del traslado
+
+**Nivel 2, RED local sintético.** `t1-move-location-red-8105bfd`
+registró seis fallos causales por ausencia de aviso antes de preparar el
+traslado, y dos controles pasaron en 8,72 s de pytest. El commit fue
+`8105bfd576b92dca65a5bebf80e7cdd4dadf957a`, árbol
+`df7a78a6424087b480869d2486500369141b166e`. Los controles conservaron
+el comportamiento para una ruta local y otra con prefijo similar al
+de un directorio sincronizado. El recibo contiene el nodo
+`tests/test_ui_settings_move_location.py` y las condiciones de
+CPython 3.13.15, Qt offscreen y dotenv aislado.
+
+`m5_move_location_review_sol` aprobó estáticamente
+`e46c4fc91ba6e96074e70f19908ba34fb44e256a`, árbol
+`8153dcf2cabb49d4666ac9822d15d9d4f9a3fb77`. El aviso identifica
+la sintaxis UNC y rutas dentro de una raíz OneDrive declarada,
+sin sondear la red. La variante UNC extendida y la comprobación
+de ocupación tras el diálogo modal se revisaron en el código.
+
+El primer intento `t1-move-location-green-e46c4fc` sobre esa fuente
+registró ocho pases y un fallo de fixture en 8,85 s. La secuencia
+selección → aviso → preparación → traslado simulado fue la esperada.
+El objeto Qt padre quedó fuera de alcance antes de leer el estado
+de bloqueo en la aserción. Se conserva ese recibo y se repite el foco
+con la corrección exclusiva del fixture.
+
+El GREEN `t1-move-location-green-aligned-9079a9e` pasó 9/9 en
+7,54 s de pytest, salida 0. El commit
+`9079a9ec9dfb8d180495da3098c34dfb70dc1e3f`, árbol
+`3d56ca2921e2656132384ce16fc09bc3904e0ab7`, conserva la fuente
+aprobada y corrige el tiempo de vida del fixture.
+`m5_move_location_review_sol` también aprobó ese commit.
+El foco incluyó el control de cancelación, traslado y reinicio
+sobre la biblioteca verificada. La suite completa del candidato
+integrado sigue pendiente.
+
+### T1 · Modo de inteligencia efectivo en Preguntar y Extraer
+
+**Nivel 2, focos locales sintéticos de Qt en Windows.** Los recibos
+del directorio de M5 A fijan el lanzador aislado, los nodos y los
+árboles. Los tiempos son del resumen de pytest.
+
+| Corrida | Commit exacto / árbol | Resultado y alcance |
+| --- | --- | --- |
+| `m5-a-mode-preference-red-da2f50e` | `da2f50efbee31e17576e908b3c690b714ab94952` / `d152387bfe87c515218fce7d1e0327f3c3a1e31e` | 4 fallos causales y 5 controles pasan, 5,84 s. Las vistas ignoraban el modo proveedor de JSON, dotenv y proceso, y una vista nueva ignoraba la preferencia recién guardada. |
+| `m5-a-mode-preference-green-2e9077d` | `2e9077d1dd63fd70c81229f15d8c3ae7c0449933` / `5f3f4236be9a6b7bb3ccfccd9ffc20d26eff83cb` | 9 pases, 12,96 s. Modo local de fábrica, prioridad de configuración, apertura tras guardar, selección explícita preservada, vista previa e inyectada locales y consentimiento explícito de proveedor por sesión. |
+| `m5-a-mode-preference-ui-regressions-2e9077d` | `2e9077d1dd63fd70c81229f15d8c3ae7c0449933` / `5f3f4236be9a6b7bb3ccfccd9ffc20d26eff83cb` | 14 pases, 5,68 s. Regresión de Qt de alcance, citas, resultado histórico, cancelación, invalidación y aviso de proveedor. |
+
+Los tres recibos registran cero omisiones y cero procesos residuales.
+La revisión independiente posterior al GREEN aprobó el commit exacto.
+El foco verificado aquí usa un proveedor simulado.
+
+### T1 · Borrado de originales nativos verificados (R95)
+
+**Nivel 2, focos locales sintéticos en Windows.** El índice
+`C:/Users/savar/.codex/evidence/here/m5-a-r95-native-delete-20261130/EVIDENCE.md`
+conserva comandos, resultados exactos y hashes de los artefactos.
+
+| Corrida | Commit exacto | Resultado y alcance |
+| --- | --- | --- |
+| RED histórico | `46a566979164dee0fad5f2b72f4c601e8e73a3da` | 4 fallos causales y 1 control pasa, 57,89 s con CPython 3.14.7. Sobrevivían los tres originales inspeccionados en la biblioteca inicial y se informaba completado con una transcripción modificada en A o C. Pasó el control de conservación de originales importados. |
+| `qt-red-86b65c6` | `86b65c647570572f112ccc7753ebdea7c2319cda` | 1 fallo causal, 8,41 s. El estado de Ajustes omitía la ubicación de la biblioteca activa en el borrado pendiente. |
+| `green-e4f4e83` | `e4f4e83e88a98378bb8a61a76a62ad2063db8912` | 54 pases y 1 omisión por falta de privilegios para crear symlinks de directorio, 212,23 s con CPython 3.13.15, salida 0. Árbol `1a7dc3986babb574caa11588a202199bf44368c8`. |
+
+La revisión independiente aprobó el candidato GREEN exacto. El foco
+usó PCM y transcripciones sintéticas para comprobar la purga de WAV,
+transcripción final y cruda con y sin traslados A → B → C. Verificó
+supresión, reintento tras reiniciar Ajustes, ACK y guardas ante cambios
+de identidad, caída, unlink parcial y pérdida de autoridad SQL. Ante
+prueba insuficiente, el resultado permanece pendiente y conserva la
+supresión. Las ubicaciones pendientes aparecen en Ajustes. Los
+controles preservaron originales importados y externos, otra reunión
+y el dotenv sintético.
+
+Este foco de R95 queda acotado a los originales nativos verificables
+y su borrado confirmado. El canario integral con temporales y backups
+de portabilidad, la acción «Borrar mis datos» de R93 y la suite
+completa tienen alcances de verificación propios.
+
+### R95 · Reintento nativo y recuperación tras contención del catálogo
+
+**Nivel 2, focos locales sintéticos.** Los tiempos corresponden a JUnit.
+Los recibos de reintento están en `m5-a-r95-native-retry-20261130`.
+Los demás están en `m5-settings-20261130-01`.
+
+| Fuente y recibo | Resultado y alcance |
+| --- | --- |
+| RED `8983b40` | Cuatro fallos y un control aprobado en 24,180 s. Cubre el borrado de originales tras cancelar un reintento en curso. |
+| `supplemental-red-68245c3` | Dos fallos y un control aprobado en 11,752 s. Cubre la ruta de procesamiento con audio existente y cambio de estado. |
+| `green-c431b02` | 56/56 en 128,877 s sobre `c431b02667e16e9b7523eb65ee3edc106af753a2`. |
+| `t1-r95-recovery-restart-red-6ec2cea` | Tres fallos causales en 14,769 s al recuperar la custodia de originales tras contención del catálogo. |
+| `t1-r95-recovery-restart-green-a3ea9c3` | 26/26 en 41,001 s. |
+| `t1-r95-busy-through-materialization-red-230a82c` | Un fallo en 5,813 s cuando la contención sigue durante la materialización. |
+| `t1-r95-busy-restart-red-6544671` | Dos fallos en 12,982 s al recuperar después de que SQLite vuelva a estar disponible al reiniciar. |
+| `t1-r95-joined-recovery-green-793ddb2` | 45 pases, una omisión por symlink y cero fallos o errores en 225,098 s, sobre `793ddb2690d83525197f11d4451f1e2134f4372b`. |
+
+La revisión del integrado pidió cubrir un fallo de dispositivo durante
+el arranque con audio aun cuando el constructor no llegue a devolver el
+handle. Ese caso sigue en trabajo en el chat D. El criterio 13 completo
+también requiere el inventario de portabilidad y backups de B. Quedan
+pendientes la suite completa, los gates hospedados y la certificación de C.
+
+### R95 · Fallo de dispositivo durante el arranque de captura
+
+**Nivel 2, foco local sintético de Windows.** En
+`m5-a-r95-native-start-failure-20261130`, el RED
+`red-b8c73957fd6ec528e998329e83c70440a8ac4cbd.xml` registra dos fallos
+causales y dos controles aprobados en 27,100 s de JUnit. El foco ejercita
+un fallo de arranque con audio antes de que el constructor entregue el
+handle. El GREEN `green-e395b30` registró 18/18, cero fallos, errores
+u omisiones y 70,980 s de JUnit sobre
+`e395b30166f4186de6360bebca5d64b3d68177c0`, con GO de revisión para
+ese foco. `src/` y `tests/` coinciden con el integrado
+`da38ca07a273ac8857f839f8e7c596af364f00e5`.
+
+El foco cubre el caso adicional pedido en revisión. La suite completa,
+la revisión del grupo, los gates hospedados y la certificación siguen
+pendientes. El canario integral del criterio 13 conserva su dependencia de B.
+
+### M5 A · Suite integrada y fallos Qt dependientes del orden
+
+La suite `m5-a-full-38a987f-02` sobre
+`38a987f2c398649f5686b1f1e8fe6d1db26f7c1b` registró 2.118 pases,
+dos fallos Qt, 121 omisiones y cero errores en 1.204,857 s de JUnit.
+Fallaron `test_settings_move_cancel_then_accept_and_restart_on_verified_library`
+y `test_closing_settings_after_move_commit_still_retires_old_desktop`.
+Los dos smokes del wheel 0.5.0 instalado en modo no editable pasaron:
+`cli_main` en 6,174 s y `gui_main` en 4,274 s de JUnit, evidencia
+local de nivel 2 para esos casos.
+
+En la misma fuente, `t1-qt-cutover-exit-fresh-38a987f` pasó ambos casos
+en 8,661 s. `t1-qt-cutover-exit-ordered-38a987f` registró un pase y
+dos fallos en 13,508 s cuando los precedió
+`test_exit_does_not_quit_until_terminal_and_completion`. Ambas
+mudanzas activaron su destino. La reproducción acota el orden del
+fallo de salida, con causa aún por confirmar. Los tres recibos se
+conservan bajo `m5-settings-20261130-01`. El nivel 1 del grupo queda
+pendiente, al igual que los gates hospedados y la certificación.
+
+### M5 A · Diagnóstico de salida Qt y reemplazo de ajustes en Windows
+
+Los recibos están en `m5-settings-20261130-01`. Los tiempos indicados
+son de JUnit.
+
+| Corrida | Resultado y alcance |
+| --- | --- |
+| `t1-qt-cutover-exit-observed-ec9c080` | Un pase y dos fallos en 13,556 s. El recibo instrumentado mostró un atributo `quit` que ocultaba el método compartido. En ambos casos la aplicación despachó la salida y drenó trabajos y reproducción. |
+| `t1-qt-cutover-exit-green-3581972` | Con los spies de `quit` corregidos, 46 pases y un fallo en 25,891 s. El fallo ocurrió antes de activar el destino y la corrida carece de diagnóstico del error interno. |
+| `t1-qt-cutover-migration-observed-3581972` | Repetición instrumentada sobre el mismo commit: 47/47 en 25,403 s. Las siete repeticiones individuales del traslado también pasaron. |
+| `t1-windows-reader-and-tray-spies-red-d042b7a` | Dos fallos y dos controles aprobados en 2,876 s. Reprodujo por separado un WinError 5 real en el caso de dos operaciones públicas de ajustes y la sombra de `exec` en el caso de bandeja. |
+
+El WinError 5 reproducido demuestra el problema de reemplazo concurrente
+por separado. La causa del fallo anterior al activar el destino en
+`3581972` sigue sin confirmación. Los candidatos `5d7f4c7` (reemplazo)
+y `47e9eaf` (spy de `exec`), y el control de bloqueo persistente
+`ed89e7b`, formaron parte de la preparación del foco Windows.
+
+**Nivel 2, focos locales sintéticos.**
+`t1-windows-reader-and-qt-green-47e9eaf` pasó 10/10 en 8,755 s.
+La revisión independiente de ese candidato detectó un P2 de cancelación.
+`t1-qt-move-cancel-before-replace-red-1801363` dio un fallo causal en
+3,508 s. Tras una denegación real de reemplazo y una solicitud de
+Cancelar, el traslado devolvió `completed`.
+`t1-atomic-cutover-and-qt-green-4b43349` pasó 94 casos, omitió uno por
+falta de privilegios de symlink de directorio y tuvo cero fallos o errores
+en 47,868 s de JUnit sobre `4b43349aa40c3976c9b97b4d14c6ffbfd4b4573c`.
+La revisión independiente dio GO de código sobre esa fuente. La corrección
+comprueba Cancelar antes de cada intento de publicar el traslado. Los
+focos se limitan a sus fuentes. El nivel 1 integrado y los gates hospedados
+siguen pendientes.
+
+### M5 A · Suite local y gates hospedados de PR #36
+
+El [PR #36](https://github.com/srodriguez-lefebre/here/pull/36) registró
+los siguientes resultados en el head exacto
+`8387ea77070f6a8c8b65c1ff9416b85d9e16f005`, árbol
+`7653abc6dcca723305351809a71ab2041d72f059`. La revisión independiente
+aprobó ese head. Copilot se omite por ruling 64.
+
+**Nivel 1, suite local Windows.** `m5-a-full-8387ea7-01` pasó 2.123
+casos, omitió 121 y tuvo cero fallos o errores en 1.030,822 s de JUnit,
+con Python 3.13.15. Pasaron ambos smokes de las entradas `cli_main` y
+`gui_main` del wheel 0.5.0 instalado en modo no editable. El recibo
+`receipt.json`, `pytest.log` y `pytest.xml` están bajo
+`m5-settings-20261130-01/m5-a-full-8387ea7-01/` en la carpeta local
+de evidencia. El SHA-256 del JUnit es
+`e1cbae7fabdca7a5f06f9c86da03b6981fefea97b6c20bdb719bba70170eff11`.
+
+**Nivel 2, gates Windows hospedados.** Ambas corridas concluyeron con
+fallo el 1 de diciembre de 2026 UTC. El nivel 2 del grupo sigue abierto.
+
+| Corrida y job | Resultado y alcance |
+| --- | --- |
+| [CI 46552462176 · Tests (windows-latest, Python 3.13) · 142319054404](https://github.com/srodriguez-lefebre/here/actions/runs/46552462176/job/142319054404) | 2.137 aprobadas, 106 omitidas y un fallo en 664,34 s de pytest. `tests/test_application_migration.py::test_unsafe_destination_is_rejected_before_staging[alias]` devolvió `failed` cuando se esperaba `blocked`. |
+| [Windows package 46552462154 · Locked Windows bundle and installer · 142319053949](https://github.com/srodriguez-lefebre/here/actions/runs/46552462154/job/142319053949) | El build y las verificaciones de SQLite y Qt Multimedia pasaron. En el paso de instalación con AppId estable, se verificaron el inventario instalado, la apertura de la GUI desde Inicio y el rechazo del reemplazo con la aplicación activa. La comprobación de salida de la GUI instalada e inactiva, que usa `CloseMainWindow()` y un límite de 10 s, falló. `scripts/smoke_windows.ps1:145` registró `Owned idle GUI did not exit safely`. |
+
+El recibo de paquete deja indeterminado si `CloseMainWindow()` devolvió falso
+o si se alcanzó y agotó la espera de salida. La condición de la línea 145
+evalúa esos resultados en ese orden y se corta ante el primero que falla.
+
+**Nivel 3.** La instalación en Windows limpio y la actualización sobre
+el 0.2.0 real siguen abiertas para M5 C. Los criterios de M5 conservan
+sus gates y la prueba de dos horas queda **omitida por ruling 5**.
+
+### M5 A · Reproducciones locales de los fallos hospedados
+
+**Nivel 2, validación del destino en Windows.** Los recibos, logs y
+JUnit están bajo `m5-settings-20261130-01/` en la carpeta de evidencia.
+En `661ed74763b9c4eae84d649c551deedf5795beed` el RED
+`m5-a-hosted-destination-red-661ed74` reprodujo un fallo causal
+(`failed` en vez de `blocked`), con tres pases y una omisión por
+symlink en 16,55 s de pytest. El mismo validador rechaza
+`FILE_ATTRIBUTE_REPARSE_POINT` antes de normalizar o admitir el destino.
+La corrección `58d9bf61f4b86cf6c3926ecde3858725bac2ec4c` clasifica ese
+rechazo tipado específico en la validación inicial y en las dos
+revalidaciones. Recibió GO independiente de `m5_a_hosted_independent_sol`.
+
+| Corrida en `58d9bf6` | Resultado |
+| --- | --- |
+| `m5-a-hosted-destination-green-58d9bf6` | Con el prefijo temporal más largo, ocho pases, una omisión y 14 fallos. |
+| `m5-a-hosted-destination-green-58d9bf6-short` | Sobre la misma fuente, con solo el prefijo temporal acortado, 22 pases y una omisión por symlink en 31,85 s de pytest. SHA-256 del JUnit `34b13a1914ca95430a6ac5423b379dc930ad0cf2332aaa72b1cb73774a6c7590`. |
+
+**Nivel 2, diagnóstico local de salida.** En
+`m5-a-hosted-idle-exit-20261201/`, el RED
+`hosted-idle-exit-red-213e46b` sobre
+`213e46b5bb026495cf788c78a777e051ca7ddf54` dio un fallo en 3,54 s de
+pytest. El JSON fijo del perfil invocador podía alcanzar el proceso hijo.
+El recibo `portable-modal-vs-idle.json` mide el ejecutable portable del
+artefacto `15442730343` de #36. Sin JSON fijo, la primera ejecución
+quedó visible, la ventana principal estaba deshabilitada y
+`CloseMainWindow()` devolvió falso. Con un JSON sintético aislado, la
+ventana principal estaba habilitada, la solicitud devolvió verdadero y
+la GUI salió con código 0 dentro del límite de 10 s. Tras la limpieza
+quedaron cero procesos residuales. El recibo hospedado conserva indeterminada
+la rama que falló en la línea 145. Sigue pendiente la verificación del
+candidato de salida y del head integrado en CI y paquete Windows.
+
+### M5 A · Verificación dirigida del smoke de salida en reposo
+
+**Nivel 2, foco local Windows.** El RED suplementario
+`hosted-idle-exit-red-preseed-6c96b6a` sobre
+`6c96b6a7188abfdb6503e36c795360ea64fd3757` produjo un fallo causal
+en 1,53 s de pytest por la falta de preferencias inicializadas.
+`hosted-idle-exit-green-8276dcc` pasó 38 casos y omitió tres opt-in
+(dos de wheel y uno de onedir) en 17,62 s de pytest sobre
+`8276dcc99b2856733485647ec2982a60622be1fa`, árbol
+`198aacc2559c9565f5d985ad1b628daf4cc88279`, con GO de revisión
+independiente de Chat A.
+
+En el script de smoke, el JSON fijo se escribe bajo un `LOCALAPPDATA`
+aislado con preferencias inicializadas y bandeja e inicio de sesión
+desactivados. El script valida la ventana principal real por su título,
+registra el resultado de cierre y el código de salida, conserva el handle
+para la limpieza y restaura el entorno. El recorrido portable del script
+`8276dcc` pasó con el binario verificado de `8387ea7`, conservó los
+canarios sintéticos del perfil invocador y dejó cero procesos residuales.
+Los recibos se conservan en `m5-a-hosted-idle-exit-20261201/`, incluida
+la corrida `portable-candidate-smoke-8276dcc`. La suite completa, el CI
+y el smoke de instalación hospedada del nuevo head integrado siguen
+pendientes. La instalación limpia queda para M5 C.

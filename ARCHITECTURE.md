@@ -95,7 +95,9 @@ Visual state decisions are intentionally explicit:
   seconds, never a success or error symbol; destructive recording cancellation
   disappears immediately because it leaves no session.
 
-The accent preference is persisted through `QSettings`; overlay position is not.
+The 0.5.0 release stores the accent preference in `QSettings`.
+Development builds migrate it to the fixed preferences file during first run.
+Overlay position is ephemeral.
 Closing the main window while `snapshot.has_active_work` is true hides it while
 the overlay keeps the process reachable. Closing while idle requests full process
 exit. If work ends while the window is hidden, the process exits after the
@@ -390,6 +392,82 @@ revisions visible through suppression. It runs locally and preserves historical
 revisions and partial transcripts. Lifecycle logic stays in the memory core,
 which has no dependency on Qt or Typer.
 
+## Preferences and library root changes (M5 A T1, development)
+
+R86 keeps `%LOCALAPPDATA%\here\settings.json` fixed across library moves.
+`PreferencesService` validates the versioned non-secret preferences and serializes
+writers at that per-user anchor. A first-run Qt dialog receives effective paths
+and a Boolean credential status. Completing first run can import the prior
+QSettings accent. A nonempty `HERE_DATA_DIR` takes precedence over the persisted
+root. An unreadable file is preserved. A usable explicit root permits startup
+with safe defaults and a diagnostic.
+
+An operation resolves configuration once for nested consumers. Process values
+override the selected dotenv values. Non-secret preferences provide defaults for
+supported settings. R87 preserves an established implicit user dotenv source
+across moves. Under R94, the first installed or frozen launch after a
+development move that relied solely on the repository fallback looks for
+the user `.env`. If it is absent, implicit dotenv lookup provides no
+credential. Installed launches read the repository file only by explicit
+selection. `HERE_ENV_FILE` retains precedence as a process selector.
+The library copy excludes dotenv and
+credentials. The source configuration remains available after a successful move.
+
+Under R96, an installed launch uses the user `.env` if a historical
+development preference records only the dotenv path without verifiable
+provenance. Trustworthy relocation receipts can establish provenance for a
+path-only preference under R87 and R94. An explicit
+`HERE_ENV_FILE` can select that path. Startup preserves the settings bytes
+and resolves the source without inspecting the previous library or migrating
+the reference.
+
+`RootAdmission` gates root-bound work, including playback while Qt owns the WAV.
+`MigrateDataRoot` proves quiescence and stages an owned inventory and coherent
+SQLite snapshot. It verifies the destination before atomically replacing the
+fixed preference file. That replacement is the activation point. Failure or
+cancellation before activation preserves the old selection and its data.
+Successful activation retains the old root and the recorded move chain. The
+desktop drains old-root work and exits, and a subsequent startup composes
+services from the activated root. Explicit external session roots and import
+origins retain their existing ownership.
+
+R88, R91 and R95 route a confirmed Settings deletion through the integral memory
+authority in each verified generation. Each retained copy must match the
+recorded relocation and the selected meeting's ownership evidence. R95 covers
+physical deletion of the original audio and transcript Here created in
+`sessions` when their ownership is verified in each managed generation.
+
+A fresh managed session directory can receive a catalog custody record from
+the live capture owner or from journal recovery holding both the native and
+catalog meeting leases. Deletion checks the directory identity and committed
+publication against the local origin fingerprint for the selected meeting.
+After a move, local custody must also match the verified relocation record.
+Importing a session can establish catalog lineage. Imported and external
+originals remain outside this deletion scope.
+
+A failed or cancelled retry can publish an outcome without replacing the
+active revision. For a verified native retry, the catalog commits the updated
+originals fingerprint with that outcome, after checking the expected active
+revision and sealed retry evidence. Recovery replays validated pending intents
+under the session and meeting ownership checks.
+
+If SQLite is busy, the capture path can retry the custody write while the
+producer still holds its lease. If SQLite remains busy through shutdown, the
+saved session files and pending publication intent stay available for recovery.
+Replay can publish the meeting once SQLite is available. The private note on
+the owner lock can flag missing custody for pending cleanup. Deletion still
+requires the catalog and filesystem evidence described above. When custody
+cannot be verified, the original files stay in place and cleanup remains
+pending for that copy.
+
+Pending cleanup suppresses the active meeting and blocks automatic reactivation
+and reactivation through Settings for the affected retained generation. An
+explicit `HERE_DATA_DIR` override retains precedence. The existing paths own
+derivative purge and replay. Disk usage runs under current-root admission and
+reports the active catalog, managed audio and backups. Retention remains
+indefinite with manual deletion.
+[Settings contract](docs/development/M5_SETTINGS_SPEC.md)
+
 ## Library search and desktop workers
 
 `SearchService` reads the same catalog used by the
@@ -636,6 +714,18 @@ recoverable-audio filename and exception-cause guards.
 
 Windows diagnostics are intentionally separate from transcription. They inspect
 audio devices and measure signal without needing OpenAI credentials.
+
+Development GUI and console entrypoints install a root-scoped log sink after
+internal helper and smoke dispatch. The sink retains at most three files under
+`<data_dir>/logs`, up to 10 MiB each, and only writes approved structured fields.
+Console output for a result or safe failure remains at the CLI boundary.
+
+The diagnostic exporter snapshots the allowlisted metadata and redacted log
+members for preview. Saving explicitly publishes that same snapshot as a ZIP.
+The Settings workers check current-root admission before taking the snapshot
+and before writing it. The metadata carries the active root, versions and
+available device names. Session payloads, other preference values and
+credential sources remain outside the ZIP.
 
 ## Application contract
 

@@ -8,7 +8,7 @@ import time
 import numpy as np
 from here.audio_helper import OwnedHelper
 from here.config.settings import get_settings
-from here.output.ownership import retain_for_job
+from here.output.ownership import _job, retain_for_job
 from here.recording.control import OpenedSource
 from here.recording.journal import CaptureJournal
 from here.recording.models import CaptureFailed
@@ -42,8 +42,9 @@ class WindowsRecordingHandle:
         self._journal = CaptureJournal.create(
             sessions_root or get_settings().TRANSCRIPTIONS_DIR, owned=True
         )
+        helper = None
         try:
-            self._helper = helper_factory(
+            helper = helper_factory(
                 "capture",
                 {
                     "mode": mode,
@@ -53,18 +54,27 @@ class WindowsRecordingHandle:
                     "capture_id": self._journal.document.capture_id,
                 },
             )
+            self._helper = helper
             self._thread = threading.Thread(
                 target=self._run, args=(block_sink, timeout), name="here-capture-owner", daemon=True
             )
             self._thread.start()
-        except BaseException:
-            self._journal.release_ownership()
+        except BaseException as exc:
+            try:
+                if helper is not None:
+                    helper.close()
+            except Exception:
+                exc.add_note("Capture helper cleanup also failed.")
+            finally:
+                self._journal.release_ownership()
             raise
         self._ready.wait()
         if self._error is not None:
             self._thread.join()
             if not self._scoped_owner:
                 self.close_ownership()
+            elif isinstance(self._error, CaptureFailed) and (scope := _job.get()) is not None:
+                self._error._retain_startup_owner(self._journal, scope)
             raise self._error
 
     def close_ownership(self):
@@ -105,12 +115,13 @@ class WindowsRecordingHandle:
                 except Exception as exc:
                     self.live_error = exc
 
-        consumer = threading.Thread(target=consume, name="here-capture-live", daemon=True)
-        consumer.start()
+        consumer = None
         deadline = time.monotonic() + timeout
         last_progress = {}
         progressed = {}
         try:
+            consumer = threading.Thread(target=consume, name="here-capture-live", daemon=True)
+            consumer.start()
             while helper.process.poll() is None:
                 now = time.monotonic()
                 if helper.error is not None:
@@ -148,7 +159,8 @@ class WindowsRecordingHandle:
         finally:
             helper.close()
             consumed.set()
-            consumer.join()  # Callback ownership cannot be abandoned on a UI timer.
+            if consumer is not None and consumer.ident is not None:
+                consumer.join()  # Callback ownership cannot be abandoned on a UI timer.
             result = helper.get("result")
             final = result["value"] if result else {}
             if helper.dropped or final.get("live_dropped") or final.get("counts", {}) != received:

@@ -168,6 +168,11 @@ class DeletionResult:
 
 
 @dataclass(frozen=True, slots=True)
+class SettingsDeletionResult(DeletionResult):
+    pending_roots: tuple[Path, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class ReindexReport:
     indexed_meetings: int = 0
     indexed_segments: int = 0

@@ -27,6 +27,7 @@ from here.memory.artifacts import (
     write_durable_json,
 )
 from here.memory.database import LibraryError
+from here.memory.native_originals import NativeRetry
 from here.memory.service import Conflict, IngestResult, MemoryService, OwnershipBusy
 from here.output.metadata import (
     CaptureSourceMetadata,
@@ -371,6 +372,7 @@ def _catalog_producer(
             self._retry_revision = None
             self._publication_id = None
             self._source_kind = "session"
+            self._native_retry = None
 
     return publish
 
@@ -401,6 +403,8 @@ class SessionProcessor:
         self._source_kind = "session"
         self._catalog_result: tuple[Path, str, IngestResult] | None = None
         self._defer_capture_publication = False
+        self._native_retry: NativeRetry | None = None
+        self._pending_capture_origin: Callable[[], None] | None = None
 
     @contextmanager
     def _capture_failure_publication(self) -> Iterator[None]:
@@ -428,6 +432,11 @@ class SessionProcessor:
             status_only = pending.intent == "status"
         if publication_id is None:
             raise ValueError("Final output has no publication operation")
+        hashes = publication_hashes(directory, metadata, staged_metadata=staged_metadata)
+        if status_only and revision_of is not None and metadata.meeting_id is not None:
+            hashes = self._seal_native_retry(
+                staged_metadata, metadata, publication_id, revision_of, hashes
+            )
         self._write_publication_intent(
             directory,
             metadata.meeting_id,
@@ -435,8 +444,60 @@ class SessionProcessor:
             publication_id,
             source_kind,
             status_only=status_only,
-            hashes=publication_hashes(directory, metadata, staged_metadata=staged_metadata),
+            hashes=hashes,
         )
+
+    def _prepare_native_retry(self, directory: Path) -> None:
+        if self._retry_meeting_id is None or self._retry_revision is None:
+            return
+        from here.application.migration import native_retry_custody
+
+        memory = self._memory_service()
+        try:
+            self._native_retry = memory._prepare_native_retry(
+                directory,
+                self._retry_meeting_id,
+                self._retry_revision,
+                native_retry_custody(memory, self._retry_meeting_id),
+            )
+        except (LibraryError, OSError, ValueError):
+            # Compatibility retry remains available, but current bytes lack purge authority.
+            self._native_retry = None
+
+    def _seal_native_retry(
+        self,
+        staged: Path,
+        metadata: SessionMetadata,
+        publication_id: str,
+        revision: str,
+        hashes: dict[str, str],
+    ) -> dict[str, str]:
+        baseline = self._native_retry
+        if baseline is None or metadata.meeting_id is None:
+            return hashes
+        try:
+            retained = baseline.preserved_roles(hashes)
+            candidate = {
+                **hashes,
+                **{
+                    name: file_hash(session_artifact_path(staged.parent, name)) for name in retained
+                },
+            }
+        except (OSError, ValueError):
+            return hashes
+        if not baseline.accepts(candidate):
+            return hashes
+        if retained:
+            metadata.output_files.extend(retained)
+            write_artifact_text(staged, metadata.model_dump_json(indent=2))
+            hashes = publication_hashes(staged.parent, metadata, staged_metadata=staged)
+        try:
+            self._memory_service()._record_native_retry_seal(
+                baseline, publication_id, metadata.meeting_id, revision, metadata.status, hashes
+            )
+        except (LibraryError, OSError, ValueError):
+            logger.warning("Capture retry original custody could not be sealed")
+        return hashes
 
     def _remember_catalog_result(self, directory: Path, result: IngestResult) -> None:
         try:
@@ -584,6 +645,7 @@ class SessionProcessor:
             publication_id = self._publication_id or str(uuid4())
             source_kind = self._source_kind
             hashes = None
+            pending = None
             if marker.exists():
                 pending = read_pending_intent(session_dir, metadata.meeting_id)
                 validate_pending_evidence(session_dir, metadata, pending)
@@ -609,10 +671,15 @@ class SessionProcessor:
                 if revision_of is None:
                     raise ValueError("A state-only retry requires an expected active revision")
                 result = self._memory_service().finish_attempt(
-                    metadata.meeting_id, metadata.status, revision_of=revision_of
+                    metadata.meeting_id,
+                    metadata.status,
+                    revision_of=revision_of,
+                    native_result=(session_dir, pending) if pending is not None else None,
                 )
             else:
                 memory = self._memory_service()
+                self._flush_capture_origin()
+                self._pending_capture_origin = None
                 with memory._publication(publication_id, source_kind):
                     result = (
                         memory.ingest_retry(session_dir, revision_of=revision_of)
@@ -672,6 +739,8 @@ class SessionProcessor:
         self._claim_processing(source_session.meeting_id)
         if existing_metadata is not None:
             self._replay_pending(audio_path.parent)
+            if audio_path.name == existing_metadata.recoverable_audio:
+                self._prepare_native_retry(audio_path.parent)
 
         if existing_metadata is not None:
             session_dir = audio_path.parent
@@ -934,9 +1003,24 @@ class SessionProcessor:
                 _validated_recovery_source(path, source_metadata(source))
         return result
 
+    def _flush_capture_origin(self) -> None:
+        if self._pending_capture_origin is not None:
+            try:
+                self._pending_capture_origin()
+            except (LibraryError, OSError, ValueError):
+                logger.warning("Capture original custody is pending")
+            else:
+                self._pending_capture_origin = None
+
     def _destination(
-        self, session: RecordingSession, target_dir: Path, completed_at: datetime
+        self,
+        session: RecordingSession,
+        target_dir: Path,
+        completed_at: datetime,
+        *,
+        recovery_owner: FileLease | None = None,
     ) -> tuple[str, Path]:
+        self._pending_capture_origin = None
         journal = getattr(session, "journal", None)
         if journal is None:
             for source in session.sources:
@@ -952,7 +1036,19 @@ class SessionProcessor:
         existing = read_session_metadata(directory)
         if existing is not None and existing.meeting_id != current.document.capture_id:
             raise UnsafeSessionPath("Destination belongs to another session")
-        directory.mkdir(parents=True, exist_ok=True)
+        try:
+            directory.mkdir(parents=True)
+        except FileExistsError:
+            validate_session_artifacts(directory)
+        else:
+            if recovery_owner is not None or current.document.state in {"closed", "interrupted"}:
+                try:
+                    self._pending_capture_origin = self._memory_service()._capture_origin_writer(
+                        current.document.capture_id, directory, recovery_owner=recovery_owner
+                    )
+                    self._flush_capture_origin()
+                except (LibraryError, OSError, ValueError):
+                    logger.warning("Capture original custody could not be recorded")
         return current.document.started_at.strftime("%Y%m%d_%H%M%S"), directory
 
     def _capture_events(
@@ -999,11 +1095,14 @@ class SessionProcessor:
         started_at: datetime | None = None,
         total_paused_seconds: float = 0.0,
         original_errors: list[ErrorMetadata] | None = None,
+        _recovery_owner: FileLease | None = None,
     ) -> SessionArtifactPaths:
         settings = get_settings()
         completed_at = self._clock()
         session = failure.session
-        session_id, session_dir = self._destination(session, target_dir, completed_at)
+        session_id, session_dir = self._destination(
+            session, target_dir, completed_at, recovery_owner=_recovery_owner
+        )
         capture_events = self._capture_events(session, None) or []
         events = [*(events or []), *capture_events]
         provenance = self._preserve_sources(session, session_dir)
@@ -1544,6 +1643,7 @@ class SessionProcessor:
             if selection is not None:
                 self._verify_retry_selection(session_dir, selection)
             self._replay_pending(session_dir)
+            self._prepare_native_retry(session_dir)
             self._materialize(RecordingSession(raw_sources), session_dir, output_name=audio_file)
             recovered_source = _validated_recovery_source(audio_path)
         source = RecordingSession(
@@ -1566,6 +1666,7 @@ class SessionProcessor:
             if selection is not None:
                 self._verify_retry_selection(session_dir, selection)
             self._replay_pending(session_dir)
+            self._prepare_native_retry(session_dir)
         self.publish_pending(
             source,
             session_dir,

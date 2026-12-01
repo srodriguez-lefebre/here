@@ -4,30 +4,47 @@ from functools import wraps
 from pathlib import Path
 from typing import Literal, ParamSpec, TypeVar
 
-from here.config.paths import get_data_dir, get_env_file
-from pydantic import Field, SecretStr
+from here.config.paths import ConfigurationPaths, _operation_paths, configuration_paths
+from here.config.preferences import DEFAULT_INTELLIGENCE_MODEL
+from pydantic import PrivateAttr, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     OPENAI_API_KEY: SecretStr | None = None
-    TRANSCRIPTIONS_DIR: Path = Field(default_factory=lambda: get_data_dir() / "sessions")
+    TRANSCRIPTIONS_DIR: Path = Path("sessions")
     PULSE_SERVER: str | None = None
     TRANSCRIPTION_MODEL: str = "gpt-4o-transcribe-diarize"
     ALT_TRANSCRIPTION_MODEL: str = "gpt-4o-transcribe"
     CLEANUP_MODEL: str = "gpt-4.1-mini"
     CLEANUP_ENABLED: bool = False
-    INTELLIGENCE_MODEL: str = "gpt-6-luna"
+    INTELLIGENCE_MODEL: str = DEFAULT_INTELLIGENCE_MODEL
     INTELLIGENCE_MODE: Literal["local", "provider"] = "local"
 
     model_config = SettingsConfigDict(
         env_file_encoding="utf-8",
         extra="ignore",
     )
+    _configuration_paths: ConfigurationPaths = PrivateAttr()
+    _selected_env_file: Path | None = PrivateAttr()
 
     def __init__(self, **values: object) -> None:
-        values.setdefault("_env_file", get_env_file())
+        snapshot = configuration_paths()
+        values.setdefault("_env_file", snapshot.env_file)
         super().__init__(**values)
+        self._configuration_paths = snapshot
+        source = values["_env_file"]
+        self._selected_env_file = Path(source) if isinstance(source, (str, Path)) else None
+
+        # Supply defaults only when no constructor, process or dotenv source set the field.
+        defaults = {
+            "TRANSCRIPTIONS_DIR": snapshot.data_dir / "sessions",
+            "INTELLIGENCE_MODEL": snapshot.preferences.intelligence_model,
+            "INTELLIGENCE_MODE": snapshot.preferences.intelligence_mode,
+        }
+        for field, value in defaults.items():
+            if field not in self.model_fields_set:
+                object.__setattr__(self, field, value)
 
 
 _settings_instance: Settings | None = None
@@ -47,10 +64,13 @@ def settings_operation(function: Callable[P, R]) -> Callable[P, R]:
 
     @wraps(function)
     def wrapped(*args: P.args, **kwargs: P.kwargs) -> R:
-        token = _operation_settings.set(get_settings())
+        settings = get_settings()
+        token = _operation_settings.set(settings)
+        paths_token = _operation_paths.set(settings._configuration_paths)
         try:
             return function(*args, **kwargs)
         finally:
+            _operation_paths.reset(paths_token)
             _operation_settings.reset(token)
 
     return wrapped
@@ -61,10 +81,13 @@ class ProviderConfigurationError(ValueError):
 
 
 def require_provider_key() -> str:
-    secret = get_settings().OPENAI_API_KEY
+    settings = get_settings()
+    secret = settings.OPENAI_API_KEY
     value = secret.get_secret_value().strip() if secret is not None else ""
     if not value:
+        if settings._selected_env_file is None:
+            raise ProviderConfigurationError("Configure OPENAI_API_KEY in the environment")
         raise ProviderConfigurationError(
-            f"Configure OPENAI_API_KEY in the environment or {get_env_file()}"
+            f"Configure OPENAI_API_KEY in the environment or {settings._selected_env_file}"
         )
     return value

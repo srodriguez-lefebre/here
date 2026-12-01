@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from contextlib import ExitStack
+
 from here.memory.models import CitationTarget
 from here.ui.contract import ApplicationState
-from PySide6.QtCore import QEventLoop, Qt
+from PySide6.QtCore import QEventLoop, Qt, Signal
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -30,6 +32,8 @@ def _plain_label() -> QLabel:
 
 
 class PlaybackWidget(QWidget):
+    source_released = Signal()
+
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._target: CitationTarget | None = None
@@ -62,6 +66,7 @@ class PlaybackWidget(QWidget):
             self._controller = None
         else:
             self._controller = PlaybackController(self)
+            self._controller.source_released.connect(self.source_released)
             self._controller.state_changed.connect(self._update_controls)
             self._controller.error.connect(self._show_error)
             self._controller.position_changed.connect(self._set_position)
@@ -87,6 +92,10 @@ class PlaybackWidget(QWidget):
     def failed(self) -> bool:
         return bool(self._error or self._notice)
 
+    @property
+    def source_settled(self) -> bool:
+        return self._controller is None or self._controller.source_settled
+
     def set_application_state(self, state: ApplicationState) -> None:
         if self._controller is not None:
             self._controller.set_application_state(state)
@@ -98,6 +107,7 @@ class PlaybackWidget(QWidget):
         *,
         seek_from_segment: bool = True,
         revision_available: bool | None = None,
+        source_scope: ExitStack | None = None,
     ) -> None:
         self.clear()
         self._target = target
@@ -117,7 +127,11 @@ class PlaybackWidget(QWidget):
             self._error = "La reproducción de audio local no está disponible."
         else:
             self._segment_start = target.start_ms if seek_from_segment else None
-            self._controller.load(target, require_segment_timing=seek_from_segment)
+            self._controller.load(
+                target,
+                require_segment_timing=seek_from_segment,
+                source_scope=source_scope,
+            )
         self._update_controls()
 
     def clear(self) -> None:
@@ -129,6 +143,22 @@ class PlaybackWidget(QWidget):
         if self._controller is not None:
             self._controller.stop_and_unload()
         self._update_controls()
+
+    def closeEvent(self, event):  # noqa: N802
+        self.clear()
+        super().closeEvent(event)
+
+    def shutdown(self) -> None:
+        if self._controller is None:
+            self.clear()
+            return
+        from here.ui.playback import PlaybackDetachPending
+
+        try:
+            self.clear()
+        except PlaybackDetachPending:
+            # The backend owns the source until its deferred destruction.
+            self._update_controls()
 
     def _show_error(self, message: str) -> None:
         self._error = message

@@ -110,6 +110,58 @@ def _helper_proof() -> dict[str, bool]:
     return {"helper_rejected_request": rejected, "helper_timeout_reaped": True}
 
 
+def _qt_local_ipc_proof() -> bool:
+    """Exchange bytes over an owned local endpoint, even on the offscreen platform."""
+    from PySide6.QtNetwork import QLocalServer, QLocalSocket
+
+    def transfer(sender: QLocalSocket, receiver: QLocalSocket, payload: bytes) -> bool:
+        if sender.write(payload) != len(payload):
+            return False
+        sender.flush()
+        if sender.bytesToWrite() and not sender.waitForBytesWritten(1000):
+            return False
+        if not receiver.bytesAvailable() and not receiver.waitForReadyRead(1000):
+            return False
+        return bytes(receiver.readAll().data()) == payload
+
+    server = QLocalServer()
+    server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
+    client = QLocalSocket()
+    peer = None
+    name = f"here-smoke-{uuid4().hex}"
+    try:
+        if not server.listen(name):
+            return False
+        client.connectToServer(name)
+        if (
+            client.state() != QLocalSocket.LocalSocketState.ConnectedState
+            and not client.waitForConnected(1000)
+        ):
+            return False
+        if not server.hasPendingConnections():
+            connected, _timed_out = server.waitForNewConnection(1000)
+            if not connected:
+                return False
+        peer = server.nextPendingConnection()
+        return peer is not None and transfer(client, peer, b"q") and transfer(peer, client, b"a")
+    finally:
+        if peer is not None:
+            peer.abort()
+        client.abort()
+        server.close()
+
+
+def _qt_tray_proof() -> bool:
+    """Construct a configured, hidden tray object without depending on the desktop shell."""
+    from PySide6.QtGui import QColor, QIcon, QPixmap
+    from PySide6.QtWidgets import QSystemTrayIcon
+
+    pixmap = QPixmap(16, 16)
+    pixmap.fill(QColor("white"))
+    tray = QSystemTrayIcon(QIcon(pixmap))
+    return not tray.icon().isNull() and not tray.isVisible()
+
+
 def _native_search_proof(data_dir: Path) -> bool:
     """Observe both native encoders in a real search over one synthetic segment."""
     from here.memory.database import LibraryConnection, open_library
@@ -181,6 +233,8 @@ def _isolated_environment(root: Path):
         "HERE_DATA_DIR",
         "HERE_ENV_FILE",
         "HERE_SETTINGS_FILE",
+        "LOCALAPPDATA",
+        "XDG_DATA_HOME",
         "OPENAI_API_KEY",
         "TRANSCRIPTIONS_DIR",
     )
@@ -188,6 +242,8 @@ def _isolated_environment(root: Path):
     os.environ["HERE_DATA_DIR"] = str(root / "data")
     os.environ["HERE_ENV_FILE"] = str(root / "absent.env")
     os.environ["HERE_SETTINGS_FILE"] = str(root / "preferences.ini")
+    os.environ["LOCALAPPDATA"] = str(root / "local-app-data")
+    os.environ["XDG_DATA_HOME"] = str(root / "xdg-data")
     os.environ.pop("OPENAI_API_KEY", None)
     os.environ.pop("TRANSCRIPTIONS_DIR", None)
     try:
@@ -250,6 +306,12 @@ def smoke_check(report_path: Path) -> int:
                 desktop.main_window.close()
                 desktop.overlay.close()
                 desktop.application.processEvents()
+                checks["qt_local_ipc"] = _qt_local_ipc_proof()
+                if not checks["qt_local_ipc"]:
+                    raise RuntimeError("Qt local IPC smoke round trip failed")
+                checks["qt_tray_constructed"] = _qt_tray_proof()
+                if not checks["qt_tray_constructed"]:
+                    raise RuntimeError("Qt tray smoke could not construct a hidden icon")
                 checks.update(_helper_proof())
                 if report["frozen"] and sys.platform == "win32":
                     native_search = _native_search_proof(scratch_root / "native-search")

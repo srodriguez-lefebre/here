@@ -67,23 +67,26 @@ class OwnedHelper:
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         self._process_owner = None
+        self.reader = None
+        self.writer = None
         try:
             if sys.platform == "win32":
                 from here.recording.process_owner import WindowsProcessOwner
 
                 self._process_owner = WindowsProcessOwner(self.process)
-        except BaseException:
-            # The child has not received its initial request, so no hardware opens.
-            self.process.kill()
-            self.process.wait()
-            self.process.stdin.close()
-            self.process.stdout.close()
+            self.reader = threading.Thread(target=self._reader, name="here-audio-ipc", daemon=True)
+            self.writer = threading.Thread(
+                target=self._writer, name="here-audio-control", daemon=True
+            )
+            self.reader.start()
+            self.writer.start()
+            self.commands.put_nowait(initial_request)
+        except BaseException as exc:
+            try:
+                self.close()
+            except Exception:
+                exc.add_note("Audio helper cleanup also failed.")
             raise
-        self.reader = threading.Thread(target=self._reader, name="here-audio-ipc", daemon=True)
-        self.writer = threading.Thread(target=self._writer, name="here-audio-control", daemon=True)
-        self.reader.start()
-        self.writer.start()
-        self.commands.put_nowait(initial_request)
 
     def send(self, message):
         # UI control calls only enqueue; they never block on a pipe or backend.
@@ -133,12 +136,15 @@ class OwnedHelper:
         self.process.wait()
         if self._process_owner is not None:
             self._process_owner.close()
-        self.writer.join()
-        self.reader.join()
+        for worker in (self.writer, self.reader):
+            if worker is not None and worker.ident is not None:
+                worker.join()
         self.process.stdin.close()
         self.process.stdout.close()
 
     def result(self, timeout):
+        reader = self.reader
+        assert reader is not None
         deadline = time.monotonic() + timeout
         try:
             while self.process.poll() is None:
@@ -147,7 +153,7 @@ class OwnedHelper:
                 if time.monotonic() >= deadline:
                     raise TimeoutError("Tiempo agotado al comprobar los dispositivos de audio")
                 time.sleep(0.01)
-            self.reader.join()
+            reader.join()
             if self.error is not None:
                 raise self.error
             if error := self.get("error"):

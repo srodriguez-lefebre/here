@@ -3,9 +3,43 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
+
+
+def test_smoke_environment_isolates_and_restores_preferences_anchor(tmp_path, monkeypatch):
+    from here.config.paths import get_preferences_path
+    from here.config.settings import get_settings
+    from here.distribution import _isolated_environment
+
+    canary = '{"schema_version":1,"intelligence_mode":"provider","intelligence_model":"canary"}'
+    anchors = {
+        "LOCALAPPDATA": tmp_path / "existing local app data",
+        "XDG_DATA_HOME": tmp_path / "existing XDG data",
+    }
+    for name, anchor in anchors.items():
+        monkeypatch.setenv(name, str(anchor))
+        (anchor / "here").mkdir(parents=True)
+        (anchor / "here" / "settings.json").write_text(canary, encoding="utf-8")
+
+    for name in tuple(os.environ):
+        if name.upper() in {"OPENAI_API_KEY", "INTELLIGENCE_MODE", "INTELLIGENCE_MODEL"}:
+            monkeypatch.delenv(name)
+
+    scratch = tmp_path / "smoke scratch"
+    scratch.mkdir()
+    with _isolated_environment(scratch):
+        assert get_preferences_path().is_relative_to(scratch)
+        settings = get_settings()
+        assert settings.INTELLIGENCE_MODE == "local"
+        assert settings.INTELLIGENCE_MODEL == "gpt-6-luna"
+        assert settings.OPENAI_API_KEY is None
+
+    for name, anchor in anchors.items():
+        assert os.environ[name] == str(anchor)
+        assert (anchor / "here" / "settings.json").read_text(encoding="utf-8") == canary
 
 
 def test_native_search_smoke_queries_one_real_active_hit(tmp_path, monkeypatch):
@@ -29,6 +63,69 @@ def test_native_search_smoke_queries_one_real_active_hit(tmp_path, monkeypatch):
     assert not page.degraded
     assert len(page.items) == 1
     assert not page.items[0].partial
+
+
+@pytest.mark.parametrize("unavailable", [None, "qt_local_ipc", "qt_tray_constructed"])
+def test_distribution_smoke_requires_qt_runtime(tmp_path, unavailable):
+    report = tmp_path / "qt runtime.json"
+    source = Path(__file__).resolve().parents[1] / "src"
+    # Use this checkout's source even if pytest shares a virtual environment.
+    command = """
+import sys
+from pathlib import Path
+from types import ModuleType
+
+package = ModuleType("here")
+package.__path__ = [sys.argv[1]]
+sys.modules["here"] = package
+
+if sys.argv[3] == "qt_local_ipc":
+    from PySide6 import QtNetwork
+
+    class UnavailableLocalServer(QtNetwork.QLocalServer):
+        def listen(self, name):
+            return False
+
+    QtNetwork.QLocalServer = UnavailableLocalServer
+elif sys.argv[3] == "qt_tray_constructed":
+    from PySide6 import QtWidgets
+
+    class UnavailableTrayIcon(QtWidgets.QSystemTrayIcon):
+        def __init__(self, *args, **kwargs):
+            raise RuntimeError("synthetic tray constructor failure")
+
+    QtWidgets.QSystemTrayIcon = UnavailableTrayIcon
+
+from here.distribution import smoke_check
+
+raise SystemExit(smoke_check(Path(sys.argv[2])))
+"""
+    environment = os.environ.copy()
+    environment["QT_QPA_PLATFORM"] = "offscreen"
+    result = subprocess.run(
+        [sys.executable, "-I", "-B", "-c", command, str(source), str(report), unavailable or ""],
+        cwd=tmp_path,
+        env=environment,
+        capture_output=True,
+        timeout=30,
+    )
+    assert report.is_file(), result.stderr.decode(errors="replace")
+    data = json.loads(report.read_text(encoding="utf-8"))
+    checks = data["checks"]
+    if unavailable is None:
+        assert result.returncode == 0, data
+        assert data["status"] == "ok"
+        assert {key: checks.get(key) for key in ("qt_local_ipc", "qt_tray_constructed")} == {
+            "qt_local_ipc": True,
+            "qt_tray_constructed": True,
+        }
+        assert checks["provider_configured"] is False
+        assert checks["hardware_opened"] is False
+        assert checks["recording_started"] is False
+    else:
+        assert result.returncode == 1, data
+        assert data["status"] == "failed"
+        assert checks.get(unavailable) is not True
 
 
 @pytest.mark.parametrize("entry", ["cli_main", "gui_main"])
@@ -60,6 +157,8 @@ def test_wheel_smoke_opens_isolated_desktop_and_reaps_helper(tmp_path, entry):
     assert result.returncode == 0, result.stderr.decode(errors="replace")
     data = json.loads(report.read_text(encoding="utf-8"))
     assert data["status"] == "ok"
+    assert data["checks"]["qt_local_ipc"] is True
+    assert data["checks"]["qt_tray_constructed"] is True
     assert data["checks"]["desktop_visible"] is True
     assert data["checks"]["jobs_drained"] is True
     assert data["checks"]["helper_rejected_request"] is True
@@ -95,6 +194,11 @@ def test_windows_bundle_contains_qt_multimedia_runtime():
     assert any((bundle / path).is_file() for path in backends & shipped), (
         "Missing a QtMultimedia playback backend in the audited Windows bundle"
     )
+    network = {f"{qt}/QtNetwork.pyd", f"{qt}/Qt6Network.dll"}
+    missing_network = sorted(
+        path for path in network if path not in shipped or not (bundle / path).is_file()
+    )
+    assert not missing_network, f"Missing QtNetwork runtime files: {missing_network}"
 
 
 def test_installer_mutex_blocks_only_while_owned_process_is_alive():
@@ -169,3 +273,85 @@ Write-Output 'isolated process environment and restored caller environment'
     assert b"restored caller environment" in result.stdout
     assert canary.read_text(encoding="utf-8") == "owned external data"
     assert sorted(path.name for path in trap.iterdir()) == ["preserve.txt"]
+
+
+def test_windows_acceptance_isolates_fixed_preferences_at_process_spawn(tmp_path):
+    if os.name != "nt":
+        pytest.skip("Windows acceptance script environment")
+    script = Path(__file__).resolve().parents[1] / "scripts/smoke_windows.ps1"
+    caller_home = tmp_path / "caller local app data"
+    caller_preferences = caller_home / "here" / "settings.json"
+    caller_preferences.parent.mkdir(parents=True)
+    canary = b'{"schema_version":1,"close_to_tray":true,"launch_at_login":true}'
+    caller_preferences.write_bytes(canary)
+    caller_ini = tmp_path / "caller preferences.ini"
+    caller_ini.write_bytes(b"[General]\naccent=blue\n")
+    bundle = tmp_path / "fake bundle"
+    bundle.mkdir()
+    installer = tmp_path / "fake installer.exe"
+    installer.touch()
+    harness = tmp_path / "preferences-boundary.ps1"
+    harness.write_text(
+        """param($SmokeScript, $Bundle, $Installer, $Evidence, $CallerHome, $CallerIni)
+$ErrorActionPreference = 'Stop'
+$env:LOCALAPPDATA = $CallerHome
+$env:HERE_SETTINGS_FILE = $CallerIni
+function Start-Process {
+    param($FilePath, $ArgumentList, $WorkingDirectory, [switch]$PassThru, $WindowStyle)
+    $isolatedHome = [IO.Path]::GetRelativePath($WorkingDirectory, $env:LOCALAPPDATA)
+    if ([IO.Path]::IsPathRooted($isolatedHome) -or ($isolatedHome -split '[\\\\/]')[0] -eq '..') {
+        throw 'The Windows process can read fixed preferences outside the owned smoke root'
+    }
+    if ($env:HERE_SETTINGS_FILE -eq $CallerIni) { throw 'Inherited legacy INI reached spawn' }
+    $fixedPreferences = Join-Path $env:LOCALAPPDATA 'here/settings.json'
+    if (-not (Test-Path -LiteralPath $fixedPreferences -PathType Leaf)) {
+        throw 'Fixed preferences must be seeded before the first acceptance child'
+    }
+    $preferences = Get-Content -Raw -LiteralPath $fixedPreferences | ConvertFrom-Json
+    $version = $preferences.schema_version
+    if (($version -isnot [int] -and $version -isnot [long]) -or $version -ne 1) {
+        throw 'Expected acceptance preferences schema version 1'
+    }
+    foreach ($field in @('close_to_tray', 'launch_at_login')) {
+        if ($preferences.$field -isnot [bool] -or $preferences.$field) {
+            throw "Expected explicit false for acceptance preference $field"
+        }
+    }
+    # Stop before running any executable or querying the Windows registry.
+    throw 'expected-isolated-spawn-boundary'
+}
+try {
+    & $SmokeScript -BundlePath $Bundle -InstallerPath $Installer -EvidenceDirectory $Evidence
+    throw 'Acceptance unexpectedly bypassed the spawn boundary'
+} catch {
+    if ($_.Exception.Message -ne 'expected-isolated-spawn-boundary') { throw }
+}
+if ($env:LOCALAPPDATA -ne $CallerHome) { throw 'Caller LOCALAPPDATA was not restored' }
+if ($env:HERE_SETTINGS_FILE -ne $CallerIni) { throw 'Caller legacy INI was not restored' }
+Write-Output 'restored caller preference environment'
+""",
+        encoding="utf-8",
+    )
+    environment = os.environ | {"TMP": str(tmp_path), "TEMP": str(tmp_path)}
+    result = subprocess.run(
+        [
+            "pwsh",
+            "-NoProfile",
+            "-File",
+            str(harness),
+            str(script),
+            str(bundle),
+            str(installer),
+            str(tmp_path / "evidence"),
+            str(caller_home),
+            str(caller_ini),
+        ],
+        cwd=tmp_path,
+        env=environment,
+        capture_output=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr.decode(errors="replace")
+    assert b"restored caller preference environment" in result.stdout
+    assert caller_preferences.read_bytes() == canary
+    assert caller_ini.read_bytes() == b"[General]\naccent=blue\n"

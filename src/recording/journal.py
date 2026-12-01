@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 from datetime import datetime
@@ -173,6 +174,36 @@ class CaptureJournal:
                 error_type=type(error).__name__ if error else None,
                 error_message=str(error) if error else None,
             )
+
+    def _startup_identity(self, root: Path, session: RecordingSession) -> str | None:
+        """Verify finalized PCM against the originating parent-owned native lease."""
+        owner = self._owner
+        journal = session.journal
+        identity = self.document.capture_id
+        if (
+            self.root != root.absolute()
+            or owner is None
+            or owner.stream.closed
+            or journal is None
+            or journal.root != self.root
+            or session.meeting_id != identity
+        ):
+            return None
+        path = self.owner_path(self.root, identity)
+        if owner.path != path or not os.path.samestat(
+            os.fstat(owner.stream.fileno()), path.lstat()
+        ):
+            return None
+        current = self.recording_session()
+        if (
+            current.journal is None
+            or current.journal.document.state != "interrupted"
+            or current.journal.document != journal.document
+            or current.sources != session.sources
+            or not any(source.frames > 0 for source in current.sources)
+        ):
+            return None
+        return identity
 
     def recording_session(self) -> RecordingSession:
         current = self.load(self.root, self.document.capture_id)

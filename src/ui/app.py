@@ -2,19 +2,26 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
-from here.application import ApplicationController
+from here.application import ApplicationController, InvalidApplicationCommand
+from here.config.paths import ConfigurationPaths
+from here.config.preferences import PreferencesService
 from here.memory.database import LibraryError
 from here.memory.service import MemoryService
+from here.output.ownership import LeaseBusy
 from here.ui.bridge import ApplicationEventBridge, BackgroundJobs, _DeleteAcknowledgement
 from here.ui.contract import ApplicationState, ApplicationUiAdapter, EventKind, VisualController
+from here.ui.first_run import FirstRunDialog
 from here.ui.main_window import MainWindow
 from here.ui.overlay import LiveLogoOverlay
 from here.ui.preferences import VisualPreferences
-from PySide6.QtCore import QSettings, Slot
-from PySide6.QtWidgets import QApplication
+from here.ui.settings import LibrarySettingsActions, SettingsDialog
+from here.ui.tray import DesktopTray
+from PySide6.QtCore import QSettings, Qt, QTimer, Slot
+from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
 
 class HereDesktop:
@@ -32,11 +39,17 @@ class HereDesktop:
         self.controller = controller
         self.jobs = BackgroundJobs()
         self._exit_intent = False
+        self._on_exit_started: Callable[[], None] | None = None
+        self._exit_started = False
         self._quit_sent = False
         self._requests = {}
         self._epoch = 0
         self._was_active = controller.snapshot.has_active_work
         self._refresh_pending = False
+        self._first_run: FirstRunDialog | None = None
+        self._tray: DesktopTray | None = None
+        self._close_to_tray = False
+        self._settings_dialog: SettingsDialog | None = None
         self.preferences = VisualPreferences(settings)
         self.bridge = ApplicationEventBridge(controller)
         self.main_window = MainWindow(controller, self.preferences, self.jobs)
@@ -55,8 +68,12 @@ class HereDesktop:
         self.jobs.finished.connect(self._job_finished)
         self.jobs.idleChanged.connect(self._jobs_changed)
         self.jobs.busyChanged.connect(self._jobs_changed)
+        self.main_window.library.playback_released.connect(
+            self._check_exit, Qt.ConnectionType.QueuedConnection
+        )
         self.bridge.snapshotChanged.connect(self._snapshot_changed)
         self.bridge.applicationEvent.connect(self._application_event)
+        self.application.aboutToQuit.connect(self._hide_tray)
         self.application.aboutToQuit.connect(self.bridge.close)
         self.application.aboutToQuit.connect(self.main_window.shutdown_intelligence)
         self.application.aboutToQuit.connect(self.jobs.close)
@@ -78,18 +95,170 @@ class HereDesktop:
             )
             view._closing.connect(acknowledgement.close)
 
-    def show(self) -> None:
-        self.main_window.show()
+    def configure_startup(
+        self, paths: ConfigurationPaths, sessions_dir: Path, *, credential_available: bool
+    ) -> None:
+        settings_action = self.main_window.menuBar().addAction("Ajustes")
+        settings_action.triggered.connect(lambda: self._show_settings(paths.data_dir))
+        self.preferences.configure_persistence(
+            paths.preferences, readable=paths.preferences_error is None
+        )
+        self.preferences.saveFailed.connect(self.main_window.statusBar().showMessage)
+        if paths.preferences_error:
+            self.main_window.statusBar().showMessage(paths.preferences_error)
+        elif "schema_version" not in paths.preferences.model_fields_set:
+            dialog = FirstRunDialog(
+                paths.data_dir,
+                sessions_dir,
+                credential_available=credential_available,
+                parent=self.main_window,
+            )
+            dialog.setModal(True)
+            dialog.accepted.connect(self._complete_first_run)
+            dialog.rejected.connect(self._complete_first_run_after_close)
+            self._first_run = dialog
+        if paths.preferences_error is None:
+            self._set_close_to_tray(paths.preferences.close_to_tray)
+
+    def _show_settings(self, data_dir: Path) -> None:
+        if self._exit_intent or self._settings_dialog is not None:
+            return
+        library_actions = None
+        if isinstance(self.controller, ApplicationUiAdapter):
+            library_actions = LibrarySettingsActions(
+                prepare_move=self._prepare_library_move,
+                move=self.controller.relocate_library,
+                usage=self.controller.library_disk_usage,
+                list_meetings=self.controller.list_meetings,
+                deletion_state=self.controller.relocation_deletion_state,
+                delete=self.controller.delete_selected_meeting,
+                restart=self.request_exit,
+            )
+        dialog = SettingsDialog(
+            data_dir,
+            self.jobs,
+            device_names=lambda: tuple(
+                source.device_name for source in self.controller.snapshot.opened_sources
+            ),
+            parent=self.main_window,
+            library_actions=library_actions,
+        )
+        dialog.finished.connect(self._settings_closed)
+        dialog.closeToTraySaved.connect(self._set_close_to_tray)
+        self._settings_dialog = dialog
+        self._sync_tray_recording_action()
+        dialog.open()
+
+    def _prepare_library_move(self) -> bool:
+        snapshot = self.controller.snapshot
+        if (
+            self._exit_intent
+            or self.jobs.busy
+            or snapshot.has_active_work
+            or not snapshot.worker_complete
+        ):
+            return False
+        self.main_window.library.close_detail()
+        self.main_window.shutdown_intelligence()
+        return True
+
+    @Slot()
+    def _settings_closed(self) -> None:
+        self._settings_dialog = None
+        self._sync_tray_recording_action()
+
+    def _complete_first_run_after_close(self) -> None:
+        # Wait for Qt's close event to finish so a failed save can reopen the dialog.
+        QTimer.singleShot(0, self._complete_first_run)
+
+    def _complete_first_run(self) -> None:
+        if self._exit_intent or self._first_run is None:
+            return
+        try:
+            stored = PreferencesService().complete_first_run(self.preferences.accent.name())
+        except (OSError, ValueError, LeaseBusy):
+            QMessageBox.warning(self.main_window, "Ajustes de Here", "No se pudieron guardar.")
+            if self._first_run is not None:
+                self._first_run.show()
+            return
+        self.preferences.configure_persistence(stored, readable=True)
+        self._dismiss_first_run()
+        self._set_close_to_tray(stored.close_to_tray)
+
+    def _dismiss_first_run(self) -> None:
+        if self._first_run is not None:
+            self._first_run.deleteLater()
+            self._first_run = None
+
+    @Slot(bool)
+    def _set_close_to_tray(self, enabled: bool) -> None:
+        self._close_to_tray = enabled
+        self._sync_tray()
+
+    def _sync_tray(self) -> bool:
+        resident = (
+            self._close_to_tray
+            and not self._exit_intent
+            and self._first_run is None
+            and QSystemTrayIcon.isSystemTrayAvailable()
+        )
+        if not resident:
+            self._hide_tray()
+            return False
+        if self._tray is None:
+            self._tray = DesktopTray(
+                self.main_window,
+                restore=self.restore_main_window,
+                record=self._start_from_tray,
+                quit_app=self.request_exit,
+            )
+        self._sync_tray_recording_action()
+        self._tray.show()
+        self.main_window.set_close_to_tray(True)
+        return True
+
+    @Slot()
+    def _hide_tray(self) -> None:
+        self.main_window.set_close_to_tray(False)
+        if self._tray is not None:
+            self._tray.hide()
+
+    def _can_record_from_tray(self) -> bool:
+        snapshot = self.controller.snapshot
+        return (
+            not self._exit_intent
+            and self._settings_dialog is None
+            and not self.jobs.busy
+            and not snapshot.has_active_work
+            and snapshot.worker_complete
+        )
+
+    def _sync_tray_recording_action(self) -> None:
+        if self._tray is not None:
+            self._tray.set_recording_enabled(self._can_record_from_tray())
+
+    def _start_from_tray(self) -> None:
+        if self._sync_tray() and self._can_record_from_tray():
+            self.main_window.start_new_recording(on_error=self.restore_main_window)
+
+    def show(self, *, minimized: bool = False) -> None:
+        resident = self._sync_tray()
+        if not minimized or not resident:
+            self.main_window.show()
+        if self._first_run is not None:
+            self._first_run.show()
 
     @Slot()
     def restore_main_window(self) -> None:
+        if self._exit_intent:
+            return
         self.main_window.showNormal()
         self.main_window.raise_()
         self.main_window.activateWindow()
 
     @Slot()
     def _terminal_display_finished(self) -> None:
-        if not self.main_window.isVisible():
+        if not self.main_window.isVisible() and not self._sync_tray():
             self.request_exit()
 
     def _submit(self, kind, operation):
@@ -131,6 +300,7 @@ class HereDesktop:
         if self._refresh_pending and not self.jobs.busy and not self._exit_intent:
             self._discover()
         self.main_window.set_background_busy(self.jobs.busy, exiting=self._exit_intent)
+        self._sync_tray_recording_action()
         self._check_exit()
 
     def _snapshot_changed(self, snapshot):
@@ -138,6 +308,7 @@ class HereDesktop:
         if active and not self._was_active:
             self._epoch += 1
         self._was_active = active
+        self._sync_tray_recording_action()
         self._check_exit()
 
     def _application_event(self, event):
@@ -153,29 +324,52 @@ class HereDesktop:
             # delivery already sees a terminal state.
             self._epoch += 1
 
+    def on_exit_started(self, callback: Callable[[], None]) -> None:
+        self._on_exit_started = callback
+        if self._exit_intent:
+            callback()
+
     @Slot()
     def request_exit(self):
         if self._exit_intent:
             return
+        if self._on_exit_started is not None:
+            self._on_exit_started()
         self._exit_intent = True
+        self._hide_tray()
+        self._dismiss_first_run()
+        if self._settings_dialog is not None:
+            self._settings_dialog.reject()
         self._epoch += 1
         self.main_window.shutdown_intelligence()
         self.main_window.library.shutdown()
         self.jobs.close()
-        snapshot = self.controller.snapshot
-        if snapshot.state in {
+        stoppable = {
             ApplicationState.PREPARING,
             ApplicationState.RECORDING,
             ApplicationState.PAUSED,
-        }:
-            self.controller.stop_and_process()
-        self._jobs_changed()
+        }
+        self._exit_started = True
+        try:
+            if self.controller.snapshot.state in stoppable:
+                self.controller.stop_and_process()
+        except InvalidApplicationCommand:
+            # The capture worker can leave a stoppable state before stop takes its lock.
+            if self.controller.snapshot.state in stoppable:
+                raise
+        finally:
+            self._jobs_changed()
 
     def _check_exit(self):
-        if not self._exit_intent or self._quit_sent:
+        if not self._exit_started or self._quit_sent:
             return
         snapshot = self.controller.snapshot
-        if not snapshot.has_active_work and snapshot.worker_complete and not self.jobs.busy:
+        if (
+            not snapshot.has_active_work
+            and snapshot.worker_complete
+            and not self.jobs.busy
+            and self.main_window.library.playback_settled
+        ):
             self._quit_sent = True
             self.bridge.close()
             self.application.quit()
@@ -187,12 +381,13 @@ def create_desktop(
     *,
     output_dir: Path,
     settings: QSettings | None = None,
+    active_root: Path | None = None,
 ) -> HereDesktop:
     """Compose a real application controller with the visual adapter."""
 
     return HereDesktop(
         application,
-        ApplicationUiAdapter(controller, output_dir),
+        ApplicationUiAdapter(controller, output_dir, active_root=active_root),
         settings=settings,
     )
 

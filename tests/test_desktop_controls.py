@@ -2,7 +2,7 @@ import threading
 from dataclasses import replace
 
 import pytest
-from here.application import ApplicationSnapshot, ApplicationState
+from here.application import ApplicationSnapshot, ApplicationState, InvalidApplicationCommand
 from here.application.models import OpenedSource
 from here.application.recovery import RecoveryCandidate
 from here.recording.diagnostics import AudioDeviceInfo, SignalTestResult
@@ -134,7 +134,7 @@ def test_exit_does_not_quit_until_terminal_and_completion(qtbot, tmp_path, monke
     core, ui = desktop(qtbot, tmp_path)
     qtbot.waitUntil(lambda: not ui.jobs.busy)
     quit_calls = []
-    monkeypatch.setattr(ui.application, "quit", lambda: quit_calls.append(True))
+    monkeypatch.setattr(QApplication, "quit", staticmethod(lambda: quit_calls.append(True)))
     core.set_state(ApplicationState.PREPARING)
     core._snapshot = replace(core.snapshot, worker_complete=False)
     ui.request_exit()
@@ -162,7 +162,7 @@ def test_exit_every_state_preserves_stop_save_semantics(qtbot, tmp_path, monkeyp
     core, ui = desktop(qtbot, tmp_path)
     qtbot.waitUntil(lambda: not ui.jobs.busy)
     calls = []
-    monkeypatch.setattr(ui.application, "quit", lambda: calls.append("quit"))
+    monkeypatch.setattr(QApplication, "quit", staticmethod(lambda: calls.append("quit")))
     core.set_state(state, worker_complete=False)
     ui.request_exit()
     assert core.command_log == (
@@ -188,7 +188,7 @@ def test_stale_diagnostic_delivery_ignored_after_capture_or_shutdown(
     core, ui = desktop(qtbot, tmp_path, diagnostics_service=Diagnostics())
     qtbot.waitUntil(lambda: not ui.jobs.busy)
     calls = []
-    monkeypatch.setattr(ui.application, "quit", lambda: calls.append(True))
+    monkeypatch.setattr(QApplication, "quit", staticmethod(lambda: calls.append(True)))
     ui._diagnose("microphone")
     try:
         qtbot.waitUntil(entered.is_set)
@@ -269,3 +269,46 @@ def test_fast_terminal_worker_event_refreshes_recovery(qtbot, tmp_path):
         ApplicationEvent(kind=EventKind.WORKER_COMPLETED, state=ApplicationState.COMPLETED)
     )
     qtbot.waitUntil(lambda: len(calls) == 2, timeout=1000)
+
+
+def test_exit_survives_capture_failure_between_snapshot_and_stop(qtbot, tmp_path, monkeypatch):
+    core, ui = desktop(qtbot, tmp_path)
+    qtbot.waitUntil(lambda: not ui.jobs.busy)
+    core.set_state(ApplicationState.RECORDING, worker_complete=False)
+    stop_states = []
+    quit_states = []
+
+    def stop_after_capture_failed():
+        stop_states.append(core.snapshot.state)
+        # Model the capture thread winning the race just before stop validates
+        # its state. Native cleanup has not reported worker completion yet.
+        core.set_state(ApplicationState.FAILED, worker_complete=False)
+        raise InvalidApplicationCommand("Stop is only available during capture")
+
+    monkeypatch.setattr(core, "stop", stop_after_capture_failed)
+    monkeypatch.setattr(
+        QApplication,
+        "quit",
+        staticmethod(
+            lambda: quit_states.append((core.snapshot.state, core.snapshot.worker_complete))
+        ),
+    )
+    escaped = []
+    try:
+        ui.request_exit()
+    except InvalidApplicationCommand as error:
+        escaped.append(str(error))
+
+    assert stop_states == [ApplicationState.RECORDING]
+    assert core.snapshot.state is ApplicationState.FAILED
+    assert not core.snapshot.worker_complete
+    assert quit_states == []
+
+    # Deliver the ordinary core completion notification. A second explicit
+    # exit request is unnecessary and must remain idempotent.
+    core.set_state(ApplicationState.FAILED, worker_complete=True)
+    ui.application.processEvents()
+    ui.request_exit()
+    assert (escaped, quit_states) == ([], [(ApplicationState.FAILED, True)]), (
+        "Exit must absorb the stale stop rejection and quit once after worker completion"
+    )

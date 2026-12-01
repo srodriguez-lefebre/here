@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
+from contextlib import ExitStack
 
 from here.application import ApplicationState
 from here.memory.models import CitationTarget
@@ -24,15 +26,22 @@ _READY_STATUSES = {
 }
 
 
+class PlaybackDetachPending(RuntimeError):
+    """The source could not be detached and is waiting for backend destruction."""
+
+
 class PlaybackController(QObject):
     position_changed = Signal(int)
     duration_changed = Signal(int)
     state_changed = Signal(str)
     error = Signal(str)
+    source_released = Signal()
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._player: QMediaPlayer | None = None
+        self._release_source: Callable[[], None] | None = None
+        self._release_pending = False
         self._meeting_id: str | None = None
         self._pending_seek: int | None = None
         self._capture_active = False
@@ -43,6 +52,10 @@ class PlaybackController(QObject):
     @property
     def meeting_id(self) -> str | None:
         return self._meeting_id
+
+    @property
+    def source_settled(self) -> bool:
+        return self._player is None and not self._release_pending
 
     @property
     def state(self) -> str:
@@ -65,7 +78,13 @@ class PlaybackController(QObject):
             self.pause()
         self._update_state()
 
-    def load(self, target: CitationTarget, *, require_segment_timing: bool = True) -> None:
+    def load(
+        self,
+        target: CitationTarget,
+        *,
+        require_segment_timing: bool = True,
+        source_scope: ExitStack | None = None,
+    ) -> None:
         self.stop_and_unload()
         if target.status not in {"current", "historical"}:
             return
@@ -106,7 +125,17 @@ class PlaybackController(QObject):
         player.errorOccurred.connect(lambda code, _: self._media_error(player, code))
         self._update_state()
         if self._player is player:
-            player.setSource(QUrl.fromLocalFile(str(path)))
+            if source_scope is not None:
+                # Retain the admitted root while Qt owns the URL, including idle/paused media.
+                lifetime = ExitStack()
+                player.destroyed.connect(lambda *_: lifetime.close())
+                lifetime.callback(source_scope.pop_all().close)
+                self._release_source = lifetime.close
+            try:
+                player.setSource(QUrl.fromLocalFile(str(path)))
+            except Exception:
+                if self._player is player:
+                    self._fail("No se pudo reproducir el archivo de audio local.")
 
     def play(self) -> None:
         player = self._player
@@ -145,17 +174,44 @@ class PlaybackController(QObject):
         self._update_state()
 
     def _release_player(self) -> None:
+        if self._release_pending:
+            raise PlaybackDetachPending("El reproductor de audio todavía se está cerrando.")
         player = self._player
+        release_source = self._release_source
         self._player = None
+        self._release_source = None
         self._meeting_id = None
         self._pending_seek = None
         if player is not None:
-            player.stop()
-            player.setSource(QUrl())
-            player.setAudioOutput(None)
-            player.deleteLater()
+            self._release_pending = True
+            try:
+                # Deletion acknowledgement relies on synchronous native release.
+                player.stop()
+                player.setSource(QUrl())
+                player.setAudioOutput(None)
+            except Exception as error:
+                player.destroyed.connect(self._finish_release)
+                if isinstance(error, RuntimeError):
+                    raise PlaybackDetachPending(str(error)) from error
+                raise
+            else:
+                try:
+                    if release_source is not None:
+                        release_source()
+                finally:
+                    self._release_pending = False
+            finally:
+                # If explicit teardown fails, the backend destruction is still
+                # responsible for releasing the admitted root.
+                player.deleteLater()
             self.position_changed.emit(0)
             self.duration_changed.emit(0)
+
+    def _finish_release(self) -> None:
+        self._release_pending = False
+        self.position_changed.emit(0)
+        self.duration_changed.emit(0)
+        self.source_released.emit()
 
     def _media_status(self, player: QMediaPlayer, status: QMediaPlayer.MediaStatus) -> None:
         if self._player is player and status == QMediaPlayer.MediaStatus.InvalidMedia:
@@ -168,9 +224,13 @@ class PlaybackController(QObject):
             self._fail("No se pudo reproducir el archivo de audio local.")
 
     def _fail(self, message: str) -> None:
-        self._release_player()
-        self._set_state("blocked" if self._capture_active else "error")
-        self.error.emit(message)
+        try:
+            self._release_player()
+        except PlaybackDetachPending:
+            pass
+        finally:
+            self._set_state("blocked" if self._capture_active else "error")
+            self.error.emit(message)
 
     def _position(self, player: QMediaPlayer, position_ms: int) -> None:
         if self._player is player:
@@ -198,7 +258,11 @@ class PlaybackController(QObject):
         if duration_ms > 0 and position_ms > duration_ms:
             self._fail("La marca de tiempo supera la duración del audio.")
             return
-        player.setPosition(position_ms)
+        try:
+            player.setPosition(position_ms)
+        except Exception:
+            if self._player is player:
+                self._fail("No se pudo buscar la marca de tiempo en el audio.")
 
     @staticmethod
     def _ready(player: QMediaPlayer) -> bool:

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import ExitStack
 from dataclasses import replace
 from datetime import datetime, time, timezone
 
+from here.application.composition import RootAdmissionError
 from here.memory.models import (
     Citation,
     CitationTarget,
@@ -20,7 +22,7 @@ from here.memory.models import (
 from here.memory.search import normalize_query_text
 from here.memory.service import Conflict, InvalidInput
 from here.ui.bridge import BackgroundJobs
-from here.ui.contract import ApplicationState, VisualController
+from here.ui.contract import ApplicationState, ApplicationUiAdapter, VisualController
 from here.ui.playback_widget import PlaybackWidget
 from PySide6.QtCore import QDate, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
@@ -96,6 +98,7 @@ class LibraryView(QWidget):
     recording_requested = Signal()
     ask_requested = Signal(tuple)
     extraction_requested = Signal(str)
+    playback_released = Signal()
     _closing = Signal()
 
     def __init__(
@@ -206,6 +209,7 @@ class LibraryView(QWidget):
         self._current_revision.clicked.connect(self._open_current_revision)
         self._current_revision.hide()
         self._playback = PlaybackWidget(self._detail_panel)
+        self._playback.source_released.connect(self.playback_released)
         self._playback.hide()
         self._title = QLineEdit()
         self._title.setAccessibleName("Editar título de reunión")
@@ -512,7 +516,9 @@ class LibraryView(QWidget):
             else:
                 self._render_detail(value)
         elif kind == "library-citation":
-            if error is not None:
+            if isinstance(error, RootAdmissionError):
+                self._reject_citation(error)
+            elif error is not None:
                 self._citation_message.setText(str(error))
                 self._citation_message.show()
             else:
@@ -679,7 +685,23 @@ class LibraryView(QWidget):
             item.setData(Qt.ItemDataRole.UserRole, segment)
             self._transcript.addItem(item)
 
+    def _reject_citation(self, error: RootAdmissionError) -> None:
+        self.close_detail()
+        self._message.setText(str(error))
+
     def _render_target(self, target: CitationTarget) -> None:
+        # The queued Qt delivery is later than the guarded citation lookup.
+        # Check the active library again before showing evidence or opening a WAV.
+        with ExitStack() as scope:
+            if isinstance(self._controller, ApplicationUiAdapter):
+                try:
+                    scope.enter_context(self._controller._root_work(gate_timeout=0))
+                except RootAdmissionError as error:
+                    self._reject_citation(error)
+                    return
+            self._present_target(target, scope)
+
+    def _present_target(self, target: CitationTarget, scope: ExitStack) -> None:
         detail = self._detail
         if detail is None or detail.meeting.id != target.meeting_id:
             return
@@ -705,11 +727,11 @@ class LibraryView(QWidget):
             self._revision_badge.setText("Revisión histórica")
             self._revision_badge.show()
             self._current_revision.setVisible(active_revision is not None)
-        self._playback.show()
-        self._playback.load(target, revision_available=revision_available)
         if selected is not None:
             self._transcript.setCurrentItem(selected)
             self._transcript.scrollToItem(selected, QAbstractItemView.ScrollHint.PositionAtCenter)
+        self._playback.show()
+        self._playback.load(target, revision_available=revision_available, source_scope=scope)
 
     def _open_current_revision(self) -> None:
         detail = self._detail
@@ -821,6 +843,10 @@ class LibraryView(QWidget):
         self._retry.hide()
         self._more.hide()
 
+    @property
+    def playback_settled(self) -> bool:
+        return self._playback.source_settled
+
     def shutdown(self):
         if self._closed:
             return
@@ -830,4 +856,5 @@ class LibraryView(QWidget):
         self._pending_reads.clear()
         self._generation += 1
         self._debounce.stop()
-        self.close_detail()
+        self._clear_detail(release_playback=False)
+        self._playback.shutdown()

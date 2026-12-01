@@ -113,9 +113,20 @@ existing explicit selection and consent.
 R87 preserves the effective dotenv source in use before an explicit library
 move across restart and a change of CWD. For implicit lookup, this includes
 the former library's `.env` and the development repository-root `.env` when
-it was the effective fallback. Frozen builds keep their existing user-file
-behavior without a repository fallback. A different `.env` already present
-in the destination does not silently replace the prior implicit source.
+it was the effective fallback during development. Under R94, if the
+repository fallback was the only implicit source at a development move,
+the first installed or frozen launch uses the user `.env`. If that file
+is absent, credentials from implicit dotenv lookup are absent. An installed
+launch reads the repository `.env` only by explicit selection. A legitimate
+prior implicit user source continues under R87, even if the destination
+has a different `.env`.
+Under R96, an installed launch uses the user `.env` when historical
+development settings retain only a dotenv path without verifiable
+provenance. Verifiable relocation receipts can establish the prior source
+even when the preference itself contains only a path. Apply R87 and R94
+when the provenance is verified. The operator may select the old path
+explicitly via `HERE_ENV_FILE`. Installed startup resolves the source
+without inspecting the old library or rewriting `settings.json`.
 The `HERE_ENV_FILE` currently present in the process keeps priority,
 including the existing behavior for empty or missing explicit choices.
 R87 grants no authority to restore an explicit override that the operator
@@ -202,7 +213,7 @@ the new root becomes available. A cold start reads the verified destination
 from the same fixed file. Keep the old root intact after either outcome,
 with no automatic cleanup. There is no post-activation rollback that
 repoints Settings to the retained copy. A later confirmed meeting deletion
-follows R88 below.
+follows R88, R91 and R95 below.
 
 R42 suppression must survive before visibility resumes. Reuse the canonical
 R50 lock-before-BEGIN view, registry parser and alias resolution. Preserve
@@ -211,29 +222,35 @@ release acknowledgement and pending replay. Settings offers disk usage for
 library, managed audio and backups and calls the same `MemoryService.delete_meeting`
 for selected meetings. Retention remains indefinite with manual deletion.
 
-### R88 — Deletion after a successful move
+### R88, R91 and R95 — Confirmed deletion of a selected meeting
 
-When the user confirms deletion of a selected meeting in Settings, delete
-that meeting from the active library and from the retained migration source
-whose managed ownership and relation to that move Here can verify. Preserve
-the retained source at cutover and until this confirmed action. The existing
+Preserve the chain of successful library moves and their retained copies at
+cutover. When the user confirms deletion of a selected meeting in Settings,
+delete that meeting from the active library and every retained managed copy
+whose ownership and relationship to the chain Here can verify. After
+A → B → C, this includes C, B and A. The existing
 integral deletion path owns the operation in each verified location. Apply
 R42 suppression and the guarded R50 view, R51 cleanup and R52 leases and
 replay, including R85 dependencies from both cited and uncited sources.
 
-Prove that the retained root and the meeting's material belong to the
-migration before mutating the source. A marker, path, filename or missing
-SQL row alone supplies no proof. Limit deletion to the selected meeting
-and its managed derivatives. Leave the roots themselves, unrelated data,
-external paths and the existing R87 dotenv source intact.
+Prove that each retained root and the meeting's material in that root belong
+to the migration chain before modifying that copy. A marker, path, filename
+or missing SQL row alone supplies no proof. R95 also covers the original
+audio and transcript of the recording Here created in `sessions`. Verify
+ownership of the native originals in the active library and each retained
+managed copy before deleting them. If proof is missing for an original
+of a recording Here created, report that copy as pending. Preserve
+imported and unrelated originals, the roots themselves, external paths
+and the R87 dotenv source. R93 governs the separate whole-library action.
 
 If ownership or cleanup of a registered copy cannot be confirmed, report
 that copy as pending and retry under the existing authorities. The meeting
 stays suppressed in the active library while cleanup is pending. Keep a
 superseded generation unavailable for reactivation while ownership,
 suppression or cleanup remains unverified. Report completion and certify
-the criterion 13 canary only after cleanup is verified in both managed
-locations, including the approved portability and backup inventory.
+the criterion 13 canary only after cleanup is verified in the active library
+and all registered copies, including the approved portability and backup
+inventory.
 
 ## Logs and diagnostic export
 
@@ -301,7 +318,7 @@ approved behavior.
 
 M5 B supplies the verified inventory and evidence for portable temporaries
 and managed backups. Use that handoff together with the existing R51 purge
-and R88 ownership rules when verifying criterion 13. M5 C owns final
+and R88/R91 ownership rules when verifying criterion 13. M5 C owns final
 installer and update certification.
 
 ## Acceptance
@@ -325,8 +342,12 @@ library `.env` or, in development, the repository fallback. Put distinct
 synthetic values in an already-present destination `.env`. Restart from a
 different CWD and verify that the prior source still supplies its values.
 Verify that a currently explicit `HERE_ENV_FILE` selects its own source,
-process variables override that file, and frozen mode never uses the
-repository fallback. Assert that files and settings gain no copied dotenv
+and process variables override that file. For R94, migrate in development
+with only the repository fallback, then launch frozen with the user `.env`
+present and absent in separate cases. Assert user-file selection or absent
+dotenv credential respectively, and verify explicit repository selection
+through `HERE_ENV_FILE`. Keep a verified prior implicit user source as an
+R87 control. Assert that files and settings gain no copied dotenv
 contents or credentials. Exercise failure and cancellation before
 activation, and verify a blocked migration leaves other processes running.
 Reject redirect, collision, unresolved active-owner and installed-directory
@@ -336,15 +357,20 @@ or copy writes and unchanged settings.
 Select a meeting for deletion through Settings and restart. The controlled
 transcript canary must be absent from the catalog and FTS, M4 B answers and
 caches, managed export temporaries and backups under the accepted ownership
-inventory. For R88, move a synthetic library from a verifiable managed
-source, restart on the new root and confirm deletion of one meeting in
-Settings. Verify the canary is absent in both locations after completion.
-Check that an unrelated meeting, external material and the original dotenv
-source remain intact. Failure to prove ownership or to complete cleanup of
-a registered copy stays visible as pending, keeps the active meeting
-suppressed and blocks reactivation of the old generation. Exercise an
-ordinary cleanup failure followed by a retry and verify the canary only
-after the retry succeeds.
+inventory. For R88 and R91, move a synthetic library A → B → C, cold
+restart on C and confirm deletion of one meeting in Settings. Verify the
+canary is absent in C, B and A after completion. Keep A → B as a
+single-move control and verify cleanup in B and A. Check that an unrelated
+meeting, external material and the original dotenv source remain intact.
+For R95, check that the confirmed action removes the verified native
+audio and transcript originals in C, B and A. Keep imported and unrelated
+originals as controls. Exercise missing ownership proof for a native
+recording copy and verify pending status and preservation of the file.
+Failure to prove ownership or to complete cleanup of any registered copy
+stays visible as pending, keeps the active meeting suppressed and blocks
+reactivation of the affected superseded generation. Exercise an ordinary
+cleanup failure followed by a retry and verify the canary only after
+cleanup is verified in all registered copies.
 
 Seed separate canaries across capture, search, ask, export and deletion
 to verify the log limits and exact diagnostic ZIP member list without

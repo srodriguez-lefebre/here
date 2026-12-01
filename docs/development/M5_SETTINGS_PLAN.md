@@ -10,9 +10,13 @@ the 2026-11-30 merge of [PR #34](https://github.com/srodriguez-lefebre/here/pull
 that closed M4. Its tree is identical to the independently reviewed
 `d852d967c1ea18a9f901751b55329181a2691b29`. Windows CI and the `0.5.0`
 package gates passed. See the [handoff evidence](../MILESTONE_5_PLAN.md#qué-dejan-m1-a-m4-y-qué-falta).
-Begin implementation after the M5 A documentation adjustment merges under
-R14. R20 replaced R15's historical implementation pause. Root owns the
-shared-file handoff and runtime lease.
+Implementation began after the contract merged in PR #35 under R14.
+R20 replaced R15's historical implementation pause. Root owns the
+shared-file handoff and runtime lease. T1 handed the reviewed baseline
+to T2 at `d351f98`. A integrated T1, T2 and the cross-review fixes at
+`76bcb04`. Independent slice reviews and local synthetic focuses are
+recorded. The full suite, exact-head group re-review, hosted CI and Windows
+package checks remain pending.
 
 **Goal.** Versioned non-secret preferences, keyless first run, verified root
 cutover with rollback before activation, redacted diagnostics and opt-in
@@ -55,8 +59,8 @@ Existing dependencies suffice for this plan.
   installed application directory before staging, copying or activating.
   Handle UNC and synchronized-location warnings separately. Drain conflicting
   work cooperatively or report the move blocked. Keep rollback within the
-  pre-activation phase. The retained copy stays available only for purposes
-  authorized by the existing ownership rules and R88.
+  pre-activation phase. Retained copies stay available only for purposes
+  authorized by the existing ownership rules and R88/R91.
 - Keep the accepted R42/R50/R51/R52 owners and suppression, M3 SQLite v2
   generation and Python fallback, and the M3 playback/delete acknowledgement.
   A root change cannot invent ownership, run a second purge, or change a cache
@@ -83,7 +87,7 @@ Existing dependencies suffice for this plan.
 | Boundary | Required regression coverage at the M5 A handoff |
 | --- | --- |
 | Configuration and composition | `ProductIntelligence` in `src/intelligence/store.py`, `ApplicationUiAdapter` in `src/ui/contract.py`, and CLI ask/extract must consume the composed `MemoryService` and current session-root context where applicable. Preserve local default, explicit provider mode and credential check, operation-scoped settings, the prepared evidence snapshot, and fresh R50 cache, pre-egress and publication checks. |
-| Store and deletion | Carry the M4 B SQLite schema and canonical R85 inventory across the R86 cutover, including uncited admitted sources. Keep R83's ordered evidence/coverage cache digest intact. Use the existing R51 purger and revision invalidation. Test historical visibility, pending suppression and eventual deletion with active, historical and cached results in both R88-managed locations. Preserve R82 and R84 semantics. |
+| Store and deletion | Carry the M4 B SQLite schema and canonical R85 inventory across the R86 cutover, including uncited admitted sources. Keep R83's ordered evidence/coverage cache digest intact. Use the existing R51 purger and revision invalidation. Test historical visibility, pending suppression and eventual deletion with active, historical and cached results across the verified R88/R91 locations. Preserve R82 and R84 semantics. |
 | UI and CLI lifecycle | Use `src/ui/{app,contract,intelligence,main_window}.py` as the baseline for `BackgroundJobs`, scope cancellation, the pre-commit arbiter in `ProductCancellation`, guarded presentation and delete ACK. Drain old-root work before switching. Keep the provider notice acknowledgement in memory. Preserve CLI result JSON and error/privacy boundaries without feeding result output into diagnostics. |
 | Package | Use the merged `0.5.0` version path in `pyproject.toml`, `uv.lock`, `scripts/{build_windows.ps1,windows_notices.py}` and `.github/workflows/windows-package.yml` as the M4 B comparison baseline. Carry forward the green exact-head hosted package receipt for the setup and portable artifacts. T2 preserves QtMultimedia/native v2 smoke, trusted helper dispatch and the installer no-autorun contract. |
 
@@ -106,6 +110,16 @@ Existing dependencies suffice for this plan.
 
 ## Task 1 — Preferences, first run, migration, logs and diagnostics
 
+**Current evidence.** The named local focus at `88255ce` passed 241
+tests with one directory symlink skip, level 2. The
+[acceptance notes](ACCEPTANCE.md#checkpoint-de-m5-a-t1--arranque-y-preferencias--2026-11-30)
+cover the R86 anchor and keyless Qt first run, verified cutover and R87
+dotenv continuity, redacted logging and explicit diagnostic export under
+R90, and local R88/R91 deletion across verified roots. Criteria 5 and 13
+remain partial until the full canaries exercise M5 B's portable export
+and managed backup inventory. The checklist below preserves the complete
+test and implementation scope.
+
 **Proposed interfaces.** `PreferencesService.load() -> Preferences`,
 `PreferencesService.save(Preferences) -> None`, typed `SettingsUnreadable`,
 `MigrateDataRoot.run(new_root: Path, progress, cancellation) -> MigrationReport`,
@@ -125,7 +139,7 @@ groups from `tests/test_intelligence_store.py`, `tests/test_ui_intelligence.py`
 and `tests/test_cli.py` in the regression brief. Use the merged M4 B
 baseline for node names and record opt-in evidence separately.
 
-- [ ] Pin the R86–R88 contracts in the brief. Record the non-secret implicit
+- [ ] Pin the R86–R88, R91, R94 and R95 contracts in the brief. Record the non-secret implicit
   dotenv reference, per-user writer coordination and lock order, managed
   transfer inventory and cooperative drain against the merged source.
   Prepare synthetic root, credential and log canaries and a competing
@@ -141,7 +155,7 @@ baseline for node names and record opt-in evidence separately.
   and zero root-dependent I/O without an authorized root. Verify valid
   explicit override startup with the unreadable file intact. Cover failure
   before replace, one-time QSettings import and restart without fallback.
-- [ ] GREEN for preferences and keyless bootstrap. Resolve the fixed R86 file
+- [x] GREEN for preferences and keyless bootstrap. Resolve the fixed R86 file
   with the established per-user path conventions. Populate one immutable
   root context before constructing the controller and its dependent
   services. Update isolated/frozen smokes so the fixed file also sits under
@@ -175,7 +189,20 @@ baseline for node names and record opt-in evidence separately.
   and no canary credentials in settings. Exercise R42 suppression and
   R51 pending behavior across the moved catalog including M4 B's
   accepted inventory.
-- [ ] GREEN for the accepted root change under the real shared owners.
+- [x] Local RED/GREEN for R94 at the development-to-installed boundary. Move a
+  synthetic development library whose only implicit dotenv source is the
+  repository, then cold start frozen with and without the user `.env`.
+  Verify that frozen selects the user file or reports the implicit
+  credential absent, and reads the repository file only with explicit
+  selection. Keep `HERE_ENV_FILE` and process-variable precedence, and
+  preserve the prior implicit user source in the ordinary R87 move.
+- [x] Local RED/GREEN for R96 using simulated frozen startup. Start installed with a historical dotenv path
+  without verifiable provenance and check user `.env` selection and an
+  explicit `HERE_ENV_FILE` pointing to the old file. Contrast the case
+  with a path-only preference backed by trustworthy relocation receipts,
+  where R87/R94 apply according to source provenance. Assert no old-library
+  inspection and byte-identical settings after startup.
+- [x] GREEN for the accepted root change under the real shared owners.
   Verify one generation of SQLite, managed artifacts and required recovery
   evidence before updating `data_dir` by atomic replacement of the same
   fixed per-user file under the per-user write owner or equivalent
@@ -185,45 +212,51 @@ baseline for node names and record opt-in evidence separately.
   deletion through the composed `MemoryService`. Preserve pending replay and
   delete acknowledgement. Acquire the cross-process quiescence fence
   and invalidate and drain old-root work before exposing the new root.
-  Retain the source for R88 and keep Settings from repointing to it as
-  post-activation rollback.
-- [ ] RED/GREEN for criterion 13 with the M5 B portability and managed
+  Preserve the migration chain and its retained copies for R88/R91. Keep
+  Settings from repointing to a retained copy as post-activation rollback.
+- [ ] **Partial, local R88/R91/R95 coverage. Full criterion 13 awaits B.** RED/GREEN for criterion 13 with the M5 B portability and managed
   backup inventory. Invoke Settings deletion through the real composed
   owner, restart, and assert
   the transcript canary is absent from the catalog, FTS, persisted M4 B
   answers and caches, managed export temporaries and backups. Pin pending
   and complete suppression, R51 rollback on purger failure and the
-  accepted inventory for the eventual purge. Exercise R88 on a synthetic
-  library after a successful move and cold restart. Confirm one meeting
-  deletion through Settings, verify migration ownership and assert the
-  canary is absent from both the active and retained managed locations,
-  including dependents that used uncited R85 context. Keep another
+  accepted inventory for the eventual purge. Exercise R88 and R91 with
+  a synthetic library moved A → B → C and cold restarted on C. Confirm
+  one meeting deletion through Settings, prove ownership of each retained
+  root and the selected meeting's material, and assert the canary is absent
+  in C, B and A, including dependents that used uncited R85 context. Keep
+  A → B with cleanup in B and A as a single-move control. Keep another
   meeting, external paths and the retained R87 dotenv source as controls.
+  Under R95, verify physical deletion of the original audio and transcript
+  Here recorded in `sessions` across C, B and A when each belongs to the
+  selected meeting. Keep imported and unrelated originals intact. Report
+  a native copy with missing proof as pending and preserve its files.
   Reject source mutation when a marker is the only ownership evidence.
   Simulate an ordinary failure cleaning a registered copy. Check the
   pending result, continued active suppression and prevention of
   unintended old-root reactivation. Retry through the existing ownership
-  and cleanup path and record the two-location canary as passed only after cleanup is
-  verified. M5 B supplies evidence for portable temporaries and managed
+  and cleanup path and record the canary as passed only after cleanup is
+  verified in the active library and every registered copy. M5 B supplies evidence for portable temporaries and managed
   backups. Keep that evidence separate until the final accepted merge.
-- [ ] RED for the log and diagnostics path. Seed keys and canaries in
+- [ ] **Partial, full privacy canary pending.** RED for the log and diagnostics path. Seed keys and canaries in
   transcript, titles, participant names, questions and nested exceptions.
   Assert bounded rotations (10 MiB per file, three-file limit), no duplicate
   sinks through startup or an accepted root change, and exact ZIP listing
   and action. Exercise installed-like helper/smoke dispatch where it exists
   and the standalone `record_main` helper path before logging initializes.
   Keep CLI output separately covered.
-- [ ] GREEN for one product log boundary and diagnostics export. Use
+- [ ] **Partial, local log and diagnostic ZIP evidence.** GREEN for one product log boundary and diagnostics export. Use
   classified errors and bounded structured fields. Audit existing CLI,
   application and UI loggers and the actual M4 B entrypoints. Verify that
   explicit actions and Qt jobs use the current root context. Keep ZIP and
   selected deletion wired to existing privacy authorities.
-- [ ] Run named local focused and regression checks at the exact T1 commit.
+- [x] Run named local focused and regression checks at the exact T1 commit.
   Future focus starts with
   `uv run --no-sync pytest -vv tests/test_config_paths.py tests/test_config_preferences.py tests/test_application_migration.py tests/test_logging_redaction.py tests/test_diagnostics_export.py tests/test_ui_first_run.py tests/test_ui_settings.py`.
-  Log original RED causes, GREEN counts, scoped lint/type deltas and the
-  independent review of T1. Return the shared files and exact owner/root
-  interface to T2. Record separate unresolved fixtures or M4 B contracts.
+  Log original RED causes, GREEN counts and the independent review of T1.
+  Return the shared files and exact owner/root interface to T2. Record
+  separate unresolved fixtures or M4 B contracts.
+- [x] Record the scoped T1 lint and type-check deltas (`t1-static-quality-88255ce`).
 
 ## Task 2 — Tray, GUI instance, capture lock, startup and safe exit
 
@@ -241,36 +274,36 @@ remain the authoritative teardown contract.
 `tests/test_ui_lifecycle.py`, `tests/test_application_controller.py`,
 `tests/test_config_paths.py` and `tests/test_distribution_smoke.py`.
 
-- [ ] RED for default close, hide during active work, terminal indicator and
+- [ ] **Local tray and lifecycle focus recorded.** RED for default close, hide during active work, terminal indicator and
   safe `Salir`; tray opt-in for Open, New recording and Exit, including exit
   during capture/processing and a drained worker with queued callbacks. Cover
   normal startup visibility when first run needs attention or tray
   residence is off or unavailable. Use fake recording/network
   seams and check overlay and playback shutdown ordering, late Qt job
   results, delete ACK and cancellation around the answer commit boundary.
-- [ ] GREEN for tray and safe exit using T1 preferences and the existing
+- [ ] **Local tray and safe-exit focus recorded.** GREEN for tray and safe exit using T1 preferences and the existing
   application shutdown path. Account for active workers and tray availability
   under the existing default close and startup behavior. Preserve Qt
   signals/threads and the same root through explicit commands, restore and quit.
-- [ ] RED for two simultaneous GUI launches, stale owner/endpoint, and CLI
+- [ ] **Local instance and drain focuses recorded.** RED for two simultaneous GUI launches, stale owner/endpoint, and CLI
   coexistence. Verify only a restore intent goes through the IPC and
   secondary launch exits cleanly. GREEN using a per-user namespace
   and race handling, after internal helper/smoke dispatch and before duplicate
   root-bound startup work. Retain the Inno lifetime mutex.
-- [ ] RED for CLI/GUI/standalone record contention and the shared root alias,
+- [ ] **Local capture, contention and helper focuses recorded.** RED for CLI/GUI/standalone record contention and the shared root alias,
   inherited capture and helper startup errors, stop/cancellation and owner
   process death, and query commands alongside a live holder. Assert exclusion
   before devices open and release only after the actual owned native handles
   close. Verify the approved root-cutover fence against the same racing starts.
   GREEN at the common application capture seam. Keep native session and
   catalog ownership and the existing processing tail.
-- [ ] RED for frozen per-user startup with a path containing spaces,
+- [ ] **Partial, local startup and Settings call-site coverage. Packaged checks pending.** RED for frozen per-user startup with a path containing spaces,
   `--minimized`, exactly one Run value, idempotent unset and dev refusal.
   Use an isolated registry API or hive. GREEN for the documented opt-in only.
   Preserve installer absence-of-autorun smoke and explicit no-capture/no-provider
   behavior at login. Verify `QtNetwork`/tray packaging resources without
   relaxing QtMultimedia or native SQLite checks.
-- [ ] Run named local focused and regression checks at the exact T2 commit.
+- [ ] **Partial, 121 passes and three opt-in skips on `c3417bc`.** Run named local focused and regression checks at the exact T2 commit.
   Future focus starts with
   `uv run --no-sync pytest -vv tests/test_ui_tray.py tests/test_ui_single_instance.py tests/test_capture_lock.py tests/test_windows_startup.py tests/test_ui_lifecycle.py tests/test_application_controller.py tests/test_distribution_smoke.py`.
   Run the complete offscreen Windows suite on the integrated head. Record
@@ -285,7 +318,7 @@ remain the authoritative teardown contract.
 - [ ] Before touching shared files, confirm their ownership handoff.
   Verify the accepted schema and registered purge against the migration
   brief. Use M5 B's import/export jobs, temporary ownership, managed
-  backup and pending-work handoff to complete the R88 deletion canary.
+  backup and pending-work handoff to complete the R88/R91 deletion canary.
 - [ ] After implementation is authorized, update the normal group documentation
   and `ACCEPTANCE.md` as §10 and the milestone require. This preparation
   covers this PLAN, its SPEC and the milestone plan. Group gates require

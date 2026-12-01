@@ -11,8 +11,8 @@ offline fallback if the live transcription pipeline fails.
 ## Requirements
 
 - Windows for combined microphone and system-audio capture and diagnostics
-- An OpenAI API key when transcription is requested; opening the desktop and
-  local recovery does not require one
+- An OpenAI API key for transcription or provider-mode intelligence. The desktop,
+  library and local recovery open without a key.
 - Python 3.12.6 or later for source/wheel development; the Windows installer
   includes its own Python runtime
 
@@ -29,9 +29,7 @@ The Windows package workflow uploads the installer and portable onedir ZIP.
 [Workflow](https://github.com/srodriguez-lefebre/here/actions/workflows/windows-package.yml) ·
 [Build instructions](docs/development/WINDOWS_DISTRIBUTION.md)
 
-For source development, from the repository root:
-
-From the repository root:
+For source development, run this from the repository root.
 
 ```powershell
 pip install -e .
@@ -60,7 +58,7 @@ from the production entry point.
 For an installed application, place configuration in
 `%LOCALAPPDATA%\here\.env`, or select one file explicitly with `HERE_ENV_FILE`.
 For source development, `.env.example` may be copied to a repository `.env`.
-Provide an API key only when requesting transcription:
+An API key is required for transcription and for questions or extraction in provider mode.
 
 ```env
 OPENAI_API_KEY=sk-...
@@ -72,6 +70,70 @@ transcription models, and transcript cleanup.
 directory. Frozen builds do not read a development `.env`. `HERE_SETTINGS_FILE`
 optionally selects an INI file for presentation preferences, including isolated
 portable/test launches; ordinary launches retain the existing per-user preferences.
+
+### Settings in the development branch
+
+The development branch opens without an OpenAI key. On first run, **Continuar**
+dismisses the page that shows the effective library and sessions folders and
+whether a credential is available. The page explains which actions use the
+network. Starting a recording can send audio to OpenAI during capture. Manual
+transcription and retries also send audio. Questions and extractions send text
+only in provider mode. Library browsing, recovery inspection and local
+intelligence work without a credential.
+
+The development build stores non-secret preferences in the fixed per-user file
+`%LOCALAPPDATA%\here\settings.json`. It imports the existing accent preference
+on first run. `HERE_SETTINGS_FILE` remains the legacy INI selector. A nonempty
+`HERE_DATA_DIR` overrides the saved library path. A null saved path uses the
+per-user default. Sessions default to `<data_dir>\sessions` and can be set
+with `TRANSCRIPTIONS_DIR`. Process variables take precedence over the selected
+dotenv file, and supported preferences supply defaults when those sources omit
+the setting.
+
+`HERE_ENV_FILE` selects the dotenv file explicitly. With implicit selection,
+the library's `.env` is used when present, with a repository-root fallback for
+source development. Moving a library preserves its established implicit user
+source. If a development move used only the repository fallback, the first
+installed launch looks for the user `.env`. If that file is absent, no
+credential comes from implicit dotenv lookup. `HERE_ENV_FILE` keeps priority
+and can explicitly select the repository file. The move leaves credentials
+in their original location. An unreadable preferences file is preserved and
+reported. A valid explicit library override can continue with safe defaults.
+
+Installed Here uses the user `.env` for older development settings that
+recorded only the path to a dotenv file without verifiable provenance.
+You can choose that file explicitly
+with `HERE_ENV_FILE`. Startup leaves the saved reference intact and does
+not inspect the old library.
+
+### Manage the library in the development branch
+
+Open **Ajustes** and choose **Mover biblioteca…** to pick a new library folder.
+Finish active work first. Here warns about network (UNC) paths and known
+Windows or OneDrive sync locations. An explicit `HERE_DATA_DIR` that overrides
+the new location blocks the move. Here copies and verifies the managed library, then
+updates the fixed preferences file. A failure or cancellation before activation
+keeps the original library selected. On success, Here closes so you can reopen
+on the new location. It retains the old copy. Explicit external session folders
+and import origins stay in place.
+
+**Uso de disco** reports the active catalog, managed audio and backup sizes.
+Retention is indefinite with manual deletion. To remove a meeting across a
+chain of library moves, select it under **Ajustes** and confirm **Eliminar
+reunión…**. Here removes the selected meeting from the active library and each
+retained managed copy whose identity and ownership it can verify. This includes
+the original audio and transcript Here created in `sessions` when Here can
+verify that they belong to the meeting. If Here cannot verify a native copy
+or finish cleaning it up, the copy is reported as pending. The meeting stays
+hidden and the same Settings control can retry it. Imported originals,
+unrelated meetings and external data stay in place.
+
+Logs in `<data_dir>\logs` retain up to three files of at most 10 MiB each.
+They contain operational fields such as stages and error types. **Exportar
+diagnóstico…** previews the specific files before you choose **Guardar** and
+a ZIP destination. The archive includes redacted logs, the active library path,
+version information and available device names. Session files, credentials and
+dotenv files stay out of the archive.
 
 ## Usage
 
@@ -95,10 +157,10 @@ here-gui
 
 ## Session Artifacts
 
-Each recording creates a timestamped folder inside `transcriptions/`:
+Each recording creates a timestamped folder inside the configured sessions directory.
 
 ```text
-transcriptions/YYYYMMDD_HHMMSS/
+sessions/YYYYMMDD_HHMMSS/
   audio.wav
   raw_transcript.txt
   transcript.txt
@@ -270,14 +332,17 @@ starts off, and reopening **Preguntar** from selected rows resets it to
 the selected meetings. For decisions, tasks and blockers from one meeting,
 open its detail and choose **Extraer**.
 
-Both views start in **Local**, which uses the saved transcripts without a
-network request or API key. Local extractions are labeled **Candidato
+In 0.5.0, both views start in **Local**. In the M5 development branch, they
+start in the effective configured mode, which defaults to **Local**. Local
+mode uses the saved transcripts without a network request or API key.
+Local extractions are labeled **Candidato
 detectado**. The views report how many fragments and meetings were consulted
 and flag truncation. Click a citation to open its source in **Biblioteca**.
 With timed evidence and available audio, the player prepares the seek and waits
 for you to press Play. Untimed citations show **Sin marca de tiempo**.
 
-Choose **Proveedor** explicitly to use OpenAI. The first time you proceed in an
+Run a provider request explicitly to use OpenAI. Consent is required even
+when provider mode is configured. The first time you proceed in an
 application session, the app asks you to confirm that it can share your query
 and transcript fragments. For a provider request, it sends the question or
 extraction request and the bounded evidence text and IDs selected for that
