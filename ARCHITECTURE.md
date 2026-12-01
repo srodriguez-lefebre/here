@@ -436,15 +436,36 @@ authority in each verified generation. Each retained copy must match the
 recorded relocation and the selected meeting's ownership evidence. R95 covers
 physical deletion of the original audio and transcript Here created in
 `sessions` when their ownership is verified in each managed generation.
-Unverified native copies remain pending. Imported and external originals
-remain intact. Pending
-cleanup suppresses the active meeting and blocks automatic reactivation and
-reactivation through Settings for the affected retained generation. An explicit
-`HERE_DATA_DIR` override retains precedence. The existing paths own derivative
-purge and replay. A root's physical location alone does not establish authority.
-Disk
-usage runs under current-root admission and reports the active catalog, managed
-audio and backups. Retention remains indefinite with manual deletion.
+
+A fresh managed session directory can receive a catalog custody record from
+the live capture owner or from journal recovery holding both the native and
+catalog meeting leases. Deletion checks the directory identity and committed
+publication against the local origin fingerprint for the selected meeting.
+After a move, local custody must also match the verified relocation record.
+Importing a session can establish catalog lineage. Imported and external
+originals remain outside this deletion scope.
+
+A failed or cancelled retry can publish an outcome without replacing the
+active revision. For a verified native retry, the catalog commits the updated
+originals fingerprint with that outcome, after checking the expected active
+revision and sealed retry evidence. Recovery replays validated pending intents
+under the session and meeting ownership checks.
+
+If SQLite is busy, the capture path can retry the custody write while the
+producer still holds its lease. If SQLite remains busy through shutdown, the
+saved session files and pending publication intent stay available for recovery.
+Replay can publish the meeting once SQLite is available. The private note on
+the owner lock can flag missing custody for pending cleanup. Deletion still
+requires the catalog and filesystem evidence described above. When custody
+cannot be verified, the original files stay in place and cleanup remains
+pending for that copy.
+
+Pending cleanup suppresses the active meeting and blocks automatic reactivation
+and reactivation through Settings for the affected retained generation. An
+explicit `HERE_DATA_DIR` override retains precedence. The existing paths own
+derivative purge and replay. Disk usage runs under current-root admission and
+reports the active catalog, managed audio and backups. Retention remains
+indefinite with manual deletion.
 [Settings contract](docs/development/M5_SETTINGS_SPEC.md)
 
 ## Library search and desktop workers
