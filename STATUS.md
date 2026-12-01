@@ -5,6 +5,24 @@ docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
+## Reanudación de M5 tras la suite integrada de A
+
+La suite `m5-a-full-38a987f-02` dio 2.118 pases, dos fallos Qt,
+121 omisiones y cero errores. Pasaron los dos smokes del wheel 0.5.0
+no editable. Los dos casos Qt pasan aislados y fallan tras el caso de
+salida que espera terminal y finalización. Ambas mudanzas activan el
+destino. Causa y nivel 1 del grupo pendientes. A tiene prioridad para
+el diagnóstico y verificación exacta.
+
+| Frente | Rama y worktree bajo `C:/Users/savar/.codex/worktrees/` | Relevo |
+| --- | --- | --- |
+| Chat B · respuestas portables | `codex/m5-b-answers-contract-controls-red`, `m5-b-answers-contract-controls-red/here` | `c0423a8` sobre `e8d4ed5`, revisión estática aprobada. Espera Windows. |
+| Chat B · historial mixto | `codex/m5-b-native-portable-retry-fixture`, `m5-b-native-portable-retry-fixture/here` | Fixture `a9ef4fd`, revisión estática aprobada. Verificación de traslado y borrado con A+B. |
+| Chat A · adaptadores de B | `codex/m5-b-partial-answer-adapters-red`, `m5-b-partial-answer-adapters-red/here` | RED `de5e131` para respuesta parcial en CLI y Qt. |
+| `m4_product_contract_review_sol` · contrato de B | `codex/m5-b-root-contract-delta`, `m5-b-root-contract-delta/here` | `324bffb`. Reanclar el PR documental al merge efectivo de A. |
+| Chat D · documentación de B | `codex/m5-b-portability-product-docs`, `m5-b-portability-product-docs/here` | README y arquitectura de portabilidad. |
+| Chat C · release | `codex/m5-release-prep`, `m5-release-prep/here` | Plan `812a945`. Verificación espera A+B y el candidato exacto. |
+
 ## M4 cerrado en 0.5.0
 
 El PR de M4 B entró a main a las 15:00:40 de Montevideo como

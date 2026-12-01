@@ -2174,3 +2174,23 @@ ese foco. `src/` y `tests/` coinciden con el integrado
 El foco cubre el caso adicional pedido en revisión. La suite completa,
 la revisión del grupo, los gates hospedados y la certificación siguen
 pendientes. El canario integral del criterio 13 conserva su dependencia de B.
+
+### M5 A · Suite integrada y fallos Qt dependientes del orden
+
+La suite `m5-a-full-38a987f-02` sobre
+`38a987f2c398649f5686b1f1e8fe6d1db26f7c1b` registró 2.118 pases,
+dos fallos Qt, 121 omisiones y cero errores en 1.204,857 s de JUnit.
+Fallaron `test_settings_move_cancel_then_accept_and_restart_on_verified_library`
+y `test_closing_settings_after_move_commit_still_retires_old_desktop`.
+Los dos smokes del wheel 0.5.0 instalado en modo no editable pasaron:
+`cli_main` en 6,174 s y `gui_main` en 4,274 s de JUnit, evidencia
+local de nivel 2 para esos casos.
+
+En la misma fuente, `t1-qt-cutover-exit-fresh-38a987f` pasó ambos casos
+en 8,661 s. `t1-qt-cutover-exit-ordered-38a987f` registró un pase y
+dos fallos en 13,508 s cuando los precedió
+`test_exit_does_not_quit_until_terminal_and_completion`. Ambas
+mudanzas activaron su destino. La reproducción acota el orden del
+fallo de salida, con causa aún por confirmar. Los tres recibos se
+conservan bajo `m5-settings-20261130-01`. El nivel 1 del grupo queda
+pendiente, al igual que los gates hospedados y la certificación.

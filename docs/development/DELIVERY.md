@@ -3513,3 +3513,14 @@ controls on `b8c7395`, then 18/18 with a scoped review GO on `e395b30`.
 The integrated commit `da38ca0` has identical `src/` and `tests/`.
 The Windows focus is local level 2 evidence. Full verification and group
 review are pending, along with hosted gates and certification.
+
+## M5 A — Integrated suite with Qt exit failures
+
+The [acceptance record](ACCEPTANCE.md#m5-a--suite-integrada-y-fallos-qt-dependientes-del-orden)
+records the full Windows run on `38a987f`, with 2,118 passes, two
+Qt cutover exit failures, 121 skips and zero errors. Both non-editable
+0.5.0 wheel entrypoint smokes passed locally. The two cutover cases
+passed in a fresh run and failed after the prior terminal-and-completion
+exit case in the ordered focus. Both moves activated their destination.
+Diagnosis and group level 1 remain pending. Hosted Windows gates and
+release certification retain their separate scope.
