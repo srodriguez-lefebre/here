@@ -4253,3 +4253,18 @@ R104 is reserved for durable R93 cleanup restrictions. R105 is reserved
 for the isolated profile guard after verification. The 1.0.0 candidate,
 its release gates and the level-3 rows remain pending. The two-hour
 capture remains **omitida por ruling 5**.
+
+### M5 C Windows CI timeout reservation
+
+Root reserved R106 for `b2ac5b7c0403144e73897ce5f0ff5fae7068c0e4`,
+which raises the Windows CI job timeout from 20 to 30 minutes. On the
+accepted R14 documentation head, pytest took 1126.62 s and the full job
+took 19 min 26 s. That left 34 s under the old limit. The measured new
+C focuses already exceed that margin. The command, matrix, merge
+conditions and functional thresholds are preserved.
+[PR #39 Windows CI](https://github.com/srodriguez-lefebre/here/actions/runs/46702130550/job/142838246136)
+
+The cost if wrong is to review the job time and rerun the exact-head
+gates. Enter R106 after the R104 durable cleanup restriction and the
+R105 isolated profile guard have their measured GREEN and rulings.
+The Windows CI result for the exact 1.0.0 candidate remains pending.
