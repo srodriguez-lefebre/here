@@ -5,35 +5,45 @@ docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
-## M5 A integrado · M5 B en verificación
+## M5 B integrado · Relevo de M5 C
 
-El PR documental #37 se mergeó en `9f0cfd898000a278b6ceb90cbee49d70a1032362`
-y fija el contrato de portabilidad sobre A. El grupo de producto vive en
-`codex/m5-portability-group`, worktree `m5-portability-group/here`. Su
-fuente verificada es `13db9a8`. El canario de borrado incorporó el ajuste
-de fixture en `e93e173`. [PR documental #37](https://github.com/srodriguez-lefebre/here/pull/37)
+El PR #38 se mergeó el 2026-12-01 a las 14:14:44 de Montevideo en
+`b4f07a531ba01068c4e7bececd5f87b4d18060a4`. El segundo padre
+`05ed02bb9679c48f8c20bbb94fbaa2c21aebfc2f` recibió GO independiente
+de `m5_b_group_independent_sol`. El árbol mergeado coincide con el
+revisado. Copilot se omitió por ruling 64.
+[PR #38](https://github.com/srodriguez-lefebre/here/pull/38)
 
-- **Nivel 2 local.** Los dos canarios y los cruces de admisión, traslado,
-  exportación y citas tienen corridas nombradas. El control de recibo
-  nativo de `31718e5` reprodujo el fallo y la corrección `12d986b`
-  recibió revisión independiente. En la corrida larga de `13db9a8`
-  pasaron 27 pruebas, se omitió una por volumen y falló la preparación
-  del canario de borrado. En `e93e173` el canario pasó 1/1 con el
-  directorio de prueba acortado y las mismas aserciones.
-- **Nivel 2 de rendimiento.** `m5-b-native-timing-13db9a8` registró
-  401,304610 ms p95 (5+40 en 1.000 reuniones y 100.000 segmentos) y
-  8,4857 ms de heartbeat máximo. Los dos límites se verificaron.
-  Mypy no añadió diagnósticos respecto de `b5e95da`.
-- La suite completa, CI y paquete hospedados corresponden al head
-  del PR de producto. La instalación limpia y el upgrade quedan
-  para M5 C, cuya preparación está en `5dfa403`. La prueba de dos
-  horas queda **omitida por ruling 5**.
+- **Nivel 1 y 2.** La suite completa de Windows aprobó 2.340 casos y
+  omitió 106 en 1.052,83 s. Pasaron la publicación del ZIP en el mismo
+  volumen y en un volumen distinto, la cita del historial y los cuatro
+  arranques minimizados. [CI 46697090181](https://github.com/srodriguez-lefebre/here/actions/runs/46697090181/job/142819974905)
+- **Nivel 2.** El artefacto de 0.5.0 pasó el control del AppId estable
+  con inicio, cierre, reinstalación y desinstalación que preservan el
+  canario. Se verificaron 776 entradas y 110 casos de SQLite nativo,
+  incluidos los tokens v2 y el fallback. El benchmark exacto con el DLL
+  embarcado dio 365,214430 ms p95 y 8,8512 ms de heartbeat máximo.
+  [Paquete 46697090102](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102/artifacts/15514663107)
+- **Nivel 3 pendiente.** M5 C debe producir y fijar el candidato 1.0.0,
+  ejecutar el protocolo en Windows limpio y verificar la actualización
+  sobre el instalador original de 0.2.0. La prueba de dos horas queda
+  **omitida por ruling 5**.
 
-El orquestador conserva los archivos productivos que compartieron A y B.
-Chat A coordinó la admisión de Qt. Chat B verificó los canarios y el PLAN.
-El chat de borrado nativo revalidó los docs de uso. El chat C mantiene
-la preparación de release en `codex/m5-release-prep`. Los estados
-y recibos completos están en ACCEPTANCE y DELIVERY.
+El relevo R14 de C fija el SPEC y el PLAN al merge efectivo de B. Los
+frentes de implementación esperan el merge documental y el despacho del
+orquestador. Los worktrees se ubican bajo `C:/Users/savar/.codex/worktrees/`.
+
+| Frente | Responsable | Rama y worktree |
+| --- | --- | --- |
+| Integración del relevo, STATUS y gates | Orquestador | `codex/m5-release-handoff`, `m5-release-handoff/here` |
+| SPEC y PLAN de C, luego T4 de distribución | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc`, Sol | `codex/m5-release-prep`, `m5-release-prep/here`; reserva `m5-release-t4/here` para T4 |
+| Checklist de B y criterios de portabilidad, luego arnés T5 de upgrade | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, Sol | `codex/m5-b-closeout-prep`, `m5-b-closeout-prep/here`; reserva `m5-release-t5-upgrade/here` |
+| R93 en Ajustes y accesibilidad T5 | Chat `01a1af04-e779-7363-be61-c840651b0b18`, Sol | Reserva `codex/m5-release-t5-settings`, `m5-release-t5-settings/here` |
+| DELIVERY y ACCEPTANCE de B, luego evidencia C | Chat `01a22ec0-e793-7043-ac0e-df2c72e3cfba`, Sol | `codex/m5-b-closeout-ledger`, `m5-b-closeout-ledger/here`; reserva `m5-release-evidence/here` |
+
+El orquestador serializa el cambio de versión, lockfile, migraciones y la
+ventana de pruebas Windows local. Los briefs y el protocolo se prepararon
+a partir de los contratos y del kit sintético verificado.
 
 ### Registro del merge de M5 A
 
@@ -59,7 +69,7 @@ En el relevo histórico de M5 A, R14 exigía anclar el SPEC y PLAN de B
 al merge efectivo de A y mergear el contrato antes de integrar B.
 El PR documental #37 completó ese paso en `9f0cfd8`. Los canarios
 integrados A+B de privacidad y borrado seleccionado pasaron en Windows
-local. Siguen pendientes la suite completa, CI y paquete hospedados
+local. En ese checkpoint seguían pendientes la suite completa, CI y paquete hospedados
 sobre el head exacto del PR de producto. M5 C conserva la aceptación
 de nivel 3 del primer inicio instalado, la instalación limpia y la
 actualización desde 0.2.0 con el candidato exacto 1.0.0.

@@ -1419,6 +1419,24 @@ Los rulings nuevos se escriben en español por el ruling 6.
      **Cost if wrong:** ajustar la verificación de procedencia y repetir los
      controles de citas, reconstrucción R92 y custodia mixta.
 
+101. **2026-12-01 — Bucle de eventos en el fixture de inicio minimizado.**
+     **Ruling:** la prueba de inicio minimizado sustituye la fábrica de
+     QApplication (`gui.application_instance`) para que `exec()` devuelva
+     un código centinela que la prueba verifica. El fixture usa el escritorio
+     y los widgets reales y conserva los cuatro escenarios de arranque.
+     Se conserva el smoke de salida de la aplicación instalada de R99.
+     **Cost if wrong:** reimplementar el control del bucle en la prueba y
+     repetir el foco, CI y la verificación del payload.
+
+102. **2026-12-01 — Activación de citas en el fixture Qt de historial portable.**
+     **Ruling:** en la prueba Qt offscreen de historial portable, desplazar
+     el botón de cita habilitado hasta que sea visible, comprobar su foco
+     y que su centro queda dentro del viewport, y activarlo con Espacio.
+     La prueba verifica el callback con la cita exacta y conserva las
+     comprobaciones del historial, el borrador y la respuesta guardada.
+     **Cost if wrong:** ajustar la activación del fixture y repetir el
+     foco ordenado a ambas escalas y el CI de Windows.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -3912,3 +3930,189 @@ JUnit paths are relative to
 The full suite, hosted second-volume check, final-head Windows CI and
 packaging, and group acceptance remain pending. Level 3 remains with
 M5 C. The two-hour test remains **omitida por ruling 5**.
+
+## 2026-12-01 — M5 B portability product candidate
+
+Independent reviewer `m5_b_group_independent_sol` gave GO on
+`45056a4278eeeba180ea72ef332b6e334d70dbfb`, tree
+`37963bdee3d29f5652ed48fe10a61481af71e0aa`, against the portability
+contract accepted in PR #37. Copilot was omitted under ruling 64.
+[Product PR #38](https://github.com/srodriguez-lefebre/here/pull/38)
+
+The candidate incorporates root admission through transfer cleanup,
+verified relocation and export recovery under the catalog lock, exact
+local receipt checks for moved citations and mixed native/portable audio
+links, and explicit R92 answer reimport. The integrated canaries for
+criteria 3, 5 and 13 and their limits are recorded in the local evidence
+above. Each observation retains its own source and environment.
+
+**Level 2, Windows package.** The 0.5.0 package job succeeded on the
+reviewed head. The downloaded workflow artifact matched SHA-256
+`272c2f18320dfd52e9da5910abcfdd94c722977a9a2a27c48418aac876bebc29`.
+The verification receipt checked six component hashes, 776 inventory
+entries, 110 native tests and six frozen smokes. Qt Multimedia passed
+1/1. The receipt is `hosted-package-45056a4/artifact-verification.json`
+under `C:/Users/savar/.codex/evidence/here/m5-b-windows-foci-20261130/`.
+[Package 46688432248, job 142788793803](https://github.com/srodriguez-lefebre/here/actions/runs/46688432248/job/142788793803) · [Artifact 15511227310](https://github.com/srodriguez-lefebre/here/actions/runs/46688432248/artifacts/15511227310)
+
+**First Windows CI attempt.** The job on `45056a4` was canceled after
+about 20 minutes. Its log records 2320 passed, 104 skipped and four
+failed cases before cancellation. The suite did not finish. Both Library
+and open-detail accessibility cases failed in light and dark themes in
+`tests/test_ui_library.py`. Local focus `m5-b-ci-qt-red-45056a4`
+reproduced all four accessible-name failures and passed the 11 tray
+controls. The evidence directory above contains the hosted log
+`ci-46688432348-job-142788792416.log` and the local focus receipt
+`m5-b-ci-qt-red-45056a4/receipt.json`.
+[CI 46688432348, job 142788792416](https://github.com/srodriguez-lefebre/here/actions/runs/46688432348/job/142788792416)
+
+**Level 2, destination volumes.** Both
+`test_portable_zip_publication_on_destination_volume` cases,
+`same-volume` and `different-volume`, passed in that same hosted job on
+`45056a4`. The next product head, successful CI for that head and the
+merge of #38 remain pending.
+
+M5 C still owns the R14 release handoff and level 3 clean Windows
+installation, installed first run and upgrade from the original 0.2.0
+on the exact 1.0.0 candidate. The two-hour test remains
+**omitida por ruling 5**.
+
+## 2026-12-01 — M5 B portability product candidate, second round
+
+The ordered Qt probe `m5-b-ci-ui-order-45056a4` reproduced the
+minimized startup stall after running the preceding suite cases and was
+stopped in a controlled manner. The faulthandler trace reached the native
+event loop at `src/ui/gui.py:98` from `tests/test_ui_tray.py:252`.
+
+Commit `27668e7` assigns accessible names to the four portability
+buttons. The focused run `m5-b-ci-a11y-green-27668e7` passed 28 of 28
+cases in 10.39 s. Commit `f09d16a` scopes the event-loop stub to the
+application factory in the login test fixture. The production event loop
+and the four startup assertions are preserved.
+
+Independent reviewer `m5_b_group_independent_sol` gave GO on the
+second head `ce9f3c297198f7eb134418fc23e3466ba0c243ed`, tree
+`f1c8d1fc874b74ba8c8a105fcd146444f8b63eba`. The ordered run
+`m5-b-ci-ui-order-green-ce9f3c2` on that head passed 201 cases in 82.67 s,
+including accessibility and all four startup variants. The one skip was
+the opt-in UI heartbeat benchmark. Logs and receipts for the three local
+runs are in the evidence directory above under their run names.
+[Product PR #38](https://github.com/srodriguez-lefebre/here/pull/38)
+
+Both hosted Windows gates restarted on the second head. Their results
+and the merge of #38 remain pending. The first round's package and
+volume receipts remain evidence for `45056a4`. Copilot remains omitted
+under ruling 64. The R14 handoff and level 3 stay with M5 C, and the
+two-hour test remains **omitida por ruling 5**.
+
+### Second-round distribution and hosted gates
+
+The exact-head 0.5.0 wheel focus `m5-b-wheel-ce9f3c2-01` on
+`ce9f3c297198f7eb134418fc23e3466ba0c243ed` passed both non-editable
+entrypoint smokes in 7.05 s. The wheel SHA-256 is
+`2ae82173f1370e87074f14e29bafc662cdeb16f3e53c00771241edcc7cf3e584`.
+The receipt and JUnit are under that run name in the evidence directory
+above. This is level 2 evidence. R101 records the test fixture decision
+and preserves the R99 installed app exit smoke.
+
+The hosted Windows gates are in progress on the same head. The
+gate results and merge of #38 remain pending.
+[CI 46693767630](https://github.com/srodriguez-lefebre/here/actions/runs/46693767630) · [Package 46693767577](https://github.com/srodriguez-lefebre/here/actions/runs/46693767577)
+
+### Second-round hosted results
+
+Windows CI finished on `ce9f3c297198f7eb134418fc23e3466ba0c243ed` with
+2339 passed, 106 skipped and one failed in 733.29 s. Both destination
+volume cases and all four R101 minimized startup cases passed. The
+failure was citation activation in portable question history,
+`test_question_history_shows_imported_question_and_opens_verified_citation`
+in `tests/test_ui_portable_history.py`. The local probe
+`m5-b-ci-history-scale-probe-ce9f3c2` reproduced that failure at
+`QT_SCALE_FACTOR=1.25` after four passing playback cases, in 5.75 s.
+The log `ci-46693767630-job-142807996601.log` and the probe receipt
+are in the evidence directory above.
+[CI 46693767630, job 142807996601](https://github.com/srodriguez-lefebre/here/actions/runs/46693767630/job/142807996601)
+
+**Level 2, Windows package.** The 0.5.0 package passed on the same head.
+The downloaded artifact matched SHA-256
+`614262d181dd6024eecb758c72964c4c172f28ef477673793e30e97be79b541f`.
+The receipts verify six component hashes, 776 inventory entries,
+110 native tests, one Qt Multimedia check and the AppId smoke.
+The evidence directory contains both `artifact-verification.json`
+and `installer-verification.json` under `hosted-package-ce9f3c2`.
+[Package 46693767577, job 142807996752](https://github.com/srodriguez-lefebre/here/actions/runs/46693767577/job/142807996752) · [Artifact 15512242541](https://github.com/srodriguez-lefebre/here/actions/runs/46693767577/artifacts/15512242541)
+
+A test-only correction is in preparation. The next exact head, its
+hosted gates and the merge of #38 remain pending.
+
+## 2026-12-01 — M5 B portability product candidate, third round
+
+Independent reviewer `m5_b_group_independent_sol` gave GO on
+`05ed02bb9679c48f8c20bbb94fbaa2c21aebfc2f`, tree
+`da6d3fbda9e3e49776654bf01f3e1146de73ae42`. The change is limited to
+`tests/test_ui_portable_history.py`. Under R102 the test scrolls the
+enabled citation button into view, verifies focus and viewport geometry,
+activates it with Space and checks the same exact citation callback.
+Copilot remains omitted under ruling 64.
+[Product PR #38](https://github.com/srodriguez-lefebre/here/pull/38)
+
+The ordered baseline at `QT_SCALE_FACTOR=1.25` on `ce9f3c2` recorded
+four playback passes and one citation activation failure. The isolated
+history case passed at 1.25 in
+`m5-b-ci-history-only-scale-red-ce9f3c2`. The ordered baseline passed all
+five cases at default scale in `m5-b-ci-history-order-probe-ce9f3c2`.
+On `05ed02b`, `m5-b-ci-history-scale-green-05ed02b` passed 5/5 at 1.25
+in 5.91 s and `m5-b-ci-history-order-green-05ed02b` passed 5/5 at default
+scale in 5.54 s. Logs and JUnit are in the evidence directory above.
+
+The exact-head hosted Windows gates are in progress. PR merge and the
+R14 handoff to M5 C remain pending. The two-hour test remains
+**omitida por ruling 5**.
+[CI 46697090181](https://github.com/srodriguez-lefebre/here/actions/runs/46697090181) · [Package 46697090102](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102)
+
+## 2026-12-01 — M5 B product merge and R14 handoff base
+
+Product PR #38 merged at 14:14:44 Montevideo (17:14:44 UTC) as
+`b4f07a531ba01068c4e7bececd5f87b4d18060a4`. Its second parent is the
+independently reviewed exact head `05ed02bb9679c48f8c20bbb94fbaa2c21aebfc2f`.
+Both have tree `da6d3fbda9e3e49776654bf01f3e1146de73ae42`.
+The independent GO was from `m5_b_group_independent_sol`. Copilot was
+omitted under R64.
+[Product PR #38](https://github.com/srodriguez-lefebre/here/pull/38)
+
+**Windows CI, levels 1 and 2.** The exact head passed 2340 tests with
+106 skips and two warnings in 1052.83 s. Both destination volumes,
+the privacy/credential and selected-deletion canaries for criteria 3,
+5 and 13, all four R101 startup cases and the R102 history activation
+case passed. The evidence directory above contains
+`ci-46697090181-job-142819974905.log`.
+[CI 46697090181, job 142819974905](https://github.com/srodriguez-lefebre/here/actions/runs/46697090181/job/142819974905)
+
+**Level 2, Windows package.** The exact-head 0.5.0 archive matched SHA-256
+`ddc05eb163afc3d78e78ec5fa048798b3c73146c330795e993319294e390d17a`.
+The receipts verify six component hashes, 776 inventory entries, 110
+native tests, six frozen smokes and one Qt Multimedia check. The
+stable-AppId smoke passed, including Start launch, refusal to replace
+the running app, R99 idle exit and data preservation after reinstall
+and uninstall. See `hosted-package-05ed02b/artifact-verification.json`
+and `hosted-package-05ed02b/installer-verification.json`.
+[Package 46697090102, job 142819974447](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102/job/142819974447) · [Artifact 15514663107](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102/artifacts/15514663107)
+
+**Level 2, exact-head performance.** `m5-b-native-timing-05ed02b`
+passed both benchmarks in 38.57 s using the DLL from the audited
+package. Search p95 was 365.21443 ms on 1000 meetings and 100,000
+segments, with five warmups and 40 measured samples. The maximum Qt
+heartbeat gap was 8.8512 ms. The SHA-256 of
+`m5-b-native-timing-05ed02b.xml` is
+`adab3bcc72d386b0030ba03a28db80c0c650625f84aa43f52e1111e5b23bba2b`.
+
+**Level 2, ordered Qt regression.** The exact-head run
+`m5-b-ci-ui-ordinal-green-05ed02b` passed 201 cases and skipped the opt-in
+UI heartbeat benchmark in 83.00 s. The evidence directory contains the
+local receipts and the pre- and post-merge records
+`pr38-05ed02b-before-merge.json` and `pr38-05ed02b-after-merge.json`.
+
+The B merge is the base for the R14 documentation handoff to C.
+The exact 1.0.0 package and level 3 clean installation, installed first
+run and upgrade from the real 0.2.0 remain with C. The two-hour test
+remains **omitida por ruling 5**.
