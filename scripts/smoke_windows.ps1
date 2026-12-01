@@ -159,12 +159,15 @@ try {
         $taskResult.checks.active_update_refused_exit = $taskBlockedExit
         $taskGui.Refresh()
         if ($taskGui.MainWindowTitle -cne 'here') { throw 'Owned idle GUI no longer has the here main window' }
+        # Keep the process handle open so ExitCode remains available after exit.
+        $null = $taskGui.Handle
         $taskResult.checks.idle_gui_close_requested = $taskGui.CloseMainWindow()
         if (-not $taskResult.checks.idle_gui_close_requested) { throw 'Owned idle GUI rejected the close request' }
         if (-not $taskGui.WaitForExit(10000)) { throw 'Owned idle GUI did not exit after the close request' }
         $taskResult.checks.idle_gui_exit_code = $taskGui.ExitCode
         if ($taskGui.ExitCode -ne 0) { throw "Owned idle GUI exited with code $($taskGui.ExitCode)" }
         $taskResult.checks.idle_gui_exit = $true
+        $taskGui.Dispose()
         $taskGui = $null
         Assert-Canary
         if ((Invoke-Process $InstallerPath ($taskInstallArguments + @('/LOG="' + (Join-Path $taskEvidence 'reinstall.log') + '"')) 120) -ne 0) { throw 'Reinstallation failed' }
@@ -185,9 +188,15 @@ try {
     throw
 } finally {
     try {
-        if ($taskGui -and -not $taskGui.HasExited) {
-            $taskGui.CloseMainWindow() | Out-Null
-            if (-not $taskGui.WaitForExit(10000)) { $taskGui.Kill(); $taskGui.WaitForExit() }
+        if ($taskGui) {
+            try {
+                if (-not $taskGui.HasExited) {
+                    $taskGui.CloseMainWindow() | Out-Null
+                    if (-not $taskGui.WaitForExit(10000)) { $taskGui.Kill(); $taskGui.WaitForExit() }
+                }
+            } finally {
+                $taskGui.Dispose()
+            }
         }
         # Failure cleanup may only uninstall the exact synthetic directory that this
         # script registered after its preflight. Preserve data/evidence for inspection.
