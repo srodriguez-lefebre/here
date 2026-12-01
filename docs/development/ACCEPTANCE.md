@@ -2524,3 +2524,20 @@ un control de Qt Multimedia y el smoke AppId.
 
 La corrección de la prueba sigue en preparación. Quedan pendientes el
 próximo head exacto, sus gates y el merge de #38.
+
+### M5 B · Tercera ronda del PR de portabilidad · 2026-12-01
+
+En `ce9f3c2`, la sonda ordenada a escala 1,25 dio cuatro pases y un
+fallo de activación de la cita. El caso aislado a 1,25 pasó, al igual
+que los cinco casos ordenados a la escala predeterminada. El head
+`05ed02bb9679c48f8c20bbb94fbaa2c21aebfc2f` recibió GO independiente de
+`m5_b_group_independent_sol`. El cambio de R102 se limita a la prueba
+Qt de historial portable. Comprueba la geometría y el foco del botón
+visible, lo activa con Espacio y verifica el mismo callback de cita.
+El foco ordenado del head exacto dio 5/5 en 5,91 s a escala 1,25 y 5/5
+en 5,54 s a escala predeterminada.
+
+CI y paquete Windows de este head están en curso. El merge de #38 y el
+relevo R14 de C siguen pendientes. La prueba de dos horas permanece
+**omitida por ruling 5**.
+[CI 46697090181](https://github.com/srodriguez-lefebre/here/actions/runs/46697090181) · [Paquete 46697090102](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102)

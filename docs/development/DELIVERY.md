@@ -1428,6 +1428,15 @@ Los rulings nuevos se escriben en español por el ruling 6.
      **Cost if wrong:** reimplementar el control del bucle en la prueba y
      repetir el foco, CI y la verificación del payload.
 
+102. **2026-12-01 — Activación de citas en el fixture Qt de historial portable.**
+     **Ruling:** en la prueba Qt offscreen de historial portable, desplazar
+     el botón de cita habilitado hasta que sea visible, comprobar su foco
+     y que su centro queda dentro del viewport, y activarlo con Espacio.
+     La prueba verifica el callback con la cita exacta y conserva las
+     comprobaciones del historial, el borrador y la respuesta guardada.
+     **Cost if wrong:** ajustar la activación del fixture y repetir el
+     foco ordenado a ambas escalas y el CI de Windows.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4035,3 +4044,28 @@ and `installer-verification.json` under `hosted-package-ce9f3c2`.
 
 A test-only correction is in preparation. The next exact head, its
 hosted gates and the merge of #38 remain pending.
+
+## 2026-12-01 — M5 B portability product candidate, third round
+
+Independent reviewer `m5_b_group_independent_sol` gave GO on
+`05ed02bb9679c48f8c20bbb94fbaa2c21aebfc2f`, tree
+`da6d3fbda9e3e49776654bf01f3e1146de73ae42`. The change is limited to
+`tests/test_ui_portable_history.py`. Under R102 the test scrolls the
+enabled citation button into view, verifies focus and viewport geometry,
+activates it with Space and checks the same exact citation callback.
+Copilot remains omitted under ruling 64.
+[Product PR #38](https://github.com/srodriguez-lefebre/here/pull/38)
+
+The ordered baseline at `QT_SCALE_FACTOR=1.25` on `ce9f3c2` recorded
+four playback passes and one citation activation failure. The isolated
+history case passed at 1.25 in
+`m5-b-ci-history-only-scale-red-ce9f3c2`. The ordered baseline passed all
+five cases at default scale in `m5-b-ci-history-order-probe-ce9f3c2`.
+On `05ed02b`, `m5-b-ci-history-scale-green-05ed02b` passed 5/5 at 1.25
+in 5.91 s and `m5-b-ci-history-order-green-05ed02b` passed 5/5 at default
+scale in 5.54 s. Logs and JUnit are in the evidence directory above.
+
+The exact-head hosted Windows gates are in progress. PR merge and the
+R14 handoff to M5 C remain pending. The two-hour test remains
+**omitida por ruling 5**.
+[CI 46697090181](https://github.com/srodriguez-lefebre/here/actions/runs/46697090181) · [Package 46697090102](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102)
