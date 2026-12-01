@@ -976,6 +976,16 @@ class MigrateDataRoot:
                 library = LibraryConnection(connection, source)
                 suppression = owners.enter_context(catalog_read_view(library))
                 _check_open_root(library, source_identity)
+                try:
+                    exports_pending = self._memory._recover_exports_locked() or _nonempty_directory(
+                        source / ".exports"
+                    )
+                except (OSError, ValueError, LibraryError):
+                    raise _Blocked(
+                        "Pending exports must settle before moving the library."
+                    ) from None
+                if exports_pending:
+                    raise _Blocked("Pending exports must settle before moving the library.")
                 sessions_roots = tuple(
                     sorted({source / "sessions", *self._memory._sessions_roots.values()})
                 )
