@@ -15,6 +15,7 @@ from here.application import migration
 from here.application.composition import RootAdmission
 from here.config.paths import configuration_paths
 from here.memory.service import MemoryService, NotFound
+from here.output.export_binding import _STREAM_ACCESS, _Windows
 from memory_fixtures import MEETING_ID
 from test_application_migration import library as library
 from test_application_native_recording_deletion import (
@@ -229,3 +230,42 @@ def test_cold_reconcile_preserves_external_export_temporary_after_whole_library_
     assert retired_on_completion, "R93 completed with the local registration still present"
     assert retired_after_reconcile, "Cold reconcile left the local registration present"
     assert not registration.exists()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="native Windows export ownership")
+def test_whole_library_delete_retries_after_local_export_registration_unlocks(deletion_cases):
+    cases = deletion_cases
+    active = cases.roots[-1]
+    external = active.parent / "e"
+    external.mkdir()
+    destination = external / "out.here.zip"
+    with _paused_export(cases.memory, active / "sessions", destination) as process:
+        registration = _registration(cases.memory)
+        sibling = _temporary(destination)
+        _kill(process)
+    registration_bytes = registration.read_bytes()
+    sibling_bytes = sibling.read_bytes()
+    assert not destination.exists()
+
+    windows = _Windows()
+    volume = windows.volume_for(registration)
+    with windows.hold_export_parent(registration.parent, volume, None) as parent:
+        handle = windows.open_relative(parent, registration.name, access=_STREAM_ACCESS, share=0)
+        try:
+            result = _delete_library_data(cases.memory)
+        finally:
+            windows.close(handle)
+
+    assert result.status == "pending", result
+    assert _root_statuses(result)[active] == "pending"
+    assert registration.read_bytes() == registration_bytes
+    assert sibling.read_bytes() == sibling_bytes
+    assert not destination.exists()
+
+    retry = _delete_library_data(_restart(cases))
+
+    assert retry.status == "completed", retry
+    assert _root_statuses(retry) == dict.fromkeys(cases.roots, "completed")
+    assert not registration.exists()
+    assert sibling.read_bytes() == sibling_bytes
+    assert not destination.exists()
