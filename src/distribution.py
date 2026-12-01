@@ -9,6 +9,7 @@ import importlib.metadata
 import json
 import os
 import platform
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -162,6 +163,20 @@ def _qt_tray_proof() -> bool:
     return not tray.icon().isNull() and not tray.isVisible()
 
 
+def _fts5_proof() -> bool:
+    from here.memory.service import fts_available
+
+    with contextlib.closing(sqlite3.connect(":memory:")) as connection:
+        return fts_available(connection)
+
+
+def _qt_multimedia_proof() -> bool:
+    from PySide6.QtMultimedia import QMediaPlayer
+
+    player = QMediaPlayer()
+    return player.isAvailable()
+
+
 def _native_search_proof(data_dir: Path) -> bool:
     """Observe both native encoders in a real search over one synthetic segment."""
     from here.memory.database import LibraryConnection, open_library
@@ -312,6 +327,14 @@ def smoke_check(report_path: Path) -> int:
                 checks["qt_tray_constructed"] = _qt_tray_proof()
                 if not checks["qt_tray_constructed"]:
                     raise RuntimeError("Qt tray smoke could not construct a hidden icon")
+                checks["fts5_available"] = False
+                checks["fts5_available"] = _fts5_proof()
+                if not checks["fts5_available"]:
+                    raise RuntimeError("SQLite FTS5 could not create a temporary virtual table")
+                checks["multimedia_loadable"] = False
+                checks["multimedia_loadable"] = _qt_multimedia_proof()
+                if not checks["multimedia_loadable"]:
+                    raise RuntimeError("QtMultimedia could not initialize a media player")
                 checks.update(_helper_proof())
                 if report["frozen"] and sys.platform == "win32":
                     native_search = _native_search_proof(scratch_root / "native-search")
