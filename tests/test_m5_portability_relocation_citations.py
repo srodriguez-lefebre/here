@@ -9,6 +9,7 @@ import sys
 import wave
 from dataclasses import replace
 from pathlib import Path
+from threading import Event
 
 import pytest
 from fixtures.m5_native_portable_retry_cases import (
@@ -21,13 +22,22 @@ from fixtures.m5_portability_relocation_cases import make_portability_relocation
 from here.application.composition import RootAdmission
 from here.application.migration import MigrateDataRoot, delete_relocated_meeting
 from here.config import paths, settings
+from here.intelligence.models import Answer, QuestionRequest
+from here.intelligence.providers import ProviderClaim, ProviderResult
+from here.intelligence.retrieval import Retriever
+from here.intelligence.service import _Execution, _Preparation
+from here.intelligence.store import AnswerStore, _cache_key
+from here.intelligence.verifier import Verified, verify
 from here.memory import service
+from here.memory.database import open_library
 from here.memory.models import AudioAsset, Citation, CitationTarget, MeetingDetail, Segment
 from here.memory.portability import PortabilityService
+from here.memory.search import SearchService
 from here.memory.service import MemoryService
 from memory_fixtures import FIRST_MARK, MEETING_ID, OTHER_MEETING_ID, make_session
 from test_application_native_recording_deletion import library as library
 from test_application_native_recording_deletion import recording as recording
+from test_m5_portable_answers_import import _durable_rows
 from test_memory_delete import _hidden, _lose_database
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="uses native portable export")
@@ -244,12 +254,67 @@ def test_moved_native_revision_can_reuse_portable_audio(tmp_path, monkeypatch):
     assert [result.status for result in before] == ["historical", "current"]
     assert all(result.audio_path == original.data_dir / asset.relative_path for result in before)
 
+    context_text = "Synthetic amber room reservation."
+    context = make_session(
+        original.data_dir / "sessions" / "context",
+        meeting_id=OTHER_MEETING_ID,
+        transcript_text=context_text,
+        segments=[{"text": context_text, "start": None, "end": None}],
+    )
+    assert original.ingest_session(context.directory).status == "inserted"
+    meeting_ids = (MEETING_ID, OTHER_MEETING_ID)
+    request = QuestionRequest("Synthetic", meeting_ids=meeting_ids)
+    retrieval = Retriever(SearchService(lambda: open_library(original.data_dir))).retrieve(request)
+    assert {block.text for block in retrieval.blocks} == {native_text, context_text}
+    (cited_block,) = (block for block in retrieval.blocks if block.segment_id == new_segment.id)
+    quote = citations[1].quote
+    assert quote is not None
+    reply = ProviderResult(
+        claims=[
+            ProviderClaim(
+                kind="synthesis",
+                text=native_text,
+                evidence_ids=[cited_block.id],
+                quotes=[quote],
+                uncertainty=False,
+            )
+        ],
+        extractions=[],
+    )
+    verified = verify(reply, retrieval.blocks, retrieval.snapshot)
+    assert isinstance(verified, Verified), verified
+    (claim,) = verified.claims
+    assert claim.citations == (citations[1],)
+    prepared = _Preparation(request, retrieval)
+    key = _cache_key(prepared)
+    original_store = AnswerStore(original)
+    saved = original_store.save(
+        _Execution(Answer(coverage=retrieval.coverage, claims=verified.claims), prepared),
+        key,
+        Event(),
+    )
+    assert saved.answer_id is not None
+    cached = original_store.find_cached(key, prepared)
+    assert cached is not None and cached.cached and cached.answer_id == saved.answer_id
+    durable = _durable_rows(original)
+    ((answer_row,), claims, claim_citations) = durable
+    assert answer_row["id"] == saved.answer_id and answer_row["question"] == request.question
+    expected_inventory = sorted(
+        [block.meeting_id, block.revision_id, block.content_hash] for block in retrieval.blocks
+    )
+    assert json.loads(answer_row["source_inventory_json"]) == expected_inventory
+
     active = _move(original, tmp_path / "relocated")
     assert active.get_meeting(MEETING_ID).revision_audio_assets == mixed.revision_audio_assets
     expected = tuple(
         replace(target, audio_path=active.data_dir / asset.relative_path) for target in before
     )
     assert tuple(active.resolve_citation(citation) for citation in citations) == expected
+    portability = PortabilityService(active)
+    exported = portability.export(
+        meeting_ids, tmp_path / "mixed-grounded.here.zip", True, lambda _: None, lambda: False
+    )
+    assert exported.included_answer_ids == (saved.answer_id,) and exported.omitted_answer_ids == ()
 
     _lose_database(active.data_dir, tmp_path)
     active.reconcile()
@@ -257,6 +322,31 @@ def test_moved_native_revision_can_reuse_portable_audio(tmp_path, monkeypatch):
     assert rebuilt.revision_audio_assets == mixed.revision_audio_assets
     assert rebuilt.meeting.active_revision_id == mixed.meeting.active_revision_id
     assert tuple(active.resolve_citation(citation) for citation in citations) == expected
+    store = AnswerStore(active)
+    assert store.history() == ()
+    assert _durable_rows(active) == ((), (), ())
+
+    replay = portability.import_archive(exported.path, lambda _: None, lambda: False)
+    assert {row.meeting_id: row.status for row in replay.meetings} == dict.fromkeys(
+        meeting_ids, "unchanged"
+    )
+    assert replay.answer_publication is None
+    (restored,) = store.history()
+    assert restored.answer_id == saved.answer_id
+    assert restored.original_question == request.question and restored.answer == saved.answer
+    ((replayed_row,), replayed_claims, replayed_citations) = _durable_rows(active)
+    assert (replayed_row["id"], replayed_row["question"]) == (saved.answer_id, request.question)
+    assert json.loads(replayed_row["source_inventory_json"]) == expected_inventory
+    assert (replayed_claims, replayed_citations) == (claims, claim_citations)
+    presented = store.present(restored)
+    assert presented is not None and presented.targets == {citations[1]: expected[1]}
+
+    rebuilt_retrieval = Retriever(SearchService(lambda: open_library(active.data_dir))).retrieve(
+        request
+    )
+    rebuilt_prepared = _Preparation(request, rebuilt_retrieval)
+    assert _cache_key(rebuilt_prepared) == key
+    assert store.find_cached(key, rebuilt_prepared) is None
 
 
 def test_moved_native_and_imported_history_keeps_distinct_custody(
