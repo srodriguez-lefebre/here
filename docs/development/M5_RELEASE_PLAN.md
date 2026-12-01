@@ -155,9 +155,12 @@ accepted Settings deletion surface and the Qt accessibility tests.
 
 ## Written protocol for the future clean-machine request
 
-**Ask only when ready.** Give the user the exact reviewed 1.0.0 candidate SHA,
-CI and package run/artifact IDs, and the checksums of the binaries they will
-use. Include the original 0.2.0 identity below, the intended Windows 11 x64
+**Ask only when ready.** Before scheduling the clean-machine runs, pin the
+reviewed 1.0.0 product checkout and its immutable Windows artifact as
+described in Closing the group. Give the user that checkout SHA, CI and package
+run/artifact IDs, and the installer and ZIP SHA-256 values. Use that exact
+installer for fresh installation and as the 1.0.0 side of the upgrade.
+Include the original 0.2.0 identity below, the intended Windows 11 x64
 build, a disposable current-user account or isolated VM checkpoints, a working
 microphone and active playback endpoint, an evidence destination, and the
 planned short session. Explain that only disposable data is used and that
@@ -315,7 +318,28 @@ capture/resource row omitted by R5.
 
 ## Closing the group
 
-Update the release README, architecture, Windows distribution guide, milestone
-status, acceptance matrix, What's New and `STATUS.md` with observed evidence
-and outstanding limits. Root opens and gates the release PR under CLAUDE §7.
-The user decides whether to publish a release.
+**Pin the product artifact.** Before clean-machine acceptance, record the
+reviewed product checkout SHA from `build-provenance.json` and the build
+checkout log, its CI result, and the Windows package run and artifact IDs.
+After the build, retain a copy of the uploaded artifact with its archive
+digest and original `SHA256SUMS.txt`. Verify and record the individual installer and
+onedir ZIP SHA-256 values from those bytes. Use the pinned artifact throughout
+acceptance and deliver the same installer and ZIP with those same hashes.
+
+**Close the record.** The binaries embed the build checkout SHA. Record that
+SHA and the accepted hashes separately from the product merge and from any
+documentation head. Once acceptance is observed, update the release README,
+architecture, Windows distribution guide, milestone status, acceptance matrix,
+What's New and `STATUS.md` with the exact receipts and outstanding limits.
+When evidence or the merge annotation arrives after the product commit,
+include it in a documentation-only PR. Root opens and gates each PR under
+CLAUDE §7. Any artifact built by those gates on a documentation head has its
+own provenance. Keep the pinned product artifact as the delivery for the
+accepted build. If product inputs change, pin a new candidate and verify the
+affected acceptance checks on it.
+
+**Recheck the release channel.** The preparation receipt
+`release-channel-20261201-002212.json` found the MVP tag with no release assets.
+Check the channel again during 1.0.0 preparation before presenting it as a
+download source. Use the manual route when a verified published installer is
+unavailable. The user decides whether to publish a new public release.
