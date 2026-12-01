@@ -4289,3 +4289,28 @@ and `a0fe3e8e3a3cd1b38fc3148cfe4ced5c41796322cbc106dcae59938f593cc949`.
 The installed light and dark visual inspection and the 1.0.0 acceptance
 rows remain pending. The two-hour capture remains
 **omitida por ruling 5**.
+
+## 2026-12-01 — M5 C isolated upgrade profile focus
+
+The level-2 synthetic Windows run `m5-c-upgrade-profile-green-23e1746`
+passed 23 cases and skipped two for unavailable Windows symlink
+privileges in 12.10 s. Its exact checkout
+`23e1746e59be92e9f1a433071e239aae03014b02` received independent static
+GO. The upgrade script and dedicated tests are byte-identical in the
+integrated product checkpoint `4e010f07aac6dd232e64d88db2fb5a3a877b5005`.
+
+The decision reserved for R105 is to stage explicit authorization for
+the disposable account in `upgrade-inputs.json` in its isolated
+evidence directory. The guard matches the live Windows SID, profile
+and Known Folders, pins the exact 1.0.0 installer hash, and retains
+guarded paths and revalidation before subsequent launches. The
+standard-user acceptance procedure stays intact and requires no
+additional HKLM provisioning. The cost if wrong is to repeat preflight
+and the exact upgrade test. R104 is still in preparation. The R106
+Windows CI timeout change is already in the product branch.
+
+The run's log, JUnit and receipt are under its run name in the Windows
+focus evidence directory above. The JUnit SHA-256 is
+`b1bc22b6c38c50a4e4e66019c64191ccdd990af869d41c79b0f40c04f79058bb`.
+The installed upgrade and level-3 acceptance remain pending.
+The two-hour capture remains **omitida por ruling 5**.
