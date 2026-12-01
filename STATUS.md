@@ -4,7 +4,37 @@ Actualizado el 2026-12-01. Leé `CLAUDE.md`, este archivo,
 `docs/MASTER_PLAN.md` y el SPEC y PLAN del grupo activo. Los rulings y
 la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 
-## M5 B integrado · Relevo documental de C en curso
+## M5 C en curso · Distribución 1.0.0 y aceptación Windows
+
+El [PR R14 #39](https://github.com/srodriguez-lefebre/here/pull/39) se mergeó
+a las 14:41:37 de Montevideo en `ca318d48d06ba57a1b208e3e67ac01fc571892cf`.
+Su árbol `d1409df8696e89466fb0ef41f05351833e8bdc63` coincide con el del
+head `c03d8c46daace145a153206400dbb36c61859804`, aprobado por
+`m5_c_r14_independent_sol`. Se omitió Copilot por ruling 64. La suite completa
+conserva el **nivel 1** del producto y pasó 2.340 casos con 106 omisiones en
+1.126,62 s. El relevo y su paquete 0.5.0 tienen **nivel 2**.
+[CI 46702130550](https://github.com/srodriguez-lefebre/here/actions/runs/46702130550/job/142838246136)
+· [Paquete 46702130428](https://github.com/srodriguez-lefebre/here/actions/runs/46702130428/artifacts/15517179647).
+
+El SPEC y PLAN activos son `docs/development/M5_RELEASE_SPEC.md` y
+`docs/development/M5_RELEASE_PLAN.md` desde `ca318d4`. Los frentes usan Sol y
+worktrees bajo `C:/Users/savar/.codex/worktrees/`.
+
+| Frente y archivo principal | Responsable | Rama y worktree |
+| --- | --- | --- |
+| Integración, workflow, bump y lockfile | Orquestador | `codex/m5-release`, `m5-release-group/here` |
+| T4, RED distribución, probes y Acerca de | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc` | `codex/m5-release-t4`, `m5-release-t4/here`; fixture `d8eaace` |
+| T5, RED R93 en aplicación/Qt y accesibilidad | Chat `01a1af04-e779-7363-be61-c840651b0b18` | `codex/m5-release-t5-settings`, `m5-release-t5-settings/here`; fixture `1903d12` |
+| T5, RED de scripts/upgrade_windows.ps1 y backup | Chat `01a1af04-b158-75a2-8933-98783880f3e8` | `codex/m5-release-t5-upgrade`, `m5-release-t5-upgrade/here` |
+| Ledger #39, ACCEPTANCE y M5_RELEASE_EVIDENCE | Chat `01a22ec0-e793-7043-ac0e-df2c72e3cfba` | `codex/m5-release-evidence`, `m5-release-evidence/here` |
+
+Los RED se escriben en paralelo. El orquestador concede una sola ventana local
+para tests y builds de Windows y serializa migraciones de esquema, `pyproject.toml`,
+`uv.lock` y versión. El programa sigue en 0.5.0 en la base del grupo. El
+**nivel 3** espera el candidato Windows 1.0.0 y el protocolo en máquina limpia
+con el instalador 0.2.0 original. Prueba de dos horas **omitida por ruling 5**.
+
+## Historial del relevo documental de C
 
 El [PR #38](https://github.com/srodriguez-lefebre/here/pull/38) se mergeó
 a las 14:14:44 de Montevideo en `b4f07a531ba01068c4e7bececd5f87b4d18060a4`.
