@@ -5394,16 +5394,19 @@ class MemoryService:
                 repo, root, owner.origin, completion
             ):
                 raise ValueError("Portable citation lacks a verified relocation origin")
+            cited_snapshot = (
+                receipts[revision.id].snapshot
+                if cited_portable
+                else MemoryService._native_citation_receipt(revisions, revision)
+            )
+            if cited_snapshot["revision_audio_assets"] != [asdict(link)]:
+                raise ValueError("Citation receipt does not authorize the revision audio link")
         except (KeyError, TypeError, RecursionError) as exc:
             raise ValueError("Invalid portable audio proof") from exc
 
         MemoryService._require_citation_owner_receipt(
             repo, owner, link, asset, filename, receipts[owner.id].snapshot
         )
-        if cited_portable and receipts[revision.id].snapshot["revision_audio_assets"] != [
-            asdict(link)
-        ]:
-            raise ValueError("Portable receipt does not authorize the citation link")
         return cited_portable
 
     @staticmethod
