@@ -52,6 +52,32 @@ T4 y el package hospedado de C siguen abiertos. El ledger y la matriz
 inicial quedaron integrados en `0371c19`; el chat de evidencia prepara
 los recibos de RED sin cerrar filas de 1.0.0.
 
+### T4 integrado y focos de T5
+
+T4 `c43e426` aprobó 21 casos y omitió tres por prerrequisitos de paquete
+en 21,93 s. El control del workflow se corrió por separado. `19f5dbc`
+integra T4 con los mismos archivos productivos. Su workflow preliminar
+0.5.0 de **nivel 2** aprobó ambos smokes del wheel, 110 casos nativos, un
+control Qt Multimedia y las seis sondas frozen. El artefacto `15522955307`
+tiene SHA-256 `aa3d45f1d2656568e936226fea053a96b37298e8f980fc1283b6552b5d3594c1`.
+El recibo `m5-release-p0-prep/preliminary-package-19f5dbc/release-additions.json`
+verifica siete archivos, 776 entradas, aviso igual al embarcado, fecha UTC y
+procedencia. [Paquete preliminar 46708881414](https://github.com/srodriguez-lefebre/here/actions/runs/46708881414/artifacts/15522955307)
+
+Accesibilidad de cinco pantallas `f5baecb` pasó 12/12 nivel 2. El RED de
+Acerca de `a89774c` registró cuatro fallos de foco y un pase. Chat C
+corrige `src/ui/about.py` en `codex/m5-release-about-accessibility`.
+Chat A conserva R93 y los recibos de backup en sus worktrees. El foco
+de base de datos `5d7e0b0` pasó 17 casos y omitió uno por symlink.
+Ya se decidió persistir el alcance restrictivo R93 para la recuperación,
+sin migración SQL y con lecturas compatibles con los registros anteriores.
+
+El arnés T5 `e11e870` pasó 9/9 con dobles y control de backup v1, nivel 2.
+Chat B elimina el paso de aprovisionamiento HKLM a favor del recibo de
+cuenta desechable en su directorio de evidencia. Su RED `f6e6021` registró
+14 fallos causales, dos omisiones por symlink y nueve deseleccionados.
+Faltan los GREEN integrados, el bump único y el candidato 1.0.0.
+
 ## Historial del relevo documental de C
 
 El [PR #38](https://github.com/srodriguez-lefebre/here/pull/38) se mergeó
