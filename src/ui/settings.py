@@ -220,6 +220,11 @@ class SettingsDialog(QDialog):
             self._actions is not None and self._actions.delete_library is not None
         )
         layout.addWidget(self._erase_library)
+        self._library_deletion_status = QLabel(self)
+        self._library_deletion_status.setTextFormat(Qt.TextFormat.PlainText)
+        self._library_deletion_status.setWordWrap(True)
+        self._library_deletion_status.hide()
+        layout.addWidget(self._library_deletion_status)
         self._more_meetings.hide()
         QTimer.singleShot(0, self._load_first_meetings)
 
@@ -489,12 +494,12 @@ class SettingsDialog(QDialog):
                 return
             if result == QDialog.DialogCode.Accepted:
                 if self._jobs.busy or not prepare():
-                    self._status.setText(
+                    self._show_library_deletion_status(
                         "Borrado bloqueado. Esperá a que termine la operación o se libere "
                         "el audio antes de volver a intentarlo."
                     )
                 else:
-                    self._status.setText("Borrando datos de la biblioteca…")
+                    self._show_library_deletion_status("Borrando datos de la biblioteca…")
                     self._request = self._jobs.submit("settings-erase-library", delete)
                     self._deleting_library = self._request is not None
                     self._close_button.setEnabled(not self._deleting_library)
@@ -503,11 +508,15 @@ class SettingsDialog(QDialog):
         dialog.finished.connect(finished)
         dialog.open()
 
+    def _show_library_deletion_status(self, message: str) -> None:
+        self._library_deletion_status.setText(message)
+        self._library_deletion_status.show()
+
     def _finish_library_deletion(self, result: LibraryDeletionResult | None) -> None:
         self._deleting_library = False
         self._close_button.setEnabled(True)
         if result is None:
-            self._status.setText(
+            self._show_library_deletion_status(
                 "No se pudo completar el borrado. Podés volver a intentarlo aquí."
             )
             return
@@ -526,7 +535,7 @@ class SettingsDialog(QDialog):
             f"{entry.root} · {root_statuses.get(entry.status, 'pendiente de verificación')}"
             for entry in result.roots
         ]
-        self._status.setText("\n".join([messages[result.status], *locations]))
+        self._show_library_deletion_status("\n".join([messages[result.status], *locations]))
         if result.status != "rejected":
             self._meetings.clear()
             self._meeting_rows.clear()
@@ -573,7 +582,14 @@ class SettingsDialog(QDialog):
 
     @Slot(int, str, object, object)
     def _finished(self, request: int, kind: str, value: object, error: object) -> None:
-        if self._closed or not self.isVisible():
+        if self._closed:
+            return
+        if kind == "settings-erase-library":
+            # Settle this request even if the window is hidden. Exit waits for its ACK.
+            if request == self._request:
+                self._request = None
+                self._finish_library_deletion(cast("LibraryDeletionResult | None", value))
+                self._update_actions()
             return
         if kind == "settings-meetings":
             if request != self._meetings_request:
@@ -588,17 +604,13 @@ class SettingsDialog(QDialog):
                 self._status.setText("No se pudo cargar la lista de reuniones.")
             self._update_actions()
             return
-        if request != self._request:
+        if request != self._request or not self.isVisible():
             return
         self._request = None
         if kind == "settings-move":
             self._finish_move(cast("MigrationResult | None", value))
             if not self._closed:
                 self._update_actions()
-            return
-        if kind == "settings-erase-library":
-            self._finish_library_deletion(cast("LibraryDeletionResult | None", value))
-            self._update_actions()
             return
         if kind == "settings-delete":
             self._finish_delete(cast("DeletionResult | None", value))
