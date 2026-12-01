@@ -11,8 +11,11 @@ La suite `m5-a-full-38a987f-02` dio 2.118 pases, dos fallos Qt,
 121 omisiones y cero errores. Pasaron los dos smokes del wheel 0.5.0
 no editable. Los dos casos Qt pasan aislados y fallan tras el caso de
 salida que espera terminal y finalización. Ambas mudanzas activan el
-destino. Causa y nivel 1 del grupo pendientes. A tiene prioridad para
-el diagnóstico y verificación exacta.
+destino. El RED instrumentado confirmó que la aplicación despachó la
+salida con el método Qt oculto por un spy de prueba. La repetición de
+47 casos tras corregir los spies pasó. A conserva la ventana para
+verificar el reintento R98 y el control de bloqueo persistente. La
+causa del fallo previo de activación y el nivel 1 siguen pendientes.
 
 | Frente | Rama y worktree bajo `C:/Users/savar/.codex/worktrees/` | Relevo |
 | --- | --- | --- |

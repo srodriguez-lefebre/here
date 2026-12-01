@@ -2194,3 +2194,22 @@ mudanzas activaron su destino. La reproducción acota el orden del
 fallo de salida, con causa aún por confirmar. Los tres recibos se
 conservan bajo `m5-settings-20261130-01`. El nivel 1 del grupo queda
 pendiente, al igual que los gates hospedados y la certificación.
+
+### M5 A · Diagnóstico de salida Qt y reemplazo de ajustes en Windows
+
+Los recibos están en `m5-settings-20261130-01`. Los tiempos indicados
+son de JUnit.
+
+| Corrida | Resultado y alcance |
+| --- | --- |
+| `t1-qt-cutover-exit-observed-ec9c080` | Un pase y dos fallos en 13,556 s. El recibo instrumentado mostró un atributo `quit` que ocultaba el método compartido. En ambos casos la aplicación despachó la salida y drenó trabajos y reproducción. |
+| `t1-qt-cutover-exit-green-3581972` | Con los spies de `quit` corregidos, 46 pases y un fallo en 25,891 s. El fallo ocurrió antes de activar el destino y la corrida carece de diagnóstico del error interno. |
+| `t1-qt-cutover-migration-observed-3581972` | Repetición instrumentada sobre el mismo commit: 47/47 en 25,403 s. Las siete repeticiones individuales del traslado también pasaron. |
+| `t1-windows-reader-and-tray-spies-red-d042b7a` | Dos fallos y dos controles aprobados en 2,876 s. Reprodujo por separado un WinError 5 real en el caso de dos operaciones públicas de ajustes y la sombra de `exec` en el caso de bandeja. |
+
+El WinError 5 reproducido demuestra el problema de reemplazo concurrente
+por separado. La causa del fallo anterior al activar el destino en
+`3581972` sigue sin confirmación. Los candidatos `5d7f4c7` (reemplazo)
+y `47e9eaf` (spy de `exec`), y el control de bloqueo persistente
+`ed89e7b`, esperan verificación Windows. Los focos locales se limitan a
+sus fuentes. El nivel 1 integrado y los gates hospedados siguen pendientes.
