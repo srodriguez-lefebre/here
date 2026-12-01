@@ -39,6 +39,7 @@ if ($Scenario -eq 'public-unowned') {
     return
 }
 
+New-Item -ItemType Directory -Path @($fakeLocal, $fakeStart) | Out-Null
 . $Script
 $registration = @{
     AppId = $appId; InstallLocation = $install; StartShortcut = $shortcut
@@ -117,7 +118,6 @@ def _sha(value):
 def run_upgrade(tmp_path):
     if os.name != "nt":
         pytest.skip("Windows PowerShell upgrade contract")
-    assert SCRIPT.is_file(), "T5 upgrade PowerShell entry point is missing"
     harness = tmp_path / "invoke upgrade.ps1"
     harness.write_text(HARNESS, encoding="utf-8")
     old = tmp_path / "here-0.2.0-windows-x64-setup.exe"
@@ -133,6 +133,7 @@ def run_upgrade(tmp_path):
     environment.update(TMP=str(tmp_path), TEMP=str(tmp_path))
 
     def run(scenario):
+        assert SCRIPT.is_file(), "T5 upgrade PowerShell entry point is missing"
         result = subprocess.run(
             [
                 "pwsh",
