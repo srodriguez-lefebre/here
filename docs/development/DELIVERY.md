@@ -1437,6 +1437,16 @@ Los rulings nuevos se escriben en español por el ruling 6.
      **Cost if wrong:** ajustar la activación del fixture y repetir el
      foco ordenado a ambas escalas y el CI de Windows.
 
+103. **2026-12-01 — Versión y recibo del wheel en el workflow de Windows.**
+     **Ruling:** resolver con uv fijado una única versión Windows
+     `x.y.z` desde `pyproject.toml` en el checkout del workflow. Usar
+     ese valor para el nombre del instalador, el nombre del artefacto
+     y la versión esperada por el smoke. Ejecutar los dos smokes del
+     wheel no editable y guardar su JUnit en un recibo separado de
+     los controles del bundle y del instalador.
+     **Cost if wrong:** revisar la propagación de versión y reconstruir
+     los artefactos exactos.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4177,3 +4187,31 @@ The T4 and T5 fixes can proceed from their RED receipts. Their GREEN
 runs, the reviewed 1.0.0 candidate and its exact release gates, and
 level-3 Windows acceptance remain pending. The two-hour capture remains
 **omitida por ruling 5**.
+
+## 2026-12-01 — M5 C T4 focused verification and workflow decision
+
+The local synthetic Windows focus `m5-c-t4-green-c43e426` on
+`c43e426d7fb4154209a73e5ab5574d43a473207c` passed 21 cases in 21.93 s.
+The two noneditable wheel smokes and the onedir Qt Multimedia check were
+skipped because the artifact prerequisites were unset. The workflow version
+case was deselected here and passed separately in
+`m5-c-workflow-version-green-f30e87a` on `f30e87a` (1/1 in 0.46 s).
+
+T4 received independent static review in its delivery front.
+`m5_c_r14_independent_sol` gave scoped GO on the workflow correction.
+The seven T4 implementation files for build, installer, packaged probes
+and About match between the focused checkout and the group checkpoint
+`19f5dbcb3527c1c38289c5d7873eb8b1afc67602`. The local results provide
+level-2 evidence for their respective focuses. R103 records the workflow
+version and separate wheel receipt decision.
+
+The run's `receipt.json`, `pytest.log` and `pytest.xml` are under
+`m5-c-t4-green-c43e426` in the Windows evidence directory above. The
+JUnit SHA-256 is
+`6b0a5ed9a8b11b3763f0497b34807f4f8f4621fe251b8fc2fe54033cf2948b62`.
+
+The preliminary manual Windows package for 0.5.0 was pending at this
+checkpoint. Its evidence belongs to that workflow, with the reviewed
+1.0.0 build, exact CI and package gates and level-3 certification still
+pending. The two-hour capture remains **omitida por ruling 5**.
+[Preliminary package 46708881414](https://github.com/srodriguez-lefebre/here/actions/runs/46708881414)
