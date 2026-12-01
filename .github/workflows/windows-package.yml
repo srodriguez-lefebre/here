@@ -26,12 +26,31 @@ jobs:
         with:
           version: '0.12.8'
           enable-cache: true
+      - name: Read the checked out project version
+        id: version
+        shell: pwsh
+        run: |
+          $version = uv version --short --frozen
+          if ($LASTEXITCODE -ne 0 -or @($version).Count -ne 1 -or $version -notmatch '^\d+\.\d+\.\d+$') {
+              throw 'Expected one Windows release version from pyproject.toml'
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
       - name: Install explicit managed Python runtime
         shell: pwsh
         run: uv python install 3.13.15
       - name: Build locked noneditable wheel, GUI, CLI and installer
         shell: pwsh
         run: ./scripts/build_windows.ps1 -Python (uv python find --managed-python 3.13.15)
+      - name: Verify noneditable wheel entrypoints
+        shell: pwsh
+        env:
+          HERE_WHEEL_PYTHON: ${{ github.workspace }}/build/windows/venv/Scripts/python.exe
+          QT_QPA_PLATFORM: offscreen
+          OPENAI_API_KEY: synthetic-test-key
+        run: >-
+          uv run --frozen --managed-python --python 3.13.15
+          pytest -v tests/test_distribution_smoke.py::test_wheel_smoke_opens_isolated_desktop_and_reaps_helper
+          --junitxml=dist/windows/evidence/wheel-smoke.xml
       - name: Verify shipped SQLite extension, v2 parity and build provenance
         shell: pwsh
         env:
@@ -56,18 +75,22 @@ jobs:
           --junitxml=dist/windows/evidence/qt-multimedia.xml
       - name: Verify actual delivered stable-AppId installation and data preservation
         shell: pwsh
-        run: ./scripts/smoke_windows.ps1 -BundlePath ./dist/windows/here -InstallerPath ./dist/windows/here-0.5.0-windows-x64-setup.exe
+        run: >-
+          ./scripts/smoke_windows.ps1 -BundlePath ./dist/windows/here
+          -InstallerPath ./dist/windows/here-${{ steps.version.outputs.version }}-windows-x64-setup.exe
+          -ExpectedVersion '${{ steps.version.outputs.version }}'
       - name: Upload installer, bundle, provenance, checksums and runtime evidence
-        if: always()
+        if: always() && steps.version.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: here-0.5.0-windows-x64
+          name: here-${{ steps.version.outputs.version }}-windows-x64
           path: |
             dist/windows/*.exe
             dist/windows/*.zip
             dist/windows/*.whl
             dist/windows/*.json
             dist/windows/SHA256SUMS.txt
+            dist/windows/THIRD_PARTY_NOTICES.md
             dist/windows/evidence/
             build/windows/pyinstaller/*/warn-*.txt
           if-no-files-found: error
