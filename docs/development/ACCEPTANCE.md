@@ -2250,7 +2250,11 @@ fallo el 1 de diciembre de 2026 UTC. El nivel 2 del grupo sigue abierto.
 | Corrida y job | Resultado y alcance |
 | --- | --- |
 | [CI 46552462176 · Tests (windows-latest, Python 3.13) · 142319054404](https://github.com/srodriguez-lefebre/here/actions/runs/46552462176/job/142319054404) | 2.137 aprobadas, 106 omitidas y un fallo en 664,34 s de pytest. `tests/test_application_migration.py::test_unsafe_destination_is_rejected_before_staging[alias]` devolvió `failed` cuando se esperaba `blocked`. |
-| [Windows package 46552462154 · Locked Windows bundle and installer · 142319053949](https://github.com/srodriguez-lefebre/here/actions/runs/46552462154/job/142319053949) | El build y las verificaciones de SQLite y Qt Multimedia pasaron. Falló el paso de instalación con AppId estable al agotar la espera de 10 s para que saliera la GUI instalada e inactiva. `scripts/smoke_windows.ps1:145` registró `Owned idle GUI did not exit safely`. |
+| [Windows package 46552462154 · Locked Windows bundle and installer · 142319053949](https://github.com/srodriguez-lefebre/here/actions/runs/46552462154/job/142319053949) | El build y las verificaciones de SQLite y Qt Multimedia pasaron. En el paso de instalación con AppId estable, se verificaron el inventario instalado, la apertura de la GUI desde Inicio y el rechazo del reemplazo con la aplicación activa. La comprobación de salida de la GUI instalada e inactiva, que usa `CloseMainWindow()` y un límite de 10 s, falló. `scripts/smoke_windows.ps1:145` registró `Owned idle GUI did not exit safely`. |
+
+El recibo de paquete deja indeterminado si `CloseMainWindow()` devolvió falso
+o si se alcanzó y agotó la espera de salida. La condición de la línea 145
+evalúa esos resultados en ese orden y se corta ante el primero que falla.
 
 **Nivel 3.** La instalación en Windows limpio y la actualización sobre
 el 0.2.0 real siguen abiertas para M5 C. Los criterios de M5 conservan

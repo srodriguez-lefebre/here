@@ -3596,9 +3596,13 @@ ran 2,137 passes, 106 skips and one failure in 664.34 s. The alias
 case of `test_unsafe_destination_is_rejected_before_staging` returned
 `failed` where `blocked` was expected.
 [Windows package 46552462154, Locked Windows bundle and installer, job 142319053949](https://github.com/srodriguez-lefebre/here/actions/runs/46552462154/job/142319053949)
-failed the stable-AppId installation check when the installed idle GUI
-exceeded the 10 s exit wait at `scripts/smoke_windows.ps1:145`. The
-build, shipped SQLite checks and Qt Multimedia audit had passed.
+failed the stable-AppId installation check at `scripts/smoke_windows.ps1:145`.
+The installed inventory, Start shortcut launch and refusal to replace the
+active application had passed, along with the build, shipped SQLite checks
+and Qt Multimedia audit. The smoke failed to confirm idle GUI exit with
+`CloseMainWindow()` and a 10 s exit bound. The condition short-circuits if
+`CloseMainWindow()` returns false, and the receipt leaves it undetermined
+whether the exit wait was reached.
 The [uploaded artifact 15442730343](https://github.com/srodriguez-lefebre/here/actions/runs/46552462154/artifacts/15442730343)
 is retained for diagnosis of the failed workflow. Its SHA-256 digest is
 `73a5c4ce1e97562a10d947e1e3d632ce8fb373b1e77d792abd24ba182ed05bbd`.
