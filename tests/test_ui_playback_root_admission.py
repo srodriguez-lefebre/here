@@ -12,6 +12,7 @@ from here.output.ownership import LeaseBusy
 from here.ui.gui import create_production_desktop
 from memory_fixtures import MEETING_ID, make_session
 from PySide6.QtCore import QCoreApplication, QEvent, QUrl
+from PySide6.QtWidgets import QApplication
 
 fake_media = playback_tests.playback
 pytestmark = pytest.mark.usefixtures("owned_desktops")
@@ -194,9 +195,9 @@ def test_desktop_exit_waits_for_failed_media_detach_and_background_work(
     monkeypatch.setattr(player, "deleteLater", lambda: destruction_requested.append(True))
     quit_observations = []
     monkeypatch.setattr(
-        desktop.application,
+        QApplication,
         "quit",
-        lambda: quit_observations.append((destroyed.is_set(), desktop.jobs.busy)),
+        staticmethod(lambda: quit_observations.append((destroyed.is_set(), desktop.jobs.busy))),
     )
     close_calls = []
     close_jobs = desktop.jobs.close

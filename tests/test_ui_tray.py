@@ -14,7 +14,7 @@ from here.ui.fake_controller import FakeApplicationController
 from here.ui.first_run import FirstRunDialog
 from here.ui.preferences_editor import PreferencesEditor
 from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QCheckBox, QLabel, QPushButton, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QPushButton, QSystemTrayIcon
 
 pytestmark = pytest.mark.usefixtures("owned_desktops")
 
@@ -40,7 +40,7 @@ def tray_platform(monkeypatch):
 @pytest.fixture
 def desktop_factory(qapp, qtbot, tmp_path, monkeypatch, tray_platform):
     quit_calls = []
-    monkeypatch.setattr(qapp, "quit", lambda: quit_calls.append(True))
+    monkeypatch.setattr(QApplication, "quit", staticmethod(lambda: quit_calls.append(True)))
 
     def create(*, residence=False, first_run=False, guard_root=False):
         root = tmp_path / "library"
