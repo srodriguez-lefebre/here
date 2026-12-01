@@ -28,12 +28,24 @@ Los contratos activos son `docs/development/M5_RELEASE_SPEC.md` y
 | T5, upgrade e inventario de preservación | Chat `01a1af04-b158-75a2-8933-98783880f3e8` | `codex/m5-release-t5-upgrade`, `m5-release-t5-upgrade/here` |
 | Ledger y matriz de evidencia | Chat `01a22ec0-e793-7043-ac0e-df2c72e3cfba` | `codex/m5-release-evidence`, `m5-release-evidence/here` |
 
-El primer frente abre sus pruebas RED. El orquestador conserva la única
-ventana local de tests/build Windows y serializa esquema, `pyproject.toml`,
-`uv.lock` y versión. La matriz de C registra los antecedentes y deja las
-corridas nuevas pendientes. La instalación limpia y el upgrade requieren
-un candidato 1.0.0 fijado y un recibo de nivel 3. La prueba de dos horas
-queda **omitida por ruling 5**.
+- **Nivel 2.** El paquete preliminar T4 en `19f5dbc` verificó los probes
+  FTS5 y Qt Multimedia, SQLite v2, el wheel no editable, el ciclo de
+  instalación y la concordancia del aviso externo con el instalado.
+  [Paquete 0.5.0 preliminar](https://github.com/srodriguez-lefebre/here/actions/runs/46708881414/artifacts/15522955307)
+- **Nivel 2.** El foco `m5-c-r93-green-d7161e8` pasó 20 casos en 41,43 s.
+  Incluye confirmación, conservación de datos ajenos, reintento y
+  accesibilidad. Ajustes difiere la carga de reuniones durante el
+  borrado integral para que no compita con la admisión exclusiva.
+  Acerca de pasó cinco casos y el arnés de upgrade pasó 23, con dos
+  omisiones por privilegios de symlink, en sus respectivas corridas.
+- **Pendiente.** Suite completa, gates del candidato exacto 1.0.0,
+  control instalado de selección de dotenv y protocolo de nivel 3.
+  La prueba de dos horas queda **omitida por ruling 5**.
+
+El orquestador conserva la única ventana local de tests y builds Windows
+y serializa esquema, `pyproject.toml`, `uv.lock` y versión. El foco de
+regresión integrado usa el worktree `m5-release-c-integration-focus/here`
+en `e1e92f5`.
 
 ## Historial del relevo de M5 C
 

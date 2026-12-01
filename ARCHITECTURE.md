@@ -51,20 +51,21 @@ The main flow is:
 
 ## Windows Presentation Layer
 
-Windows distribution starts with a locked noneditable 0.4.0 wheel installed into
+Windows distribution starts with the locked noneditable release wheel installed into
 a dedicated CPython 3.13.15 AMD64 build environment. PyInstaller creates windowed
 `here.exe` and console `here-cli.exe` sharing one inspectable `_internal` directory.
 The fixed audio child dispatch runs before Qt/provider bootstrap and uses the
 console sibling with bounded pipes and process ownership. A Windows lifetime
 mutex lets the per-user Inno Setup installer refuse replacement while here runs.
 
-Build DLL discovery uses owned Python/wheel paths and Windows system paths.
-Current M1 uses raster-painted Qt Widgets; unused multimedia, image/icon codecs,
-QML/virtual keyboard, PDF/SVG and software OpenGL fallback are omitted. Actual
-native files and full namespaced notices accompany the build; wheel/runtime,
-source input and native hashes are recorded. The deterministic packaged smoke
-creates temporary local settings, initializes the real desktop, drains owned jobs,
-and checks rejected/timeout child IPC without hardware, sessions or provider calls.
+Build DLL discovery uses owned Python and wheel paths and Windows system paths.
+The onedir bundle contains the audited Qt Multimedia runtime and playback plugins
+and the SQLite search v2 extension. The build uses the project version for the wheel,
+installer, ZIP and provenance. The uploaded SHA-256 manifest covers the
+installer, ZIP, wheel, inventory, notices and both provenance files.
+The frozen smoke creates temporary settings, initializes the real desktop,
+queries an FTS5 table and initializes a Qt media player. It checks child IPC
+without opening devices, existing sessions or provider connections.
 
 The Windows interface and live logo run in the same process as the application
 controller. `ApplicationEventBridge` marshals application callbacks onto the UI
@@ -95,9 +96,8 @@ Visual state decisions are intentionally explicit:
   seconds, never a success or error symbol; destructive recording cancellation
   disappears immediately because it leaves no session.
 
-The 0.5.0 release stores the accent preference in `QSettings`.
-Development builds migrate it to the fixed preferences file during first run.
-Overlay position is ephemeral.
+First run imports the legacy `QSettings` accent into the fixed preferences
+file. Overlay position is ephemeral.
 Closing the main window while `snapshot.has_active_work` is true hides it while
 the overlay keeps the process reachable. Closing while idle requests full process
 exit. If work ends while the window is hidden, the process exits after the
@@ -392,7 +392,7 @@ revisions visible through suppression. It runs locally and preserves historical
 revisions and partial transcripts. Lifecycle logic stays in the memory core,
 which has no dependency on Qt or Typer.
 
-## Preferences and library root changes (M5 A T1, development)
+## Preferences and library root changes
 
 R86 keeps `%LOCALAPPDATA%\here\settings.json` fixed across library moves.
 `PreferencesService` validates the versioned non-secret preferences and serializes
@@ -466,6 +466,16 @@ explicit `HERE_DATA_DIR` override retains precedence. The existing paths own
 derivative purge and replay. Disk usage runs under current-root admission and
 reports the active catalog, managed audio and backups. Retention remains
 indefinite with manual deletion.
+
+For R93 whole-library erasure, the application takes exclusive root admission
+and revalidates the relocation chain, active root and each retained generation.
+It uses the existing meeting deletion authority and records a restrictive
+whole-library scope in the receipt before publishing acceptance, so recovery
+applies the same bounds. It clears only managed material with positive
+custody, preserves temporary exports outside the verified roots and removes
+catalog backups with verified file and root identities. The Settings
+result reports each root and leaves pending cleanup available for retry.
+
 [Settings contract](docs/development/M5_SETTINGS_SPEC.md)
 
 ## Library search and desktop workers
@@ -696,7 +706,7 @@ and user-visible catalog I/O errors use a generic message without backend
 paths or exception details.
 
 
-## Portable meetings and answers (M5 B, development)
+## Portable meetings and answers
 
 `PortabilityService` uses a `MemoryService` for the selected library. The
 production CLI pins its configuration and holds root admission through command

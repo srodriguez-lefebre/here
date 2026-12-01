@@ -186,10 +186,14 @@ El foco `m5-b-native-timing-05ed02b`, con la DLL de ese paquete, midió
 [Paquete 46697090102](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102/artifacts/15514663107).
 [Recibos y alcance en el plan de portabilidad](development/M5_PORTABILITY_PLAN.md#evidencia-local-de-integración-ab)
 
-C tiene el protocolo revisado estáticamente en `4793fb8`. La ejecución
-del paquete 1.0.0 y la instalación limpia y actualización en Windows
-de nivel 3 esperan el contrato R14 de C y el candidato exacto. La prueba
-de dos horas sigue **omitida por ruling 5**.
+El contrato R14 de C se mergeó en `ca318d4`. El paquete preliminar T4
+verificó FTS5, Qt Multimedia, SQLite v2, la concordancia del aviso
+externo y el ciclo automatizado del instalador en 0.5.0, a nivel 2.
+Las corridas del candidato exacto 1.0.0 y su instalación limpia y
+actualización en Windows a nivel 3 siguen pendientes.
+[Protocolo y gates](development/M5_RELEASE_PLAN.md) ·
+[Paquete preliminar](https://github.com/srodriguez-lefebre/here/actions/runs/46708881414/artifacts/15522955307).
+La prueba de dos horas sigue **omitida por ruling 5**.
 
 ### Evidencia de los criterios 10–12 en M5 B
 
