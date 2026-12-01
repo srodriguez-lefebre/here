@@ -83,14 +83,17 @@ def test_question_history_shows_imported_question_and_opens_verified_citation(
         ]
         (citation,) = [button for button in visible_buttons if button.text().endswith(" · 00:00")]
         (scroll,) = view.findChildren(QScrollArea)
+        assert citation.isEnabled()
         scroll.ensureWidgetVisible(citation)
-        click_point = citation.rect().center()
+        view.activateWindow()
+        citation.setFocus(Qt.FocusReason.OtherFocusReason)
+        qtbot.waitUntil(citation.hasFocus)
         viewport = scroll.viewport()
-        viewport_point = citation.mapTo(viewport, click_point)
+        viewport_point = citation.mapTo(viewport, citation.rect().center())
         assert viewport.rect().contains(viewport_point), (
             f"Citation center {viewport_point} lies outside viewport {viewport.rect()}"
         )
-        qtbot.mouseClick(citation, Qt.MouseButton.LeftButton, pos=click_point)
+        qtbot.keyClick(citation, Qt.Key.Key_Space)
         assert opened == [stored_answer.citations[0]]
         assert entry.text() == draft
         assert not any(button.text().startswith("Regenerar") for button in visible_buttons)
