@@ -15,10 +15,12 @@ from here.application.composition import RootAdmission
 from here.config import paths
 from here.config.preferences import PreferencesService
 from here.memory import service
-from here.memory.service import MemoryService
-from here.output.export_binding import _Windows
+from here.memory.portability import PortabilityService
+from here.memory.service import MemoryService, _ExportCleanupPending
+from here.output.export_binding import ExportBindingError, _Windows
 from here.output.ownership import FileLease
 from memory_fixtures import MEETING_ID, make_session
+from test_portability_export_recovery import _registration, _temporary
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="uses native portable export")
 
@@ -53,8 +55,51 @@ def _assert_archive_preserved(pending: PendingPortableExport) -> None:
     assert hashlib.sha256(contents).hexdigest() == pending.archive_sha256
 
 
-def test_move_retires_verified_export_registration_before_copy(library, tmp_path, monkeypatch):
-    pending = make_pending_portable_export(library, tmp_path / "packages", monkeypatch)
+def _abandon_export(memory: MemoryService, destination: Path, monkeypatch: pytest.MonkeyPatch):
+    destination.parent.mkdir()
+    cancel = False
+
+    def cancel_after_write(written: int) -> None:
+        nonlocal cancel
+        cancel = written > 0
+
+    def fail_disposition(windows, handle):
+        raise ExportBindingError("Synthetic temporary cleanup failure")
+
+    with monkeypatch.context() as failure:
+        failure.setattr(_Windows, "dispose", fail_disposition)
+        with pytest.raises(_ExportCleanupPending):
+            PortabilityService(memory).export(
+                (MEETING_ID,), destination, True, cancel_after_write, lambda: cancel
+            )
+
+    assert cancel
+    registration = _registration(memory)
+    sibling = _temporary(destination)
+    assert sibling.stat().st_size > 0
+    assert not destination.exists()
+    return registration, sibling
+
+
+@pytest.mark.parametrize("abandoned", [False, True], ids=["published", "abandoned"])
+def test_move_retires_verified_export_registration_before_copy(
+    library, tmp_path, monkeypatch, abandoned
+):
+    packages = tmp_path / "packages"
+    if abandoned:
+        destination = packages / "cancelled.here.zip"
+        registration, sibling = _abandon_export(library, destination, monkeypatch)
+        pending = None
+    else:
+        pending = make_pending_portable_export(library, packages, monkeypatch)
+        destination = pending.destination
+        registration = pending.registration
+        sibling = None
+    assert set(registration.parent.iterdir()) == {registration}
+    sentinel = packages / "keep.txt"
+    sentinel_bytes = b"Unrelated synthetic export neighbor"
+    sentinel.write_bytes(sentinel_bytes)
+
     target = tmp_path / "target"
     locks = []
     connections = []
@@ -83,11 +128,15 @@ def test_move_retires_verified_export_registration_before_copy(library, tmp_path
         (lock,) = locks
         assert not lock.stream.closed
         before = tuple(connections)
+        if sibling is not None:
+            assert sibling.is_file()
         result = recover(memory, **kwargs)
         assert locks == [lock]
         assert not lock.stream.closed
         assert tuple(connections) == before
-        assert not pending.registration.exists()
+        assert not registration.exists()
+        if sibling is not None:
+            assert not sibling.exists()
         return result
 
     def observe_reservations(directory, leases):
@@ -111,9 +160,14 @@ def test_move_retires_verified_export_registration_before_copy(library, tmp_path
     assert events.index("recover") < events.index("reserve") < events.index("inventory")
     assert events.index("inventory") < events.index("copy")
     assert paths.get_data_dir() == target
-    assert not pending.registration.exists()
+    assert not registration.exists()
     assert not (target / ".exports").exists()
-    _assert_archive_preserved(pending)
+    assert sentinel.read_bytes() == sentinel_bytes
+    if pending is None:
+        assert set(packages.iterdir()) == {sentinel}
+    else:
+        assert set(packages.iterdir()) == {destination, sentinel}
+        _assert_archive_preserved(pending)
 
 
 def test_move_blocks_when_source_export_registration_remains(library, tmp_path, monkeypatch):
