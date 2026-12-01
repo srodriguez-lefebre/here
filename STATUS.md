@@ -4,9 +4,33 @@ Actualizado el 2026-12-01. Leé `CLAUDE.md`, este archivo,
 `docs/MASTER_PLAN.md` y el SPEC y PLAN del grupo activo. Los rulings y
 la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 
-## M4 cerrado en 0.5.0 · M5 A en corrección de los gates Windows
+## M5 A integrado · contrato de M5 B en revisión
 
-### Reanudación del 1 de diciembre
+### Merge de A y relevo a B, 1 de diciembre
+
+El [PR #36](https://github.com/srodriguez-lefebre/here/pull/36) se mergeó
+a las 12:11:31 de Montevideo como `a417059dcd5075536da431df76a8d9f3d6b03e9a`.
+Su árbol coincide con el de `4565d628779f0d7ac879de2314087e0931ffb2a5`,
+aprobado por `m5_a_hosted_independent_sol`. Copilot se omitió por ruling 64.
+
+- **Niveles 1 y 2.** La suite completa Windows offscreen aprobó 2.140 casos
+  y omitió 106 en 666,30 s. El intento local quedó interrumpido al 39 %,
+  salida 1073807364 y sin JUnit. El foco separado `m5-a-wheel-4565d62-01`
+  aprobó las dos entradas del wheel no editable. [CI 46666741965](https://github.com/srodriguez-lefebre/here/actions/runs/46666741965)
+- **Nivel 2.** Windows verificó SQLite v2, Qt Multimedia, Inicio, AppId estable,
+  bloqueo del reemplazo activo, cierre en reposo, reinstalación y desinstalación.
+  El canario sintético se conservó. [Paquete 46666742024](https://github.com/srodriguez-lefebre/here/actions/runs/46666742024/artifacts/15498586210)
+- **Nivel 3.** La instalación limpia y la actualización real 0.2.0 → 1.0.0
+  siguen para M5 C. La prueba de dos horas queda **omitida por ruling 5**.
+
+El orquestador prepara el PR documental de R14 en `codex/m5-portability-handoff`,
+worktree `m5-portability-handoff/here`, con base `a417059`. El candidato
+`e3cb5d9` ancla el SPEC y PLAN de portabilidad y agrega los planes de cierre
+de A de Chat A en `bbceabf` y el ledger de `m5_a_merge_ledger_sol` en `3b56527`.
+`m5_b_handoff_independent_sol` verifica el SHA exacto. La integración A+B espera
+el merge del PR documental. El producto de B y sus fixtures conservan sus ramas.
+
+### Correcciones de A después de reanudar el 1 de diciembre
 
 El orquestador retomó desde `2280f9d` con el PR #36 abierto en `8387ea7`.
 Los dos fallos hospedados se investigan en paralelo. Las corridas Windows
