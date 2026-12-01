@@ -85,8 +85,16 @@ de pytest por un error de parámetros de PowerShell. La corrida nueva en el
 mismo head es `m5-a-full-38a987f-02`, en `m5-settings-20261130-01`. Para
 reanudar, consultar antes su `pytest.log` y `receipt.json`. El orquestador
 tiene la ventana Windows. B completó el mapa estático de 14 casillas del plan
-de portabilidad. C publicó el protocolo R94/R96 en `ee03482` tras revisión
-estática. El gate del paquete instalado aún corresponde al candidato de C.
+de portabilidad. C publicó el protocolo R94/R96 y la verificación del mismo
+instalador y ZIP desde la aceptación hasta la entrega en `33adcd6`. La
+revisión es documental. La prueba del paquete instalado corresponde a C.
+
+| Preparación concurrente durante la suite de A | Rama y worktree bajo `C:/Users/savar/.codex/worktrees/` | Relevo |
+| --- | --- | --- |
+| Chat B · respuestas portables | `codex/m5-b-answers-contract-controls-red`, `m5-b-answers-contract-controls-red/here` | `c0423a8` sobre `e8d4ed5`. Cuatro casos para selección, colisión de ID y revalidación. Revisión estática aprobada. Espera Windows. |
+| Chat B · historial nativo y portable | `codex/m5-b-native-portable-retry-fixture`, `m5-b-native-portable-retry-fixture/here` | Fixture sintético `a9ef4fd` sobre `38a987f`. Revisión estática aprobada. La verificación del traslado y borrado mixtos requiere A+B. |
+| Chat A · respuesta parcial de importación | `codex/m5-b-partial-answer-adapters-red`, `m5-b-partial-answer-adapters-red/here` | Asignados los tests Qt y CLI sobre `e8d4ed5` para reuniones confirmadas cuando falla o se cancela la publicación de respuestas. |
+| `m4_product_contract_review_sol` · contrato de B | `codex/m5-b-root-contract-delta`, `m5-b-root-contract-delta/here` | Prepara las precisiones del SPEC y PLAN sobre `d4d8850`. El PR documental se ancla al merge efectivo de A antes de integrar el producto. |
 
 ### Reanudación del 30 de noviembre después de la pausa de las 19:35
 
