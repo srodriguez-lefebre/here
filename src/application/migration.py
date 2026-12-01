@@ -10,7 +10,7 @@ import sys
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, ExitStack, closing, contextmanager, suppress
 from copy import copy
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -34,9 +34,15 @@ from here.config.preferences import (
     RetainedMeeting,
     SettingsUnreadable,
 )
-from here.memory.artifacts import file_hash, managed_path, read_artifacts, read_retry_artifacts
+from here.memory.artifacts import (
+    file_hash,
+    managed_path,
+    portable_completion_name,
+    read_artifacts,
+    read_retry_artifacts,
+)
 from here.memory.database import Busy, LibraryConnection, LibraryError, _check
-from here.memory.models import IngestSource, PendingOperation, SettingsDeletionResult
+from here.memory.models import AudioAsset, IngestSource, PendingOperation, SettingsDeletionResult
 from here.memory.native_originals import (
     NativeCustody,
     NativeDeletion,
@@ -577,6 +583,20 @@ def _record_file(
     files[relative] = digest
 
 
+def _verified_missing_portable_audio(
+    memory: MemoryService, asset: AudioAsset, files: dict[str, str]
+) -> bool:
+    path = managed_path(memory.data_dir, asset.relative_path)
+    if path.exists():
+        return False
+    receipt = memory._portable_receipt_for_asset(path, asset.meeting_id)
+    if receipt is None or asdict(asset) not in receipt.snapshot["audio_assets"]:
+        return False
+    # The delete inventory already verified the completion and its full receipt set.
+    completion_name = portable_completion_name(receipt.operation_id)
+    return f"meetings/{asset.meeting_id}/states/{completion_name}" in files
+
+
 def _source_inventory(
     memory: MemoryService,
     repo: MemoryRepository,
@@ -619,10 +639,13 @@ def _source_inventory(
             _record_file(source, files, path, digest)
         meeting_fingerprints[identity] = _meeting_fingerprints(repo, identity, registration)
 
-    for row in repo.library.execute("SELECT relative_path,sha256 FROM audio_assets"):
-        relative, digest = row
-        if files.get(relative) != digest:
-            raise _Blocked("Published audio lacks a verified managed copy.")
+    for row in repo.library.execute("SELECT * FROM audio_assets"):
+        if files.get(row["relative_path"]) == row["sha256"]:
+            continue
+        asset = AudioAsset(**dict(row))
+        if asset.status == "missing" and _verified_missing_portable_audio(memory, asset, files):
+            continue
+        raise _Blocked("Published audio lacks a verified managed copy.")
 
     for path in repo.library.managed_backup_paths():
         _record_file(source, files, path)
