@@ -607,6 +607,7 @@ def _erase_active_meetings(
     operation._delete_native_originals = True
     operation._sessions_roots = memory._sessions_roots.copy()
     operation._register_sessions_root(memory.data_dir / "sessions")
+    settled = True
     for identity in _whole_library_roster(expected):
         operation._relocated_native_custody = _move_custody(
             moves[-1] if moves else None,
@@ -618,8 +619,8 @@ def _erase_active_meetings(
             move.source.path for move in moves if identity in move.meeting_fingerprints
         )
         if operation.delete_meeting(identity).status != "completed":
-            return None
-    return operation
+            settled = False
+    return operation if settled else None
 
 
 def _erase_retained_library(
@@ -627,23 +628,20 @@ def _erase_retained_library(
     predecessors: tuple[RetainedLibrary, ...],
     check: Callable[[], None],
 ) -> bool:
+    settled = True
     for identity in _whole_library_roster(retained.source, retained):
         operation = _RetainedMemory(retained, identity, predecessors)
         operation._whole_delete_check = check
         if operation.delete_meeting(identity).status != "completed":
-            return False
+            settled = False
+    if not settled:
+        return False
     cleanup = MemoryService(retained.source.path)
     cleanup._whole_delete_check = check
     return cleanup._finish_library_cleanup()
 
 
 def delete_library_data(memory: MemoryService) -> LibraryDeletionResult:
-    """Reject until the replay policy can preserve the scope of a confirmed erasure."""
-    root = LibraryRootDeletionResult(memory.data_dir, "rejected", "replay_policy_unavailable")
-    return LibraryDeletionResult("rejected", (root,))
-
-
-def _erase_library_data(memory: MemoryService) -> LibraryDeletionResult:
     """Erase a confirmed library and retained generations with independently verified custody."""
     root = memory.data_dir
     admission = RootAdmission()

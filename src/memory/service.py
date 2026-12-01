@@ -288,9 +288,10 @@ class _DeletionRecord:
     meeting_id: str
     origins: tuple[tuple[str, str], ...]
     phase: str
+    cleanup_scope: Literal["whole_library"] | None = None
 
-    def document(self) -> dict[str, Any]:
-        return {
+    def document(self, *, include_scope: bool = True) -> dict[str, Any]:
+        document: dict[str, Any] = {
             "schema_version": 1,
             "meeting_id": self.meeting_id,
             "origins": [
@@ -299,6 +300,9 @@ class _DeletionRecord:
             ],
             "phase": self.phase,
         }
+        if include_scope and self.cleanup_scope is not None:
+            document["cleanup_scope"] = self.cleanup_scope
+        return document
 
 
 _EXPORT_SIBLING_NAME = re.compile(r"\.here-export-([0-9a-f]{32})\.partial")
@@ -815,7 +819,10 @@ def _deletion_registry(
             value = json.loads(path.read_text(encoding="utf-8"))
             if (
                 not isinstance(value, dict)
-                or set(value) != {"schema_version", "meeting_id", "origins", "phase"}
+                or set(value) - {"cleanup_scope"} != {
+                    "schema_version", "meeting_id", "origins", "phase"
+                }
+                or ("cleanup_scope" in value and value["cleanup_scope"] != "whole_library")
                 or type(value["schema_version"]) is not int
                 or value["schema_version"] != 1
                 or value["meeting_id"] != path.stem
@@ -826,7 +833,10 @@ def _deletion_registry(
             origins = tuple(sorted(_origin_pair(origin) for origin in value["origins"]))
             if len(set(origins)) != len(origins):
                 raise ValueError("Duplicate deletion origin pair")
-            records.append(_DeletionRecord(path.stem, origins, value["phase"]))
+            scope: Literal["whole_library"] | None = (
+                "whole_library" if "cleanup_scope" in value else None
+            )
+            records.append(_DeletionRecord(path.stem, origins, value["phase"], scope))
         return tuple(records), tuple(stages)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         raise LibraryError("Deletion registry unavailable; local recovery is required") from exc
@@ -854,7 +864,8 @@ def _suppression_snapshot(
 ) -> SuppressionSnapshot:
     resolved = _suppressed_meeting_ids(library, records)
     digest = hashlib.sha256()
-    for value in ("here-suppression-v1", [record.document() for record in records], resolved):
+    documents = [record.document(include_scope=False) for record in records]
+    for value in ("here-suppression-v1", documents, resolved):
         encoded = json.dumps(
             value, sort_keys=True, ensure_ascii=False, separators=(",", ":")
         ).encode("utf-8")
@@ -1430,8 +1441,17 @@ class MemoryService:
         """Recover a stale sibling only after claiming its selected meeting leases."""
         pending = False
         try:
+            records, stages = _deletion_registry(self.data_dir, preflight_under_lock=True)
+            protected = {
+                record.meeting_id for record in records if record.cleanup_scope == "whole_library"
+            }
+            # The validated stage name identifies an interrupted R42 write, but
+            # its scope is not committed. Leave its external siblings alone.
+            protected.update(stage[1:37] for stage in stages)
             registrations = tuple(_export_registrations(self.data_dir))
             for path, entry in registrations:
+                if protected.intersection(entry.meeting_ids):
+                    continue
                 if deleting is not None and deleting not in entry.meeting_ids:
                     continue
                 try:
@@ -3043,7 +3063,8 @@ class MemoryService:
         self, repo: MemoryRepository, record: _DeletionRecord, operation: PendingOperation
     ) -> DeletionResult:
         warnings = self._prepare_delete(repo, record, operation)
-        self._recover_exports_locked(deleting=record.meeting_id)
+        if record.cleanup_scope is None:
+            self._recover_exports_locked(deleting=record.meeting_id)
         if record.phase == "pending" and (
             self._has_native_deletion_marker(record.meeting_id)
             or "native" in json.loads(operation.payload_json)
@@ -3074,8 +3095,9 @@ class MemoryService:
                 repo.library.execute("INSERT INTO segments_fts(segments_fts) VALUES('rebuild')")
             repo.purge_meeting(record.meeting_id)
         self._compact_deleted_catalog(repo)
-        for backup in repo.library.managed_backup_paths():
-            backup.unlink()
+        if record.cleanup_scope is None:
+            for backup in repo.library.managed_backup_paths():
+                backup.unlink()
         # All required physical work precedes completion, including retained
         # per-meeting owner cleanup (the shared publication lock is never removed).
         if repo.get_meeting(record.meeting_id) is not None:
@@ -3199,17 +3221,39 @@ class MemoryService:
             "pending" if accepted else "rejected", identity, reason, warnings, "io"
         )
 
+    @staticmethod
+    def _whole_library_legacy_result(
+        repo: MemoryRepository, identity: str, record: _DeletionRecord | None
+    ) -> DeletionResult | None:
+        if record is not None:
+            if record.cleanup_scope == "whole_library":
+                return None
+            if record.phase == "complete" and repo.get_meeting(identity) is None:
+                return DeletionResult("completed", identity)
+        elif not repo.library.execute(
+            "SELECT 1 FROM pending_operations WHERE kind='delete' AND meeting_id=? LIMIT 1",
+            (identity,),
+        ).fetchone():
+            return None
+        return DeletionResult("pending", identity, "legacy_cleanup_pending")
+
     def delete_meeting(self, meeting_id: str) -> DeletionResult:
         self._identity(meeting_id)
         # An unlocked observation can prove prior acceptance for phase-aware
         # Busy results. It never grants mutation; all work revalidates under lock.
         records, _ = _deletion_registry(self.data_dir)
         accepted = any(record.meeting_id == meeting_id for record in records)
+        whole_library = self._whole_delete_check is not None
         hook_error: Exception | None = None
         try:
             with self._operation() as repo, ExitStack() as leases:
                 records, _ = _deletion_registry(self.data_dir)
-                accepted = any(record.meeting_id == meeting_id for record in records)
+                record = next((item for item in records if item.meeting_id == meeting_id), None)
+                accepted = record is not None
+                if whole_library:
+                    legacy = self._whole_library_legacy_result(repo, meeting_id, record)
+                    if legacy is not None:
+                        return legacy
                 if not accepted:
                     self._meeting(repo, meeting_id)
                     self._delete_owner(repo, meeting_id, leases)
@@ -3234,6 +3278,10 @@ class MemoryService:
                         ("Deletion release acknowledgement failed",),
                         "io",
                     )
+                if whole_library:
+                    legacy = self._whole_library_legacy_result(repo, meeting_id, record)
+                    if legacy is not None:
+                        return legacy
                 if not accepted:
                     self._meeting(repo, meeting_id)
                 self._delete_owner(repo, meeting_id, leases, accepted=accepted)
@@ -3256,7 +3304,12 @@ class MemoryService:
                         if self._delete_native_originals
                         else None
                     )
-                    record = _DeletionRecord(meeting_id, origins, "pending")
+                    record = _DeletionRecord(
+                        meeting_id,
+                        origins,
+                        "pending",
+                        "whole_library" if whole_library else None,
+                    )
                     # Validate every pair before persisting the minimal barrier.
                     for origin in record.document()["origins"]:
                         _origin_pair(origin)
