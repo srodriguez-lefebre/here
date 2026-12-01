@@ -37,22 +37,27 @@ con el instalador 0.2.0 original. Prueba de dos horas **omitida por ruling 5**.
 ### RED medidos y GREEN en curso
 
 **Checkpoint de reanudación.** La rama de producto `codex/m5-release`
-está subida en `edbdab3a9f4b9e1223b831308dfb0cffb6be7c1b` con T4,
-el arnés de upgrade, R93 y los recibos de nivel 2 integrados. Su
+está subida en `94b33a315e169e80d18f7ab99277fd0352ef2e09` con T4,
+el arnés de upgrade, R93, la versión 1.0.0 y los recibos integrados. Su
 `STATUS.md` sigue siendo la referencia del frente. El foco R93
 `m5-c-r93-green-d7161e8` pasó 20/20 en 41,43 s tras corregir una
 carrera en Ajustes. La regresión integrada
 `m5-c-integration-regressions-e1e92f5` pasó 192 casos y omitió nueve
 por privilegios de symlink en 293,44 s.
 
-La revisión independiente mantiene abiertos dos casos. Al reiniciar
-tras borrar una biblioteca que ya estaba vacía, conservar un backup
-ajeno de nombre coincidente. Retirar el registro local de una
-exportación verificada sin tocar el temporal externo. Chat A prepara
-las regresiones y correcciones en `m5-release-t5-settings/here`.
-Chat C prepara el control de dotenv instalado R94/R96. Chat B prepara
-la captura sintética R19 para ejecutar cuando esté el candidato.
-Versión, PR de producto y aceptación de nivel 3 siguen pendientes.
+Chat A cerró los hallazgos de recuperación y traslados de R93 con
+128 pases y seis omisiones por symlinks, **nivel 2**. Chat B corrigió
+la herencia de la credencial en el helper de audio. El foco pasó 60
+casos y omitió tres por prerrequisitos de wheel o bundle, **nivel 2**.
+Chat C dejó el arnés para el control de dotenv instalado R94/R96.
+El head exacto recibió GO de `m5_c_r14_independent_sol`.
+
+La variante de instalación `variant-94b33a3-bc75be92aea4` corre en
+`m5-release-test-variant/here` con AppId y grupo Inicio exclusivos.
+Tras el resultado de esa variante se abre el PR. Copilot se omite por
+R64. Luego se fijan CI, paquete exacto y protocolo en Windows limpio.
+El nivel 1 del candidato completo y la certificación de nivel 3
+siguen pendientes.
 
 Las corridas de desarrollo dejan JUnit y logs en
 `m5-b-windows-foci-20261130`. T5 R93 en `348325a` y `c1e2390` registró tres
