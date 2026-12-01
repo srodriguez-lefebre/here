@@ -36,6 +36,29 @@ limpia y el upgrade real siguen pendientes para el nivel 3 de C.
 Las tareas de implementación de C esperan el merge de B y el relevo R14.
 La prueba de dos horas sigue **omitida por ruling 5**.
 
+### Corrección previa al merge de #38
+
+El paquete Windows en `45056a4` pasó, **nivel 2**. Se descargó el artefacto
+`15511227310` y se cotejó su digest
+`272c2f18320dfd52e9da5910abcfdd94c722977a9a2a27c48418aac876bebc29`.
+El recibo `hosted-package-45056a4/artifact-verification.json` verifica seis
+archivos, 776 entradas, 110 pruebas de búsqueda nativa y seis smokes frozen.
+El CI `46688432348` pasó la exportación en el mismo volumen y en otro,
+ambos **nivel 2**. Registró 2.320 pases, 104 omisiones y cuatro fallos de
+nombres accesibles en Biblioteca y Detalle antes de cancelarse al 99 %
+durante el primer caso de arranque minimizado. El nivel 1 sigue pendiente.
+El foco local `m5-b-ci-qt-red-45056a4` reprodujo los cuatro fallos y aprobó
+los 11 casos de bandeja. `m5-b-ci-ui-order-45056a4` amplía el diagnóstico
+con las pruebas Qt ordenadas.
+
+Chat B (`01a1af04-b158-75a2-8933-98783880f3e8`) corrige `src/ui/library.py`
+en `codex/m5-b-qt-accessible-names`, worktree homónimo sobre `45056a4`.
+Chat A (`01a1af04-e779-7363-be61-c840651b0b18`) investiga la prueba de inicio
+en modo lectura. El contrato C ya está publicado en `d3f4f0a`. Se integrará
+en `codex/m5-release-handoff`, `m5-release-handoff/here`, después del merge
+de B. Las dos casillas del PLAN de B que exigen la suite completa quedan
+abiertas en `aa758fe`, `codex/m5-b-closeout-prep`.
+
 ### Arranque de M5 B, 1 de diciembre
 
 El [PR documental #37](https://github.com/srodriguez-lefebre/here/pull/37)
