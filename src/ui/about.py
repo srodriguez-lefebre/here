@@ -68,5 +68,7 @@ class AboutDialog(QDialog):
         procedure.setWordWrap(True)
         layout.addWidget(procedure)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        close_button = buttons.button(QDialogButtonBox.StandardButton.Close)
+        close_button.setStyleSheet("QPushButton:focus { border: 2px solid palette(button-text); }")
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
