@@ -25,9 +25,9 @@ must be synthetic; credentials and private conversations never enter evidence fi
 | M4 | Multi-meeting answers/extractions with valid evidence | Source-resolution and semantic synthetic corpus, provider smoke | Open |
 | M4 | Uncertainty/injection/cancellation/deletion remain honest | No-evidence, invalid-citation, concurrent delete/redaction tests | Open |
 | M5 | Offline first run, settings, tray/startup and safe exit | Qt, process concurrency and Windows settings tests | Nivel 2 de M5 A en PR #36, CI 46666741965 y paquete 46666742024. El primer inicio instalado en máquina limpia queda para M5 C. |
-| M5 | Portable data including optional audio and citations | Export/import on a fresh root, hashes and hostile ZIP tests | Open |
+| M5 | Portable data including optional audio and citations | Export/import on a fresh root, hashes and hostile ZIP tests | M5 B integrado en `b4f07a5` (PR #38). Niveles 1 y 2 en `05ed02b`, CI 46697090181 y paquete 46697090102. El smoke de exportación/importación del 1.0.0 instalado queda en nivel 3 de M5 C. |
 | M5 | Install/update/uninstall preserve user memory | N to N+1 installation and separate uninstall test | Nivel 2 del paquete 0.5.0 de M5 A en 46666742024, con canario sintético. Nivel 3 de instalación limpia y upgrade 0.2.0 a 1.0.0 pendiente en M5 C. |
-| All | PR groups reviewed and merged | PR URLs, reviewed heads, CI and merge SHAs, applicable review threads | M2 A mergeado en `53712c5` (PR21), M2 B en `b4b3d1b` (PR25). M3 A mergeado en `a1a8362` (PR28). M3 B mergeado en `7239ba64` (PR30). M4 A mergeado en a626190 (PR32), M4 B en ad110cc (PR34) y M5 A en a417059 (PR36). M5 B y C siguen pendientes. Ruling 64 omite Copilot. |
+| All | PR groups reviewed and merged | PR URLs, reviewed heads, CI and merge SHAs, applicable review threads | M2 A mergeado en `53712c5` (PR21), M2 B en `b4b3d1b` (PR25). M3 A mergeado en `a1a8362` (PR28). M3 B mergeado en `7239ba64` (PR30). M4 A mergeado en a626190 (PR32), M4 B en ad110cc (PR34) y M5 A en a417059 (PR36). M5 B mergeado en `b4f07a5` (PR #38). M5 C sigue pendiente. Ruling 64 omite Copilot. |
 
 ## Checkpoint de integración M3 A · 2026-11-13
 
@@ -2447,3 +2447,126 @@ Los JUnit y sus hashes figuran en el
 Quedan pendientes la suite completa, el foco hospedado en otro volumen,
 CI y paquete del head final, la aceptación de grupo y el nivel 3 de M5 C.
 La prueba de dos horas sigue **omitida por ruling 5**.
+
+### M5 B · Candidato de portabilidad · 2026-12-01
+
+La revisión independiente de `m5_b_group_independent_sol` dio GO al head
+exacto `45056a4278eeeba180ea72ef332b6e334d70dbfb` del PR de producto.
+Copilot se omitió por ruling 64.
+[PR #38](https://github.com/srodriguez-lefebre/here/pull/38)
+
+Los focos sintéticos de nivel 2 para admisión, traslado, exportación, citas
+y los canarios de los criterios 3, 5 y 13 conservan los resultados y límites
+de sus propios heads. El paquete Windows 0.5.0 del head revisado pasó
+como evidencia de nivel 2. El recibo verifica seis hashes de componentes,
+776 entradas de inventario, 110 pruebas nativas y seis smokes frozen.
+Qt Multimedia pasó 1/1. El ledger conserva el digest del artefacto
+descargado y la ubicación del recibo.
+[Paquete 46688432248, job 142788793803](https://github.com/srodriguez-lefebre/here/actions/runs/46688432248/job/142788793803) · [Artefacto 15511227310](https://github.com/srodriguez-lefebre/here/actions/runs/46688432248/artifacts/15511227310)
+
+En el primer intento de CI de #38, el job Windows se canceló cerca de los
+20 minutos. El log alcanzó 2320 pases, 104 omisiones y cuatro fallos de
+accesibilidad antes de la cancelación. La suite quedó incompleta. El foco
+local `m5-b-ci-qt-red-45056a4` reprodujo los cuatro fallos de nombre
+accesible en Biblioteca y en el detalle, en ambos temas, con 11/11 pases
+en el control de bandeja.
+[CI 46688432348, job 142788792416](https://github.com/srodriguez-lefebre/here/actions/runs/46688432348/job/142788792416)
+
+En ese mismo job pasaron los dos casos de publicación ZIP en el volumen de
+destino, `same-volume` y `different-volume`, como evidencia de nivel 2
+para `45056a4`. Quedan pendientes el próximo head de producto, el CI verde
+de ese head y el merge de #38.
+
+El relevo documental de C debe anclarse al merge real de B bajo R14.
+El nivel 3 de instalación limpia, primer inicio instalado y actualización
+real desde 0.2.0 queda para el candidato exacto 1.0.0. La prueba de dos
+horas sigue **omitida por ruling 5**.
+
+### M5 B · Segunda ronda del PR de portabilidad · 2026-12-01
+
+La sonda en orden `m5-b-ci-ui-order-45056a4` reprodujo el bloqueo
+durante el arranque minimizado y se detuvo de forma controlada. La traza
+terminó en el bucle nativo de Qt. El cambio `27668e7` añadió nombres
+accesibles a los cuatro botones de portabilidad y su foco pasó 28/28 en
+10,39 s. El cambio `f09d16a` acotó el stub del bucle a la factory de
+aplicación del fixture de arranque.
+
+La segunda ronda de #38 recibió GO independiente de
+`m5_b_group_independent_sol` sobre
+`ce9f3c297198f7eb134418fc23e3466ba0c243ed`. El foco ordenado de ese head
+pasó 201 casos, incluidas las comprobaciones de accesibilidad y las cuatro
+variantes de arranque, con una omisión del benchmark opt-in, en 82,67 s.
+CI y paquete Windows se reiniciaron sobre el nuevo head. Sus resultados y
+el merge de #38 siguen pendientes. El relevo R14 de C queda ligado al
+merge real. La prueba de dos horas sigue **omitida por ruling 5**.
+
+En `ce9f3c2`, el foco `m5-b-wheel-ce9f3c2-01` pasó los dos smokes de
+entrada de la wheel no editable en 7,05 s como evidencia de nivel 2.
+R101 registra la decisión del fixture de inicio minimizado y conserva
+el smoke de salida de la aplicación instalada de R99. Las dos corridas
+hospedadas siguen en progreso.
+[CI 46693767630](https://github.com/srodriguez-lefebre/here/actions/runs/46693767630) · [Paquete 46693767577](https://github.com/srodriguez-lefebre/here/actions/runs/46693767577)
+
+#### Resultado de la segunda corrida hospedada
+
+Windows CI completó la suite de `ce9f3c2` con 2339 pases, 106 omisiones
+y un fallo en 733,29 s. Pasaron ambos casos de volumen y las cuatro
+variantes de inicio minimizado de R101. Falló la activación de una cita
+en el historial portable. La sonda local
+`m5-b-ci-history-scale-probe-ce9f3c2` reprodujo el fallo con
+`QT_SCALE_FACTOR=1.25` después de cuatro pases de reproducción, en 5,75 s.
+[CI 46693767630, job 142807996601](https://github.com/srodriguez-lefebre/here/actions/runs/46693767630/job/142807996601)
+
+El paquete Windows 0.5.0 del mismo head pasó como evidencia de nivel 2.
+Los recibos verifican seis hashes, 776 entradas, 110 pruebas nativas,
+un control de Qt Multimedia y el smoke AppId.
+[Paquete 46693767577, job 142807996752](https://github.com/srodriguez-lefebre/here/actions/runs/46693767577/job/142807996752) · [Artefacto 15512242541](https://github.com/srodriguez-lefebre/here/actions/runs/46693767577/artifacts/15512242541)
+
+La corrección de la prueba sigue en preparación. Quedan pendientes el
+próximo head exacto, sus gates y el merge de #38.
+
+### M5 B · Tercera ronda del PR de portabilidad · 2026-12-01
+
+En `ce9f3c2`, la sonda ordenada a escala 1,25 dio cuatro pases y un
+fallo de activación de la cita. El caso aislado a 1,25 pasó, al igual
+que los cinco casos ordenados a la escala predeterminada. El head
+`05ed02bb9679c48f8c20bbb94fbaa2c21aebfc2f` recibió GO independiente de
+`m5_b_group_independent_sol`. El cambio de R102 se limita a la prueba
+Qt de historial portable. Comprueba la geometría y el foco del botón
+visible, lo activa con Espacio y verifica el mismo callback de cita.
+El foco ordenado del head exacto dio 5/5 en 5,91 s a escala 1,25 y 5/5
+en 5,54 s a escala predeterminada.
+
+CI y paquete Windows de este head están en curso. El merge de #38 y el
+relevo R14 de C siguen pendientes. La prueba de dos horas permanece
+**omitida por ruling 5**.
+[CI 46697090181](https://github.com/srodriguez-lefebre/here/actions/runs/46697090181) · [Paquete 46697090102](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102)
+
+### M5 B · Portabilidad integrada · 2026-12-01
+
+El PR de producto #38 se mergeó a las 14:14:44 de Montevideo
+(17:14:44 UTC) como `b4f07a531ba01068c4e7bececd5f87b4d18060a4`.
+El segundo padre es el head con GO independiente
+`05ed02bb9679c48f8c20bbb94fbaa2c21aebfc2f` y ambos conservan el árbol
+`da6d3fbda9e3e49776654bf01f3e1146de73ae42`. Copilot se omitió por R64.
+[PR #38](https://github.com/srodriguez-lefebre/here/pull/38)
+
+- **Windows CI, nivel 1 y 2.** El head exacto registró 2340 pases,
+  106 omisiones y dos avisos en 1052,83 s. Pasaron ambos volúmenes,
+  los canarios de los criterios 3, 5 y 13, los cuatro arranques de R101
+  y la activación de cita de R102. [CI 46697090181, job 142819974905](https://github.com/srodriguez-lefebre/here/actions/runs/46697090181/job/142819974905)
+- **Paquete Windows 0.5.0, nivel 2.** El artefacto del mismo head
+  verificó seis hashes de componentes, 776 entradas de inventario,
+  110 pruebas nativas, seis smokes frozen y un control de Qt Multimedia.
+  Pasó el smoke AppId, incluida la salida en reposo de R99.
+  [Paquete 46697090102, job 142819974447](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102/job/142819974447) · [Artefacto 15514663107](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102/artifacts/15514663107)
+- **Rendimiento local, nivel 2.** `m5-b-native-timing-05ed02b` pasó 2/2
+  en 38,57 s con la DLL del paquete exacto. La búsqueda dio 365,21443 ms
+  p95 y el intervalo máximo del heartbeat Qt fue 8,8512 ms.
+- **Regresión Qt local, nivel 2.** `m5-b-ci-ui-ordinal-green-05ed02b`
+  pasó 201 casos y omitió el benchmark opt-in en 83,00 s.
+
+El merge de B fija la base del relevo documental R14 para C. El 1.0.0
+exacto, su instalación limpia, el primer inicio y la actualización real
+desde 0.2.0 siguen pendientes en C. La prueba de dos horas permanece
+**omitida por ruling 5**.

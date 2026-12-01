@@ -8,8 +8,8 @@
 > the claims work. Root integrated claims export, positive claims import and
 > R89 history presentation through `c40967e` on the historical
 > `codex/m5-b-post-m3-integration` branch. See the
-> checkpoint below for focused evidence and remaining gates. PR #36 merged
-> M5 A, and the handoff below pins the merged root and ownership contract.
+> focused evidence below. PR #36 merged M5 A. PR #38 merged M5 B in
+> `b4f07a5` after both Windows gates passed on the reviewed head.
 
 **Goal:** Export selected meetings to a validated `.here.zip` and import such packages
 into any library root without losing identity, timing, citations or audio integrity,
@@ -222,12 +222,12 @@ At `e8d4ed5` the partial report was available in the import service. On top of
 that checkpoint, `cf1e599` exposed partial answer publication in CLI and Qt
 while preserving the committed meeting report. The independently reviewed focus
 `m5-b-partial-answer-adapters-green-cf1e599` passed 28/28 in Windows, level 2
-for that pre-integration candidate. The integrated focus verifies root
-admission. Rerun the complete partial-report adapter checks in the final suite.
+for that pre-integration candidate. The integrated focus verified root
+admission. The final Windows suite passed the partial-report adapter checks.
 The R92 focus used synthetic total catalog loss. The real-process focus verified
 the interruption before the answer commit with the same catalog.
-The remaining crash windows and rebuild checks at receipt and group-proof
-boundaries are pending.
+The final Windows suite passed the crash and rebuild cases at the receipt
+and group-proof boundaries.
 
 ### Entrega de M5 A a M5 B
 
@@ -297,8 +297,7 @@ the R88/R91 deletion and retained-root canary. The canaries prepared in
 `c7c5c22` and `accab21` both passed in the integrated focus below.
 The volume focus `bb8f5dd` passed the same-volume case in Windows
 and skipped the different-volume case on a host with one writable temporary
-volume. Exercise both when the hosted Windows runner exposes a second eligible
-temporary volume and retain the measured outcome.
+volume. The final hosted run passed both volume cases.
 
 ### Evidencia local de integración A+B
 
@@ -339,9 +338,80 @@ Los dos focos de traslado midieron las combinaciones restantes sobre la misma fu
 | `m5-b-mixed-reimport-1e423de` sobre `1e423de` | 4/4 en 20,84 s de pytest. Tras mover y reconstruir el historial mixto, el ZIP se reimporta explícitamente. Se restauran la pregunta original, la respuesta, su cita nativa y el inventario de fuentes, incluida la dependencia sin cita. La respuesta queda consultable y no se reutiliza como caché local. |
 
 Cada foco conserva su `pytest.xml` y `receipt.json` en el directorio con
-su nombre. Ambos casos están integrados en `c4f40d5`. Siguen abiertos la
-suite Windows offscreen completa, CI y paquete del head final, la
-revisión independiente del grupo y el merge.
+su nombre. Ambos casos están integrados en `c4f40d5`.
+
+### Product verification checkpoint
+
+PR #38 integrates the contract approved in PR #37. The initial independent
+group review gave GO on `45056a4278eeeba180ea72ef332b6e334d70dbfb`, tree
+`37963bdee3d29f5652ed48fe10a61481af71e0aa`, against `9f0cfd8`.
+The following local level 2 runs retain their own sources and scope.
+
+| Windows focus | Evidence |
+| --- | --- |
+| `m5-b-regressions-c4f40d5` | 75 passes in 109.02 s of pytest. The run includes export recovery, import and rebuild, JSON limits, relocation, CLI and Qt adapters, and mixed R92 reimport. |
+| `m5-b-native-receipt-red-31718e5` and `m5-b-final-green-13db9a8` | The RED had one causal failure and three passes. The later long-prefix run passed 27 cases, including all admission and citation cases with the receipt fix. It skipped the second volume and had one deletion canary setup failure before deletion. |
+| `m5-b-delete-canary-e93e173` | The original canary passed alone in 9.71 s of pytest with the same long external prefix and a shorter case directory. Assertions and product source were unchanged. The two moves, deletion, absence after reopening and suppressed reimport all ran. |
+| `m5-b-native-timing-13db9a8` | Both benchmarks passed in 40.57 s of pytest. Public search measured 401.304610 ms p95 over five warmups and 40 measured searches on 1,000 meetings and 100,000 segments. Max Qt heartbeat gap was 8.4857 ms. The limits remain p95 < 500 ms and heartbeat < 50 ms. |
+| `m5-b-wheel-dbd04df-01` | Two non-editable wheel entrypoint smokes passed in 7.82 s of pytest. The runtime source and tests match the reviewed PR head. |
+
+The [delivery record](DELIVERY.md#2026-12-01--m5-b-independent-review-and-pre-pr-regression-checkpoint)
+names the pre-PR XMLs and hashes. The first hosted suite on `45056a4`
+was canceled after four accessibility failures and a Qt startup stall.
+Both volume cases and the package passed on that head.
+[Windows CI 46688432348](https://github.com/srodriguez-lefebre/here/actions/runs/46688432348) ·
+[Windows package 46688432248](https://github.com/srodriguez-lefebre/here/actions/runs/46688432248)
+
+On `ce9f3c2` the hosted suite completed with 2,339 passes, 106 skips and one
+portable history citation activation failure. Both volume cases and the
+startup controls passed, and the package passed separately. The local RED
+`m5-b-ci-history-scale-probe-ce9f3c2` reproduced the missing citation
+callback in the ordered Qt focus at scale 1.25. The keyboard activation
+test at `05ed02b` passed all five ordered cases at scale 1.25 and at the
+default scale. The historical RED receipt retains the failed mouse
+activation.
+[Windows CI 46693767630](https://github.com/srodriguez-lefebre/here/actions/runs/46693767630) ·
+[Windows package 46693767577](https://github.com/srodriguez-lefebre/here/actions/runs/46693767577)
+
+### Final Windows evidence and merge
+
+PR #38 merged into `main` as `b4f07a531ba01068c4e7bececd5f87b4d18060a4`
+on 2026-12-01 at 14:14:44 Montevideo time (17:14:44 UTC). The second
+parent `05ed02bb9679c48f8c20bbb94fbaa2c21aebfc2f` received independent GO
+from `m5_b_group_independent_sol`. The merge and reviewed head share tree
+`da6d3fbda9e3e49776654bf01f3e1146de73ae42`. Copilot was omitted under R64.
+[PR #38](https://github.com/srodriguez-lefebre/here/pull/38)
+
+- **Level 1 and 2.** The full Windows offscreen suite on the reviewed head
+  passed 2,340 cases and skipped 106 in 1,052.83 s. Same-volume and
+  different-volume publication passed on the hosted Windows filesystem.
+  The local second-volume omission remains attributed to the local host.
+  The Library and Detail accessibility checks, startup visibility and
+  portable history citation activation also passed.
+  [Windows CI 46697090181, job 142819974905](https://github.com/srodriguez-lefebre/here/actions/runs/46697090181/job/142819974905)
+- **Level 2.** The exact Windows 0.5.0 package passed the stable-AppId
+  lifecycle, native search, Qt Multimedia and frozen startup checks.
+  The uploaded archive for artifact `15514663107` has SHA-256
+  `ddc05eb163afc3d78e78ec5fa048798b3c73146c330795e993319294e390d17a`.
+  [Windows package 46697090102, job 142819974447](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102/job/142819974447) ·
+  [Artifact 15514663107](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102/artifacts/15514663107)
+- **Level 2.** `m5-b-native-timing-05ed02b` passed both checks in 38.585 s
+  of JUnit on the reviewed source with the verified DLL from the same
+  package. Warm public search measured 365.214430 ms p95 on 1,000 meetings
+  and 100,000 segments over five warmups and 40 measured queries. The
+  maximum Qt heartbeat gap was 8.8512 ms. The budgets remain p95 < 500 ms
+  and heartbeat < 50 ms. The JUnit SHA-256 is
+  `adab3bcc72d386b0030ba03a28db80c0c650625f84aa43f52e1111e5b23bba2b`.
+
+The CI log, package verification, merge receipt and benchmark XML and exit
+receipt are in `m5-b-windows-foci-20261130/`.
+
+The completed development tasks below have test and source evidence.
+Historical RED commits are cited where available and the recorded RED
+outcomes retain their original selectors. Level 1 group completion
+requires the full suite. Named automatic runs are level 2 for their
+measured scope. Level 3 clean installation and upgrade remain with M5 C.
+The two-hour test remains **omitida por ruling 5**.
 
 ## Review focus
 
@@ -393,19 +463,37 @@ temporary sibling. The view publishes with `publish(temporary: _OwnedExportTempo
 and the allowlisted serializer. It streams to the scoped output and consumes only
 locally validated managed audio references.
 
-- [ ] Write failing tests: manifest hashes and sizes match; archive appears only after
+- [x] Write failing tests: manifest hashes and sizes match; archive appears only after
   completion (temporary name during write); cancellation removes the temporary file;
   no database, WAL, backup, `.env`, log or settings canary inside the archive.
-- [ ] Write failing tests: free-space refusal with audio; `Conflict` when a meeting's
+  Export test commit `2c427d5` and the `b04d30f` Windows focus cover these
+  cases. The integrated privacy canary and same-volume publication passed in
+  `064f528`. The local second-volume variant was skipped.
+- [x] Write failing tests: free-space refusal with audio; `Conflict` when a meeting's
   `row_version` changes between snapshot and publish. For export candidates,
   assert ID-only omission for valid dependencies outside the selection and
   zero exposure for unavailable dependencies.
-- [ ] Implement `Manifest`, snapshot read, streamed audio copy, temp + rename.
-- [ ] Write failing Qt and CLI tests: Export selected with audio checkbox on a worker
+  Space and snapshot checks ran in `b04d30f`. The answer selection RED
+  `4aaf3b2` and GREEN `9665a79` cover ID-only omission and full closure.
+  The unavailable-dependency case passed in `064f528`.
+- [x] Implement `Manifest`, snapshot read, streamed audio copy, temp + rename.
+  The export recovery and JSON-budget files passed in `c4f40d5`. The
+  baseline `ad820c7` observed closed SQLite during audio streaming and a
+  catalog-locked rename. `f067396` verifies recovery of a registered temporary
+  before relocation copy.
+- [x] Write failing Qt and CLI tests: Export selected with audio checkbox on a worker
   with progress and cancel; `here meetings export` exit codes and `--no-audio`.
-- [ ] Implement the adapters and the single-meeting text/Markdown export from detail.
-- [ ] Run focused tests and the full offscreen suite; self-review; commit as
+  The CLI and Qt test branches are recorded at `b66d15a` and `7d7c04d`.
+  The adapter focus at `b04d30f` and the Qt admission RED/GREEN at
+  `713f69a` and `8e31a18` cover selection and the worker lifecycle.
+- [x] Implement the adapters and the single-meeting text/Markdown export from detail.
+  The Markdown RED `974f39a`, GREEN `56166d8` and composed test at
+  `c4f40d5` cover detail export. The exact-source `13db9a8` focus
+  covers root admission through ZIP and Markdown cleanup.
+- [x] Run focused tests and the full offscreen suite; self-review; commit as
   "portability: validated export of meetings".
+  The local export focuses and final independent PR review are recorded above.
+  The full offscreen suite passed on `05ed02b` before the merge.
 
 ### Task 2: Import
 
@@ -434,29 +522,56 @@ releases ownership on exit and reuses the existing reconciliation, receipt, stat
 and deletion validators. Tasks 1 and 2 share the service, repository, models
 and facade and run their source edits in sequence under root's file leases.
 
-- [ ] Write failing hostile-corpus tests generating ZIPs with absolute paths, `..`,
+- [x] Write failing hostile-corpus tests generating ZIPs with absolute paths, `..`,
   UNC, drive prefix, ADS, `CON`, NFC/case duplicates, symlink entry, future manifest,
   extreme ratio, 10,001 entries, unlisted file and hash mismatch; assert rejection
   before extraction or before publication, nothing outside `.staging/`, staging
   removed.
-- [ ] Implement `inspect` and `validate_entry_name`; enforce limits from the central
+  The defensive corpus began at `a326ccf`, with a later parser I/O RED at
+  `e27ec20`. The pre-A `b04d30f` XML records 42 inspection cases and the
+  import rejection controls. The exact `05ed02b` suite passed the corpus.
+  [Windows CI 46697090181](https://github.com/srodriguez-lefebre/here/actions/runs/46697090181/job/142819974905)
+- [x] Implement `inspect` and `validate_entry_name`; enforce limits from the central
   directory.
-- [ ] Write failing round-trip tests: export → import into a fresh root preserves ids,
+  The parser and access-error focus passed 61/61 in `9dd0422`. The six
+  R68 cases passed in `c4f40d5`, and standalone inspect remained independent
+  of stale-root admission in `13db9a8`.
+- [x] Write failing round-trip tests: export → import into a fresh root preserves ids,
   legacy ids, revisions, segments, participants, assignments, answers, audio hashes;
   search and seek work on the imported meeting; identical reimport is `unchanged`;
   modified revision is `conflict` with the library untouched. For answers,
   cover durable validation of new and unchanged dependencies, identical
   reimport, conflicting IDs, and consultation with citations outside the cache.
-- [ ] Implement streamed extraction with hash verification, relation validation in
+  `ad820c7` passed the with-audio and without-audio round trips. `b3715d9`
+  and 6d9e238 cover answer import and identical reimport. 750e7bb verified
+  ranked search and WAV seek after import. The
+  `13db9a8` focus passed answer conflict, source revalidation and
+  moved citation tests. The mixed R92 replay is in `1e423de`.
+- [x] Implement streamed extraction with hash verification, relation validation in
   staging, and publication through M2 `pending_operations` one meeting per
   transaction, recording the package fingerprint in `ingest_sources`.
-- [ ] Write failing kill tests at "after extraction" and "after first commit"; assert
+  `ad820c7` verified imported relations and provenance. Recovery, the
+  long-path streaming cancellation and the import JSON boundaries passed
+  in `c4f40d5`. The `6669688` focus verified partial answer outcomes.
+- [x] Write failing kill tests at "after extraction" and "after first commit"; assert
   M2 reconciliation leaves the expected state and removes staging.
-- [ ] Write failing Qt and CLI tests: Import package with progress and cancel; report
+  The tests originated in `fada4fc`. The `c4f40d5` regression passed
+  all 11 import recovery cases, including interruption after extraction,
+  first commit, and the receipt and completion boundaries. `fa12620`
+  separately covers interruption before the answer commit.
+- [x] Write failing Qt and CLI tests: Import package with progress and cancel; report
   shown per meeting; `here meetings import --json`.
-- [ ] Implement the adapters.
-- [ ] Run focused tests and the full offscreen suite; self-review; independent agent
+  The reporting REDs at `e5efe92`, `774ddf8` and `de5e131` cover partial
+  publication and order. `c4f40d5` passed 16 CLI import and 12 Qt import
+  cases, including meeting rows, JSON and partial answer publication.
+- [x] Implement the adapters.
+  Partial reports passed in `cf1e599` and `c4f40d5`. The composed
+  `13db9a8` focus passed import cleanup, cancellation and stale-root
+  rejection, and the CLI keeps its configured root through teardown.
+- [x] Run focused tests and the full offscreen suite; self-review; independent agent
   review; commit as "portability: validated import through recoverable operations".
+  Focused tests, final independent review and the full Windows offscreen
+  suite on `05ed02b` are recorded above. The merge preserves the reviewed tree.
 
 ## Closing the group
 
