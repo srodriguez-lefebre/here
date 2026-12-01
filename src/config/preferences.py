@@ -1,6 +1,7 @@
 """Versioned, non-secret preferences at the fixed per-user anchor."""
 
 import os
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Literal, get_args
@@ -25,6 +26,22 @@ class SettingsUnreadable(ValueError):
 
 class PreferencesConflict(ValueError):
     """The stored library selection changed before activation."""
+
+
+def _replace_preferences(staged: Path, destination: Path) -> None:
+    # A normal Windows reader can temporarily prevent an atomic replacement.
+    # Keep the settings writer lease and the same staged bytes until it closes.
+    deadline = time.monotonic() + 0.25
+    while True:
+        source = session_artifact_path(staged.parent, staged.name)
+        target = session_artifact_path(destination.parent, destination.name)
+        try:
+            source.replace(target)
+            return
+        except PermissionError as error:
+            if getattr(error, "winerror", None) not in (5, 32, 33) or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.01)
 
 
 class RelocatedRoot(BaseModel):
@@ -248,8 +265,7 @@ class PreferencesService:
                     stream.write(updated.model_dump_json(indent=2) + "\n")
                     stream.flush()
                     os.fsync(stream.fileno())
-                destination = session_artifact_path(directory, self._path.name)
-                staged.replace(destination)
+                _replace_preferences(staged, self._path)
                 if on_commit is not None:
                     on_commit()
             finally:
