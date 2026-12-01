@@ -104,10 +104,16 @@ version propagation and About tests.
   external and bundled `build-provenance.json`, including release version,
   wheel filename/hash and lock hash. Check the inventory against the onedir
   payload and shipped provenance, and verify `compiler-provenance.json`
-  against the compiler used. Verify the wheel, ZIP, installer, inventory and
-  provenance against the external `SHA256SUMS.txt`. Record the hosted artifact
-  digest separately. Run the owned test-variant smoke before the delivered
-  stable-AppId lifecycle on an isolated host/profile.
+  against the compiler used. Include `THIRD_PARTY_NOTICES.md` as a directly
+  accessible file in the uploaded artifact. Check it byte-for-byte against
+  the notice shipped at `_internal/notices/THIRD_PARTY_NOTICES.md` in the
+  onedir bundle. Include that external copy in `SHA256SUMS.txt` and verify
+  it, the wheel, ZIP, installer, inventory and both provenance files against
+  the manifest. After the build, record the SHA-256 of each of those files
+  and of `SHA256SUMS.txt` itself in the delivery evidence under
+  `docs/development/`. Keep the manifest's own hash in the evidence only.
+  Record the hosted artifact digest separately. Run the owned test-variant
+  smoke before the delivered stable-AppId lifecycle on an isolated host/profile.
 - [ ] Measure installed dotenv selection (R94/R96) in a separate level-2
   run on the exact Windows package. Use a disposable current-user profile
   or checkpoint and synthetic fixed `settings.json`, an owned active
@@ -140,10 +146,30 @@ accepted Settings deletion surface and the Qt accessibility tests.
 
 - [ ] Implement `upgrade_windows.ps1 -OldInstaller PATH -NewInstaller PATH
   -EvidenceDirectory PATH` with owned-profile preflight and separate
-  preservation and confirmed deletion operation. Reuse the lifecycle
-  smoke's refusal, registration and canary practices. The smoke's initial
-  collision refusal is for fresh install and must not be disabled to test
-  the intentional over-install. Keep ownership checks around both installers.
+  preservation checks. Reuse the lifecycle smoke's refusal, registration
+  and canary practices. The smoke's initial collision refusal is for fresh
+  install and must not be disabled to test the intentional over-install.
+  Keep ownership checks around both installers.
+- [ ] RED for the explicit **Borrar mis datos** action (R93) through the Qt
+  Settings entry and its application boundary. On disposable roots, cover
+  dismissal or cancellation before confirmation, with no deletion call or
+  inventory change. Confirm cleanup in active C and verified retained B
+  and A after two moves.
+  Check the pre/post managed inventory per root. Verify that credentials,
+  imported originals, unrelated files and external paths survive. Include
+  a registered copy or material whose ownership cannot be proved and
+  verify it is retained. Where accepted cleanup is interrupted or pending,
+  exercise a retry with revalidation and verify that the receipt reflects
+  the actual outcome per root.
+- [ ] GREEN for **Borrar mis datos** through Settings, the accepted Qt
+  application adapter and the guarded application deletion path.
+  After B merges, verify the final entry points and inventory against the
+  integrated contracts before implementing. Reuse A's positive ownership,
+  root coordination and deletion/replay authorities and B's registered
+  managed roles and inventory. Require explicit confirmation and apply
+  cleanup only to positively verified managed material. Keep the product
+  action and its installed receipt separate from both uninstall
+  preservation and selected-meeting deletion (R88/R91/R95).
 - [ ] Write and run Qt offscreen tests for keyboard order, accessible names,
   visible focus and theme token contrast on first run, Settings, Library,
   detail, Preguntar and About. Correct the failures they expose.
@@ -322,9 +348,10 @@ capture/resource row omitted by R5.
 reviewed product checkout SHA from `build-provenance.json` and the build
 checkout log, its CI result, and the Windows package run and artifact IDs.
 After the build, retain a copy of the uploaded artifact with its archive
-digest and original `SHA256SUMS.txt`. Verify and record the individual installer and
-onedir ZIP SHA-256 values from those bytes. Use the pinned artifact throughout
-acceptance and deliver the same installer and ZIP with those same hashes.
+digest and original `SHA256SUMS.txt`. Verify and record the SHA-256 values
+of the installer and onedir ZIP from those bytes, along with the delivery hashes
+listed in Task 4. Use the pinned artifact throughout acceptance and deliver
+the same installer and ZIP with those same hashes.
 
 **Close the record.** The binaries embed the build checkout SHA. Record that
 SHA and the accepted hashes separately from the product merge and from any
