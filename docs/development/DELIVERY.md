@@ -1478,6 +1478,17 @@ Los rulings nuevos se escriben en español por el ruling 6.
      **Cost if wrong:** revisar el tiempo del job y repetir los gates del
      head exacto.
 
+107. **2026-12-01 — Reapertura de recibos completos y registros locales de exportación.**
+     **Ruling:** al reabrir un recibo ordinario de borrado ya completo,
+     conservar el resultado del barrido de backups hecho al completarlo.
+     El replay evita un nuevo barrido por nombre. En R93, bajo exclusión
+     de raíz y con custodia local verificada, retirar el registro válido
+     de `.exports` vinculado a una reunión cuyo borrado integral ya se
+     completó. Preservar el temporal externo y su ubicación. Si hay
+     contención, dejar la limpieza pendiente para reintentar.
+     **Cost if wrong:** corregir los límites de replay y custodia y
+     repetir los canarios de reapertura, traslado y reintento.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4422,3 +4433,43 @@ The Windows focus evidence directory above contains the logs, JUnit
 and checkout receipts. The R93 GREEN and re-review, exact-head full
 CI and package, and installed acceptance remain pending. The two-hour
 capture remains **omitida por ruling 5**.
+
+## 2026-12-01 — M5 C R93 follow-up and R19 helper boundary
+
+**Level 2, R93.** The additional RED
+`m5-c-r93-locked-export-red-1b15615` on
+`1b1561590be7273dd8bb76d8e36a901c27a54a35` reproduced one failure in
+10.96 s when the local export registration was busy. The corrected focus
+`m5-c-r93-review-green-6f82e88` on
+`6f82e88d07b433e3b2e7089e96d0177a91121bab` passed 128 cases and skipped
+six for unavailable symlink privileges in 171.93 s. The five follow-up
+files match byte-for-byte in the integrated `55e3f8b`. R107 records the
+completed-receipt and local-registration rules. The independent R93
+review gave static GO on `6f82e88d07b433e3b2e7089e96d0177a91121bab`,
+tree `1aad3c0a5181af23a134ab7c0b8daeb5592dfcab`.
+
+Root's normalized mypy comparison `m5-c-static-r93-6f82e88`, using the
+prior lock and baseline `b5e95da`, reported zero new errors, 82 remaining
+baseline errors and 33 notes, and two baseline errors removed. The six
+new errors observed at `e1e92f5` were corrected. Ruff check and format
+passed on the 20 integrated Python files. The exact release-head
+review remains pending.
+
+**Level 2, R19 synthetic RED.** `m5-c-r19-helper-red-1de7487` on
+`1de7487e3a247d14e46239149c6ddf156390a98e` recorded three causal
+failures in 1.16 s. `OwnedHelper` inherited both synthetic credential
+sentinels in the capture, device and signal modes. R19 keeps that
+credential scope in the dedicated process. R108 is reserved for an
+explicit helper environment that omits both provider credential
+variables, pending its GREEN. This run used synthetic values.
+
+| Run | JUnit SHA-256 |
+| --- | --- |
+| `m5-c-r93-locked-export-red-1b15615` | `a7a56140caf615b6e2eb805883f866f4d1445103b7263e3453b1db41e5e528a1` |
+| `m5-c-r93-review-green-6f82e88` | `5c22a07d2dc36cdea9be59836d39b7b96ae5c186e9ac8a9a712963a5242575ba` |
+| `m5-c-r19-helper-red-1de7487` | `1452643f33a644a2b08783008ceb800263dc1ee2b3a5b5556968e519909c5510` |
+
+Logs, JUnit and checkout receipts are under the run names in the
+Windows focus evidence directory above. Exact-head release gates,
+provider runs and level-3 installed acceptance remain pending.
+The two-hour capture remains **omitida por ruling 5**.
