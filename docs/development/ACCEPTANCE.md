@@ -2292,3 +2292,27 @@ la GUI salió con código 0 dentro del límite de 10 s. Tras la limpieza
 quedaron cero procesos residuales. El recibo hospedado conserva indeterminada
 la rama que falló en la línea 145. Sigue pendiente la verificación del
 candidato de salida y del head integrado en CI y paquete Windows.
+
+### M5 A · Verificación dirigida del smoke de salida en reposo
+
+**Nivel 2, foco local Windows.** El RED suplementario
+`hosted-idle-exit-red-preseed-6c96b6a` sobre
+`6c96b6a7188abfdb6503e36c795360ea64fd3757` produjo un fallo causal
+en 1,53 s de pytest por la falta de preferencias inicializadas.
+`hosted-idle-exit-green-8276dcc` pasó 38 casos y omitió tres opt-in
+(dos de wheel y uno de onedir) en 17,62 s de pytest sobre
+`8276dcc99b2856733485647ec2982a60622be1fa`, árbol
+`198aacc2559c9565f5d985ad1b628daf4cc88279`, con GO de revisión
+independiente de Chat A.
+
+En el script de smoke, el JSON fijo se escribe bajo un `LOCALAPPDATA`
+aislado con preferencias inicializadas y bandeja e inicio de sesión
+desactivados. El script valida la ventana principal real por su título,
+registra el resultado de cierre y el código de salida, conserva el handle
+para la limpieza y restaura el entorno. El recorrido portable del script
+`8276dcc` pasó con el binario verificado de `8387ea7`, conservó los
+canarios sintéticos del perfil invocador y dejó cero procesos residuales.
+Los recibos se conservan en `m5-a-hosted-idle-exit-20261201/`, incluida
+la corrida `portable-candidate-smoke-8276dcc`. La suite completa, el CI
+y el smoke de instalación hospedada del nuevo head integrado siguen
+pendientes. La instalación limpia queda para M5 C.
