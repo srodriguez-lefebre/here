@@ -3,8 +3,9 @@
 > Read `CLAUDE.md` first. Work task by task with RED/GREEN, self-review and
 > independent review. Root owns submission, exact-head Windows gates and
 > guarded merge. Apply R64 to pending PRs.
-> This document is provisional preparation on M4 0.5.0. M5 C starts after
-> the accepted M5 A/B implementations, contract reconciliation and root dispatch.
+> This is the provisional R14 handoff. Root reconciles this plan with the
+> accepted B merge and exact receipts, then submits the documentation for
+> review and merge under R14 before dispatching M5 C.
 
 **Goal** Deliver an installable 1.0.0 candidate with audited multimedia and FTS5,
 About, the real 0.2.0 upgrade path and the Windows acceptance matrix.
@@ -20,8 +21,13 @@ About, the real 0.2.0 upgrade path and the Windows acceptance matrix.
   eventual merged B product and its exact gates. Carry forward A's Settings,
   data-root, dotenv and deletion behavior (R88/R91/R95, R93) and B's
   verified portability, preservation and citation authority (R89/R100).
-  Root serializes schema, `pyproject.toml`, the version bump, lockfile and
-  toolchain work.
+  At the handoff snapshot, B product PR #38 is open at
+  `45056a4278eeeba180ea72ef332b6e334d70dbfb` against `9f0cfd8`, with
+  independent GO on that head. Windows CI `46688432348` and package
+  `46688432248` are in progress. Before dispatch, record the actual merge
+  SHA, final reviewed head, hosted results and package receipt with its
+  artifact ID and hashes. Root serializes schema, `pyproject.toml`, the
+  version bump, lockfile and toolchain work.
 - Use the exact M4 B package only as the 0.5.0 comparison. Its hosted run
   `46476864901` at `d852d96` passed native SQLite v2 and fallback, Qt Multimedia
   inventory and automated installer lifecycle checks at level 2. Installed
@@ -36,6 +42,22 @@ About, the real 0.2.0 upgrade path and the Windows acceptance matrix.
   automatic startup. Test variants use a separate AppId and Start group.
 - Use synthetic data only. Keep paths, credentials and logs with personal
   content outside shared evidence. Retain R5's two-hour row as omitted.
+
+## Ownership for dispatch
+
+Root assigns a RED author, a GREEN author, an independent exact-head
+reviewer and an evidence owner for each task. Keep one writer per file.
+T4 owns the build, package, distribution and About files below. It hands
+the pinned Windows candidate and delivery receipts to T5. Root owns the
+serial version, lockfile and toolchain handoff and the final PR gates.
+
+T5 owns the upgrade harness, acceptance evidence and accessibility tests
+below, plus the R93 Settings and application surfaces after verifying the
+merged A/B entry points. Use `src/ui/settings.py` and its application adapter
+as the Qt boundary and reuse the accepted guarded application path. Confirm
+the exact shared application files and ownership with root before edits.
+Serialize any changes to the Windows distribution guide or shared UI files
+through the T4 handoff. Root retains STATUS and merge annotations.
 
 ## Review focus
 
@@ -183,6 +205,13 @@ accepted Settings deletion surface and the Qt accessibility tests.
 
 ## Written protocol for the future clean-machine request
 
+Stage the existing synthetic kit `m5-release-synthetic-kit-0d1b022` with the
+protocol. Its manifest binds the original 0.2.0 run, artifact, checkout and
+archive/setup hashes to the legacy session and preservation canary. Verify
+the kit's `SHA256SUMS.txt` before use. The kit also supplies timed local
+evidence, the seek WAV and two distinct capture stimuli. Keep it separate
+from the reviewed 1.0.0 artifacts and from all execution receipts.
+
 **Ask only when ready.** Before scheduling the clean-machine runs, pin the
 reviewed 1.0.0 product checkout and its immutable Windows artifact as
 described in Closing the group. Give the user that checkout SHA, CI and package
@@ -257,7 +286,10 @@ checkpoints for the phases below to prevent AppId or data collisions.
    the active directory matches the verified move destination. Check the
    complete sealed group, exact restored catalog source, exact audio-link
    receipt and verified move history for the cited meeting before checking
-   playback of the WAV in the active root. Confirm the former origin stays
+   playback of the WAV in the active root. For a native revision sharing
+   portable audio, require the exact link in the cited native revision's
+   own receipt and the portable owner's receipt and asset registration.
+   Confirm the former origin stays
    outside file operations and remains unchanged. If required proof is
    unavailable, expect no WAV access through that citation. Preserve R95/R97
    custody and deletion and record this synthetic control separately from

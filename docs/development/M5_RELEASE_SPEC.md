@@ -1,11 +1,11 @@
 # M5 release and acceptance specification
 
-Status: provisional documentation on the merged M4 base
-`ad110ccf8424bce9fceca25b518ab3388c738999` (0.5.0). M5 C implementation waits
-for accepted M5 A and B, the reconciled contract, and root dispatch under
-CLAUDE §11. The reviewed A/B contract in PR #35 at `69ed682` is a preparation
-input while its checks run. `PRODUCT_DESIGN.md` §7–9 governs the design under
-ruling 3. `../MILESTONE_5_PLAN.md` defines criteria 14–20.
+Status: provisional R14 handoff. The preparation started from the merged
+M4 base `ad110ccf8424bce9fceca25b518ab3388c738999` (0.5.0).
+M5 C implementation waits for the accepted M5 B merge and exact receipts,
+review and merge of the reconciled documentation under R14, and root
+dispatch under CLAUDE §11. `PRODUCT_DESIGN.md` §7–9 governs the design
+under ruling 3. `../MILESTONE_5_PLAN.md` defines criteria 14–20.
 
 ## Intent
 
@@ -50,10 +50,15 @@ acceptance matrix with the two-hour run recorded as omitted under R5.
 - The M5 B handoff contract merged in #37 at `9f0cfd8`. The focused
   integrated source run at `064f528` recorded 27 passes and one skip at
   level 2, including the relocation, citation/custody and selected-deletion
-  canaries. Bind release work to B's eventual merged implementation and
-  exact A/B gates. R89 keeps an imported answer's question, citations and
-  dependencies together and keeps the answer outside query-cache reuse.
-  [M5 B handoff](https://github.com/srodriguez-lefebre/here/pull/37)
+  canaries. At this handoff snapshot, B product PR #38 is open at
+  `45056a4278eeeba180ea72ef332b6e334d70dbfb`, based on `9f0cfd8`, with
+  independent GO on that exact head. Windows CI run `46688432348` and
+  package run `46688432248` are in progress. The final outcomes, artifact
+  receipt and merged product SHA remain pending. R89 keeps an imported
+  answer's question, citations and dependencies together and keeps the
+  answer outside query-cache reuse.
+  [M5 B handoff contract](https://github.com/srodriguez-lefebre/here/pull/37)
+  [M5 B product candidate](https://github.com/srodriguez-lefebre/here/pull/38)
 
 ## Decisions
 
@@ -144,8 +149,11 @@ binds the active directory to the verified move destination. If SQLite
 identity changed and the former portable publication journal is absent,
 read-only playback requires the complete sealed import group, exact restored
 catalog source, exact audio-link receipt and verified move history for the
-cited meeting. Open the WAV in the active root and keep the former origin
-outside file operations. R95/R97 custody and deletion rules still apply.
+cited meeting. If a native revision reuses portable audio, verify the
+exact link in that cited revision's own receipt as well as the portable
+owner's receipt and asset registration. Open the WAV in the active root
+and keep the former origin outside file operations. R95/R97 custody and
+deletion rules still apply.
 
 Use a separate level-2 control on the exact installed Windows build for
 R94 and R96. If the verified repository fallback was the only implicit
