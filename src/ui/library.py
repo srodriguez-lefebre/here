@@ -818,6 +818,16 @@ class LibraryView(QWidget):
             message = "\n".join((f"Exportación finalizada · {value.path}", *value.warnings))
         else:
             message = "Importación finalizada"
+            answer_publication = getattr(value, "answer_publication", None)
+            if answer_publication == "failed":
+                message = (
+                    "Falló la publicación de respuestas. Las reuniones importadas se conservaron."
+                )
+            elif answer_publication == "cancelled":
+                message = (
+                    "Se canceló la publicación de respuestas. "
+                    "Las reuniones importadas se conservaron."
+                )
             self._show_import_report(value)
         self._portable_progress.setText(message)
 

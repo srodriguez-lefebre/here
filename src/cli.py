@@ -687,7 +687,8 @@ def meetings_import(path: Path, json_output: JsonOption = False) -> None:
 
         emit(report, json_output)
         if (
-            report.cleanup_pending
+            report.answer_publication == "failed"
+            or report.cleanup_pending
             or report.pending_recovery_ids
             or any(
                 item.reason in {"local_io", "local_recovery_pending"} for item in report.meetings
