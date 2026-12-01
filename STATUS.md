@@ -7,10 +7,10 @@ la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 ## M5 B en PR · Relevo documental a M5 C en preparación
 
 El [PR #38](https://github.com/srodriguez-lefebre/here/pull/38) está abierto
-contra `main` en `ce9f3c297198f7eb134418fc23e3466ba0c243ed`, rama
+contra `main` en `05ed02bb9679c48f8c20bbb94fbaa2c21aebfc2f`, rama
 `codex/m5-portability-group`, worktree `m5-portability-group/here`. La
 revisión independiente de `m5_b_group_independent_sol` dio GO sobre ese
-head y el árbol `f1c8d1fc874b74ba8c8a105fcd146444f8b63eba`. Copilot se
+head y el árbol `da6d3fbda9e3e49776654bf01f3e1146de73ae42`. Copilot se
 omite por ruling 64. El orquestador conserva la verificación de los checks
 y el merge guardado.
 
@@ -22,8 +22,8 @@ y 8,4857 ms de intervalo máximo en el heartbeat de Qt. Quedan el nivel 1
 en la suite hospedada y el nivel 2 del paquete sobre el head corregido.
 La instalación limpia y el upgrade real siguen pendientes para el nivel 3
 de C.
-[CI 46693767630](https://github.com/srodriguez-lefebre/here/actions/runs/46693767630)
-· [Paquete 46693767577](https://github.com/srodriguez-lefebre/here/actions/runs/46693767577).
+[CI 46697090181](https://github.com/srodriguez-lefebre/here/actions/runs/46697090181)
+· [Paquete 46697090102](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102).
 
 | Frente y límites | Responsable | Rama y worktree bajo `C:/Users/savar/.codex/worktrees/` |
 | --- | --- | --- |
@@ -85,6 +85,15 @@ tiene asignado solo `tests/test_ui_portable_history.py`, rama y worktree
 `m5-b-qt-history-activation`, base `ce9f3c2`. Corregirá la interacción
 offscreen y preservará la comprobación de la cita exacta. Sigue abierto
 el gate de suite completa, el merge de B y el despacho de C por R14.
+
+Chat B entregó `05ed02b` con la activación del botón visible y habilitado
+con Espacio. No cambia la producción. La misma secuencia pasó 5/5 a
+escala 1,25 y a escala estándar, **nivel 2**. Los controles antiguos
+aislado a escala 1,25 y ordenado a escala estándar también pasaron.
+El revisor dio GO sobre `05ed02b` y ambos checks Windows se reiniciaron.
+Los briefs de C y la preparación de roles quedan en
+`m5-release-p0-prep/dispatch-briefs.md`. T4, T5 y evidencia esperan el
+SHA del handoff R14.
 
 ### Arranque de M5 B, 1 de diciembre
 
