@@ -24,7 +24,7 @@ OPEN_FAILURE = "Synthetic startup device failed after the first PCM checkpoint"
 # The real parent starts the child and creates/leases the journal. The injected
 # hardware action writes real PCM and never emits the ready message. The real
 # helper dispatcher translates the startup exception into an IPC error.
-FAIL_BEFORE_READY = '''
+FAIL_BEFORE_READY = """
 import numpy as np
 from here.recording import helper_worker
 
@@ -39,7 +39,7 @@ def fails_before_ready(parameters, emit):
 
 helper_worker._capture = fails_before_ready
 from here.recording.helper_worker import run
-'''
+"""
 
 
 @pytest.mark.parametrize("outcome", ["active-only", "retained-copy", "cancel-before-handoff"])
