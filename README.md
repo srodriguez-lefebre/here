@@ -323,6 +323,62 @@ The group also offers `rename`, `participant`, `retry`, `import-session`,
 failures and 5 for a provider failure during explicit `retry`. Local browsing,
 search and playback work without a provider key.
 
+### Portable meetings in the development branch
+
+In **Biblioteca**, select the meetings you want to move and click
+**Exportar selección**. **Incluir audio** starts checked. Clear it to export
+without WAV files. Save the `.here.zip` file outside the managed library. On the
+destination machine, open **Biblioteca** and choose **Importar paquete**. The library
+shows transfer progress and the import outcome for each meeting. Use
+**Cancelar transferencia** to stop the remaining work. Meetings already
+committed on import remain in the library.
+
+The CLI accepts a meeting UUID or an unambiguous UUID prefix for each selection.
+Audio is included by default. Pass `--no-audio` to omit WAV files and `--json`
+on import for a machine-readable report.
+
+```powershell
+here meetings export MEETING_ID ANOTHER_MEETING_ID --out .\meetings.here.zip
+here meetings export MEETING_ID --out .\transcripts.here.zip --no-audio
+here meetings import .\meetings.here.zip --json
+```
+
+Packages preserve meeting and revision IDs, revision history, transcript
+segments, recorded times, speakers, participants and links to audio assets.
+Unknown timing stays unknown. Without WAV files, you can still read the
+transcripts and follow citations to their text. A library move preserves that
+evidence and the missing-audio status. Playback needs verified WAV bytes.
+A package can also include a saved answer or extraction with its citations
+when the selection contains all its verified sources, including any context
+that the answer did not cite. An included answer carries its original question
+when one was recorded.
+In **Preguntar**, use **Actualizar historial** and select the saved question
+to consult the result. Imported answers stay outside the query cache. After
+catalog loss and rebuild, explicitly import the package again to restore
+eligible answers whose sources and citations still verify.
+
+Import reports an identical meeting as unchanged. A meeting ID with different
+content causes a conflict, preserves the local version and stops new meetings
+in that batch before publication. Later local failures or cancellation can
+leave earlier meeting commits in place. The import report can show a separate
+answer-publication failure or cancellation after meetings were saved. An archive
+cannot restore a meeting the destination library has suppressed. Importing a
+package without audio leaves any matching local audio intact. Portable ZIPs
+are unencrypted and may contain private transcript text, notes, questions and
+audio. They carry neither the SQLite catalog nor its backups, credentials,
+settings or logs. Deleting an imported meeting can remove its managed library
+copy. The source ZIP stays under your control.
+
+The format accepts up to 10,000 entries, 20 GiB uncompressed, a 100:1 compression
+ratio per entry, an 8 MiB manifest and 32 MiB of JSON in total, including the
+manifest. Export can fail if available disk space is insufficient or the
+selection changes before publication.
+
+For a readable document, open one meeting and click **Exportar Markdown**.
+Save the `.md` file outside the managed library. It contains the meeting title,
+metadata, notes and the active revision's raw transcript, which can be partial.
+Use a `.here.zip` file for import.
+
 ### Ask and extract with citations
 
 In **Biblioteca**, select one or more meetings and click **Preguntar**. Enter
