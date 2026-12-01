@@ -8,9 +8,11 @@ from pathlib import Path
 import pytest
 from fixtures.m5_whole_library_delete_cases import (
     WholeLibraryDeleteCases,
+    make_empty_legacy_delete_case,
     make_whole_library_delete_cases,
 )
 from here.application import migration
+from here.application.composition import RootAdmission
 from here.config.paths import configuration_paths
 from here.memory.service import MemoryService, NotFound
 from memory_fixtures import MEETING_ID
@@ -160,6 +162,28 @@ def test_confirmed_delete_purges_verified_native_originals_and_preserves_clones(
     _assert_preserved(controls)
 
 
+def test_empty_library_erasure_preserves_foreign_backup_during_cold_reconcile(
+    tmp_path_factory, monkeypatch
+):
+    memory, lookalike, original_bytes = make_empty_legacy_delete_case(
+        tmp_path_factory.mktemp("r"), monkeypatch
+    )
+
+    result = _delete_library_data(memory)
+
+    assert result.status == "completed", result
+    assert _root_statuses(result) == {memory.data_dir: "completed"}
+    assert lookalike.read_bytes() == original_bytes
+
+    restarted = MemoryService(memory.data_dir, sessions_root=memory.data_dir / "sessions")
+    restarted.reconcile()
+
+    assert lookalike.read_bytes() == original_bytes
+    catalog = memory.data_dir / "library.sqlite3"
+    with closing(sqlite3.connect(f"{catalog.as_uri()}?mode=ro", uri=True)) as connection:
+        assert connection.execute("SELECT id FROM meetings").fetchall() == []
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="native Windows export ownership")
 def test_cold_reconcile_preserves_external_export_temporary_after_whole_library_delete(
     deletion_cases,
@@ -191,3 +215,12 @@ def test_cold_reconcile_preserves_external_export_temporary_after_whole_library_
     assert not destination.exists()
     _assert_preserved(cases.preserved)
     _assert_catalog_empty(cases, restarted)
+
+    target = active.parent / "d"
+    moved = migration.MigrateDataRoot(restarted, admission=RootAdmission().relocation).run(target)
+
+    assert sibling.read_bytes() == sibling_bytes
+    assert not destination.exists()
+    assert moved.status == "completed", moved
+    assert configuration_paths().data_dir == target
+    assert not (target / ".exports").exists()
