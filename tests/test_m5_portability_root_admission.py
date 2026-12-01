@@ -39,7 +39,9 @@ class Library:
 
 
 @pytest.fixture
-def library(tmp_path, monkeypatch):
+def library(tmp_path_factory, monkeypatch):
+    # Leave room for the nested managed paths used by import and relocation on Windows.
+    tmp_path = tmp_path_factory.mktemp("pa")
     monkeypatch.delenv("HERE_DATA_DIR")
     monkeypatch.delenv("TRANSCRIPTIONS_DIR", raising=False)
     monkeypatch.setenv("HERE_SETTINGS_FILE", str(tmp_path / "desktop.ini"))
