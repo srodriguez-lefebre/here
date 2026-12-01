@@ -208,8 +208,8 @@ su corrida de nivel 3.
 | M4 A | M4_GROUNDED | [Merge #32](https://github.com/srodriguez-lefebre/here/pull/32), a626190 |
 | M4 B | M4_PRODUCT | [Merge #34](https://github.com/srodriguez-lefebre/here/pull/34), ad110cc, 0.5.0 |
 | M5 A | M5_SETTINGS | [Merge #36](https://github.com/srodriguez-lefebre/here/pull/36), a417059, niveles 1 y 2 |
-| M5 B | M5_PORTABILITY | [Contrato #37 mergeado](https://github.com/srodriguez-lefebre/here/pull/37) en `9f0cfd8`. Focos de nivel 2 en su rama. PR de producto pendiente |
-| M5 C | M5_RELEASE | Espera A/B y la fase de lanzamiento 1.0.0 |
+| M5 B | M5_PORTABILITY | [Merge #38](https://github.com/srodriguez-lefebre/here/pull/38), `b4f07a5`, niveles 1 y 2 |
+| M5 C | M5_RELEASE | Espera el merge documental de R14 y el despacho del grupo de lanzamiento 1.0.0 |
 
 ## Ramas, chats y reanudación
 
