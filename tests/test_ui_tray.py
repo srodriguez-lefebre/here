@@ -235,13 +235,13 @@ def test_saving_tray_preference_updates_the_running_desktop(desktop_factory, qtb
     ids=["resident", "unavailable", "opt-out", "first-run"],
 )
 def test_minimized_login_respects_startup_visibility(
-    desktop_factory, monkeypatch, qapp, tray_platform, residence, available, first_run, shown
+    desktop_factory, monkeypatch, tray_platform, residence, available, first_run, shown
 ):
     monkeypatch.setattr(QSystemTrayIcon, "isSystemTrayAvailable", staticmethod(lambda: available))
     core, desktop, quit_calls = desktop_factory(residence=residence, first_run=first_run)
     monkeypatch.setattr(sys, "argv", ["here.exe", "--minimized"])
     monkeypatch.setattr(gui, "create_production_desktop", lambda: desktop)
-    monkeypatch.setattr(qapp, "exec", lambda: 0)
+    monkeypatch.setattr(QApplication, "exec", staticmethod(lambda: 0))
 
     def forbid_network(*_args, **_kwargs):
         pytest.fail("Login launch attempted provider or network work")
