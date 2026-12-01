@@ -52,12 +52,20 @@ casos y omitió tres por prerrequisitos de wheel o bundle, **nivel 2**.
 Chat C dejó el arnés para el control de dotenv instalado R94/R96.
 El head exacto recibió GO de `m5_c_r14_independent_sol`.
 
-La variante de instalación `variant-94b33a3-bc75be92aea4` corre en
-`m5-release-test-variant/here` con AppId y grupo Inicio exclusivos.
-Tras el resultado de esa variante se abre el PR. Copilot se omite por
-R64. Luego se fijan CI, paquete exacto y protocolo en Windows limpio.
-El nivel 1 del candidato completo y la certificación de nivel 3
-siguen pendientes.
+La variante `variant-94b33a3-bc75be92aea4` pasó en
+`m5-release-test-variant/here`, **nivel 2**, con AppId y grupo Inicio
+exclusivos. El [PR #40](https://github.com/srodriguez-lefebre/here/pull/40)
+está abierto con el GO independiente para ese head. Copilot se omite
+por R64. Siguen corriendo
+[CI 46718382694](https://github.com/srodriguez-lefebre/here/actions/runs/46718382694)
+y [paquete 46718382773](https://github.com/srodriguez-lefebre/here/actions/runs/46718382773).
+Quedan el nivel 1 del candidato y la entrega del paquete exacto.
+
+El smoke separado `m5-c-provider-text-94b33a3` aprobó con texto
+sintético el 2026-12-01, **nivel 3** para el camino de proveedor de
+texto. La captura y los recorridos instalados esperan el artefacto
+exacto y el protocolo en Windows limpio. La prueba de dos horas queda
+**omitida por ruling 5**.
 
 Las corridas de desarrollo dejan JUnit y logs en
 `m5-b-windows-foci-20261130`. T5 R93 en `348325a` y `c1e2390` registró tres
