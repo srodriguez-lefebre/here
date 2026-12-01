@@ -1,0 +1,128 @@
+"""R93 application boundary against verified synthetic library ownership."""
+
+from pathlib import Path
+
+import pytest
+from fixtures.m5_whole_library_delete_cases import (
+    WholeLibraryDeleteCases,
+    make_whole_library_delete_cases,
+)
+from here.application import migration
+from here.config.paths import configuration_paths
+from here.memory.service import MemoryService, NotFound
+from test_application_migration import library as library
+from test_application_native_recording_deletion import (
+    ORIGINALS,
+    recording,
+)
+
+
+@pytest.fixture
+def deletion_cases(tmp_path_factory, monkeypatch):
+    return make_whole_library_delete_cases(tmp_path_factory.mktemp("r"), monkeypatch)
+
+
+def _delete_library_data(memory):
+    delete = getattr(migration, "delete_library_data", None)
+    assert callable(delete), "The confirmed R93 application deletion boundary is absent"
+    return delete(memory)
+
+
+def _root_statuses(result):
+    statuses = {entry.root: entry.status for entry in result.roots}
+    assert len(statuses) == len(result.roots)
+    return statuses
+
+
+def _assert_purged(cases: WholeLibraryDeleteCases, root: Path):
+    for path in (*cases.publications[root], cases.generated_backups[root]):
+        assert not path.exists(), path
+
+
+def _assert_preserved(paths: dict[Path, bytes]):
+    for path, content in paths.items():
+        assert path.read_bytes() == content, path
+
+
+def _restart(cases: WholeLibraryDeleteCases) -> MemoryService:
+    paths = configuration_paths()
+    assert (paths.data_dir, paths.env_file) == (cases.roots[-1], cases.retained_dotenv)
+    return MemoryService(paths.data_dir, sessions_root=paths.data_dir / "sessions")
+
+
+def _assert_catalog_empty(cases: WholeLibraryDeleteCases, memory: MemoryService):
+    for identity in cases.meeting_ids:
+        with pytest.raises(NotFound):
+            memory.get_meeting(identity)
+    assert memory.list_participants() == ()
+
+
+def test_confirmed_delete_clears_all_verified_roots_and_preserves_foreign_data(deletion_cases):
+    cases = deletion_cases
+    participants = cases.memory.list_participants()
+    assert cases.participant_id in {participant.id for participant in participants}
+    for identity in cases.meeting_ids:
+        assert cases.participant_id not in {
+            participant.id for participant in cases.memory.list_participants(identity)
+        }
+
+    result = _delete_library_data(cases.memory)
+
+    assert result.status == "completed"
+    assert _root_statuses(result) == dict.fromkeys(cases.roots, "completed")
+    for root in cases.roots:
+        _assert_purged(cases, root)
+    _assert_catalog_empty(cases, _restart(cases))
+    _assert_preserved(cases.preserved)
+
+
+def test_replaced_oldest_catalog_stays_pending_until_retry_with_real_custody(deletion_cases):
+    cases = deletion_cases
+    oldest, middle, active = cases.roots
+    with cases.substitute_oldest_catalog() as replacement:
+        uncertain_paths = (replacement, *cases.publications[oldest])
+        uncertain_paths += (cases.generated_backups[oldest],)
+        uncertain_bytes = {path: path.read_bytes() for path in uncertain_paths}
+
+        first = _delete_library_data(cases.memory)
+
+        assert first.status == "pending"
+        assert _root_statuses(first) == {
+            oldest: "pending",
+            middle: "completed",
+            active: "completed",
+        }
+        for root in (middle, active):
+            _assert_purged(cases, root)
+        _assert_preserved(uncertain_bytes)
+        _assert_preserved(cases.preserved)
+
+        restarted = _restart(cases)
+        _assert_catalog_empty(cases, restarted)
+        still_pending = _delete_library_data(restarted)
+
+        assert still_pending.status == "pending"
+        assert _root_statuses(still_pending)[oldest] == "pending"
+        _assert_preserved(uncertain_bytes)
+
+    result = _delete_library_data(_restart(cases))
+
+    assert result.status == "completed"
+    assert _root_statuses(result)[oldest] == "completed"
+    for root in cases.roots:
+        _assert_purged(cases, root)
+    _assert_catalog_empty(cases, _restart(cases))
+    _assert_preserved(cases.preserved)
+
+
+def test_confirmed_delete_purges_verified_native_originals_and_preserves_clones(recording):
+    memory, _, _, relative, controls = recording
+    originals = tuple(memory.data_dir / relative / name for name in ORIGINALS)
+    assert all(path.is_file() for path in originals)
+
+    result = _delete_library_data(memory)
+
+    assert result.status == "completed"
+    assert _root_statuses(result) == {memory.data_dir: "completed"}
+    assert all(not path.exists() for path in originals)
+    _assert_preserved(controls)
