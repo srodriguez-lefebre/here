@@ -2211,5 +2211,18 @@ El WinError 5 reproducido demuestra el problema de reemplazo concurrente
 por separado. La causa del fallo anterior al activar el destino en
 `3581972` sigue sin confirmación. Los candidatos `5d7f4c7` (reemplazo)
 y `47e9eaf` (spy de `exec`), y el control de bloqueo persistente
-`ed89e7b`, esperan verificación Windows. Los focos locales se limitan a
-sus fuentes. El nivel 1 integrado y los gates hospedados siguen pendientes.
+`ed89e7b`, formaron parte de la preparación del foco Windows.
+
+**Nivel 2, focos locales sintéticos.**
+`t1-windows-reader-and-qt-green-47e9eaf` pasó 10/10 en 8,755 s.
+La revisión independiente de ese candidato detectó un P2 de cancelación.
+`t1-qt-move-cancel-before-replace-red-1801363` dio un fallo causal en
+3,508 s. Tras una denegación real de reemplazo y una solicitud de
+Cancelar, el traslado devolvió `completed`.
+`t1-atomic-cutover-and-qt-green-4b43349` pasó 94 casos, omitió uno por
+falta de privilegios de symlink de directorio y tuvo cero fallos o errores
+en 47,868 s de JUnit sobre `4b43349aa40c3976c9b97b4d14c6ffbfd4b4573c`.
+La revisión independiente dio GO de código sobre esa fuente. La corrección
+comprueba Cancelar antes de cada intento de publicar el traslado. Los
+focos se limitan a sus fuentes. El nivel 1 integrado y los gates hospedados
+siguen pendientes.

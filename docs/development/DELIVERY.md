@@ -1389,6 +1389,9 @@ Los rulings nuevos se escriben en español por el ruling 6.
     (códigos 5, 32 o 33), mantener la lease de escritura y los mismos
     bytes preparados, revalidar ambas rutas y reintentar el reemplazo
     atómico dentro de la ventana de contención de 250 ms de FileLease.
+    Antes de cada intento de publicación de un traslado se vuelve a
+    comprobar si se solicitó Cancelar. Si se solicitó antes del reemplazo,
+    se conserva la biblioteca anterior.
     Si persiste el fallo, informarlo y conservar intactos los ajustes
     anteriores. Se conserva la política de datos vigente.
     **Cost if wrong:** corregir el límite y las guardas del reintento,
@@ -3561,4 +3564,13 @@ The separate `d042b7a` RED reproduced a real Windows access denial
 during public settings operations and an inherited Qt `exec` spy issue.
 R98 records the bounded replacement decision. The detailed receipts
 are indexed in [ACCEPTANCE.md](ACCEPTANCE.md). Verification of the
-proposed fixes, group level 1 and hosted gates remains pending.
+proposed fixes was completed in the scoped Windows follow-up below.
+Group level 1 and hosted gates remain pending.
+
+The initial replacement and Qt focus on `47e9eaf` passed 10/10 in
+8.755 s of JUnit time. Independent review found a cancellation gap:
+`1801363` returned completed after a real denial and a cancellation
+request. `4b43349` rechecks cancellation before every publication
+attempt. It received independent code GO and passed 94 cases with one
+directory symlink skip in 47.868 s of JUnit time. See [ACCEPTANCE.md](ACCEPTANCE.md)
+for the level 2 receipts.
