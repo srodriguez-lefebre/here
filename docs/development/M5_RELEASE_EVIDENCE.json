@@ -52,17 +52,50 @@
       "decision": "GO"
     },
     "copilot": "omitted under ruling 64",
-    "build_checkout": null,
+    "build_checkout": "94b33a315e169e80d18f7ab99277fd0352ef2e09",
     "product_merge_commit": null,
     "windows_ci_run_id": 46718382694,
     "windows_ci_job_id": 142896706178,
     "windows_package_run_id": 46718382773,
     "windows_package_job_id": 142896706019,
-    "windows_artifact_id": null,
-    "archive_sha256": null,
-    "component_sha256": null
+    "windows_artifact_id": 15524952732,
+    "archive_sha256": "8c12ea22f9a8fab02c3a02e77ebf66c69e612ae22f6816499dc989320f32a218",
+    "archive_bytes": 126230776,
+    "checksum_manifest_sha256": "3a40d1fe86df305cc3f6c6ef211d7dd951dd89ac7520d965228f74fb55b0dbb6",
+    "component_sha256": {
+      "build-provenance.json": "8b9a9cac5aacb2cf584fd13d43965d3d19ad9984058e2885c66142e02ffd5dbe",
+      "bundle-inventory.json": "f414277882852b4493448b4cf47d39dbb72c4aaaa1c5dc8c5eae6991a6d98549",
+      "compiler-provenance.json": "b6332898d505c6d341c8dc07243d4a8a4c8d12709c8a55ab5dca4366e7e5b71e",
+      "here-1.0.0-py3-none-any.whl": "b4e9d3c243c16a5ed026e90f96afbcf914f47f4df091c93ab98b05c77637c922",
+      "here-1.0.0-windows-x64-setup.exe": "5b033a5e345e55ac0aa6b8114a6f0b36fa0ce6258d8d98b8cb63f30d7bc30bc6",
+      "here-1.0.0-windows-x64.zip": "c3bcd2deb934ad6caff6395b9a156c7b38062b2539f5fe50552b9613434c2408",
+      "THIRD_PARTY_NOTICES.md": "7bb7b55f096075baf0aba388a7798b7cef9dadb09fdb3c9ecb2d7e80df2d4a04"
+    },
+    "package_receipt_files": [
+      "exact-package-94b33a3/artifact-verification.json",
+      "exact-package-94b33a3/installer-verification.json",
+      "exact-package-94b33a3/release-additions.json",
+      "package-46718382773-job-142896706019.log"
+    ]
   },
   "development_focuses": {
+    "exact_package_native_timing": {
+      "status": "passed",
+      "evidence_level": 2,
+      "scope": "local serial Windows benchmark",
+      "run_id": "m5-c-native-timing-94b33a3",
+      "source_commit": "94b33a315e169e80d18f7ab99277fd0352ef2e09",
+      "windows_artifact_id": 15524952732,
+      "native_dll_sha256": "93eb45f6423f3b0b8d811a3a3855cf03e170c388eab2339e0073b8a30d5372d7",
+      "passed": 2,
+      "meetings": 1000,
+      "segments": 100000,
+      "warmup_queries": 5,
+      "measured_queries": 40,
+      "search_p95_ms": 391.231885,
+      "qt_heartbeat_max_gap_ms": 13.9013,
+      "junit_sha256": "022c6bf6ba9ea80ca2eaeab834f7f93e20fd2e0138328ea62b643cbea159da36"
+    },
     "whole_library_erasure_r93": {
       "evidence_level": 2,
       "initial_run": {
@@ -105,9 +138,33 @@
   },
   "planned_checks": {
     "exact_windows_suite": { "status": "pending" },
-    "locked_build_and_distribution_hashes": { "status": "pending" },
-    "noneditable_wheel_entrypoints": { "status": "pending" },
-    "packaged_fts5_and_multimedia": { "status": "pending" },
+    "locked_build_and_distribution_hashes": {
+      "status": "passed",
+      "evidence_level": 2,
+      "windows_package_run_id": 46718382773,
+      "inventory_entries": 776,
+      "verified_component_count": 7,
+      "lockfile_sha256": "cca502629f7d9b9d6f0886cda7d432626d2828c541836321a93d391d891b2ff1",
+      "verified_embedded": [
+        "THIRD_PARTY_NOTICES.md",
+        "build-provenance.json"
+      ]
+    },
+    "noneditable_wheel_entrypoints": {
+      "status": "passed",
+      "evidence_level": 2,
+      "windows_package_run_id": 46718382773,
+      "passed": 2,
+      "junit_sha256": "81c68d41368c75184a87215868dc7979a5d9c039d7d632cfca13d4e634770268"
+    },
+    "packaged_fts5_and_multimedia": {
+      "status": "passed",
+      "evidence_level": 2,
+      "windows_package_run_id": 46718382773,
+      "frozen_probe_reports": 6,
+      "native_v2_and_fallback_cases": 110,
+      "qt_multimedia_cases": 1
+    },
     "installer_test_variant": {
       "status": "passed",
       "evidence_level": 2,
@@ -122,7 +179,27 @@
         "variant-94b33a3-bc75be92aea4/acceptance.json"
       ]
     },
-    "stable_appid_lifecycle_and_idle_exit": { "status": "pending" },
+    "stable_appid_lifecycle_and_idle_exit": {
+      "status": "passed",
+      "evidence_level": 2,
+      "windows_package_run_id": 46718382773,
+      "scope": "hosted stable-AppId lifecycle with synthetic data",
+      "checks": {
+        "offrepo-no-key": true,
+        "current_user_entries": true,
+        "no_automatic_startup": true,
+        "installed-no-key": true,
+        "installer_payload_matches_bundle": true,
+        "start_shortcut_gui_opened": true,
+        "active_update_refused_exit": 1,
+        "idle_gui_close_requested": true,
+        "idle_gui_exit_code": 0,
+        "idle_gui_exit": true,
+        "reinstalled-no-key": true,
+        "reinstall_preserves_data": true,
+        "uninstall_preserves_data": true
+      }
+    },
     "installed_dotenv_r94_r96_with_r87_control": { "status": "pending" },
     "moved_library_r100_r92_playback": { "status": "pending" },
     "clean_first_run_without_key": { "status": "pending" },

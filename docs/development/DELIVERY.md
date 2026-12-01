@@ -4540,3 +4540,47 @@ were running. The delivered package hashes, clean-machine installation,
 hardware capture and upgrade remain pending. The two-hour capture remains
 **omitida por ruling 5**.
 [CI 46718382694, job 142896706178](https://github.com/srodriguez-lefebre/here/actions/runs/46718382694/job/142896706178) · [Package 46718382773, job 142896706019](https://github.com/srodriguez-lefebre/here/actions/runs/46718382773/job/142896706019)
+
+## 2026-12-01 — M5 C exact Windows package and delivery hashes
+
+The Windows package job passed on the reviewed #40 checkout
+`94b33a315e169e80d18f7ab99277fd0352ef2e09`. The checkout log and
+`build-provenance.json` name that same source. This is level-2 evidence
+for the pinned 1.0.0 Windows x64 delivery.
+[Package 46718382773, job 142896706019](https://github.com/srodriguez-lefebre/here/actions/runs/46718382773/job/142896706019) · [Artifact 15524952732](https://github.com/srodriguez-lefebre/here/actions/runs/46718382773/artifacts/15524952732)
+
+| Verified bytes | SHA-256 |
+| --- | --- |
+| Downloaded workflow archive, 126230776 bytes | `8c12ea22f9a8fab02c3a02e77ebf66c69e612ae22f6816499dc989320f32a218` |
+| `here-1.0.0-windows-x64-setup.exe` | `5b033a5e345e55ac0aa6b8114a6f0b36fa0ce6258d8d98b8cb63f30d7bc30bc6` |
+| `here-1.0.0-windows-x64.zip` (onedir bundle) | `c3bcd2deb934ad6caff6395b9a156c7b38062b2539f5fe50552b9613434c2408` |
+| `SHA256SUMS.txt` | `3a40d1fe86df305cc3f6c6ef211d7dd951dd89ac7520d965228f74fb55b0dbb6` |
+
+The [release evidence record](M5_RELEASE_EVIDENCE.json) lists all seven
+manifest component hashes. The audit checked 776 bundle entries and
+byte-identical external and embedded notices and build provenance.
+The package job passed two noneditable wheel entrypoint checks, 110
+native SQLite cases including v2 parity and fallback, one Qt Multimedia
+check and six frozen reports with FTS5 and Qt Multimedia probes. The
+hosted stable-AppId lifecycle passed with synthetic data, including
+Start launch, refusal to replace the running app, idle exit and data
+preservation after reinstall and uninstall.
+
+**Level 2, local native timing.** The serial focus
+`m5-c-native-timing-94b33a3` on the pinned checkout passed 2/2 using the
+DLL extracted from artifact `15524952732`. The verified DLL SHA-256 is
+`93eb45f6423f3b0b8d811a3a3855cf03e170c388eab2339e0073b8a30d5372d7`.
+Search p95 was 391.231885 ms on 1000 meetings and 100,000 segments after
+five warmups and 40 measured queries. The maximum Qt heartbeat gap was
+13.9013 ms. The run's log, exit receipt and JUnit are in the Windows
+focus directory above. JUnit SHA-256 is
+`022c6bf6ba9ea80ca2eaeab834f7f93e20fd2e0138328ea62b643cbea159da36`.
+
+The package receipts are `artifact-verification.json`,
+`installer-verification.json` and `release-additions.json` in
+`m5-release-p0-prep/exact-package-94b33a3/`. The checkout and probe
+results are in `m5-release-p0-prep/package-46718382773-job-142896706019.log`.
+Exact Windows CI, the installed R94/R96 dotenv control, clean-machine
+installation and capture, and the real 0.2.0 upgrade remain pending.
+The two-hour capture remains **omitida por ruling 5**.
+[CI 46718382694, job 142896706178](https://github.com/srodriguez-lefebre/here/actions/runs/46718382694/job/142896706178)
