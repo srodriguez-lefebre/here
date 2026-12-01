@@ -15,11 +15,13 @@ About, the real 0.2.0 upgrade path and the Windows acceptance matrix.
 
 ## Gates and inherited checks
 
-- Rebind to the actual merged A/B revisions after PR #35 and their implementation
-  gates. Verify the final Settings, data-root, dotenv and deletion composition
-  (R88/R91/R95, R93) and the R89 portable question, answer and citations on that
-  root. Root serializes schema, `pyproject.toml`, the version bump, lockfile
-  and toolchain work.
+- M5 A #36 merged at `a417059`. M5 B's contract #37 merged at `9f0cfd8`.
+  The focused A/B source result on `064f528` is level 2. Rebind to the
+  eventual merged B product and its exact gates. Carry forward A's Settings,
+  data-root, dotenv and deletion behavior (R88/R91/R95, R93) and B's
+  verified portability, preservation and citation authority (R89/R100).
+  Root serializes schema, `pyproject.toml`, the version bump, lockfile and
+  toolchain work.
 - Use the exact M4 B package only as the 0.5.0 comparison. Its hosted run
   `46476864901` at `d852d96` passed native SQLite v2 and fallback, Qt Multimedia
   inventory and automated installer lifecycle checks at level 2. Installed
@@ -204,14 +206,18 @@ Record the actual OS build, architecture, Qt/runtime versions, normalized
 device labels, run ID and timestamps. Use independently owned profiles or
 checkpoints for the phases below to prevent AppId or data collisions.
 
-1. **Fresh install and Inicio.** Run the delivered stable-AppId lifecycle in
-   its own clean profile using `smoke_windows.ps1 -BundlePath ... -InstallerPath
-   ... -EvidenceDirectory ...`. Supply the script and artifacts out of repo.
-   Preserve the frozen GUI/CLI reports, installed-payload checks, Start
-   launch, active replacement refusal, reinstall and synthetic-data
-   preservation receipts. For the manual product pass, install to the normal
-   per-user path in a fresh profile, open `here` from Inicio and inspect first
-   run, Settings and About with credentials unset and normal Windows display.
+1. **Fresh install and Inicio.** Run the delivered stable-AppId lifecycle
+   using `smoke_windows.ps1 -BundlePath ... -InstallerPath ... -EvidenceDirectory
+   ...`. Supply the script and artifacts out of repo. R99 uses initialized
+   synthetic R86 preferences under isolated LOCALAPPDATA for the hosted
+   idle-close check, with tray and login startup disabled. Preserve the
+   level-2 receipts for frozen GUI/CLI, installed payload, Inicio launch,
+   active replacement refusal, idle exit, reinstall and data preservation.
+   In a separate fresh clean-machine profile with no seeded preferences,
+   install to the normal per-user path and open `here` from Inicio.
+   Confirm the normal first-run settings with credentials unset, inspect
+   Settings and About with normal Windows display, then exit via **Salir**.
+   Record first-run confirmation and actual exit in the level-3 receipt.
    Record stable-AppId and Start checks as booleans without user paths.
 2. **Local product flow and installed capture.** Give each run its own ID
    and fixture identity.
@@ -244,6 +250,18 @@ checkpoints for the phases below to prevent AppId or data collisions.
    synthetic saved question/answer and inspect the imported record without
    counting it as a cache hit. Record the package hash and sanitized integrity
    results. Keep the export outside any deletion scope.
+
+   For the level-2 R100 control, use a separate disposable moved-library
+   checkpoint and the accepted R92 reconstruction path. With a changed
+   SQLite file identity and no former portable publication journal, verify
+   the active directory matches the verified move destination. Check the
+   complete sealed group, exact restored catalog source, exact audio-link
+   receipt and verified move history for the cited meeting before checking
+   playback of the WAV in the active root. Confirm the former origin stays
+   outside file operations and remains unchanged. If required proof is
+   unavailable, expect no WAV access through that citation. Preserve R95/R97
+   custody and deletion and record this synthetic control separately from
+   observed clean-machine results.
 4. **Real N→N+1 upgrade.** Use the receipted original
    `here-0.2.0-windows-x64-setup.exe` from run `37153737648`, artifact
    `11284653479`, source_commit `81f749a7398ef4b2c10eaed4ec106563b1380bb4`.

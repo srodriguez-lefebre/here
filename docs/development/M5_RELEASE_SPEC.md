@@ -42,16 +42,18 @@ acceptance matrix with the two-hour run recorded as omitted under R5.
   stable-AppId installer lifecycle on the hosted runner. This is level 2
   for 0.5.0. Clean Windows 11 hardware and the real upgrade remain pending.
   [0.5.0 Windows artifact](https://github.com/srodriguez-lefebre/here/actions/runs/46476864901/artifacts/15405767152)
-- A must supply the final composed Windows runtime, including the fixed
-  per-user settings file at `%LOCALAPPDATA%\here\settings.json` and active root (R86),
-  dotenv continuity and installed source selection (R87/R94/R96),
-  and confirmed deletion of a selected meeting across verified managed
-  copies (R88/R91/R95). B must supply integrated export and import on that same root
-  and R89 answer portability. A transported answer carries its original
-  question and citations with all required dependencies and stays outside
-  query-cache reuse on import. Bind C to the actual merged A/B behavior,
-  artifacts and source before release work.
-  [Reviewed A/B contract PR](https://github.com/srodriguez-lefebre/here/pull/35)
+- M5 A merged in #36 at `a417059`. Its hosted Windows package and stable-AppId
+  lifecycle passed at level 2, including synthetic data preservation. Carry
+  forward the fixed user settings and active root (R86), dotenv selection
+  (R87/R94/R96) and verified selected-meeting deletion (R88/R91/R95).
+  [M5 A package](https://github.com/srodriguez-lefebre/here/actions/runs/46666742024/artifacts/15498586210)
+- The M5 B handoff contract merged in #37 at `9f0cfd8`. The focused
+  integrated source run at `064f528` recorded 27 passes and one skip at
+  level 2, including the relocation, citation/custody and selected-deletion
+  canaries. Bind release work to B's eventual merged implementation and
+  exact A/B gates. R89 keeps an imported answer's question, citations and
+  dependencies together and keeps the answer outside query-cache reuse.
+  [M5 B handoff](https://github.com/srodriguez-lefebre/here/pull/37)
 
 ## Decisions
 
@@ -131,6 +133,19 @@ observed. The local full suite supplies level 1. Focused synthetic probes and
 hosted automated checks supply level 2 at their exact heads. Clean Windows 11
 installation, short real-device capture and playback, upgrade and data lifecycle
 can supply level 3 with a clean-machine receipt for each observed result.
+Under R99 the hosted idle-close smoke starts with synthetic R86 preferences
+already initialized in an isolated profile, with tray and login startup
+disabled. The clean-machine first-run receipt must show launch from Inicio
+with no seeded preferences, confirmation of the first-run settings and
+subsequent safe exit.
+
+For portable citations after R92 reconstruction in a moved library, R100
+binds the active directory to the verified move destination. If SQLite
+identity changed and the former portable publication journal is absent,
+read-only playback requires the complete sealed import group, exact restored
+catalog source, exact audio-link receipt and verified move history for the
+cited meeting. Open the WAV in the active root and keep the former origin
+outside file operations. R95/R97 custody and deletion rules still apply.
 
 Use a separate level-2 control on the exact installed Windows build for
 R94 and R96. If the verified repository fallback was the only implicit
