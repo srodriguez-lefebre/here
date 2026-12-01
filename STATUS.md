@@ -59,11 +59,16 @@ verificada y conserva los bytes del temporal externo.
 El arnés R19 detectó que el helper de audio heredaba el entorno de la
 interfaz. El RED `m5-c-r19-helper-red-1de7487` reprodujo la herencia de
 los dos centinelas sintéticos en captura, dispositivos y diagnóstico
-de señal. El filtro del proceso auxiliar quedó integrado en `cb9ccdd`.
-Siguen pendientes su foco completo de nivel 2 y la prueba instalada.
-La versión 1.0.0 está en `a5a6c77`. El lock conserva las dependencias
-y verificó con Python 3.13.15. Quedan la revisión del candidato, el
-build y las corridas de aceptación.
+de señal. El filtro, integrado en `cb9ccdd`, pasó las tres llamadas
+al proceso hijo real y el foco de 60 casos, con tres omisiones por
+prerrequisitos de wheel y bundle, **nivel 2**. La versión 1.0.0 está
+en `a5a6c77`. El lock conserva las dependencias y verificó con Python
+3.13.15. La revisión independiente de `d36426f` dio GO de código.
+
+Quedan la variante local de instalación, el PR con revisión del head
+exacto, CI y paquete Windows. El artefacto de ese PR se fija antes de
+activar el protocolo en Windows limpio. Las filas de nivel 3 y el
+control instalado de selección de dotenv siguen abiertos.
 
 Los recibos y arneses locales, incluido el control instalado R94/R96,
 quedan en `m5-release-p0-prep` y `m5-b-windows-foci-20261130`.
