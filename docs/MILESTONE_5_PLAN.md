@@ -97,7 +97,7 @@ Tres grupos, cada uno con su SPEC y PLAN en `development/`, revisables por separ
 
 | Grupo | Tareas del diseño | Documentos | Estado |
 |---|---|---|---|
-| A. Ajustes y runtime | 1 ajustes, rutas, primera ejecución, diagnóstico · 2 bandeja, instancia única, inicio opt-in, salida segura | `M5_SETTINGS_SPEC.md`, `M5_SETTINGS_PLAN.md` | [PR #36 abierto](https://github.com/srodriguez-lefebre/here/pull/36), revisión aprobada en `4565d62`. Suite local, CI, paquete y merge pendientes sobre ese candidato |
+| A. Ajustes y runtime | 1 ajustes, rutas, primera ejecución, diagnóstico · 2 bandeja, instancia única, inicio opt-in, salida segura | `M5_SETTINGS_SPEC.md`, `M5_SETTINGS_PLAN.md` | [PR #36 abierto](https://github.com/srodriguez-lefebre/here/pull/36), revisión independiente aprobada en `4565d62`. Suite local, CI, paquete y merge pendientes sobre ese candidato |
 | B. Portabilidad y privacidad | 3 exportación e importación validadas, con y sin audio | `M5_PORTABILITY_SPEC.md`, `M5_PORTABILITY_PLAN.md` | Adelanto con evidencia de nivel 2 en rama hermana. Integración con A pendiente |
 | C. Distribución y aceptación | 4 build e instalador con actualización real · 5 pruebas Qt, inspección visual, accesibilidad y matriz Windows | `M5_RELEASE_SPEC.md`, `M5_RELEASE_PLAN.md` | Protocolo revisado estáticamente. Ejecución pendiente |
 
@@ -133,7 +133,8 @@ hospedado falló en la clasificación del rechazo de un alias de destino
 y el paquete falló en la prueba de cierre de la GUI instalada en reposo.
 Los focos de corrección de ambos fallos se registran en el
 [plan de ajustes](development/M5_SETTINGS_PLAN.md#handoff-and-group-gates).
-El orquestador aprobó el head integrado `4565d62` con ambas correcciones.
+La revisión independiente dio GO al head integrado `4565d62` con
+ambas correcciones.
 En ese head quedan pendientes la suite local completa, el CI
 `46666741965`, el paquete `46666742024` y el merge.
 
