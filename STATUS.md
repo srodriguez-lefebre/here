@@ -4,7 +4,33 @@ Actualizado el 2026-12-01. Leé `CLAUDE.md`, este archivo,
 `docs/MASTER_PLAN.md` y el SPEC y PLAN del grupo activo. Los rulings y
 la evidencia histórica están en [DELIVERY.md](docs/development/DELIVERY.md).
 
-## M5 B en PR · Relevo documental a M5 C en preparación
+## M5 B integrado · Relevo documental de C en curso
+
+El [PR #38](https://github.com/srodriguez-lefebre/here/pull/38) se mergeó
+a las 14:14:44 de Montevideo en `b4f07a531ba01068c4e7bececd5f87b4d18060a4`.
+Su segundo padre `05ed02bb9679c48f8c20bbb94fbaa2c21aebfc2f` y su árbol
+`da6d3fbda9e3e49776654bf01f3e1146de73ae42` coinciden con la revisión
+independiente de `m5_b_group_independent_sol`. Copilot omitido por R64.
+
+- **Niveles 1 y 2.** CI Windows exacto 2.340 pasan, 106 omiten en
+  1.052,83 s, ambos volúmenes y los casos de Qt corregidos.
+  [CI 46697090181](https://github.com/srodriguez-lefebre/here/actions/runs/46697090181/job/142819974905)
+- **Nivel 2.** Paquete exacto 0.5.0 auditado. Digest del artefacto
+  `ddc05eb163afc3d78e78ec5fa048798b3c73146c330795e993319294e390d17a`.
+  Benchmark `m5-b-native-timing-05ed02b` con su DLL, 365,214430 ms p95 y
+  8,8512 ms de heartbeat máximo.
+  [Paquete 46697090102](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102/artifacts/15514663107)
+
+El orquestador integra el relevo R14 en `codex/m5-release-handoff`, worktree
+`m5-release-handoff/here` sobre `b4f07a5`. El chat C termina SPEC y PLAN en
+`codex/m5-release-prep`, Chat B termina el PLAN y los criterios en
+`codex/m5-b-closeout-prep` y el chat de borrado termina DELIVERY y ACCEPTANCE
+en `codex/m5-b-closeout-ledger`. La implementación de C empieza con el merge
+del relevo. Los briefs están en `m5-release-p0-prep/dispatch-briefs.md`.
+La instalación limpia y el upgrade original requieren nivel 3. La prueba
+de dos horas continúa **omitida por ruling 5**.
+
+## Historial del PR de M5 B
 
 El [PR #38](https://github.com/srodriguez-lefebre/here/pull/38) está abierto
 contra `main` en `05ed02bb9679c48f8c20bbb94fbaa2c21aebfc2f`, rama
