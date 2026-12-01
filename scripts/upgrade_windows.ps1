@@ -188,6 +188,14 @@ function Invoke-HereWindowsUpgrade {
         throw "Here upgrade stopped ($($report.phase), $($report.code))."
     }
     catch {
+        if ($_.Exception.Message -cmatch '^Upgrade profile receipt (missing|invalid|does not match Windows profile)\.$') {
+            $report.code = switch ($Matches[1]) {
+                'missing' { 'profile_receipt_missing' }
+                'invalid' { 'profile_receipt_invalid' }
+                default { 'profile_receipt_profile_mismatch' }
+            }
+            throw
+        }
         throw "Here upgrade stopped ($($report.phase), $($report.code))."
     }
     finally {
@@ -202,42 +210,64 @@ function Invoke-HereWindowsUpgrade {
     }
 }
 
-function Read-HereUpgradeAuthorization {
-    # An administrator provisions this machine-wide key outside the harness in the
-    # disposable VM. The standard user receives read access only. Required values:
-    # Version (DWORD 1), Authorization, Sid, ProfileDirectory, LocalAppData,
-    # Programs, and NewInstallerSha256 (REG_SZ, exact T4 candidate pin).
-    $keyPath = 'SOFTWARE\HereUpgradeAcceptance'
-    $machine = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64')
+function Read-HereUpgradeProfileReceipt {
+    param([Parameter(Mandatory)][string]$EvidenceDirectory)
+    # The operator stages this input for the dedicated account before invoking T5.
+    $missing = $false
     try {
-        $authorizationKey = $machine.OpenSubKey($keyPath, $false)
-        if (!$authorizationKey) { throw 'Machine upgrade authorization missing' }
-        try {
-            foreach ($right in @('SetValue', 'CreateSubKey', 'Delete', 'ChangePermissions', 'TakeOwnership')) {
-                $writable = $null
-                try { $writable = $machine.OpenSubKey($keyPath, 'ReadWriteSubTree', $right) }
-                catch [UnauthorizedAccessException] {}
-                catch [Security.SecurityException] {}
-                if ($writable) {
-                    $writable.Dispose()
-                    throw 'Upgrade authorization is writable by the current token'
-                }
-            }
-            $proof = @{}
-            foreach ($name in @('Version', 'Authorization', 'Sid', 'ProfileDirectory',
-                'LocalAppData', 'Programs', 'NewInstallerSha256')) {
-                $proof[$name] = $authorizationKey.GetValue(
-                    $name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames
-                )
-            }
-            return $proof
+        $directory = [IO.Path]::GetFullPath($EvidenceDirectory, $PWD.ProviderPath)
+        $path = Join-Path $directory 'upgrade-inputs.json'
+        Assert-HereUpgradePath $path
+        try { $item = Get-Item -LiteralPath $path -Force -ErrorAction Stop }
+        catch [System.Management.Automation.ItemNotFoundException] {
+            $missing = $true
+            throw
         }
-        finally { $authorizationKey.Dispose() }
+        if ($item -isnot [IO.FileInfo]) { throw 'Expected receipt file' }
+        $document = Get-Content -LiteralPath $path -Raw -ErrorAction Stop |
+            ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop
+        if ($document -isnot [Collections.IDictionary] -or $document.Count -ne 7 -or
+            $document.Keys -cnotcontains 'version' -or
+            ($document.version -isnot [int] -and $document.version -isnot [long]) -or
+            $document.version -ne 1) {
+            throw 'Unexpected receipt structure'
+        }
+        $result = [ordered]@{ version = $document.version }
+        foreach ($name in @('purpose', 'sid', 'profile_directory', 'local_app_data',
+            'programs', 'new_installer_sha256')) {
+            $value = $document[$name]
+            if ($document.Keys -cnotcontains $name -or $value -isnot [string] -or
+                [string]::IsNullOrWhiteSpace($value)) {
+                throw 'Unexpected receipt field'
+            }
+            $result[$name] = $value
+        }
+        if ($result.purpose -cne 'here-clean-windows-upgrade' -or
+            $result.sid -cnotmatch '\AS-1-5-21-(?:[0-9]+-){3}[0-9]+\z' -or
+            $result.new_installer_sha256 -notmatch '\A[a-fA-F0-9]{64}\z') {
+            throw 'Unexpected receipt purpose or identity'
+        }
+        foreach ($name in @('profile_directory', 'local_app_data', 'programs')) {
+            if ($result[$name] -notmatch '\A[A-Za-z]:[\\/][^:*?"<>|\x00-\x1f]*\z' -or
+                ![IO.Path]::IsPathFullyQualified($result[$name])) {
+                throw 'Expected absolute Windows path'
+            }
+        }
+        return $result
     }
-    finally { $machine.Dispose() }
+    catch {
+        if ($missing) { throw 'Upgrade profile receipt missing.' }
+        throw 'Upgrade profile receipt invalid.'
+    }
 }
 
 function Read-HereUpgradeProfile {
+    $authorization = Read-HereUpgradeProfileReceipt -EvidenceDirectory $upgradeInputs
+    try { Read-HereUpgradeEffectiveProfile $authorization }
+    catch { throw 'Upgrade profile receipt does not match Windows profile.' }
+}
+
+function Read-HereUpgradeEffectiveProfile($Authorization) {
     if (!$IsWindows) { throw 'Windows profile required' }
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     try {
@@ -279,16 +309,13 @@ function Read-HereUpgradeProfile {
             throw 'Evidence overlaps a managed destination'
         }
     }
-    $authorization = Read-HereUpgradeAuthorization
-    if ($authorization.Version -ne 1 -or
-        $authorization.Authorization -cne 'dedicated-disposable-upgrade-profile' -or
-        $authorization.Sid -ne $sid -or $authorization.ProfileDirectory -ne $homePath -or
-        $authorization.LocalAppData -ne $local -or $authorization.Programs -ne $programs) {
-        throw 'Disposable account authorization does not match the effective profile'
+    if ($Authorization.sid -ne $sid -or $Authorization.profile_directory -ne $homePath -or
+        $Authorization.local_app_data -ne $local -or $Authorization.programs -ne $programs) {
+        throw 'Disposable account receipt does not match the effective profile'
     }
     @{
-        Sid = $sid; AuthorizedSid = $authorization.sid; LocalAppData = $local; Programs = $programs
-        NewSha256 = $authorization.NewInstallerSha256
+        Sid = $sid; AuthorizedSid = $Authorization.sid; LocalAppData = $local; Programs = $programs
+        NewSha256 = $Authorization.new_installer_sha256
     }
 }
 
@@ -497,9 +524,9 @@ if ($MyInvocation.InvocationName -ne '.') {
     $originalSetupSha = '7474cb69e2584dc6c04cb7c1926e89a8835754f7c107240339f0808952df4943'
     try {
         $upgradeInputs = [IO.Path]::GetFullPath($EvidenceDirectory, $PWD.ProviderPath)
-        $realProfile = Read-HereUpgradeProfile
     }
-    catch { throw 'Here upgrade requires a verified disposable Windows profile.' }
+    catch { throw 'Upgrade profile receipt invalid.' }
+    $realProfile = Read-HereUpgradeProfile
     $realState = @{ RequiredVersion = $null; Gui = $null }
     Invoke-HereWindowsUpgrade -OldInstaller $OldInstaller -NewInstaller $NewInstaller `
         -EvidenceDirectory $upgradeInputs -ReadProfile { $realProfile } `
