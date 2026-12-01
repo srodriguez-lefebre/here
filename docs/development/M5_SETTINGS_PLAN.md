@@ -180,6 +180,14 @@ baseline for node names and record opt-in evidence separately.
   `t1-activation-green-89c919a`,
   `t1-root-admission-review-green-9a21dd8` and the follow-up on
   `4b43349`.
+- [x] Record the destination-alias correction. Hosted CI
+  `46552462176` on `8387ea7` failed the alias case: migration
+  classified the rejected reparse point as `failed` instead of
+  `blocked`. The independently reviewed `58d9bf6` classifies this
+  rejection consistently at validation and revalidation. Its short
+  temporary-prefix rerun passed 22 cases with one symlink privilege
+  skip in 31.85 s. The initial longer-prefix run remains in
+  [ACCEPTANCE.md](ACCEPTANCE.md).
 - [ ] Complete the migration coverage audit. Test content-hash or inventory drift, nested or
   aliased target, injected copy/hash/activation failure and cancellation,
   active capture/processing/recovery/import/export/delete, and a separate
@@ -351,6 +359,13 @@ remain the authoritative teardown contract.
 - [x] Record the scoped T2 focus and independent review on `c3417bc`.
   `t2-integrated-focus-c3417bc` passed 121 in 70.53 s with three
   opt-in skips (two wheel smokes and one onedir smoke).
+- [x] Record the installed idle-close smoke correction. Hosted package
+  `46552462154` on `8387ea7` failed the installed idle-close check.
+  The smoke could reach the first-run modal instead of the main window.
+  Independently reviewed `8276dcc` initializes preferences under an
+  isolated profile and verifies the actual main window before closing.
+  Its focus passed 38 cases with three opt-in skips in 17.62 s; the
+  portable smoke used the verified binary from `8387ea7` only.
 - [ ] Run named local focused and regression checks at the final integrated head.
   Future focus starts with
   `uv run --no-sync pytest -vv tests/test_ui_tray.py tests/test_ui_single_instance.py tests/test_capture_lock.py tests/test_windows_startup.py tests/test_ui_lifecycle.py tests/test_application_controller.py tests/test_distribution_smoke.py`.
@@ -359,6 +374,19 @@ remain the authoritative teardown contract.
   checks separately from the M5 C clean-machine certification.
 
 ## Handoff and group gates
+
+[PR #36](https://github.com/srodriguez-lefebre/here/pull/36) is open.
+The historical Windows suite on `8387ea7` passed 2,123 cases with
+121 skips. Both non-editable wheel entrypoint smokes passed.
+The hosted CI and package failures on that head are recorded above.
+The orchestrator approved the exact integrated
+`4565d628779f0d7ac879de2314087e0931ffb2a5` (tree
+`a976ab8b006ecbff29e783e86a76f74ea4b1b458`), which includes both
+corrections. Its local full suite, hosted Windows CI
+[`46666741965`](https://github.com/srodriguez-lefebre/here/actions/runs/46666741965),
+hosted Windows package
+[`46666742024`](https://github.com/srodriguez-lefebre/here/actions/runs/46666742024)
+and merge remain pending in this checkpoint.
 
 - [x] Pin the M4 B merge and confirm its tree matches the reviewed #34 head.
   Record the exact hosted Windows CI and package receipts in the milestone

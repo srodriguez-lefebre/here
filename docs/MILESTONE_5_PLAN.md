@@ -97,7 +97,7 @@ Tres grupos, cada uno con su SPEC y PLAN en `development/`, revisables por separ
 
 | Grupo | Tareas del diseño | Documentos | Estado |
 |---|---|---|---|
-| A. Ajustes y runtime | 1 ajustes, rutas, primera ejecución, diagnóstico · 2 bandeja, instancia única, inicio opt-in, salida segura | `M5_SETTINGS_SPEC.md`, `M5_SETTINGS_PLAN.md` | Focos locales de nivel 2 hasta `4b43349`. Suite local completa, revisión final, CI, paquete y merge pendientes |
+| A. Ajustes y runtime | 1 ajustes, rutas, primera ejecución, diagnóstico · 2 bandeja, instancia única, inicio opt-in, salida segura | `M5_SETTINGS_SPEC.md`, `M5_SETTINGS_PLAN.md` | [PR #36 abierto](https://github.com/srodriguez-lefebre/here/pull/36), revisión aprobada en `4565d62`. Suite local, CI, paquete y merge pendientes sobre ese candidato |
 | B. Portabilidad y privacidad | 3 exportación e importación validadas, con y sin audio | `M5_PORTABILITY_SPEC.md`, `M5_PORTABILITY_PLAN.md` | Adelanto con evidencia de nivel 2 en rama hermana. Integración con A pendiente |
 | C. Distribución y aceptación | 4 build e instalador con actualización real · 5 pruebas Qt, inspección visual, accesibilidad y matriz Windows | `M5_RELEASE_SPEC.md`, `M5_RELEASE_PLAN.md` | Protocolo revisado estáticamente. Ejecución pendiente |
 
@@ -125,8 +125,17 @@ de privilegios para crear symlinks de directorio. Cubrió cancelación
 durante el guardado de ajustes en el traslado, lecturas concurrentes
 de preferencias, primera ejecución, acciones de biblioteca, admisión
 de reproducción, bandeja y modo efectivo de inteligencia. Es evidencia
-local de nivel 2. La suite completa y la revisión del head final siguen
-pendientes junto con el CI Windows y el gate de paquete de A.
+local de nivel 2.
+
+La suite local histórica del PR #36 pasó 2.123 casos y omitió 121
+en `8387ea7`. Pasaron ambos smokes del wheel no editable. El CI
+hospedado falló en la clasificación del rechazo de un alias de destino
+y el paquete falló en la prueba de cierre de la GUI instalada en reposo.
+Los focos de corrección de ambos fallos se registran en el
+[plan de ajustes](development/M5_SETTINGS_PLAN.md#handoff-and-group-gates).
+El orquestador aprobó el head integrado `4565d62` con ambas correcciones.
+En ese head quedan pendientes la suite local completa, el CI
+`46666741965`, el paquete `46666742024` y el merge.
 
 Los focos locales de nivel 2
 cubren el aviso UNC/sincronización (`9079a9e`), el diagnóstico de CLI
