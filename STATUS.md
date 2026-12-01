@@ -43,9 +43,19 @@ Los contratos activos son `docs/development/M5_RELEASE_SPEC.md` y
   La prueba de dos horas queda **omitida por ruling 5**.
 
 El orquestador conserva la única ventana local de tests y builds Windows
-y serializa esquema, `pyproject.toml`, `uv.lock` y versión. El foco de
-regresión integrado usa el worktree `m5-release-c-integration-focus/here`
-en `e1e92f5`.
+y serializa esquema, `pyproject.toml`, `uv.lock` y versión. El foco integrado
+`m5-c-integration-regressions-e1e92f5` pasó 192 casos y omitió nueve por
+privilegios de symlink en 293,44 s, **nivel 2**. Incluyó catálogo, borrado
+seleccionado e integral, traslados, accesibilidad y el arnés de upgrade.
+
+Las revisiones de `d7161e8` y `11c9052` dejan dos correcciones abiertas
+antes del candidato. El borrado integral debe preservar un backup ajeno
+al reiniciar incluso si el catálogo ya estaba vacío, y retirar el
+registro local de exportación bajo custodia verificada mientras deja
+intacto el temporal externo. Chat A escribe las regresiones y corrige
+en su rama. Chat C prepara el control instalado R94/R96. Chat B prepara
+el arnés R19 de audio sintético. Los recibos y arneses locales se conservan
+en `m5-release-p0-prep` y `m5-b-windows-foci-20261130`.
 
 ## Historial del relevo de M5 C
 
