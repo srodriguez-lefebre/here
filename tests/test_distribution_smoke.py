@@ -273,3 +273,85 @@ Write-Output 'isolated process environment and restored caller environment'
     assert b"restored caller environment" in result.stdout
     assert canary.read_text(encoding="utf-8") == "owned external data"
     assert sorted(path.name for path in trap.iterdir()) == ["preserve.txt"]
+
+
+def test_windows_acceptance_isolates_fixed_preferences_at_process_spawn(tmp_path):
+    if os.name != "nt":
+        pytest.skip("Windows acceptance script environment")
+    script = Path(__file__).resolve().parents[1] / "scripts/smoke_windows.ps1"
+    caller_home = tmp_path / "caller local app data"
+    caller_preferences = caller_home / "here" / "settings.json"
+    caller_preferences.parent.mkdir(parents=True)
+    canary = b'{"schema_version":1,"close_to_tray":true,"launch_at_login":true}'
+    caller_preferences.write_bytes(canary)
+    caller_ini = tmp_path / "caller preferences.ini"
+    caller_ini.write_bytes(b"[General]\naccent=blue\n")
+    bundle = tmp_path / "fake bundle"
+    bundle.mkdir()
+    installer = tmp_path / "fake installer.exe"
+    installer.touch()
+    harness = tmp_path / "preferences-boundary.ps1"
+    harness.write_text(
+        """param($SmokeScript, $Bundle, $Installer, $Evidence, $CallerHome, $CallerIni)
+$ErrorActionPreference = 'Stop'
+$env:LOCALAPPDATA = $CallerHome
+$env:HERE_SETTINGS_FILE = $CallerIni
+function Start-Process {
+    param($FilePath, $ArgumentList, $WorkingDirectory, [switch]$PassThru, $WindowStyle)
+    $isolatedHome = [IO.Path]::GetRelativePath($WorkingDirectory, $env:LOCALAPPDATA)
+    if ([IO.Path]::IsPathRooted($isolatedHome) -or ($isolatedHome -split '[\\\\/]')[0] -eq '..') {
+        throw 'The Windows process can read fixed preferences outside the owned smoke root'
+    }
+    if ($env:HERE_SETTINGS_FILE -eq $CallerIni) { throw 'Inherited legacy INI reached spawn' }
+    $fixedPreferences = Join-Path $env:LOCALAPPDATA 'here/settings.json'
+    if (-not (Test-Path -LiteralPath $fixedPreferences -PathType Leaf)) {
+        throw 'Fixed preferences must be seeded before the first acceptance child'
+    }
+    $preferences = Get-Content -Raw -LiteralPath $fixedPreferences | ConvertFrom-Json
+    $version = $preferences.schema_version
+    if (($version -isnot [int] -and $version -isnot [long]) -or $version -ne 1) {
+        throw 'Expected acceptance preferences schema version 1'
+    }
+    foreach ($field in @('close_to_tray', 'launch_at_login')) {
+        if ($preferences.$field -isnot [bool] -or $preferences.$field) {
+            throw "Expected explicit false for acceptance preference $field"
+        }
+    }
+    # Stop before running any executable or querying the Windows registry.
+    throw 'expected-isolated-spawn-boundary'
+}
+try {
+    & $SmokeScript -BundlePath $Bundle -InstallerPath $Installer -EvidenceDirectory $Evidence
+    throw 'Acceptance unexpectedly bypassed the spawn boundary'
+} catch {
+    if ($_.Exception.Message -ne 'expected-isolated-spawn-boundary') { throw }
+}
+if ($env:LOCALAPPDATA -ne $CallerHome) { throw 'Caller LOCALAPPDATA was not restored' }
+if ($env:HERE_SETTINGS_FILE -ne $CallerIni) { throw 'Caller legacy INI was not restored' }
+Write-Output 'restored caller preference environment'
+""",
+        encoding="utf-8",
+    )
+    environment = os.environ | {"TMP": str(tmp_path), "TEMP": str(tmp_path)}
+    result = subprocess.run(
+        [
+            "pwsh",
+            "-NoProfile",
+            "-File",
+            str(harness),
+            str(script),
+            str(bundle),
+            str(installer),
+            str(tmp_path / "evidence"),
+            str(caller_home),
+            str(caller_ini),
+        ],
+        cwd=tmp_path,
+        env=environment,
+        capture_output=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr.decode(errors="replace")
+    assert b"restored caller preference environment" in result.stdout
+    assert caller_preferences.read_bytes() == canary
+    assert caller_ini.read_bytes() == b"[General]\naccent=blue\n"
