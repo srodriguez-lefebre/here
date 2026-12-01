@@ -2226,3 +2226,69 @@ La revisión independiente dio GO de código sobre esa fuente. La corrección
 comprueba Cancelar antes de cada intento de publicar el traslado. Los
 focos se limitan a sus fuentes. El nivel 1 integrado y los gates hospedados
 siguen pendientes.
+
+### M5 A · Suite local y gates hospedados de PR #36
+
+El [PR #36](https://github.com/srodriguez-lefebre/here/pull/36) registró
+los siguientes resultados en el head exacto
+`8387ea77070f6a8c8b65c1ff9416b85d9e16f005`, árbol
+`7653abc6dcca723305351809a71ab2041d72f059`. La revisión independiente
+aprobó ese head. Copilot se omite por ruling 64.
+
+**Nivel 1, suite local Windows.** `m5-a-full-8387ea7-01` pasó 2.123
+casos, omitió 121 y tuvo cero fallos o errores en 1.030,822 s de JUnit,
+con Python 3.13.15. Pasaron ambos smokes de las entradas `cli_main` y
+`gui_main` del wheel 0.5.0 instalado en modo no editable. El recibo
+`receipt.json`, `pytest.log` y `pytest.xml` están bajo
+`m5-settings-20261130-01/m5-a-full-8387ea7-01/` en la carpeta local
+de evidencia. El SHA-256 del JUnit es
+`e1cbae7fabdca7a5f06f9c86da03b6981fefea97b6c20bdb719bba70170eff11`.
+
+**Nivel 2, gates Windows hospedados.** Ambas corridas concluyeron con
+fallo el 1 de diciembre de 2026 UTC. El nivel 2 del grupo sigue abierto.
+
+| Corrida y job | Resultado y alcance |
+| --- | --- |
+| [CI 46552462176 · Tests (windows-latest, Python 3.13) · 142319054404](https://github.com/srodriguez-lefebre/here/actions/runs/46552462176/job/142319054404) | 2.137 aprobadas, 106 omitidas y un fallo en 664,34 s de pytest. `tests/test_application_migration.py::test_unsafe_destination_is_rejected_before_staging[alias]` devolvió `failed` cuando se esperaba `blocked`. |
+| [Windows package 46552462154 · Locked Windows bundle and installer · 142319053949](https://github.com/srodriguez-lefebre/here/actions/runs/46552462154/job/142319053949) | El build y las verificaciones de SQLite y Qt Multimedia pasaron. En el paso de instalación con AppId estable, se verificaron el inventario instalado, la apertura de la GUI desde Inicio y el rechazo del reemplazo con la aplicación activa. La comprobación de salida de la GUI instalada e inactiva, que usa `CloseMainWindow()` y un límite de 10 s, falló. `scripts/smoke_windows.ps1:145` registró `Owned idle GUI did not exit safely`. |
+
+El recibo de paquete deja indeterminado si `CloseMainWindow()` devolvió falso
+o si se alcanzó y agotó la espera de salida. La condición de la línea 145
+evalúa esos resultados en ese orden y se corta ante el primero que falla.
+
+**Nivel 3.** La instalación en Windows limpio y la actualización sobre
+el 0.2.0 real siguen abiertas para M5 C. Los criterios de M5 conservan
+sus gates y la prueba de dos horas queda **omitida por ruling 5**.
+
+### M5 A · Reproducciones locales de los fallos hospedados
+
+**Nivel 2, validación del destino en Windows.** Los recibos, logs y
+JUnit están bajo `m5-settings-20261130-01/` en la carpeta de evidencia.
+En `661ed74763b9c4eae84d649c551deedf5795beed` el RED
+`m5-a-hosted-destination-red-661ed74` reprodujo un fallo causal
+(`failed` en vez de `blocked`), con tres pases y una omisión por
+symlink en 16,55 s de pytest. El mismo validador rechaza
+`FILE_ATTRIBUTE_REPARSE_POINT` antes de normalizar o admitir el destino.
+La corrección `58d9bf61f4b86cf6c3926ecde3858725bac2ec4c` clasifica ese
+rechazo tipado específico en la validación inicial y en las dos
+revalidaciones. Recibió GO independiente de `m5_a_hosted_independent_sol`.
+
+| Corrida en `58d9bf6` | Resultado |
+| --- | --- |
+| `m5-a-hosted-destination-green-58d9bf6` | Con el prefijo temporal más largo, ocho pases, una omisión y 14 fallos. |
+| `m5-a-hosted-destination-green-58d9bf6-short` | Sobre la misma fuente, con solo el prefijo temporal acortado, 22 pases y una omisión por symlink en 31,85 s de pytest. SHA-256 del JUnit `34b13a1914ca95430a6ac5423b379dc930ad0cf2332aaa72b1cb73774a6c7590`. |
+
+**Nivel 2, diagnóstico local de salida.** En
+`m5-a-hosted-idle-exit-20261201/`, el RED
+`hosted-idle-exit-red-213e46b` sobre
+`213e46b5bb026495cf788c78a777e051ca7ddf54` dio un fallo en 3,54 s de
+pytest. El JSON fijo del perfil invocador podía alcanzar el proceso hijo.
+El recibo `portable-modal-vs-idle.json` mide el ejecutable portable del
+artefacto `15442730343` de #36. Sin JSON fijo, la primera ejecución
+quedó visible, la ventana principal estaba deshabilitada y
+`CloseMainWindow()` devolvió falso. Con un JSON sintético aislado, la
+ventana principal estaba habilitada, la solicitud devolvió verdadero y
+la GUI salió con código 0 dentro del límite de 10 s. Tras la limpieza
+quedaron cero procesos residuales. El recibo hospedado conserva indeterminada
+la rama que falló en la línea 145. Sigue pendiente la verificación del
+candidato de salida y del head integrado en CI y paquete Windows.

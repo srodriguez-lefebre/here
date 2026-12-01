@@ -3574,3 +3574,67 @@ request. `4b43349` rechecks cancellation before every publication
 attempt. It received independent code GO and passed 94 cases with one
 directory symlink skip in 47.868 s of JUnit time. See [ACCEPTANCE.md](ACCEPTANCE.md)
 for the level 2 receipts.
+
+## M5 A — PR #36 local suite and hosted Windows failures
+
+[PR #36](https://github.com/srodriguez-lefebre/here/pull/36) was independently
+approved at `8387ea77070f6a8c8b65c1ff9416b85d9e16f005`, tree
+`7653abc6dcca723305351809a71ab2041d72f059`. Copilot was omitted
+under ruling 64.
+
+**Level 1.** The local Windows suite `m5-a-full-8387ea7-01` on that
+head passed 2,123 tests with 121 skips and zero failures or errors
+in 1,030.822 s of JUnit time. Both non-editable 0.5.0 wheel entrypoint
+smokes passed. Ruff and its format check passed across the 79 changed
+Python files, and mypy added zero diagnostics relative to `b5e95da`.
+The local receipt, JUnit checksum and log are indexed in the
+[acceptance record](ACCEPTANCE.md#m5-a--suite-local-y-gates-hospedados-de-pr-36).
+
+**Level 2.** The hosted Windows gates failed on the same exact head.
+[CI 46552462176, Tests (windows-latest, Python 3.13), job 142319054404](https://github.com/srodriguez-lefebre/here/actions/runs/46552462176/job/142319054404)
+ran 2,137 passes, 106 skips and one failure in 664.34 s. The alias
+case of `test_unsafe_destination_is_rejected_before_staging` returned
+`failed` where `blocked` was expected.
+[Windows package 46552462154, Locked Windows bundle and installer, job 142319053949](https://github.com/srodriguez-lefebre/here/actions/runs/46552462154/job/142319053949)
+failed the stable-AppId installation check at `scripts/smoke_windows.ps1:145`.
+The installed inventory, Start shortcut launch and refusal to replace the
+active application had passed, along with the build, shipped SQLite checks
+and Qt Multimedia audit. The smoke failed to confirm idle GUI exit with
+`CloseMainWindow()` and a 10 s exit bound. The condition short-circuits if
+`CloseMainWindow()` returns false, and the receipt leaves it undetermined
+whether the exit wait was reached.
+The [uploaded artifact 15442730343](https://github.com/srodriguez-lefebre/here/actions/runs/46552462154/artifacts/15442730343)
+is retained for diagnosis of the failed workflow. Its SHA-256 digest is
+`73a5c4ce1e97562a10d947e1e3d632ce8fb373b1e77d792abd24ba182ed05bbd`.
+Both gates remain open for a corrected head and exact-head review.
+
+**Level 3.** Clean Windows installation and upgrade over the real 0.2.0
+installation remain open for M5 C. The two-hour test remains
+**omitida por ruling 5**.
+
+### M5 A follow-up — Local reproduction of the hosted failures
+
+[The acceptance record](ACCEPTANCE.md#m5-a--reproducciones-locales-de-los-fallos-hospedados)
+indexes the scoped Windows level 2 receipts. The destination RED on
+`661ed74763b9c4eae84d649c551deedf5795beed` reproduced the
+`failed` versus `blocked` mismatch with one causal failure, three passes
+and one symlink skip in 16.55 s of pytest. The existing validator rejects
+`FILE_ATTRIBUTE_REPARSE_POINT` before normalization or admission.
+`58d9bf61f4b86cf6c3926ecde3858725bac2ec4c` classifies the specific typed
+destination rejection at first validation and at both rechecks. Independent
+reviewer `m5_a_hosted_independent_sol` gave GO on that commit. Its first
+focus with the longer temporary prefix recorded eight passes, one skip
+and 14 failures. The same source with only the temporary prefix shortened
+recorded 22 passes and one symlink skip in 31.85 s of pytest.
+
+The isolated-settings RED on `213e46b5bb026495cf788c78a777e051ca7ddf54`
+recorded one failure in 3.54 s of pytest and showed that the caller's fixed
+preferences could reach the child process. `portable-modal-vs-idle.json`
+records a local test of the exact portable package from artifact
+`15442730343`. With the fixed JSON absent, first run was visible, the
+main window was disabled and `CloseMainWindow()` returned false. With
+isolated seeded preferences, the main window was enabled, the close
+request returned true and exit code 0 arrived within 10 s. Cleanup left
+zero residual processes. The hosted receipt leaves the branch and timing
+of its failure undetermined. The idle-exit candidate and exact integrated
+head still require their verification.
