@@ -89,6 +89,8 @@ from here.output.export_binding import (
     ExportBindingError,
     ExportIdentity,
     WindowsExportSibling,
+    _STREAM_ACCESS,
+    _Windows,
     open_export_sibling,
     recover_export_sibling,
     validate_export_identity,
@@ -1452,6 +1454,52 @@ class MemoryService:
             with closing(_catalog_publication_lock(self.data_dir)):
                 session_artifact_path(registration.parent, registration.name).unlink()
         except (OSError, ValueError, LibraryError) as exc:
+            raise _ExportCleanupPending() from exc
+
+    def _retire_whole_library_exports(self, records: tuple[_DeletionRecord, ...]) -> None:
+        """Remove only the locally held registration, without opening its destination."""
+        restricted = {
+            record.meeting_id
+            for record in records
+            if record.cleanup_scope == "whole_library" and record.phase == "complete"
+        }
+        if not restricted:
+            return
+        try:
+            directory = managed_path(self.data_dir, ".exports", directory=True)
+            try:
+                names = sorted(
+                    entry.name
+                    for entry in directory.iterdir()
+                    if entry.suffix == ".json" and _is_uuid(entry.stem)
+                )
+            except FileNotFoundError:
+                return
+            if not names:
+                return
+            windows = _Windows()
+            volume = windows.volume_for(directory)
+            with windows.hold_directory(directory, volume) as chain:
+                parent = chain[-1]
+                for name in names:
+                    handle = windows.open_relative(parent, name, access=_STREAM_ACCESS, share=0)
+                    try:
+                        windows.identity(handle, volume)
+                        with windows.stream(handle) as stream:
+                            entry = _ExportRegistration.read(
+                                json.loads(stream.read().decode("utf-8")), name.removesuffix(".json")
+                            )
+                        if not restricted.intersection(entry.meeting_ids):
+                            continue
+                        with ExitStack() as owners:
+                            for identity in entry.meeting_ids:
+                                self._retain_native_owners(identity, owners, whole_library=True)
+                                self._retain_catalog_owner(identity, owners)
+                            windows.dispose(handle)
+                    finally:
+                        windows.close(handle)
+                    windows.verify_absent(parent, name, message="Export registration remains")
+        except (OSError, ValueError, LibraryError, RecursionError) as exc:
             raise _ExportCleanupPending() from exc
 
     def _recover_exports_locked(self, *, deleting: str | None = None) -> bool:
@@ -3103,7 +3151,10 @@ class MemoryService:
                     repo.library.execute("DELETE FROM segments_fts")
                     repo.library.execute("INSERT INTO segments_fts(segments_fts) VALUES('rebuild')")
             self._compact_deleted_catalog(repo)
-            return purge_verified_backups(repo.library)
+            if not purge_verified_backups(repo.library):
+                return False
+            self._retire_whole_library_exports(records)
+            return True
 
     def _finish_delete(
         self,
@@ -3146,12 +3197,8 @@ class MemoryService:
                 repo.library.execute("INSERT INTO segments_fts(segments_fts) VALUES('rebuild')")
             repo.purge_meeting(record.meeting_id)
         self._compact_deleted_catalog(repo)
-        completed_legacy_replay = (
-            replay
-            and record.phase == "complete"
-            and any(item.cleanup_scope == "whole_library" for item in _catalog_records(repo))
-        )
-        if record.cleanup_scope is None and not completed_legacy_replay:
+        # A completed receipt was written only after its original backup sweep.
+        if record.cleanup_scope is None and not (replay and record.phase == "complete"):
             for backup in repo.library.managed_backup_paths():
                 backup.unlink()
         # All required physical work precedes completion, including retained
