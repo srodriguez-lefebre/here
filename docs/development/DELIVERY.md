@@ -4506,3 +4506,37 @@ its release has no assets. The installation route remains manual.
 Final documentation re-review, exact-head Windows CI and package,
 R19 provider runs and level-3 installed acceptance remain pending.
 The two-hour capture remains **omitida por ruling 5**.
+
+## 2026-12-01 — M5 C product PR pin and pre-package receipts
+
+Product PR #40 opened ready for review on
+`94b33a315e169e80d18f7ab99277fd0352ef2e09`, tree
+`d100188350b50873314afd31865ee9899e2afb57`. Independent reviewer
+`m5_c_r14_independent_sol` gave GO on that exact head. R64 omitted
+Copilot. This documentation checkpoint follows the pin and belongs
+in the separate release record.
+[Product PR #40](https://github.com/srodriguez-lefebre/here/pull/40)
+
+**Level 2, local installer variant.** On Windows 11 x64 build 26300,
+`variant-94b33a3-bc75be92aea4` passed with a unique test AppId and Start
+group. Six frozen GUI and CLI reports passed the FTS5 and Qt Multimedia
+probes. The synthetic lifecycle passed with Start launch, active
+replacement refusal, idle exit, reinstall and uninstall preservation.
+The variant setup SHA-256 is
+`89307075a95827754fca09bee5d1f4072e43532ed663c1123059f16640565cb5`.
+The exact hosted package and the delivered stable-AppId lifecycle retain
+their own evidence.
+
+**Level 3, R19 synthetic text provider path.** The exact-head smoke
+passed on 2026-12-01 UTC with `gpt-6-luna`. Reported usage was
+542 input, 60 output and 602 total tokens. This result covers the
+synthetic text Responses path. The installed capture and transcription
+run remains pending.
+
+Both observed receipts are under `m5-release-p0-prep`, in
+`variant-94b33a3-bc75be92aea4/` and
+`m5-c-provider-text-94b33a3.json`. At this checkpoint both hosted gates
+were running. The delivered package hashes, clean-machine installation,
+hardware capture and upgrade remain pending. The two-hour capture remains
+**omitida por ruling 5**.
+[CI 46718382694, job 142896706178](https://github.com/srodriguez-lefebre/here/actions/runs/46718382694/job/142896706178) · [Package 46718382773, job 142896706019](https://github.com/srodriguez-lefebre/here/actions/runs/46718382773/job/142896706019)

@@ -44,11 +44,20 @@
     "setup_sha256": "7474cb69e2584dc6c04cb7c1926e89a8835754f7c107240339f0808952df4943"
   },
   "release_candidate": {
-    "reviewed_head": null,
+    "pull_request": 40,
+    "reviewed_head": "94b33a315e169e80d18f7ab99277fd0352ef2e09",
+    "reviewed_tree": "d100188350b50873314afd31865ee9899e2afb57",
+    "independent_review": {
+      "reviewer": "m5_c_r14_independent_sol",
+      "decision": "GO"
+    },
+    "copilot": "omitted under ruling 64",
     "build_checkout": null,
     "product_merge_commit": null,
-    "windows_ci_run_id": null,
-    "windows_package_run_id": null,
+    "windows_ci_run_id": 46718382694,
+    "windows_ci_job_id": 142896706178,
+    "windows_package_run_id": 46718382773,
+    "windows_package_job_id": 142896706019,
     "windows_artifact_id": null,
     "archive_sha256": null,
     "component_sha256": null
@@ -99,14 +108,40 @@
     "locked_build_and_distribution_hashes": { "status": "pending" },
     "noneditable_wheel_entrypoints": { "status": "pending" },
     "packaged_fts5_and_multimedia": { "status": "pending" },
-    "installer_test_variant": { "status": "pending" },
+    "installer_test_variant": {
+      "status": "passed",
+      "evidence_level": 2,
+      "run_id": "variant-94b33a3-bc75be92aea4",
+      "source_commit": "94b33a315e169e80d18f7ab99277fd0352ef2e09",
+      "platform": "Windows 11 x64 build 26300",
+      "setup_sha256": "89307075a95827754fca09bee5d1f4072e43532ed663c1123059f16640565cb5",
+      "frozen_probe_reports": 6,
+      "stable_app_id_under_test": false,
+      "receipt_files": [
+        "variant-94b33a3-bc75be92aea4/variant.json",
+        "variant-94b33a3-bc75be92aea4/acceptance.json"
+      ]
+    },
     "stable_appid_lifecycle_and_idle_exit": { "status": "pending" },
     "installed_dotenv_r94_r96_with_r87_control": { "status": "pending" },
     "moved_library_r100_r92_playback": { "status": "pending" },
     "clean_first_run_without_key": { "status": "pending" },
     "installed_local_search_seek_and_question_without_key": { "status": "pending" },
     "installed_capture_and_transcription_r19_if_required": { "status": "pending" },
-    "synthetic_text_responses_r19": { "status": "pending" },
+    "synthetic_text_responses_r19": {
+      "status": "passed",
+      "evidence_level": 3,
+      "scope": "synthetic text Responses provider path",
+      "source_commit": "94b33a315e169e80d18f7ab99277fd0352ef2e09",
+      "date_utc": "2026-12-01",
+      "model": "gpt-6-luna",
+      "reported_usage": {
+        "input_tokens": 542,
+        "output_tokens": 60,
+        "total_tokens": 602
+      },
+      "receipt_file": "m5-c-provider-text-94b33a3.json"
+    },
     "installed_portability": { "status": "pending" },
     "original_0_2_0_to_1_0_0_upgrade": { "status": "pending" },
     "prior_schema_backup_control": { "status": "pending" },
