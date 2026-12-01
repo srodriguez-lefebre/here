@@ -4116,3 +4116,32 @@ The B merge is the base for the R14 documentation handoff to C.
 The exact 1.0.0 package and level 3 clean installation, installed first
 run and upgrade from the real 0.2.0 remain with C. The two-hour test
 remains **omitida por ruling 5**.
+
+## 2026-12-01 — M5 C R14 documentation merge
+
+The M5 C specification and plan merged in PR #39 at 14:41:37
+Montevideo (17:41:37 UTC) as `ca318d48d06ba57a1b208e3e67ac01fc571892cf`.
+Its first parent is the M5 B product merge `b4f07a5`. Its second parent
+is `c03d8c46daace145a153206400dbb36c61859804`, which received GO from
+`m5_c_r14_independent_sol`. Both the reviewed head and the merge have
+tree `d1409df8696e89466fb0ef41f05351833e8bdc63`. Copilot was omitted
+under R64. The merge is the dispatch base for T4 and T5.
+[R14 PR #39](https://github.com/srodriguez-lefebre/here/pull/39)
+
+The Windows CI on the exact documentation head completed with 2340
+passes and 106 skips in 1126.62 s. Same-volume and different-volume
+ZIP publication both passed. The exact-head Windows package workflow
+also passed. Its 0.5.0 artifact archive digest is
+`a087111e1487c332e3e8df6de04c57c6463d16f79c2fc70506c3934fe00177a9`.
+[CI 46702130550, job 142838246136](https://github.com/srodriguez-lefebre/here/actions/runs/46702130550/job/142838246136) · [Package 46702130428, job 142838245878](https://github.com/srodriguez-lefebre/here/actions/runs/46702130428/job/142838245878) · [Artifact 15517179647](https://github.com/srodriguez-lefebre/here/actions/runs/46702130428/artifacts/15517179647)
+
+The handoff receipts `pr39-c03d8c4-before-merge.json`,
+`pr39-c03d8c4-after-merge.json` and
+`ci-46702130550-job-142838246136.log` are in the local
+`m5-release-p0-prep` evidence directory. These are R14 baseline checks.
+The 1.0.0 product head and its build checkout, exact Windows gates,
+artifact digests and clean-machine observations are pending. The
+[acceptance matrix](ACCEPTANCE.md#m5-c--matriz-de-evidencia-para-100)
+indexes measured A/B evidence and the
+[release evidence scaffold](M5_RELEASE_EVIDENCE.json) lists the pending
+C receipts. The two-hour run remains **omitida por ruling 5**.

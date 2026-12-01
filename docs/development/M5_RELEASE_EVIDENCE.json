@@ -1,0 +1,83 @@
+{
+  "status": "pending",
+  "target_version": "1.0.0",
+  "documentation_handoff": {
+    "pull_request": 39,
+    "merged_at_utc": "2026-12-01T17:41:37Z",
+    "merge_commit": "ca318d48d06ba57a1b208e3e67ac01fc571892cf",
+    "reviewed_head": "c03d8c46daace145a153206400dbb36c61859804",
+    "tree": "d1409df8696e89466fb0ef41f05351833e8bdc63",
+    "independent_review": {
+      "reviewer": "m5_c_r14_independent_sol",
+      "decision": "GO"
+    },
+    "copilot": "omitted under ruling 64",
+    "windows_ci": {
+      "run_id": 46702130550,
+      "job_id": 142838246136,
+      "passed": 2340,
+      "skipped": 106,
+      "pytest_seconds": 1126.62,
+      "same_volume_zip": "passed",
+      "different_volume_zip": "passed"
+    },
+    "windows_package": {
+      "version": "0.5.0",
+      "run_id": 46702130428,
+      "job_id": 142838245878,
+      "artifact_id": 15517179647,
+      "archive_sha256": "a087111e1487c332e3e8df6de04c57c6463d16f79c2fc70506c3934fe00177a9",
+      "evidence_level": 2
+    },
+    "receipt_files": [
+      "pr39-c03d8c4-before-merge.json",
+      "pr39-c03d8c4-after-merge.json",
+      "ci-46702130550-job-142838246136.log"
+    ]
+  },
+  "original_upgrade_input": {
+    "version": "0.2.0",
+    "source_commit": "81f749a7398ef4b2c10eaed4ec106563b1380bb4",
+    "windows_package_run_id": 37153737648,
+    "artifact_id": 11284653479,
+    "archive_sha256": "db78554b5205ff2f147d4ad87726f7ea889c089a04a072ddd2599d38fe3770f2",
+    "setup_sha256": "7474cb69e2584dc6c04cb7c1926e89a8835754f7c107240339f0808952df4943"
+  },
+  "release_candidate": {
+    "reviewed_head": null,
+    "build_checkout": null,
+    "product_merge_commit": null,
+    "windows_ci_run_id": null,
+    "windows_package_run_id": null,
+    "windows_artifact_id": null,
+    "archive_sha256": null,
+    "component_sha256": null
+  },
+  "planned_checks": {
+    "exact_windows_suite": { "status": "pending" },
+    "locked_build_and_distribution_hashes": { "status": "pending" },
+    "noneditable_wheel_entrypoints": { "status": "pending" },
+    "packaged_fts5_and_multimedia": { "status": "pending" },
+    "installer_test_variant": { "status": "pending" },
+    "stable_appid_lifecycle_and_idle_exit": { "status": "pending" },
+    "installed_dotenv_r94_r96_with_r87_control": { "status": "pending" },
+    "moved_library_r100_r92_playback": { "status": "pending" },
+    "clean_first_run_without_key": { "status": "pending" },
+    "installed_local_search_seek_and_question_without_key": { "status": "pending" },
+    "installed_capture_and_transcription_r19_if_required": { "status": "pending" },
+    "synthetic_text_responses_r19": { "status": "pending" },
+    "installed_portability": { "status": "pending" },
+    "original_0_2_0_to_1_0_0_upgrade": { "status": "pending" },
+    "prior_schema_backup_control": { "status": "pending" },
+    "uninstall_preservation": { "status": "pending" },
+    "installed_selected_meeting_deletion": { "status": "pending" },
+    "installed_whole_library_deletion_r93": { "status": "pending" },
+    "about_and_release_channel": { "status": "pending" },
+    "qt_offscreen_accessibility": { "status": "pending" },
+    "clean_machine_light_and_dark_inspection": { "status": "pending" }
+  },
+  "two_hour_capture_and_resource_measurement": {
+    "status": "omitted",
+    "reason": "omitida por ruling 5"
+  }
+}

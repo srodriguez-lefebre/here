@@ -2570,3 +2570,51 @@ El merge de B fija la base del relevo documental R14 para C. El 1.0.0
 exacto, su instalación limpia, el primer inicio y la actualización real
 desde 0.2.0 siguen pendientes en C. La prueba de dos horas permanece
 **omitida por ruling 5**.
+
+## M5 C · Matriz de evidencia para 1.0.0
+
+El PR documental #39 se mergeó en
+`ca318d48d06ba57a1b208e3e67ac01fc571892cf` a las 14:41:37 de Montevideo
+(17:41:37 UTC). El head revisado `c03d8c46daace145a153206400dbb36c61859804`
+recibió GO de `m5_c_r14_independent_sol`. El merge y el head tienen el
+mismo árbol `d1409df8696e89466fb0ef41f05351833e8bdc63`. Se aplicó R64.
+CI pasó 2340 casos, omitió 106 y verificó ambos volúmenes en 1126,62 s.
+El paquete de relevo es 0.5.0. [PR #39](https://github.com/srodriguez-lefebre/here/pull/39) · [CI 46702130550, job 142838246136](https://github.com/srodriguez-lefebre/here/actions/runs/46702130550/job/142838246136) · [Paquete 46702130428, job 142838245878](https://github.com/srodriguez-lefebre/here/actions/runs/46702130428/job/142838245878)
+
+La numeración sigue los [criterios del plan de M5](../MILESTONE_5_PLAN.md#criterios-verificables-de-terminado).
+Nivel 1 exige código y suite completa. Nivel 2 registra comprobaciones
+automatizadas o smokes sintéticos con su fuente exacta. Nivel 3 registra
+la observación en hardware, instalación limpia o proveedor real. Los
+gates de #39 verifican el relevo documental de A+B. Las corridas de
+producto de C están pendientes en
+[`M5_RELEASE_EVIDENCE.json`](M5_RELEASE_EVIDENCE.json).
+
+Las referencias **CI A** y **CI B** identifican los jobs exactos en
+`4565d62` y `05ed02b`, respectivamente. Los paquetes A y B son 0.5.0.
+Los focos locales conservan su propio head y nivel.
+[CI A](https://github.com/srodriguez-lefebre/here/actions/runs/46666741965/job/142710649070) · [Paquete A](https://github.com/srodriguez-lefebre/here/actions/runs/46666742024/job/142710649201) · [CI B](https://github.com/srodriguez-lefebre/here/actions/runs/46697090181/job/142819974905) · [Paquete B](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102/job/142819974447)
+
+| Criterio del plan | Evidencia medida a la fecha | Verificación pendiente de C |
+| --- | --- | --- |
+| 1 · Primer inicio sin clave | A, nivel 2. `t1-qt-first-run-wiring-green-faaaeae` 15/15 y paquete A con arranque desde Inicio y perfil aislado R99. | Nivel 3. Inicio instalado con perfil sin preferencias ni credencial, bienvenida con ruta de datos, uso de red y configuración de credencial sin revelar valores. Comprobar biblioteca, recuperación local con datos sintéticos y salida mediante **Salir**. |
+| 2 · Ajustes fijos y atómicos | A, nivel 2. `t1-atomic-cutover-and-qt-green-4b43349` 94 pases y un skip de symlink, más CI A. | Regresión en la suite exacta C. Referenciar conservación de la copia ante escritura fallida y manejo de versión inválida. |
+| 3 · Fuente dotenv y canario de credencial | A/B, nivel 2. Foco `558dae0` 58/58 con frozen simulado, `m5-b-ab-green-064f528` y canario de CI B. | Nivel 2, control instalado exacto R94/R96. Fuente fija presente y ausente, precedencia explícita y control R87. Comprobar que el caso histórico conserva los bytes de ajustes y evita inspeccionar la biblioteca anterior. |
+| 4 · Traslado con verificación y rollback | A/B, nivel 2. `t1-atomic-cutover-and-qt-green-4b43349`, `m5-b-ab-green-064f528` y `m5-b-live-export-sibling-f067396` 4/4. | Regresión exacta C de quiescencia, hashes y conservación de la selección anterior ante fallo. |
+| 5 · Rotación y canario en logs | B, nivel 2. `m5-b-ab-green-064f528` y `test_m5_privacy_canary_record_search_ask_export_delete` en CI B. | Vincular el recibo exacto B y la regresión C a la fila. |
+| 6 · Diagnóstico explícito y acotado | A/B, nivel 2. `t1-cli-diagnostic-green-2328acc` 23/23 y control de miembros aprobados en CI B. | Regresión CLI y Qt del diagnóstico en la suite exacta C. |
+| 7 · Bandeja y salida segura | A/B, nivel 2. `t2-integrated-focus-c3417bc` 121 pases y tres opt-in omitidos, paquete A con cierre R99 y cuatro arranques R101 en CI B. | Regresión de bandeja y guardado con trabajo activo, más smoke instalado 1.0.0 de salida en reposo y rechazo de reemplazo activo. |
+| 8 · Instancia única e interbloqueo CLI/GUI | A, nivel 2. `t2-instance-exit-ipc-green-61571b9` y `t2-capture-startup-integrated-e8c7c86` 85 pases y tres opt-in omitidos. | Regresión exacta C de IPC, exclusión de captura y coexistencia de consultas. |
+| 9 · Inicio de sesión opt-in | A/B, nivel 2. `t2-windows-startup-green-a4614fc` 2/2 con registro simulado, paquete A sin autorun y escenarios R101 en CI B. | Regresión de registro aislado y comprobación de ausencia de autorun del instalador exacto C. |
+| 10 · Exportación ZIP con y sin audio | B, nivel 2. `m5-b-claims-export-t1-green-9665a79.xml` 2/2. CI B verificó manifiesto, exclusiones y publicación en ambos volúmenes. | Nivel 3. Exportar con audio en el 1.0.0 instalado en Windows limpio y registrar manifiesto, hash y selección. Remitir al CI para variantes y atomicidad. |
+| 11 · Importación, idempotencia y conflicto | B, nivel 2. `m5-b-claims-import-t2-green-6d9e238.xml` 2/2, `m5-b-mixed-reimport-1e423de` 4/4 y CI B con ambos modos de audio y conflicto. | Nivel 3. Importar en raíz limpia y verificar identidades, tiempos, WAV, seek y citas. Comprobar pregunta original y todas sus dependencias de R89, fuera de la caché de consultas. Nivel 2 separado para R100/R92 tras traslado y reconstrucción, incluidas reutilización nativa de WAV portable y falta de prueba. |
+| 12 · Corpus de ZIP hostiles | B, nivel 2. `test_portability_hostile.py` y rechazo de contenido ajeno en `test_portability_import.py` en CI B. | Vincular el corpus B y su regresión C, incluidos los límites de escritura y ejecución. |
+| 13 · Borrado de reunión seleccionada | A/B, nivel 2. R95 en `e4f4e83`: 54 pases y un skip de symlink. `m5-b-delete-canary-e93e173` y el canario de CI B pasaron. | Nivel 3 separado. Confirmar **Eliminar reunión** tras A → B → C, reiniciar y evidenciar originales propios, canarios y preservaciones por copia bajo R88/R91/R95. Una copia no verificada queda pendiente y mantiene la supresión. |
+| 14 · Qt Multimedia y FTS5 empaquetados | A/B, nivel 2. Los paquetes 0.5.0 verificaron Qt Multimedia y SQLite nativo; el paquete B registró 110 pruebas nativas y 776 entradas. | `--smoke-check` empaquetado exacto con `checks.fts5_available` y `checks.multimedia_loadable`, auditoría de inventario, SQLite v2 nativo y fallback, y ausencia de dispositivos, grabación, proveedor o lectura de sesiones en la sonda. |
+| 15 · Build reproducible y sumas | B, nivel 2. `m5-b-wheel-ce9f3c2-01` pasó ambos entrypoints. Paquete B verificó hashes e inventario de 0.5.0. | Build 1.0.0 bloqueado, smokes del wheel no editable, inventario, procedencias, avisos externos/embarcados idénticos y verificación de `SHA256SUMS.txt`. Registrar digest de descarga aparte de los hashes de componentes. |
+| 16 · Uso instalado en máquina limpia | A/B, nivel 2 parcial. Paquete A abrió desde Inicio. `m5-b-ab-green-064f528` pasó el canario con captura y proveedor simulados y los controles de reproducción de citas portables. | Nivel 3. Desde Inicio en Windows 11 limpio, sin repo ni herramientas de desarrollo en PATH, comprobar biblioteca, seek y pregunta local sin clave. En una corrida separada, capturar ambas fuentes con estímulos sintéticos distintos y registrar captura y transcripción por separado. Si el candidato requiere clave, aplicar R19 al audio y mantener la fila abierta si se omite. El smoke R19 de texto tiene otro recibo. |
+| 17 · Actualización real, backup y preservación | A/B, nivel 2. Smokes 0.5.0 preservaron datos sintéticos en reinstalación y desinstalación. El original 0.2.0 está identificado por run `37153737648`, artefacto `11284653479`. | Nivel 3. Actualizar el original verificado a 1.0.0 y comprobar el acceso a datos legados, búsqueda, seek e integridad. Registrar migración y backup cuando exista catálogo previo. Si la base solo tiene archivos, verificar preservación y medir el backup por separado sobre un esquema previo soportado. Mantener pendiente cualquier evidencia de backup faltante. Sin original válido, mantener el upgrade exacto bloqueado. Separar desinstalación y **Borrar mis datos** R93. |
+| 18 · Acerca de y canal oficial | Los paquetes A/B aportan procedencia de build de nivel 2. Acerca de de 1.0.0 carece de medición. | Verificar versión y procedencia del build, canal publicado comprobado o instrucciones manuales e inspección instalada. Registrar el estado de firma observado. |
+| 19 · Accesibilidad e inspección visual | B, nivel 2 parcial. `m5-b-ci-a11y-green-27668e7` 28/28, `m5-b-ci-ui-ordinal-green-05ed02b` 201 pases y un skip, R102 5/5 a ambas escalas. | Pruebas Qt offscreen de teclado, nombres, foco y contraste para seis pantallas y capturas claras/oscuras sanitizadas en Windows limpio. |
+| 20 · Matriz y documentación de entrega | Plan, ledger y matriz de preparación con recibos A/B y relevo #39. | Incorporar las corridas reales a la matriz y cotejar README, ARCHITECTURE, plan de M5 y WHATS_NEW con la entrega observada. |
+
+**Prueba de grabación de dos horas con medición de recursos:** **omitida por ruling 5**.
