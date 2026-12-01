@@ -56,15 +56,21 @@ La variante `variant-94b33a3-bc75be92aea4` pasó en
 `m5-release-test-variant/here`, **nivel 2**, con AppId y grupo Inicio
 exclusivos. El [PR #40](https://github.com/srodriguez-lefebre/here/pull/40)
 está abierto con el GO independiente para ese head. Copilot se omite
-por R64. Siguen corriendo
-[CI 46718382694](https://github.com/srodriguez-lefebre/here/actions/runs/46718382694)
-y [paquete 46718382773](https://github.com/srodriguez-lefebre/here/actions/runs/46718382773).
-Quedan el nivel 1 del candidato y la entrega del paquete exacto.
+por R64. Sigue corriendo
+[CI 46718382694](https://github.com/srodriguez-lefebre/here/actions/runs/46718382694).
+
+El workflow Windows publicó el
+[artefacto exacto 15524952732](https://github.com/srodriguez-lefebre/here/actions/runs/46718382773/artifacts/15524952732).
+Se verificaron los hashes, la procedencia, el inventario de 776 archivos,
+el wheel no editable, 110 casos SQLite v2 y el ciclo con AppId estable,
+**nivel 2**. El benchmark serial de esa DLL fijada midió 391,23 ms p95.
+Los hashes de entrega están en `codex/m5-release-evidence` (`72cf6db`),
+para el PR documental de cierre.
 
 El smoke separado `m5-c-provider-text-94b33a3` aprobó con texto
 sintético el 2026-12-01, **nivel 3** para el camino de proveedor de
-texto. La captura y los recorridos instalados esperan el artefacto
-exacto y el protocolo en Windows limpio. La prueba de dos horas queda
+texto. La captura y los recorridos instalados esperan CI verde y el
+protocolo en Windows limpio. La prueba de dos horas queda
 **omitida por ruling 5**.
 
 Las corridas de desarrollo dejan JUnit y logs en
