@@ -1,5 +1,13 @@
 # What's new
 
+## M5 (in development) — Transfer meetings and their evidence
+
+Export selected meetings to a verified `.here.zip` and import them into
+another library. The package preserves meeting and revision identities,
+transcripts, citation timing, and optional audio. Saved answers travel
+with their original questions and citations when all their sources are
+included, so you can trace an imported answer back to the meeting evidence.
+
 ## 0.5.0 — Ask your meeting library and follow the evidence
 
 Use **Preguntar** in **Biblioteca** to ask about selected meetings or
