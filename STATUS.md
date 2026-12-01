@@ -26,6 +26,7 @@ Los contratos activos son `docs/development/M5_RELEASE_SPEC.md` y
 | T4, distribución, probes y Acerca de | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc` | `codex/m5-release-t4`, `m5-release-t4/here` |
 | T5, R93 y accesibilidad | Chat `01a1af04-e779-7363-be61-c840651b0b18` | `codex/m5-release-t5-settings`, `m5-release-t5-settings/here` |
 | T5, upgrade e inventario de preservación | Chat `01a1af04-b158-75a2-8933-98783880f3e8` | `codex/m5-release-t5-upgrade`, `m5-release-t5-upgrade/here` |
+| R19, entorno del helper y arnés de captura sintética | Chat `01a1af04-b158-75a2-8933-98783880f3e8` | `codex/m5-release-r19-helper-env`, `m5-release-r19-helper-env/here` |
 | Ledger y matriz de evidencia | Chat `01a22ec0-e793-7043-ac0e-df2c72e3cfba` | `codex/m5-release-evidence`, `m5-release-evidence/here` |
 
 - **Nivel 2.** El paquete preliminar T4 en `19f5dbc` verificó los probes
@@ -54,8 +55,12 @@ al reiniciar incluso si el catálogo ya estaba vacío, y retirar el
 registro local de exportación bajo custodia verificada mientras deja
 intacto el temporal externo. Chat A escribe las regresiones y corrige
 en su rama. Chat C prepara el control instalado R94/R96. Chat B prepara
-el arnés R19 de audio sintético. Los recibos y arneses locales se conservan
-en `m5-release-p0-prep` y `m5-b-windows-foci-20261130`.
+el arnés R19 de audio sintético. El arnés detectó que el helper de audio
+hereda el entorno de la interfaz. El frente R19 cubre la exclusión de
+credenciales antes de habilitar la captura instalada. Las corridas
+sintéticas de RED y GREEN del helper siguen pendientes. Los recibos y
+arneses locales se conservan en `m5-release-p0-prep` y
+`m5-b-windows-foci-20261130`.
 
 ## Historial del relevo de M5 C
 
