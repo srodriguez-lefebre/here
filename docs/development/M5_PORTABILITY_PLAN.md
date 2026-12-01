@@ -8,8 +8,8 @@
 > the claims work. Root integrated claims export, positive claims import and
 > R89 history presentation through `c40967e` on the historical
 > `codex/m5-b-post-m3-integration` branch. See the
-> checkpoint below for focused evidence and remaining gates. PR #36 merged
-> M5 A, and the handoff below pins the merged root and ownership contract.
+> focused evidence below. PR #36 merged M5 A. PR #38 merged M5 B in
+> `b4f07a5` after both Windows gates passed on the reviewed head.
 
 **Goal:** Export selected meetings to a validated `.here.zip` and import such packages
 into any library root without losing identity, timing, citations or audio integrity,
@@ -222,12 +222,12 @@ At `e8d4ed5` the partial report was available in the import service. On top of
 that checkpoint, `cf1e599` exposed partial answer publication in CLI and Qt
 while preserving the committed meeting report. The independently reviewed focus
 `m5-b-partial-answer-adapters-green-cf1e599` passed 28/28 in Windows, level 2
-for that pre-integration candidate. The integrated focus verifies root
-admission. Rerun the complete partial-report adapter checks in the final suite.
+for that pre-integration candidate. The integrated focus verified root
+admission. The final Windows suite passed the partial-report adapter checks.
 The R92 focus used synthetic total catalog loss. The real-process focus verified
 the interruption before the answer commit with the same catalog.
-The remaining crash windows and rebuild checks at receipt and group-proof
-boundaries are pending.
+The final Windows suite passed the crash and rebuild cases at the receipt
+and group-proof boundaries.
 
 ### Entrega de M5 A a M5 B
 
@@ -297,8 +297,7 @@ the R88/R91 deletion and retained-root canary. The canaries prepared in
 `c7c5c22` and `accab21` both passed in the integrated focus below.
 The volume focus `bb8f5dd` passed the same-volume case in Windows
 and skipped the different-volume case on a host with one writable temporary
-volume. Exercise both when the hosted Windows runner exposes a second eligible
-temporary volume and retain the measured outcome.
+volume. The final hosted run passed both volume cases.
 
 ### Evidencia local de integración A+B
 
@@ -343,8 +342,8 @@ su nombre. Ambos casos están integrados en `c4f40d5`.
 
 ### Product verification checkpoint
 
-PR #38 integrates the contract approved in PR #37. Independent group
-review gave GO on `45056a4278eeeba180ea72ef332b6e334d70dbfb`, tree
+PR #38 integrates the contract approved in PR #37. The initial independent
+group review gave GO on `45056a4278eeeba180ea72ef332b6e334d70dbfb`, tree
 `37963bdee3d29f5652ed48fe10a61481af71e0aa`, against `9f0cfd8`.
 The following local level 2 runs retain their own sources and scope.
 
@@ -357,14 +356,55 @@ The following local level 2 runs retain their own sources and scope.
 | `m5-b-wheel-dbd04df-01` | Two non-editable wheel entrypoint smokes passed in 7.82 s of pytest. The runtime source and tests match the reviewed PR head. |
 
 The [delivery record](DELIVERY.md#2026-12-01--m5-b-independent-review-and-pre-pr-regression-checkpoint)
-names the XMLs and hashes and retains the earlier failures. The full
-Windows offscreen suite, Windows CI and package on the reviewed head,
-and merge remain pending at this checkpoint. The second-volume result
-remains an omission on the local host. Record the hosted result when
-a second eligible temporary volume is available.
-[PR #38](https://github.com/srodriguez-lefebre/here/pull/38) ·
+names the pre-PR XMLs and hashes. The first hosted suite on `45056a4`
+was canceled after four accessibility failures and a Qt startup stall.
+Both volume cases and the package passed on that head.
 [Windows CI 46688432348](https://github.com/srodriguez-lefebre/here/actions/runs/46688432348) ·
 [Windows package 46688432248](https://github.com/srodriguez-lefebre/here/actions/runs/46688432248)
+
+On `ce9f3c2` the hosted suite completed with 2,339 passes, 106 skips and one
+portable history citation activation failure. Both volume cases and the
+startup controls passed, and the package passed separately. The local RED
+`m5-b-ci-history-scale-probe-ce9f3c2` reproduced the missing citation
+callback in the ordered Qt focus at scale 1.25. The keyboard activation
+test at `05ed02b` passed all five ordered cases at scale 1.25 and at the
+default scale. The historical RED receipt retains the failed mouse
+activation.
+[Windows CI 46693767630](https://github.com/srodriguez-lefebre/here/actions/runs/46693767630) ·
+[Windows package 46693767577](https://github.com/srodriguez-lefebre/here/actions/runs/46693767577)
+
+### Final Windows evidence and merge
+
+PR #38 merged into `main` as `b4f07a531ba01068c4e7bececd5f87b4d18060a4`
+on 2026-12-01 at 14:14:44 Montevideo time (17:14:44 UTC). The second
+parent `05ed02bb9679c48f8c20bbb94fbaa2c21aebfc2f` received independent GO
+from `m5_b_group_independent_sol`. The merge and reviewed head share tree
+`da6d3fbda9e3e49776654bf01f3e1146de73ae42`. Copilot was omitted under R64.
+[PR #38](https://github.com/srodriguez-lefebre/here/pull/38)
+
+- **Level 1 and 2.** The full Windows offscreen suite on the reviewed head
+  passed 2,340 cases and skipped 106 in 1,052.83 s. Same-volume and
+  different-volume publication passed on the hosted Windows filesystem.
+  The local second-volume omission remains attributed to the local host.
+  The Library and Detail accessibility checks, startup visibility and
+  portable history citation activation also passed.
+  [Windows CI 46697090181, job 142819974905](https://github.com/srodriguez-lefebre/here/actions/runs/46697090181/job/142819974905)
+- **Level 2.** The exact Windows 0.5.0 package passed the stable-AppId
+  lifecycle, native search, Qt Multimedia and frozen startup checks.
+  The uploaded archive for artifact `15514663107` has SHA-256
+  `ddc05eb163afc3d78e78ec5fa048798b3c73146c330795e993319294e390d17a`.
+  [Windows package 46697090102, job 142819974447](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102/job/142819974447) ·
+  [Artifact 15514663107](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102/artifacts/15514663107)
+- **Level 2.** `m5-b-native-timing-05ed02b` passed both checks in 38.585 s
+  of JUnit on the reviewed source with the verified DLL from the same
+  package. Warm public search measured 365.214430 ms p95 on 1,000 meetings
+  and 100,000 segments over five warmups and 40 measured queries. The
+  maximum Qt heartbeat gap was 8.8512 ms. The budgets remain p95 < 500 ms
+  and heartbeat < 50 ms. The JUnit SHA-256 is
+  `adab3bcc72d386b0030ba03a28db80c0c650625f84aa43f52e1111e5b23bba2b`.
+
+The CI log, package verification, merge receipt and benchmark XML and exit
+receipt are in `m5-b-windows-foci-20261130/`.
 
 The completed development tasks below have test and source evidence.
 Historical RED commits are cited where available and the recorded RED
@@ -450,10 +490,10 @@ locally validated managed audio references.
   The Markdown RED `974f39a`, GREEN `56166d8` and composed test at
   `c4f40d5` cover detail export. The exact-source `13db9a8` focus
   covers root admission through ZIP and Markdown cleanup.
-- [ ] Run focused tests and the full offscreen suite; self-review; commit as
+- [x] Run focused tests and the full offscreen suite; self-review; commit as
   "portability: validated export of meetings".
-  The local export focuses and independent PR review are recorded above.
-  The full offscreen suite on the reviewed head is pending.
+  The local export focuses and final independent PR review are recorded above.
+  The full offscreen suite passed on `05ed02b` before the merge.
 
 ### Task 2: Import
 
@@ -527,10 +567,10 @@ and facade and run their source edits in sequence under root's file leases.
   Partial reports passed in `cf1e599` and `c4f40d5`. The composed
   `13db9a8` focus passed import cleanup, cancellation and stale-root
   rejection, and the CLI keeps its configured root through teardown.
-- [ ] Run focused tests and the full offscreen suite; self-review; independent agent
+- [x] Run focused tests and the full offscreen suite; self-review; independent agent
   review; commit as "portability: validated import through recoverable operations".
-  Focused tests and independent review are recorded above. Full Windows
-  offscreen verification on the reviewed head is pending.
+  Focused tests, final independent review and the full Windows offscreen
+  suite on `05ed02b` are recorded above. The merge preserves the reviewed tree.
 
 ## Closing the group
 

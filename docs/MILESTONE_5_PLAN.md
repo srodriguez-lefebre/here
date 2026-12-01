@@ -98,7 +98,7 @@ Tres grupos, cada uno con su SPEC y PLAN en `development/`, revisables por separ
 | Grupo | Tareas del diseño | Documentos | Estado |
 |---|---|---|---|
 | A. Ajustes y runtime | 1 ajustes, rutas, primera ejecución, diagnóstico · 2 bandeja, instancia única, inicio opt-in, salida segura | `M5_SETTINGS_SPEC.md`, `M5_SETTINGS_PLAN.md` | [PR #36 mergeado](https://github.com/srodriguez-lefebre/here/pull/36) en `a417059`, revisión independiente y gates Windows aprobados en `4565d62` |
-| B. Portabilidad y privacidad | 3 exportación e importación validadas, con y sin audio | `M5_PORTABILITY_SPEC.md`, `M5_PORTABILITY_PLAN.md` | Foco integrado de nivel 2 en `064f528`. Gates y merge del grupo pendientes |
+| B. Portabilidad y privacidad | 3 exportación e importación validadas, con y sin audio | `M5_PORTABILITY_SPEC.md`, `M5_PORTABILITY_PLAN.md` | [PR #38 mergeado](https://github.com/srodriguez-lefebre/here/pull/38) en `b4f07a5`. Niveles 1 y 2 sobre `05ed02b` |
 | C. Distribución y aceptación | 4 build e instalador con actualización real · 5 pruebas Qt, inspección visual, accesibilidad y matriz Windows | `M5_RELEASE_SPEC.md`, `M5_RELEASE_PLAN.md` | Protocolo revisado estáticamente. Ejecución pendiente |
 
 M5 integra los grupos A, B y C en ese orden. El adelanto permitido de B tras
@@ -175,29 +175,34 @@ un temporal presente antes de copiar, y 4/4 en 20,84 s sobre `1e423de`
 para restaurar una respuesta por reimportación explícita tras trasladar y
 reconstruir un historial mixto. La respuesta conserva la cita nativa y
 la dependencia sin cita, y queda fuera de la caché. Son corridas locales
-de nivel 2 y ambas se integraron en `c4f40d5`. La revisión independiente
-del grupo dio GO sobre `45056a4278eeeba180ea72ef332b6e334d70dbfb`, head
-del PR #38. La suite completa, CI, paquete y merge de B siguen abiertos.
+de nivel 2 y ambas se integraron en `c4f40d5`. El head final de B
+`05ed02bb9679c48f8c20bbb94fbaa2c21aebfc2f` recibió GO independiente
+y se mergeó en `b4f07a531ba01068c4e7bececd5f87b4d18060a4`. La suite
+Windows pasó 2.340 pruebas, con 106 omitidas en 1.052,83 s y ambos
+volúmenes verificados. El paquete 0.5.0 exacto pasó a nivel 2.
+El foco `m5-b-native-timing-05ed02b`, con la DLL de ese paquete, midió
+365,214430 ms p95 y 8,8512 ms de heartbeat máximo.
+[CI 46697090181](https://github.com/srodriguez-lefebre/here/actions/runs/46697090181/job/142819974905) ·
+[Paquete 46697090102](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102/artifacts/15514663107).
 [Recibos y alcance en el plan de portabilidad](development/M5_PORTABILITY_PLAN.md#evidencia-local-de-integración-ab)
 
 C tiene el protocolo revisado estáticamente en `4793fb8`. La ejecución
 del paquete 1.0.0 y la instalación limpia y actualización en Windows
-de nivel 3 esperan los grupos previos y el candidato exacto. La prueba de dos horas sigue **omitida por
-ruling 5**.
+de nivel 3 esperan el contrato R14 de C y el candidato exacto. La prueba
+de dos horas sigue **omitida por ruling 5**.
 
 ### Evidencia de los criterios 10–12 en M5 B
 
 | Criterio | Evidencia automática disponible |
 | --- | --- |
-| 10. Exportación | Los controles de exportación verificaron selección con y sin WAV, hashes y tamaños del manifiesto, rename atómico, cancelación y exclusión de material privado. El foco `m5-b-ab-green-064f528` confirmó la publicación en el mismo volumen y la exclusión de credenciales en el canario. El control de otro volumen quedó omitido en el equipo local. |
+| 10. Exportación | Los controles de exportación verificaron selección con y sin WAV, hashes y tamaños del manifiesto, rename atómico, cancelación y exclusión de material privado. El foco `m5-b-ab-green-064f528` confirmó la publicación en el mismo volumen y la exclusión de credenciales en el canario. El control de otro volumen se omitió en el equipo local y pasó en el CI final de Windows junto al caso del mismo volumen. |
 | 11. Importación | Los round-trips con y sin audio de `ad820c7` conservaron reuniones, revisiones, segmentos, tiempos, participantes, asignaciones y audio. Los controles de `c4f40d5` y `13db9a8` verificaron reimportación, procedencia y resolución de citas y conflicto sin sobrescritura. `m5-b-mixed-reimport-1e423de` verificó la restauración explícita de la respuesta y su evidencia después de trasladar y reconstruir el historial mixto. |
-| 12. Rechazo de paquetes | El corpus defensivo, integridad y ausencia de publicación se midieron en `m5-portability-verified-b04d30f-20261127.xml`. La regresión `m5-b-regressions-c4f40d5` volvió a comprobar los límites R68 y la limpieza de staging. El corpus completo se repite en la suite Windows del head revisado. |
+| 12. Rechazo de paquetes | El corpus defensivo, integridad y ausencia de publicación se midieron en `m5-portability-verified-b04d30f-20261127.xml`. La regresión `m5-b-regressions-c4f40d5` volvió a comprobar los límites R68 y la limpieza de staging. El corpus completo pasó en la suite Windows del head revisado. |
 
-Estos recibos locales son de nivel 2 para sus casos. El cierre de nivel 1
-del grupo exige la suite completa. La verificación del paquete exacto
-tiene su propio gate. La instalación limpia y la actualización real
-siguen pendientes de nivel 3 en M5 C.
-[Detalle de los recibos](development/M5_PORTABILITY_PLAN.md#product-verification-checkpoint)
+Los criterios 10–12 quedan verificados en M5 B, con la suite completa
+de nivel 1 y la evidencia focal y empaquetada de nivel 2. La instalación
+limpia y la actualización real siguen pendientes de nivel 3 en M5 C.
+[Recibos y merge de B](development/M5_PORTABILITY_PLAN.md#final-windows-evidence-and-merge)
 
 ## Decisiones acordadas
 
