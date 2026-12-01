@@ -55,9 +55,12 @@ El head exacto recibió GO de `m5_c_r14_independent_sol`.
 La variante `variant-94b33a3-bc75be92aea4` pasó en
 `m5-release-test-variant/here`, **nivel 2**, con AppId y grupo Inicio
 exclusivos. El [PR #40](https://github.com/srodriguez-lefebre/here/pull/40)
-está abierto con el GO independiente para ese head. Copilot se omite
-por R64. Sigue corriendo
-[CI 46718382694](https://github.com/srodriguez-lefebre/here/actions/runs/46718382694).
+está abierto con el GO independiente para ese head. Copilot se omitió
+por R64. El
+[CI 46718382694](https://github.com/srodriguez-lefebre/here/actions/runs/46718382694/job/142896706178)
+pasó 2.408 casos y omitió 106 en 920,59 s de pytest, **niveles 1 y 2**.
+Windows verificó ambos volúmenes de exportación, R93, el aislamiento
+R19 del helper, el wheel y el sdist 1.0.0.
 
 El workflow Windows publicó el
 [artefacto exacto 15524952732](https://github.com/srodriguez-lefebre/here/actions/runs/46718382773/artifacts/15524952732).
@@ -69,9 +72,13 @@ para el PR documental de cierre.
 
 El smoke separado `m5-c-provider-text-94b33a3` aprobó con texto
 sintético el 2026-12-01, **nivel 3** para el camino de proveedor de
-texto. La captura y los recorridos instalados esperan CI verde y el
-protocolo en Windows limpio. La prueba de dos horas queda
-**omitida por ruling 5**.
+texto. El bloqueo actual del PR #40 es el acceso a una sesión Windows
+11 x64 limpia con micrófono y salida de audio activos y cuenta
+descartable o checkpoints. Ya se solicitó con el protocolo fijado
+`m5-release-p0-prep/clean-windows-94b33a3.md` y los hashes exactos.
+Esperan la instalación limpia, la captura, la actualización real
+0.2.0 → 1.0.0 y los demás recorridos instalados. La prueba de dos horas
+queda **omitida por ruling 5**.
 
 Las corridas de desarrollo dejan JUnit y logs en
 `m5-b-windows-foci-20261130`. T5 R93 en `348325a` y `c1e2390` registró tres
