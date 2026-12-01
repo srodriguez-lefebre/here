@@ -23,12 +23,25 @@ aprobado por `m5_a_hosted_independent_sol`. Copilot se omitió por ruling 64.
 - **Nivel 3.** La instalación limpia y la actualización real 0.2.0 → 1.0.0
   siguen para M5 C. La prueba de dos horas queda **omitida por ruling 5**.
 
-El orquestador prepara el PR documental de R14 en `codex/m5-portability-handoff`,
-worktree `m5-portability-handoff/here`, con base `a417059`. El candidato
-`e3cb5d9` ancla el SPEC y PLAN de portabilidad y agrega los planes de cierre
-de A de Chat A en `bbceabf` y el ledger de `m5_a_merge_ledger_sol` en `3b56527`.
-`m5_b_handoff_independent_sol` verifica el SHA exacto. La integración A+B espera
-el merge del PR documental. El producto de B y sus fixtures conservan sus ramas.
+El [PR documental #37](https://github.com/srodriguez-lefebre/here/pull/37) de R14
+está abierto en `codex/m5-portability-handoff`, worktree
+`m5-portability-handoff/here`, con base `a417059` y head
+`e3cb5d955f79ef3519115e1831aa03e248968ad6`.
+`m5_b_handoff_independent_sol` aprobó ese SHA. Ancla el SPEC y PLAN de
+portabilidad y agrega los planes de cierre de A de Chat A en `bbceabf`
+y el ledger de `m5_a_merge_ledger_sol` en `3b56527`.
+[CI 46677339433](https://github.com/srodriguez-lefebre/here/actions/runs/46677339433)
+y [paquete 46677339320](https://github.com/srodriguez-lefebre/here/actions/runs/46677339320)
+corren en ese commit.
+
+La integración A+B espera el merge de #37. B mantiene `cf1e599` como
+base de producto y su chat preparó los tres frentes de pruebas en
+`m5-b-windows-foci-20261130/m5-b-ab-red-brief-a417059-cf1e599.md`.
+La vista previa de la combinación señala `memory/service.py`,
+`ui/contract.py`, `ui/library.py` y el PLAN de portabilidad. El
+orquestador integra los archivos compartidos y conserva el PLAN aceptado
+en #37. Los tests RED se asignan después del handoff. La ventana Windows
+local está libre.
 
 ### Correcciones de A después de reanudar el 1 de diciembre
 
