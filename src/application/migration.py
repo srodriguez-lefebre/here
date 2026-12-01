@@ -1257,9 +1257,9 @@ class MigrateDataRoot:
                     _verify_files(stage, result_files)
                     staged_backups = {}
                     for backup in backups:
-                        relative = backup.relative_to(source)
-                        info = managed_path(stage, relative.as_posix()).lstat()
-                        staged_backups[relative] = (info.st_dev, info.st_ino)
+                        backup_relative = backup.relative_to(source)
+                        info = managed_path(stage, backup_relative.as_posix()).lstat()
+                        staged_backups[backup_relative] = (info.st_dev, info.st_ino)
                     _check_target(source, _destination_directory(target), installed, moves)
                     with ExitStack() as rollback:
                         _publish(target, stage, result_files, rollback)
@@ -1275,14 +1275,14 @@ class MigrateDataRoot:
                         if verified_backups(library)[0] != backups:
                             raise _Blocked("Verified backups changed during the move.")
                         for backup, proof in backups.items():
-                            relative = backup.relative_to(source)
-                            if files.get(relative.as_posix()) != proof.digest:
+                            backup_relative = backup.relative_to(source)
+                            if files.get(backup_relative.as_posix()) != proof.digest:
                                 raise _Blocked("Verified backup differs from the move snapshot.")
                             receipt, receipt_identity = attest_backup(
                                 target,
-                                target / relative,
+                                target / backup_relative,
                                 proof.digest,
-                                created_identity=staged_backups[relative],
+                                created_identity=staged_backups[backup_relative],
                             )
                             rollback.callback(rollback_backup_receipt, receipt, receipt_identity)
                         _check_retained_target(target, moves)

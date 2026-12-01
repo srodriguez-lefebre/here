@@ -3066,6 +3066,7 @@ class MemoryService:
         if not staging.exists():
             return False
         for entry in staging.iterdir():
+            roles: tuple[str, ...]
             if _IMPORT_STAGE_NAME.fullmatch(entry.name):
                 roles = (_IMPORT_REGISTRATION, _IMPORT_WORK, f"{_IMPORT_REGISTRATION}.stage")
             elif _is_uuid(entry.name):

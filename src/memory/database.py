@@ -12,6 +12,7 @@ from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic
+from typing import BinaryIO
 from uuid import uuid4
 
 from here.output.export_binding import _STREAM_ACCESS, _Windows
@@ -257,13 +258,20 @@ def _backup_receipt(path: Path) -> Path:
     return session_artifact_path(path.parent, path.name + ".receipt.json")
 
 
+def _stream_digest(stream: BinaryIO) -> str:
+    digest = hashlib.sha256()
+    for block in iter(lambda: stream.read(1024 * 1024), b""):
+        digest.update(block)
+    return digest.hexdigest()
+
+
 def _backup_digest(path: Path, identity: tuple[int, int]) -> str:
     path = session_artifact_path(path.parent, path.name)
     with path.open("rb") as handle:
         before = os.fstat(handle.fileno())
         if (before.st_dev, before.st_ino) != identity or before.st_nlink != 1:
             raise LibraryError("Backup handle does not match its verified identity")
-        digest = hashlib.file_digest(handle, "sha256").hexdigest()
+        digest = _stream_digest(handle)
         after = os.fstat(handle.fileno())
     path = session_artifact_path(path.parent, path.name)
     if (
@@ -435,7 +443,7 @@ def _verified_backup_handle(
             info = os.fstat(stream.fileno())
             if (info.st_dev, info.st_ino) != identity:
                 raise LibraryError("Verified backup identity changed before removal")
-            if digest is not None and hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+            if digest is not None and _stream_digest(stream) != digest:
                 raise LibraryError("Verified backup changed before removal")
         yield handle
     finally:
