@@ -119,15 +119,16 @@ def test_settings_move_cancel_then_accept_and_restart_on_verified_library(
     assert configuration_paths().data_dir == source
     assert fixed.read_bytes() == original_settings
     assert not target.exists()
+    assert not quit_calls
 
     _activate(qtbot, MOVE)
     qtbot.waitUntil(lambda: configuration_paths().data_dir == target)
     assert PreferencesService().load().data_dir == target
     assert not (target / "settings.json").exists()
 
-    if not quit_calls:
-        desktop.request_exit()
     qtbot.waitUntil(lambda: bool(quit_calls) and not desktop.jobs.busy)
+    assert quit_calls == [True], "Committed cutover must retire the old desktop exactly once"
+    assert desktop.jobs.submit("retired-desktop-probe", lambda: None) is None
     desktop.main_window.hide()
     new_cwd = tmp_path / "restart cwd"
     new_cwd.mkdir()
@@ -136,6 +137,7 @@ def test_settings_move_cancel_then_accept_and_restart_on_verified_library(
     restarted.show()
     qtbot.waitUntil(lambda: not restarted.jobs.busy)
     assert restarted.controller.output_dir == target / "sessions"
+    assert quit_calls == [True]
     assert MemoryService(target).get_meeting(MEETING_ID).segments
     assert MemoryService(target).get_meeting(OTHER_MEETING_ID).segments
 
