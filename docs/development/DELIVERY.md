@@ -4268,3 +4268,24 @@ The cost if wrong is to review the job time and rerun the exact-head
 gates. Enter R106 after the R104 durable cleanup restriction and the
 R105 isolated profile guard have their measured GREEN and rulings.
 The Windows CI result for the exact 1.0.0 candidate remains pending.
+
+## 2026-12-01 — M5 C About accessibility focus
+
+These synthetic Windows Qt offscreen runs provide level-2 evidence for
+the About dialog. The independently reviewed fix is slated for
+cherry-pick into the group branch.
+
+| Run and checkout | Pytest result | Observation |
+| --- | --- | --- |
+| `m5-c-about-accessibility-red-a89774c` · `a89774c1468f91b8c7f63f5e4195032c5a0ac872` | 4 failed and 1 passed in 3.36 s | Visible focus failed in the Space and Enter cases in both themes. The bundled provenance and manual channel case passed. |
+| `m5-c-about-accessibility-green-a5d97d2` · `a5d97d2e2c7273bedad5d1e95eb45b4c34f0c948` | 5 passed in 3.11 s | Both keys passed in light and dark themes, along with the original provenance and manual channel case. |
+
+The Windows focus evidence directory above contains both logs, receipts
+and JUnit files under their run names. The RED and GREEN JUnit SHA-256
+values are, respectively,
+`4d9af6aa470d2341d6fe2783f52cf349e4058af494cb906b4a7dfd30ba2c91c2`
+and `a0fe3e8e3a3cd1b38fc3148cfe4ced5c41796322cbc106dcae59938f593cc949`.
+
+The installed light and dark visual inspection and the 1.0.0 acceptance
+rows remain pending. The two-hour capture remains
+**omitida por ruling 5**.
