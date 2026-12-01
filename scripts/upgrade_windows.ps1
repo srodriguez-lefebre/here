@@ -6,10 +6,14 @@ param(
 )
 
 function Assert-HereUpgradePath([string]$Path) {
-    # Check ancestors even when the final component does not exist yet.
+    $ancestors = [Collections.Generic.Stack[string]]::new()
     for ($current = $Path; $current; $current = [IO.Path]::GetDirectoryName($current)) {
-        $item = Get-Item -LiteralPath $current -Force -ErrorAction SilentlyContinue
-        if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        $ancestors.Push($current)
+    }
+    foreach ($current in $ancestors) {
+        try { $item = Get-Item -LiteralPath $current -Force -ErrorAction Stop }
+        catch [System.Management.Automation.ItemNotFoundException] { break }
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
             throw 'Unexpected reparse point'
         }
     }
@@ -122,7 +126,11 @@ function Invoke-HereWindowsUpgrade {
         $report.phase = 'start-old'
         $report.code = 'old_launch_failed'
         & $InvokeAction 'start-old' $shortcut | Out-Null
-        if ($PrepareFixture) { & $PrepareFixture 'stage' $data | Out-Null }
+        if ($PrepareFixture) {
+            $report.phase = 'fixture-stage'
+            $report.code = 'fixture_staging_failed'
+            & $PrepareFixture 'stage' $data | Out-Null
+        }
         $report.phase = 'exit-old'
         $report.code = 'old_exit_failed'
         & $InvokeAction 'exit-old' $shortcut | Out-Null
@@ -142,8 +150,11 @@ function Invoke-HereWindowsUpgrade {
         $report.code = 'installation_registration_changed'
         $currentRegistration = & $ReadInstallation
         Assert-HereUpgradeRegistration $currentRegistration $installPath $shortcut
-        if ($currentRegistration.ExecutableSha256 -ne $registration.ExecutableSha256) {
-            throw 'Previously installed executable changed'
+        foreach ($proof in @('ExecutableSha256', 'UninstallerSha256', 'StartSha256', 'UninstallStartSha256',
+            'UninstallString', 'QuietUninstallString')) {
+            if ($currentRegistration[$proof] -ne $registration[$proof]) {
+                throw 'Previously verified installation changed'
+            }
         }
         if ((Get-HereUpgradeHash $NewInstaller) -ne $newHash) {
             $report.code = 'installer_sha256_mismatch'
@@ -172,6 +183,10 @@ function Invoke-HereWindowsUpgrade {
         $report.code = 'automated_comparison_completed'
         $report.phase = 'complete'
     }
+    catch [TimeoutException] {
+        $report.code = 'setup_timed_out_may_still_be_running'
+        throw "Here upgrade stopped ($($report.phase), $($report.code))."
+    }
     catch {
         throw "Here upgrade stopped ($($report.phase), $($report.code))."
     }
@@ -185,6 +200,41 @@ function Invoke-HereWindowsUpgrade {
             finally { $receipt.Dispose() }
         }
     }
+}
+
+function Read-HereUpgradeAuthorization {
+    # An administrator provisions this machine-wide key outside the harness in the
+    # disposable VM. The standard user receives read access only. Required values:
+    # Version (DWORD 1), Authorization, Sid, ProfileDirectory, LocalAppData,
+    # Programs, and NewInstallerSha256 (REG_SZ, exact T4 candidate pin).
+    $keyPath = 'SOFTWARE\HereUpgradeAcceptance'
+    $machine = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64')
+    try {
+        $authorizationKey = $machine.OpenSubKey($keyPath, $false)
+        if (!$authorizationKey) { throw 'Machine upgrade authorization missing' }
+        try {
+            foreach ($right in @('SetValue', 'CreateSubKey', 'Delete', 'ChangePermissions', 'TakeOwnership')) {
+                $writable = $null
+                try { $writable = $machine.OpenSubKey($keyPath, 'ReadWriteSubTree', $right) }
+                catch [UnauthorizedAccessException] {}
+                catch [Security.SecurityException] {}
+                if ($writable) {
+                    $writable.Dispose()
+                    throw 'Upgrade authorization is writable by the current token'
+                }
+            }
+            $proof = @{}
+            foreach ($name in @('Version', 'Authorization', 'Sid', 'ProfileDirectory',
+                'LocalAppData', 'Programs', 'NewInstallerSha256')) {
+                $proof[$name] = $authorizationKey.GetValue(
+                    $name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames
+                )
+            }
+            return $proof
+        }
+        finally { $authorizationKey.Dispose() }
+    }
+    finally { $machine.Dispose() }
 }
 
 function Read-HereUpgradeProfile {
@@ -229,20 +279,16 @@ function Read-HereUpgradeProfile {
             throw 'Evidence overlaps a managed destination'
         }
     }
-    # Stage this authorization and the candidate pin outside the harness, after
-    # preparing the disposable account. The harness never writes this input.
-    $authorizationPath = Join-Path $upgradeInputs 'upgrade-inputs.json'
-    Assert-HereUpgradePath $authorizationPath
-    $authorization = Get-Content -LiteralPath $authorizationPath -Raw | ConvertFrom-Json
-    if ($authorization.version -ne 1 -or
-        $authorization.authorization -cne 'dedicated-disposable-upgrade-profile' -or
-        $authorization.sid -ne $sid -or $authorization.profile_directory -ne $homePath -or
-        $authorization.local_app_data -ne $local -or $authorization.programs -ne $programs) {
+    $authorization = Read-HereUpgradeAuthorization
+    if ($authorization.Version -ne 1 -or
+        $authorization.Authorization -cne 'dedicated-disposable-upgrade-profile' -or
+        $authorization.Sid -ne $sid -or $authorization.ProfileDirectory -ne $homePath -or
+        $authorization.LocalAppData -ne $local -or $authorization.Programs -ne $programs) {
         throw 'Disposable account authorization does not match the effective profile'
     }
     @{
         Sid = $sid; AuthorizedSid = $authorization.sid; LocalAppData = $local; Programs = $programs
-        NewSha256 = $authorization.new_installer_sha256
+        NewSha256 = $authorization.NewInstallerSha256
     }
 }
 
@@ -276,16 +322,22 @@ function Read-HereUpgradeInstallation {
     $shortcut = Join-Path $group 'here.lnk'
     $uninstallShortcut = Join-Path $group 'Uninstall here.lnk'
     $exe = Join-Path $expected 'here.exe'
+    $uninstaller = Join-Path $expected 'unins000.exe'
+    $quotedUninstaller = '"' + [regex]::Escape($uninstaller) + '"'
     if ($registration.InstallLocation.TrimEnd('\') -ne $expected -or
         $registration.DisplayVersion -ne $realState.RequiredVersion) {
         throw 'Unexpected installed location or version'
     }
+    if ($registration.UninstallString -notmatch ('^' + $quotedUninstaller + '$') -or
+        $registration.QuietUninstallString -notmatch ('^' + $quotedUninstaller + ' /(?:SILENT|VERYSILENT)$')) {
+        throw 'Unexpected uninstall command'
+    }
     $exeHash = Get-HereUpgradeHash $exe
-    Assert-HereUpgradePath $shortcut
-    Assert-HereUpgradePath $uninstallShortcut
-    if (!$exeHash -or !(Test-Path -LiteralPath $shortcut -PathType Leaf) -or
-        !(Test-Path -LiteralPath $uninstallShortcut -PathType Leaf)) {
-        throw 'Missing expected installed executable or Start entry'
+    $uninstallHash = Get-HereUpgradeHash $uninstaller
+    $startHash = Get-HereUpgradeHash $shortcut
+    $uninstallStartHash = Get-HereUpgradeHash $uninstallShortcut
+    if (!$exeHash -or !$uninstallHash -or !$startHash -or !$uninstallStartHash) {
+        throw 'Missing expected installed executable, uninstaller or Start entry'
     }
     $shell = New-Object -ComObject WScript.Shell
     try {
@@ -296,17 +348,27 @@ function Read-HereUpgradeInstallation {
             }
         }
         finally { [Runtime.InteropServices.Marshal]::ReleaseComObject($link) | Out-Null }
+        $uninstallLink = $shell.CreateShortcut($uninstallShortcut)
+        try {
+            if ($uninstallLink.TargetPath -ne $uninstaller -or $uninstallLink.Arguments) {
+                throw 'Unexpected uninstall shortcut target'
+            }
+        }
+        finally { [Runtime.InteropServices.Marshal]::ReleaseComObject($uninstallLink) | Out-Null }
     }
     finally { [Runtime.InteropServices.Marshal]::ReleaseComObject($shell) | Out-Null }
     @{
         AppId = $appId; InstallLocation = $expected; StartShortcut = $shortcut
-        ExecutableSha256 = $exeHash
+        ExecutableSha256 = $exeHash; UninstallerSha256 = $uninstallHash
+        StartSha256 = $startHash; UninstallStartSha256 = $uninstallStartHash
+        UninstallString = $registration.UninstallString
+        QuietUninstallString = $registration.QuietUninstallString
     }
 }
 
 function Invoke-HereUpgradeFixture($Phase, $Data) {
     # Eight file roles in the verified m5-release-synthetic-kit-0d1b022.
-    # Stage its legacy-library subdirectory beside upgrade-inputs.json.
+    # Stage its legacy-library subdirectory in the evidence directory.
     $session = 'sessions/20260101_120000'
     $hashes = [ordered]@{
         'preserve.txt' = '63ffb0762c3940402be19ed666eaf8ebc85a9190514b25ce9bf1d5909ed56949'
@@ -377,7 +439,10 @@ function Invoke-HereUpgradeAction($Phase, $Path) {
                 ('/DIR="' + $install + '"'), '/GROUP=here')
             $setup = Start-Process -FilePath $Path -ArgumentList $arguments -WorkingDirectory $upgradeInputs -PassThru
             try {
-                if (!$setup.WaitForExit(120000) -or $setup.ExitCode -ne 0) { throw 'Setup did not complete' }
+                if (!$setup.WaitForExit(120000)) {
+                    throw [TimeoutException]::new('Setup may still be active')
+                }
+                if ($setup.ExitCode -ne 0) { throw 'Setup did not complete successfully' }
             }
             finally { $setup.Dispose() }
             $realState.RequiredVersion = $version
