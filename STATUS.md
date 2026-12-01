@@ -84,10 +84,25 @@ La primera corrida `m5-a-full-38a987f` construyó el wheel y terminó antes
 de pytest por un error de parámetros de PowerShell. La corrida nueva en el
 mismo head es `m5-a-full-38a987f-02`, en `m5-settings-20261130-01`. Para
 reanudar, consultar antes su `pytest.log` y `receipt.json`. El orquestador
-tiene la ventana Windows. B completó el mapa estático de 14 casillas del plan
-de portabilidad. C publicó el protocolo R94/R96 y la verificación del mismo
-instalador y ZIP desde la aceptación hasta la entrega en `33adcd6`. La
-revisión es documental. La prueba del paquete instalado corresponde a C.
+tiene la ventana Windows para la suite. El JUnit de `m5-a-full-38a987f-02`
+registró 2.118 aprobadas, dos fallos de Ajustes y 121 omisiones en 1.204,857 s.
+Los dos smokes del wheel pasaron. Ambos traslados activaron su destino. Los
+dos tests pasaron aislados y fallaron después de un solo test anterior de
+salida Qt. El test fortalecido `ec9c080` exige que el escritorio anterior se
+retire por sí mismo. Su worktree es `m5-a-qt-cutover-exit-red/here` y el del
+arreglo es `m5-a-qt-exit-spies-green/here`, con ramas `codex/` homónimas.
+El orquestador integra y `m5_settings_group_review_sol` revisa. El recibo del
+full fallido se documentó en `84b55c4`. El nivel 1 del grupo sigue abierto.
+
+B completó el mapa estático de 14 casillas del plan. El foco de `c0423a8`
+pasó los cuatro casos en 11,542 s de JUnit, nivel 2 de B antes de integrar A.
+El chat A recibe Windows para medir los seis casos de presentación en
+`de5e131`. El chat de borrado preparó el README y la arquitectura de B en
+`d653661`, rama `codex/m5-b-portability-product-docs`, worktree homónimo.
+El contrato de B `324bffb` espera el merge real de A. C publicó el protocolo
+R94/R96, el recorrido separado para «Borrar mis datos» y la verificación del
+mismo instalador, ZIP y avisos desde la aceptación hasta la entrega en
+`812a945`. Su revisión es documental. La prueba del paquete instalado queda en C.
 
 | Preparación concurrente durante la suite de A | Rama y worktree bajo `C:/Users/savar/.codex/worktrees/` | Relevo |
 | --- | --- | --- |
