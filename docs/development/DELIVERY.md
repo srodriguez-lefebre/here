@@ -1397,6 +1397,16 @@ Los rulings nuevos se escriben en español por el ruling 6.
     **Cost if wrong:** corregir el límite y las guardas del reintento,
     y repetir los controles con lectores concurrentes y fallo persistente.
 
+99. **2026-12-01 — Perfil sintético para la salida del instalable en reposo.**
+    **Ruling:** iniciar el smoke de la GUI instalada con ajustes R86
+    inicializados y sintéticos bajo un LOCALAPPDATA aislado, con bandeja
+    e inicio de sesión desactivados. Así se prueba el cierre de la ventana
+    en reposo sin la intervención del diálogo modal de primer uso.
+    El primer inicio tiene pruebas propias y conserva su aceptación en
+    una instalación limpia de M5 C. La política de producto se conserva.
+    **Cost if wrong:** corregir la preparación del perfil y repetir el
+    smoke del instalador y los controles de primer inicio afectados.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -3661,3 +3671,48 @@ Receipts are under `m5-a-hosted-idle-exit-20261201/`, including
 `portable-candidate-smoke-8276dcc`. The full suite, hosted CI and
 installation smoke remain pending for the exact integrated head.
 Clean-machine acceptance remains with M5 C.
+
+## 2026-12-01 — M5 A settings and Windows runtime merged
+
+[PR #36](https://github.com/srodriguez-lefebre/here/pull/36) merged at
+2026-12-01T15:11:31Z (12:11:31 Montevideo) in
+`a417059dcd5075536da431df76a8d9f3d6b03e9a`. Its second parent is the
+published head `4565d628779f0d7ac879de2314087e0931ffb2a5`, and both share
+tree `a976ab8b006ecbff29e783e86a76f74ea4b1b458`. Independent reviewer
+`m5_a_hosted_independent_sol` gave GO on that exact head. Copilot was
+omitted under ruling 64. Root used
+`gh pr merge 36 --merge --admin --match-head-commit 4565d628779f0d7ac879de2314087e0931ffb2a5`.
+
+- **Level 1.** The complete hosted Windows offscreen suite passed on the
+  reviewed head with 2,140 passes and 106 skips in 666.30 s.
+  [CI 46666741965, job 142710649070](https://github.com/srodriguez-lefebre/here/actions/runs/46666741965/job/142710649070)
+- **Level 2.** The same CI run verifies the synthetic suite. The exact-head
+  package passed stable-AppId installation, real Start shortcut launch,
+  active replacement refusal, idle exit, reinstall and uninstall preserving
+  a synthetic data canary, shipped SQLite v2 and Qt Multimedia checks.
+  [Package 46666742024, job 142710649201](https://github.com/srodriguez-lefebre/here/actions/runs/46666742024/job/142710649201)
+- The package workflow published the 0.5.0 Windows artifact with digest
+  `sha256:5ea275cfc89da2bcb2322289cb2298f4bfde86329c69eb064c9947d21c57cf1c`.
+  [Artifact 15498586210](https://github.com/srodriguez-lefebre/here/actions/runs/46666742024/artifacts/15498586210)
+- **Local evidence on the same head.** `m5-a-full-4565d62-01` was
+  interrupted at 39% during a previously passing playback case, exit
+  `1073807364`, without JUnit. The reason remains undetermined. The log
+  records both wheel smokes passing. The fresh exact-wheel run
+  `m5-a-wheel-4565d62-01` passed 2/2 in 18.84 s, with JUnit SHA-256
+  `e47ba8305ea1fe9930441564be25e5f8b420dc8eb3bf29943aec8c5d56261e0e`.
+  Ruff and formatting passed on all 79 changed Python files. The smoke
+  parsed in PowerShell. Mypy added zero diagnostics, with 82 errors and
+  33 notes versus 84 errors and 33 notes at baseline. The comparison is in
+  `t1-static-quality-88255ce/group-mypy-4565d62`.
+
+The before/after receipts `pr36-4565d62-before-merge.json` and
+`pr36-4565d62-after-merge.json` and the local logs are under
+`C:/Users/savar/.codex/evidence/here/m5-settings-20261130-01`.
+The earlier failures retain their original source and receipts. R99
+records the isolated initialized profile for the idle smoke.
+
+Criteria 3, 5 and 13 remain open for A+B. The B documentation handoff
+must merge on the actual A merge before product integration. **Level 3**
+clean Windows installation, installed first run and upgrade from the
+original 0.2.0 remain with M5 C on its exact 1.0.0 candidate. The
+two-hour test remains **omitida por ruling 5**.

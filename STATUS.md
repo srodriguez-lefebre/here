@@ -1,11 +1,47 @@
 # Estado de here
 
-Actualizado el 2026-11-30. Para retomar, leé CLAUDE.md, este archivo,
+Actualizado el 2026-12-01. Para retomar, leé CLAUDE.md, este archivo,
 docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
-## Reanudación de M5 tras la suite integrada de A
+## M5 A integrado · relevo documental de M5 B pendiente
+
+El PR #36 se mergeó en `a417059dcd5075536da431df76a8d9f3d6b03e9a` el
+1 de diciembre de 2026 a las 12:11:31 de Montevideo. El segundo padre
+`4565d628779f0d7ac879de2314087e0931ffb2a5` recibió GO de
+`m5_a_hosted_independent_sol`. Copilot se omitió por ruling 64.
+[PR #36](https://github.com/srodriguez-lefebre/here/pull/36)
+
+- **Nivel 1 y 2.** La suite Windows offscreen del head revisado pasó
+  2.140 casos y omitió 106 en 666,30 s. [CI 46666741965](https://github.com/srodriguez-lefebre/here/actions/runs/46666741965/job/142710649070)
+- **Nivel 2.** Pasaron la instalación automatizada 0.5.0 con AppId
+  estable, el arranque desde Inicio, el rechazo del reemplazo con la app
+  activa, el cierre en reposo, la reinstalación y la desinstalación
+  con preservación del canario sintético. También pasaron SQLite v2 y
+  Qt Multimedia. R99 fija el perfil sintético aislado para el cierre
+  en reposo. [Paquete 46666742024](https://github.com/srodriguez-lefebre/here/actions/runs/46666742024/job/142710649201)
+- La suite local del mismo head se interrumpió al 39 % con causa
+  indeterminada y sin JUnit. La corrida local separada del wheel exacto
+  pasó 2/2. DELIVERY y ACCEPTANCE guardan los recibos y los fallos históricos.
+
+El orquestador ancla el PR documental del SPEC y PLAN de M5 B al merge
+real de A. R14 exige el merge documental antes de integrar B y el
+orquestador coordina el relevo. Siguen abiertos los criterios 3, 5 y
+13 para A+B. El nivel 3 de primer inicio e instalación limpia y
+actualización desde 0.2.0 queda para M5 C, con el candidato exacto 1.0.0.
+La prueba de dos horas queda **omitida por ruling 5**.
+
+| Frente | Rama y checkpoint |
+| --- | --- |
+| Chat A · cierre del PLAN de Ajustes | `codex/m5-a-plan-closeout`, `3222422`. |
+| Chat B · fuente de portabilidad | `codex/m5-b-partial-answer-adapters-green`, `cf1e599`, 28/28 en el foco Windows. En el foco de volúmenes `bb8f5dd` pasó el mismo volumen y se omitió el segundo por falta de otro volumen temporal autorizado. |
+| Chat B · contrato y fixtures | `codex/m5-b-root-contract-delta`, contrato `324bffb`. Canarios `c7c5c22` y `accab21`, historial mixto `a9ef4fd` y destino ocupado `7881dc0` esperan la corrida A+B. |
+| Chat C · lanzamiento | `codex/m5-release-prep`, `812a945`, protocolo y kit sintético. |
+| Chat de borrado nativo · portabilidad | `codex/m5-b-portability-product-docs`, `d653661`; fixture de limpieza `db9a8d0`. |
+
+
+## Checkpoint histórico de M5 A tras la primera suite integrada
 
 La suite `m5-a-full-38a987f-02` dio 2.118 pases, dos fallos Qt,
 121 omisiones y cero errores. Pasaron los dos smokes del wheel 0.5.0
@@ -48,7 +84,7 @@ Copilot se omitió por ruling 64. [PR #34](https://github.com/srodriguez-lefebre
   La instalación en Windows limpio y el upgrade de M5 siguen pendientes.
 - La prueba de dos horas queda **omitida por ruling 5**.
 
-## M5 en curso
+## Desarrollo histórico de M5 antes del merge de A
 
 M5 A trabaja sobre el contrato del [PR #35](https://github.com/srodriguez-lefebre/here/pull/35),
 merge `b5e95da`. En su rama de desarrollo, el foco de T1 sobre `88255ce`
@@ -126,8 +162,8 @@ su corrida de nivel 3.
 | M3 B | M3_LIBRARY | [Merge #30](https://github.com/srodriguez-lefebre/here/pull/30), 0.4.0 |
 | M4 A | M4_GROUNDED | [Merge #32](https://github.com/srodriguez-lefebre/here/pull/32), a626190 |
 | M4 B | M4_PRODUCT | [Merge #34](https://github.com/srodriguez-lefebre/here/pull/34), ad110cc, 0.5.0 |
-| M5 A | M5_SETTINGS | T1 con foco integrado de nivel 2. T2 y los gates del grupo en curso |
-| M5 B | M5_PORTABILITY | Portabilidad y respuestas con focos de nivel 2 en su rama. La integración de raíz espera el cierre de A |
+| M5 A | M5_SETTINGS | [Merge #36](https://github.com/srodriguez-lefebre/here/pull/36), a417059, niveles 1 y 2 |
+| M5 B | M5_PORTABILITY | Focos de nivel 2 en su rama. El PR documental se ancla a a417059 y debe mergearse antes de integrar B |
 | M5 C | M5_RELEASE | Espera A/B y la fase de lanzamiento 1.0.0 |
 
 ## Ramas, chats y reanudación
