@@ -8,9 +8,13 @@ the smoke reports. About shows the installed version and bundled provenance.
 
 M5 C targets 1.0.0. These instructions describe the release protocol. At the
 `f30e87a` checkpoint the real workflow version step passed one synthetic
-version test with 7.8.9 (level 2). The 1.0.0 assets, completed script and frozen
-probe verification, exact-head package receipt and clean Windows receipts are
-pending. The accepted M5 B 0.5.0 package has its own level-2 evidence, including
+version test with 7.8.9 (level 2). The preliminary T4 package at `19f5dbc`
+verified the installed wheel smoke, frozen FTS5 and Qt Multimedia probes, and
+external notice byte equality (level 2).
+[Preliminary T4 package](https://github.com/srodriguez-lefebre/here/actions/runs/46708881414/artifacts/15522955307)
+
+The exact 1.0.0 delivery artifact and clean Windows receipts are pending.
+The accepted M5 B 0.5.0 package has its own level-2 evidence, including
 the stable-AppId lifecycle, native SQLite v2 and fallback.
 [M5 B package](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102/artifacts/15514663107)
 
@@ -161,9 +165,23 @@ access. Record results and limits in
   disposable profile and the original 0.2.0 setup from run `37153737648`,
   artifact `11284653479`. Verify its setup SHA-256
   `7474cb69e2584dc6c04cb7c1926e89a8835754f7c107240339f0808952df4943`
-  against the original manifest. The dedicated upgrade harness takes
-  `-OldInstaller`, `-NewInstaller` and `-EvidenceDirectory`. Install and
-  launch 0.2.0 under the stable
+  against the original manifest. Use `scripts/upgrade_windows.ps1` with
+  `-OldInstaller`, `-NewInstaller` and `-EvidenceDirectory`. The release
+  operator stages `upgrade-inputs.json` in that directory while signed in
+  to the clean disposable standard-user account. Use exactly seven keys.
+  Set `version` to the integer `1` and `purpose` to
+  `here-clean-windows-upgrade`. Set `sid` to the account's Windows SID,
+  `profile_directory` to its full Windows profile path, `local_app_data`
+  and `programs` to its Local Application Data and Start Menu Programs
+  known-folder paths, and `new_installer_sha256` to the pinned candidate
+  installer SHA-256 from the verified delivery manifest. The harness checks
+  the receipt against the current Windows identity and known folders and
+  verifies both installer hashes. The local receipt supplies the ownership
+  proof without machine authorization registry edits. Keep it private and
+  share the sanitized `upgrade.json` result with the supporting receipts.
+  The synthetic guard focus at `23e1746` recorded 23 passes and two symlink
+  skips in 12.10 seconds (`m5-c-upgrade-profile-green-23e1746`, level 2).
+  Install and launch 0.2.0 under the stable
   AppId, seed a compatible synthetic M1 session and canary, and record file
   hashes and any existing catalog/schema. Exit through **Salir** and install
   the pinned 1.0.0 over 0.2.0 under the same account and data root. Verify
