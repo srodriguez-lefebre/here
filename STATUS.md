@@ -21,12 +21,25 @@ independiente de `m5_b_group_independent_sol`. Copilot omitido por R64.
   8,8512 ms de heartbeat máximo.
   [Paquete 46697090102](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102/artifacts/15514663107)
 
-El orquestador integra el relevo R14 en `codex/m5-release-handoff`, worktree
-`m5-release-handoff/here` sobre `b4f07a5`. El chat C termina SPEC y PLAN en
-`codex/m5-release-prep`, Chat B termina el PLAN y los criterios en
-`codex/m5-b-closeout-prep` y el chat de borrado termina DELIVERY y ACCEPTANCE
-en `codex/m5-b-closeout-ledger`. La implementación de C empieza con el merge
-del relevo. Los briefs están en `m5-release-p0-prep/dispatch-briefs.md`.
+El relevo R14 está abierto en el [PR #39](https://github.com/srodriguez-lefebre/here/pull/39),
+`codex/m5-release-handoff`, worktree `m5-release-handoff/here` sobre `b4f07a5`.
+`m5_c_r14_independent_sol` dio GO sobre `c03d8c46daace145a153206400dbb36c61859804`,
+árbol `d1409df8696e89466fb0ef41f05351833e8bdc63`. Incluye SPEC/PLAN de C
+`6af68e9`, cierre de B `91ef2fc` y ledger `7587564`, todos publicados en
+sus ramas de preparación. Los 20 criterios y los archivos de ejecución
+son idénticos a la base. Quedan sus dos gates y el merge guardado.
+[CI 46702130550](https://github.com/srodriguez-lefebre/here/actions/runs/46702130550)
+· [Paquete 46702130428](https://github.com/srodriguez-lefebre/here/actions/runs/46702130428).
+
+| Preparación antes del merge R14 | Responsable | Rama o evidencia |
+| --- | --- | --- |
+| Fixture sintético R93 | Chat A, Sol | `codex/m5-c-r93-fixtures`, worktree homónimo sobre `b4f07a5` |
+| Referencia de backup v1 separado del upgrade original | Chat B, Sol | `m5-release-p0-prep/upgrade-backup-fixture.md` |
+| Fixture de versión de distribución | Chat C, Sol | `codex/m5-c-package-fixtures`, worktree homónimo si necesita escritura |
+| Índice de los 20 criterios | Chat de borrado nativo, Sol | `m5-release-p0-prep/acceptance-matrix-source-index.md` |
+
+La implementación de C empieza con el merge de #39. Los briefs están en
+`m5-release-p0-prep/dispatch-briefs.md`.
 La instalación limpia y el upgrade original requieren nivel 3. La prueba
 de dos horas continúa **omitida por ruling 5**.
 
