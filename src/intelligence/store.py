@@ -10,7 +10,7 @@ from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from threading import Event, Lock
-from typing import cast
+from typing import Any, cast
 from uuid import uuid4
 
 from here.intelligence.models import (
@@ -38,7 +38,7 @@ from here.intelligence.service import (
 from here.intelligence.verifier import matches_snapshot
 from here.memory.database import IntegrityFailure, LibraryError, open_library
 from here.memory.models import Citation, CitationTarget, MeetingStatus, SuppressionSnapshot
-from here.memory.repository import MemoryRepository
+from here.memory.repository import _PORTABLE_ANSWER_SCOPE_KEY, MemoryRepository
 from here.memory.search import SearchService
 from here.memory.service import InvalidInput, MemoryService, NotFound, catalog_read_view
 
@@ -54,6 +54,7 @@ class ProductResult:
     historical: bool = False
     source_meeting_ids: tuple[str, ...] = ()
     request: QuestionRequest | ExtractionRequest | None = None
+    original_question: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,8 +118,7 @@ def _source_ids(inventory: _Inventory) -> tuple[str, ...]:
     return tuple(sorted({meeting for meeting, _, _ in inventory}))
 
 
-def _stored_request(row: sqlite3.Row) -> _Request:
-    data = json.loads(row["scope_json"])
+def _stored_request(row: sqlite3.Row, data: dict[str, Any]) -> _Request:
     for key in ("meeting_ids", "kinds"):
         if key in data:
             data[key] = tuple(data[key])
@@ -323,13 +323,17 @@ class AnswerStore:
             extractions=tuple(extractions),
             message=row["message"],
         )
+        scope = json.loads(row["scope_json"])
+        has_portable_question = scope.get(_PORTABLE_ANSWER_SCOPE_KEY)
+        portable = type(has_portable_question) is bool
         return ProductResult(
             answer,
-            cached,
+            cached and not portable,
             row["id"],
             row["status"] == "historical",
             _source_ids(inventory),
-            _stored_request(row),
+            request=None if portable else _stored_request(row, scope),
+            original_question=row["question"] if has_portable_question is True else None,
         )
 
     def save(self, execution: _Execution, key: str, cancellation: Event) -> ProductResult:

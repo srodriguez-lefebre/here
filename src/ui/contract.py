@@ -54,6 +54,12 @@ from here.memory.models import (
     SearchQuery,
     SettingsDeletionResult,
 )
+from here.memory.portability import (
+    ExportResult,
+    ImportReport,
+    MarkdownExportResult,
+    PortabilityService,
+)
 from here.memory.search import SearchService
 from here.memory.service import MemoryService
 
@@ -77,6 +83,25 @@ class _QueryBackend(Protocol):
     def list_meetings(self, query: MeetingQuery) -> MeetingPage: ...
 
     def search(self, query: SearchQuery) -> SearchPage | MeetingPage: ...
+
+
+class _PortabilityBackend(Protocol):
+    def export(
+        self,
+        ids: tuple[str, ...],
+        destination: Path,
+        include_audio: bool,
+        progress: Callable[[int], None],
+        cancellation: Callable[[], bool],
+    ) -> ExportResult: ...
+
+    def export_markdown(
+        self, meeting_id: str, destination: Path, cancellation: Callable[[], bool]
+    ) -> MarkdownExportResult: ...
+
+    def import_archive(
+        self, source: Path, progress: Callable[[int], None], cancellation: Callable[[], bool]
+    ) -> ImportReport: ...
 
 
 @runtime_checkable
@@ -142,6 +167,23 @@ class VisualController(Protocol):
 
     def update_meeting(self, meeting_id: str, patch: MeetingPatch, expected_version: int): ...
 
+    def export_meetings(
+        self,
+        ids: tuple[str, ...],
+        destination: Path,
+        include_audio: bool,
+        progress: Callable[[int], None],
+        cancellation: Callable[[], bool],
+    ) -> ExportResult: ...
+
+    def export_meeting_markdown(
+        self, meeting_id: str, destination: Path, cancellation: Callable[[], bool]
+    ) -> MarkdownExportResult: ...
+
+    def import_meetings(
+        self, source: Path, progress: Callable[[int], None], cancellation: Callable[[], bool]
+    ) -> ImportReport: ...
+
 
 class ApplicationUiAdapter:
     """Translate visual intent into the stable application-core contract."""
@@ -156,6 +198,7 @@ class ApplicationUiAdapter:
         memory_service: _MemoryBackend | None = None,
         search_service: _QueryBackend | None = None,
         active_root: Path | None = None,
+        portability_service: _PortabilityBackend | None = None,
     ) -> None:
         self._controller = controller
         self._output_dir = output_dir
@@ -171,6 +214,7 @@ class ApplicationUiAdapter:
         self._recovery = recovery_service
         self._memory = memory_service
         self._search = search_service
+        self._portability = portability_service
         try:
             backend = self._memory_backend()
         except LibraryError:
@@ -342,6 +386,38 @@ class ApplicationUiAdapter:
     def update_meeting(self, meeting_id: str, patch: MeetingPatch, expected_version: int):
         with self._root_work():
             return self._memory_backend().update_meeting(meeting_id, patch, expected_version)
+
+    def _portability_backend(self) -> _PortabilityBackend:
+        if self._portability is not None:
+            return self._portability
+        memory = self._memory_backend()
+        if not isinstance(memory, MemoryService):
+            raise LibraryError("La portabilidad de la biblioteca aún no está disponible.")
+        return PortabilityService(memory)
+
+    def export_meetings(
+        self,
+        ids: tuple[str, ...],
+        destination: Path,
+        include_audio: bool,
+        progress: Callable[[int], None],
+        cancellation: Callable[[], bool],
+    ) -> ExportResult:
+        return self._portability_backend().export(
+            ids, destination, include_audio, progress, cancellation
+        )
+
+    def export_meeting_markdown(
+        self, meeting_id: str, destination: Path, cancellation: Callable[[], bool]
+    ) -> MarkdownExportResult:
+        return self._portability_backend().export_markdown(
+            meeting_id, destination, cancellation=cancellation
+        )
+
+    def import_meetings(
+        self, source: Path, progress: Callable[[int], None], cancellation: Callable[[], bool]
+    ) -> ImportReport:
+        return self._portability_backend().import_archive(source, progress, cancellation)
 
     @property
     def snapshot(self) -> ApplicationSnapshot:
