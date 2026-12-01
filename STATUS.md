@@ -66,9 +66,33 @@ explícito de sesiones, en `be62c72`. Los recibos están en
   `codex/m5-b-integrated-product-docs`, worktree homónimo. Chat B coteja
   la cobertura de las 14 casillas y sus próximos focos.
 
-El orquestador conserva la ventana local para los benchmarks de B
-cuando quede fijo el código. Quedan pendientes el full, la revisión
-exacta del grupo, CI y paquete. M5 C conserva su preparación.
+### Revisión final en preparación
+
+`ba9959f` corrigió el tipado y formato con GO independiente. Mypy volvió a
+82 errores anteriores y 33 notas, sin diagnósticos nuevos respecto de
+`b5e95da`. La primera medición nativa `m5-b-native-timing-ba9959f` registró
+389,525345 ms p95 (5+40 consultas, 1.000 reuniones y 100.000 segmentos) y
+15,6115 ms de heartbeat máximo, nivel 2. El foco ampliado
+`m5-b-regressions-c4f40d5` pasó 75/75 en 109,02 s. Incluye los controles
+de temporales presentes y reconstrucción con reimportación R92, cuyos
+focos separados `f067396` y `1e423de` pasaron 4/4 cada uno.
+
+`m5_b_group_independent_sol` encontró un enlace nativo que podía darse por
+válido con el recibo del dueño portable solamente. El RED `31718e5`
+reprodujo la reproducción sin recibo nativo al final del escenario mixto.
+Su corrección `12d986b` comprueba el enlace en el recibo de la propia
+revisión citada. El revisor aprobó `13db9a8`. En esa fuente, las cuatro
+pruebas de citas y las 11 de admisión pasaron usando el prefijo temporal
+largo. El foco `m5-b-final-green-13db9a8` registró 27 aprobadas, una
+omitida por volumen y un fallo del canario de borrado al preparar el
+sello portable. Chat B acorta solo el directorio temporal de ese fixture
+en `codex/m5-b-delete-canary-short-path`, worktree homónimo.
+
+El grupo `codex/m5-portability-group` integra fuente y docs en `ffdb648`.
+El orquestador conserva la ventana local para tipos y rendimiento en
+`13db9a8`. Quedan el foco final, revisión del SHA del PR, suite completa,
+CI, paquete y merge. Chat C ajustó su preparación documental a R99/R100
+en `5dfa403`, rama `codex/m5-release-prep` y worktree homónimo.
 
 ### Merge de A y relevo a B, 1 de diciembre
 
