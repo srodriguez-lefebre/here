@@ -3638,3 +3638,26 @@ request returned true and exit code 0 arrived within 10 s. Cleanup left
 zero residual processes. The hosted receipt leaves the branch and timing
 of its failure undetermined. The idle-exit candidate and exact integrated
 head still require their verification.
+
+### M5 A follow-up — Scoped idle-exit smoke verification
+
+The [acceptance record](ACCEPTANCE.md#m5-a--verificación-dirigida-del-smoke-de-salida-en-reposo)
+indexes the local level 2 receipts. Supplemental RED
+`hosted-idle-exit-red-preseed-6c96b6a` on
+`6c96b6a7188abfdb6503e36c795360ea64fd3757` recorded one causal
+failure in 1.53 s of pytest. `hosted-idle-exit-green-8276dcc` recorded
+38 passes and three opt-in skips (two wheel and one onedir) in 17.62 s
+on `8276dcc99b2856733485647ec2982a60622be1fa`, tree
+`198aacc2559c9565f5d985ad1b628daf4cc88279`, with an independent
+review GO from Chat A.
+
+The smoke script uses an isolated `LOCALAPPDATA` for fixed preferences
+and seeds initialized defaults with tray and login startup off. It
+validates the real main window by title, records the close outcome and
+exit code, retains the handle for cleanup and restores the environment.
+Its portable-only run on the verified `8387ea7` executable passed,
+preserved the synthetic caller canaries and left zero residual processes.
+Receipts are under `m5-a-hosted-idle-exit-20261201/`, including
+`portable-candidate-smoke-8276dcc`. The full suite, hosted CI and
+installation smoke remain pending for the exact integrated head.
+Clean-machine acceptance remains with M5 C.
