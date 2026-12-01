@@ -1,6 +1,7 @@
 """R93 application boundary against verified synthetic library ownership."""
 
 import sqlite3
+import sys
 from contextlib import closing
 from pathlib import Path
 
@@ -12,11 +13,13 @@ from fixtures.m5_whole_library_delete_cases import (
 from here.application import migration
 from here.config.paths import configuration_paths
 from here.memory.service import MemoryService, NotFound
+from memory_fixtures import MEETING_ID
 from test_application_migration import library as library
 from test_application_native_recording_deletion import (
     ORIGINALS,
     recording,
 )
+from test_portability_export_recovery import _kill, _paused_export, _registration, _temporary
 
 
 @pytest.fixture
@@ -146,3 +149,36 @@ def test_confirmed_delete_purges_verified_native_originals_and_preserves_clones(
     assert _root_statuses(result) == {memory.data_dir: "completed"}
     assert all(not path.exists() for path in originals)
     _assert_preserved(controls)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="native Windows export ownership")
+def test_cold_reconcile_preserves_external_export_temporary_after_whole_library_delete(
+    deletion_cases,
+):
+    cases = deletion_cases
+    active = cases.roots[-1]
+    external = active.parent / "e"
+    external.mkdir()
+    destination = external / "out.here.zip"
+    assert MEETING_ID in cases.meeting_ids
+    with _paused_export(cases.memory, active / "sessions", destination) as process:
+        registration = _registration(cases.memory)
+        sibling = _temporary(destination)
+        _kill(process)
+    assert registration.is_file()
+    assert not destination.exists()
+    sibling_bytes = sibling.read_bytes()
+
+    result = _delete_library_data(cases.memory)
+
+    assert result.status == "completed"
+    assert sibling.read_bytes() == sibling_bytes
+    assert not destination.exists()
+
+    restarted = _restart(cases)
+    restarted.reconcile()
+
+    assert sibling.read_bytes() == sibling_bytes
+    assert not destination.exists()
+    _assert_preserved(cases.preserved)
+    _assert_catalog_empty(cases, restarted)
