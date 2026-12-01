@@ -4390,3 +4390,35 @@ The release-head Windows suite and package, installed upgrade and
 deletion, visual inspection, and the R19 provider runs on the final
 head remain pending. The two-hour capture remains
 **omitida por ruling 5**.
+
+## 2026-12-01 — M5 C integrated regression and R93 review findings
+
+The level-2 Windows focus `m5-c-integration-regressions-e1e92f5` on
+`e1e92f5534122ce636e365d2b8025e8014ee9199`, tree
+`dff0d742505e91edb79d0c5e3905c9fc95a8328c`, collected 201 cases.
+It recorded 192 passes, nine skips for unavailable symlink privileges
+and zero failures or errors in 293.44 s.
+
+The Settings `QTimer` admission correction received scoped GO. The
+wider R93 review on `d7161e8` returned NO GO with two cases for the
+Settings and runtime front. The integrated re-review on `11c9052`
+confirmed the local export registration issue. The causal run
+`m5-c-r93-review-red-839c5cf` on
+`839c5cf00bc0875d84e693e2302a57f12c56d89b`, tree
+`5e7b6fd427da391c2fcd804018b276da3f93a265`, reproduced both failures
+in 12.72 s, with zero skips or errors.
+
+- Cold reconciliation after erasing an empty library removed a backup
+  without verified ownership.
+- Preserving an external export temporary left its local registration
+  in place, which blocked a later library move.
+
+| Run | JUnit SHA-256 |
+| --- | --- |
+| `m5-c-integration-regressions-e1e92f5` | `e4beb70ba3b7e49b57b5d9114b36746631336b5f5e67ca859df103027f4177ec` |
+| `m5-c-r93-review-red-839c5cf` | `272304506d92042588bf9a3c0da95ebe64b1bce57920d25146d2e57aea23c07c` |
+
+The Windows focus evidence directory above contains the logs, JUnit
+and checkout receipts. The R93 GREEN and re-review, exact-head full
+CI and package, and installed acceptance remain pending. The two-hour
+capture remains **omitida por ruling 5**.
