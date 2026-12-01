@@ -64,6 +64,7 @@ from here.memory.search import SearchService
 from here.memory.service import MemoryService
 
 if TYPE_CHECKING:
+    from here.application.migration import LibraryDeletionResult
     from here.intelligence.store import ProductPresentation
 
 
@@ -357,6 +358,12 @@ class ApplicationUiAdapter:
 
     def delete_selected_meeting(self, meeting_id: str) -> SettingsDeletionResult:
         return delete_relocated_meeting(self._managed_memory(), meeting_id)
+
+    def delete_library(self) -> LibraryDeletionResult:
+        from here.application.migration import delete_library_data
+
+        # The operation owns exclusive admission and checks the active root.
+        return delete_library_data(self._managed_memory())
 
     def relocate_library(
         self,

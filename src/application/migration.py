@@ -41,7 +41,15 @@ from here.memory.artifacts import (
     read_artifacts,
     read_retry_artifacts,
 )
-from here.memory.database import Busy, LibraryConnection, LibraryError, _check
+from here.memory.database import (
+    Busy,
+    LibraryConnection,
+    LibraryError,
+    _check,
+    attest_backup,
+    rollback_backup_receipt,
+    verified_backups,
+)
 from here.memory.models import AudioAsset, IngestSource, PendingOperation, SettingsDeletionResult
 from here.memory.native_originals import (
     NativeCustody,
@@ -57,6 +65,7 @@ from here.memory.service import (
     _is_uuid,
     _legacy_retry_parent,
     _suppressed_meeting_ids,
+    _whole_library_sessions,
     catalog_read_view,
 )
 from here.output.metadata import SessionMetadata
@@ -221,6 +230,8 @@ class _RetainedMemory(MemoryService):
         retained: RetainedLibrary,
         meeting_id: str,
         predecessors: tuple[RetainedLibrary, ...],
+        *,
+        whole_library: bool = False,
     ) -> None:
         self._retained = retained
         self._selected = meeting_id
@@ -238,7 +249,12 @@ class _RetainedMemory(MemoryService):
         self._relocated_native_roots = tuple(
             move.source.path for move in predecessors if meeting_id in move.meeting_fingerprints
         )
-        for sessions in retained.sessions_roots:
+        sessions_roots = (
+            _whole_library_sessions(root.path, retained.sessions_roots)
+            if whole_library
+            else retained.sessions_roots
+        )
+        for sessions in sessions_roots:
             self._register_sessions_root(sessions)
 
     @contextmanager
@@ -527,6 +543,202 @@ def _delete_retained_copies(
     except (OSError, ValueError, sqlite3.Error, LibraryError, LeaseBusy):
         return _retained_cleanup_pending(active)
     return SettingsDeletionResult("completed", meeting_id, warnings=tuple(warnings))
+
+
+LibraryDeletionStatus = Literal["completed", "pending", "rejected"]
+
+
+@dataclass(frozen=True, slots=True)
+class LibraryRootDeletionResult:
+    root: Path
+    status: LibraryDeletionStatus
+    reason: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LibraryDeletionResult:
+    status: LibraryDeletionStatus
+    roots: tuple[LibraryRootDeletionResult, ...]
+
+
+def _whole_library_selection(root: Path) -> tuple[RetainedLibrary, ...]:
+    preferences = _selected_preferences(root)
+    moves = preferences.retained_moves
+    active_directory = _directory_identity(root)
+    if any(
+        move.source.path == root or move.source.directory_identity == active_directory
+        for move in moves
+    ):
+        raise LibraryError("A superseded library cannot be erased directly.")
+    if moves and moves[-1].destination.path == root:
+        if _relocated_root(root) != moves[-1].destination:
+            raise LibraryError("The active library differs from the verified cutover.")
+        return moves
+    # An explicitly selected independent library has no authority over the
+    # relocation history of a different generation.
+    return ()
+
+
+def _whole_library_roster(
+    expected: RelocatedRoot, retained: RetainedLibrary | None = None
+) -> tuple[str, ...]:
+    with _read_relocated_root(expected) as repo, catalog_read_view(repo.library):
+        _check_open_root(repo.library, expected)
+        records, _ = _deletion_registry(expected.path, preflight_under_lock=True)
+        restricted = {
+            record.meeting_id for record in records if record.cleanup_scope == "whole_library"
+        }
+        if any(
+            record.phase == "pending" and record.meeting_id not in restricted for record in records
+        ) or any(
+            row[0] not in restricted
+            for row in repo.library.execute(
+                "SELECT meeting_id FROM pending_operations WHERE kind='delete' AND phase='prepared'"
+            )
+        ):
+            raise LibraryError("A prior local deletion must settle before whole-library erasure.")
+        ids = {row[0] for row in repo.library.execute("SELECT id FROM meetings")}
+        ids.update(record.meeting_id for record in records if record.phase == "pending")
+        if retained is not None:
+            roster = retained.meeting_fingerprints.keys()
+            if ids - roster:
+                raise LibraryError("The retained roster differs from its verified cutover.")
+            ids.update(roster)
+        if not all(_is_uuid(identity) for identity in ids):
+            raise LibraryError("The library has an invalid meeting identity.")
+        return tuple(sorted(ids))
+
+
+def _whole_root_check(expected: RelocatedRoot, recheck_selection: Callable[[], None]) -> None:
+    recheck_selection()
+    if _relocated_root(expected.path) != expected:
+        raise LibraryError("The deletion catalog generation changed.")
+
+
+def _check_whole_library_sessions(memory: MemoryService, sessions: tuple[Path, ...]) -> None:
+    records, _ = _deletion_registry(memory.data_dir)
+    suppressed = {record.meeting_id for record in records}
+    for root in sessions:
+        _check_pending_sessions(root)
+        _check_unregistered_recovery(root, {}, suppressed)
+
+
+def _erase_active_meetings(
+    memory: MemoryService,
+    expected: RelocatedRoot,
+    moves: tuple[RetainedLibrary, ...],
+    check: Callable[[], None],
+) -> MemoryService | None:
+    operation = copy(memory)
+    operation._whole_delete_check = check
+    operation._delete_native_originals = True
+    bounded_sessions = _whole_library_sessions(expected.path, memory._sessions_roots.values())
+    operation._sessions_roots = {}
+    for sessions in bounded_sessions:
+        operation._register_sessions_root(sessions)
+    settled = True
+    for identity in _whole_library_roster(expected):
+        operation._relocated_native_custody = _move_custody(
+            moves[-1] if moves else None,
+            identity,
+            destination=True,
+            predecessor=moves[-2] if len(moves) >= 2 else None,
+        )
+        operation._relocated_native_roots = tuple(
+            move.source.path for move in moves if identity in move.meeting_fingerprints
+        )
+        if operation.delete_meeting(identity).status != "completed":
+            settled = False
+    return operation if settled else None
+
+
+def _erase_retained_library(
+    retained: RetainedLibrary,
+    predecessors: tuple[RetainedLibrary, ...],
+    check: Callable[[], None],
+) -> bool:
+    settled = True
+    for identity in _whole_library_roster(retained.source, retained):
+        operation = _RetainedMemory(retained, identity, predecessors, whole_library=True)
+        operation._whole_delete_check = check
+        if operation.delete_meeting(identity).status != "completed":
+            settled = False
+    if not settled:
+        return False
+    cleanup = MemoryService(retained.source.path)
+    cleanup._whole_delete_check = check
+    bounded_sessions = _whole_library_sessions(retained.source.path, retained.sessions_roots)
+    _check_whole_library_sessions(cleanup, bounded_sessions)
+    return cleanup._finish_library_cleanup()
+
+
+def delete_library_data(memory: MemoryService) -> LibraryDeletionResult:
+    """Erase a confirmed library and retained generations with independently verified custody."""
+    root = memory.data_dir
+    admission = RootAdmission()
+    try:
+        active_root = _directory(root)
+        with admission.relocation(active_root, active_root):
+            moves = _whole_library_selection(active_root)
+            expected = _relocated_root(active_root)
+
+            def check_selection() -> None:
+                if _whole_library_selection(active_root) != moves:
+                    raise LibraryError("The active library selection changed during erasure.")
+
+            active_settled = False
+
+            def erase_active() -> bool:
+                nonlocal active_settled
+                operation = _erase_active_meetings(
+                    memory, expected, moves, lambda: _whole_root_check(expected, check_selection)
+                )
+                active_settled = operation is not None
+                if operation is None:
+                    return False
+                _check_whole_library_sessions(operation, tuple(operation._sessions_roots.values()))
+                return operation._finish_library_cleanup()
+
+            active = _library_root_result(active_root, erase_active)
+            results = [active]
+            # A failed active ACK or pending suppression cannot authorize work
+            # on retained copies while the active meeting may still be usable.
+            for index in reversed(range(len(moves))):
+                retained = moves[index]
+
+                def erase_retained() -> bool:
+                    with admission.relocation(retained.source.path, retained.source.path):
+
+                        def check_retained() -> None:
+                            _whole_root_check(retained.source, check_selection)
+
+                        check_retained()
+                        return _erase_retained_library(retained, moves[:index], check_retained)
+
+                result = (
+                    _library_root_result(retained.source.path, erase_retained)
+                    if active_settled
+                    else LibraryRootDeletionResult(
+                        retained.source.path, "pending", "active_pending"
+                    )
+                )
+                results.append(result)
+            complete = all(entry.status == "completed" for entry in results)
+            status: LibraryDeletionStatus = "completed" if complete else "pending"
+            return LibraryDeletionResult(status, tuple(results))
+    except (OSError, ValueError, sqlite3.Error, LibraryError, LeaseBusy, _Blocked):
+        return LibraryDeletionResult(
+            "rejected", (LibraryRootDeletionResult(root, "rejected", "library_unavailable"),)
+        )
+
+
+def _library_root_result(root: Path, erase: Callable[[], bool]) -> LibraryRootDeletionResult:
+    try:
+        if erase():
+            return LibraryRootDeletionResult(root, "completed")
+    except (OSError, ValueError, sqlite3.Error, LibraryError, LeaseBusy, _Blocked):
+        pass
+    return LibraryRootDeletionResult(root, "pending", "cleanup_unverified")
 
 
 def _check_target(
@@ -1024,6 +1236,7 @@ class MigrateDataRoot:
                 files, aliases, meeting_fingerprints, native_custody = _source_inventory(
                     self._memory, repo, sessions_roots, target, moves
                 )
+                backups, _ = verified_backups(library)
                 notify(MigrationProgress("snapshot", total_files=len(files)))
 
                 with TemporaryDirectory(prefix=".here-move-", dir=target.parent) as work:
@@ -1042,6 +1255,11 @@ class MigrateDataRoot:
                     notify(MigrationProgress("verify", len(files), len(files)))
                     result_files = {**files, database.name: file_hash(staged_database)}
                     _verify_files(stage, result_files)
+                    staged_backups = {}
+                    for backup in backups:
+                        backup_relative = backup.relative_to(source)
+                        info = managed_path(stage, backup_relative.as_posix()).lstat()
+                        staged_backups[backup_relative] = (info.st_dev, info.st_ino)
                     _check_target(source, _destination_directory(target), installed, moves)
                     with ExitStack() as rollback:
                         _publish(target, stage, result_files, rollback)
@@ -1054,6 +1272,19 @@ class MigrateDataRoot:
                         ):
                             raise _Blocked("The active library changed during the move.")
                         _verify_published(target, result_files, original_dotenv)
+                        if verified_backups(library)[0] != backups:
+                            raise _Blocked("Verified backups changed during the move.")
+                        for backup, proof in backups.items():
+                            backup_relative = backup.relative_to(source)
+                            if files.get(backup_relative.as_posix()) != proof.digest:
+                                raise _Blocked("Verified backup differs from the move snapshot.")
+                            receipt, receipt_identity = attest_backup(
+                                target,
+                                target / backup_relative,
+                                proof.digest,
+                                created_identity=staged_backups[backup_relative],
+                            )
+                            rollback.callback(rollback_backup_receipt, receipt, receipt_identity)
                         _check_retained_target(target, moves)
                         for identity, custody in native_custody.items():
                             target_directory = custody.directory(target)

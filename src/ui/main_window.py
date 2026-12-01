@@ -6,6 +6,7 @@ from collections.abc import Callable
 
 from here.intelligence.store import ProductCancellation
 from here.memory.models import Citation
+from here.ui.about import AboutDialog
 from here.ui.bridge import BackgroundJobs
 from here.ui.contract import (
     ApplicationSnapshot,
@@ -202,12 +203,18 @@ class MainWindow(QMainWindow):
         self.library.extraction_requested.connect(self._open_extraction)
         self.tabs.addTab(self.library, "Biblioteca")
         self.setCentralWidget(self.tabs)
+        about_action = self.menuBar().addAction("Acerca de")
+        about_action.triggered.connect(self._open_about)
         for label in central.findChildren(QLabel):
             label.setTextFormat(Qt.TextFormat.PlainText)
 
         self._preferences.accentChanged.connect(self._update_accent_button)
         self._update_accent_button(self._preferences.accent)
         self.set_snapshot(self._snapshot)
+
+    @Slot()
+    def _open_about(self) -> None:
+        AboutDialog(self).open()
 
     def _open_questions(self, meeting_ids: tuple[str, ...]) -> None:
         if self._delete_jobs or not isinstance(self._controller, ApplicationUiAdapter):

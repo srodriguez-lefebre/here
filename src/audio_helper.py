@@ -7,6 +7,7 @@ Pipes and every queue/message are bounded. The owner always reaps before releasi
 from __future__ import annotations
 
 import json
+import os
 import queue
 import subprocess
 import sys
@@ -59,12 +60,19 @@ class OwnedHelper:
         self.dropped = False
         self.error = None
         self.closing = threading.Event()
+        # Provider credentials belong to the parent, even during an opt-in smoke.
+        helper_env = {
+            name: value
+            for name, value in os.environ.items()
+            if name.upper() not in {"OPENAI_API_KEY", "HERE_PROVIDER_SMOKE_KEY"}
+        }
         self.process = subprocess.Popen(
             command or helper_command(),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            env=helper_env,
         )
         self._process_owner = None
         self.reader = None

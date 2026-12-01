@@ -1,12 +1,18 @@
 # What's new
 
-## M5 (in development) — Transfer meetings and their evidence
+## 1.0.0 — Take your meeting library with you
 
 Export selected meetings to a verified `.here.zip` and import them into
 another library. The package preserves meeting and revision identities,
 transcripts, citation timing, and optional audio. Saved answers travel
 with their original questions and citations when all their sources are
 included, so you can trace an imported answer back to the meeting evidence.
+
+Use **Ajustes** to move your library, inspect disk use, or confirm deletion
+across copies Here can verify. Here can stay reachable in the Windows tray
+and keeps your recording available through the overlay. Check the installed
+version and build details in **Acerca de**. The Windows installer provides
+the per-user update path, and uninstalling preserves your library.
 
 ## 0.5.0 — Ask your meeting library and follow the evidence
 

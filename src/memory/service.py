@@ -51,6 +51,7 @@ from here.memory.database import (
     LibraryError,
     migrate,
     open_library,
+    purge_verified_backups,
     storage_error,
 )
 from here.memory.models import (
@@ -85,9 +86,11 @@ from here.memory.native_originals import (
 from here.memory.portable_package import validate_entry_name
 from here.memory.repository import MemoryRepository, _citation_matches_text, _PortableExportRows
 from here.output.export_binding import (
+    _STREAM_ACCESS,
     ExportBindingError,
     ExportIdentity,
     WindowsExportSibling,
+    _Windows,
     open_export_sibling,
     recover_export_sibling,
     validate_export_identity,
@@ -287,9 +290,10 @@ class _DeletionRecord:
     meeting_id: str
     origins: tuple[tuple[str, str], ...]
     phase: str
+    cleanup_scope: Literal["whole_library"] | None = None
 
-    def document(self) -> dict[str, Any]:
-        return {
+    def document(self, *, include_scope: bool = True) -> dict[str, Any]:
+        document: dict[str, Any] = {
             "schema_version": 1,
             "meeting_id": self.meeting_id,
             "origins": [
@@ -298,6 +302,9 @@ class _DeletionRecord:
             ],
             "phase": self.phase,
         }
+        if include_scope and self.cleanup_scope is not None:
+            document["cleanup_scope"] = self.cleanup_scope
+        return document
 
 
 _EXPORT_SIBLING_NAME = re.compile(r"\.here-export-([0-9a-f]{32})\.partial")
@@ -814,7 +821,9 @@ def _deletion_registry(
             value = json.loads(path.read_text(encoding="utf-8"))
             if (
                 not isinstance(value, dict)
-                or set(value) != {"schema_version", "meeting_id", "origins", "phase"}
+                or set(value) - {"cleanup_scope"}
+                != {"schema_version", "meeting_id", "origins", "phase"}
+                or ("cleanup_scope" in value and value["cleanup_scope"] != "whole_library")
                 or type(value["schema_version"]) is not int
                 or value["schema_version"] != 1
                 or value["meeting_id"] != path.stem
@@ -825,7 +834,10 @@ def _deletion_registry(
             origins = tuple(sorted(_origin_pair(origin) for origin in value["origins"]))
             if len(set(origins)) != len(origins):
                 raise ValueError("Duplicate deletion origin pair")
-            records.append(_DeletionRecord(path.stem, origins, value["phase"]))
+            scope: Literal["whole_library"] | None = (
+                "whole_library" if "cleanup_scope" in value else None
+            )
+            records.append(_DeletionRecord(path.stem, origins, value["phase"], scope))
         return tuple(records), tuple(stages)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         raise LibraryError("Deletion registry unavailable; local recovery is required") from exc
@@ -853,7 +865,8 @@ def _suppression_snapshot(
 ) -> SuppressionSnapshot:
     resolved = _suppressed_meeting_ids(library, records)
     digest = hashlib.sha256()
-    for value in ("here-suppression-v1", [record.document() for record in records], resolved):
+    documents = [record.document(include_scope=False) for record in records]
+    for value in ("here-suppression-v1", documents, resolved):
         encoded = json.dumps(
             value, sort_keys=True, ensure_ascii=False, separators=(",", ":")
         ).encode("utf-8")
@@ -1276,6 +1289,18 @@ def _remove_tree(
     directory.rmdir()
 
 
+def _whole_library_sessions(root: Path, candidates: Iterable[Path]) -> tuple[Path, ...]:
+    roots = {root / "sessions"}
+    roots.update(
+        path
+        for path in candidates
+        if path != root and path.is_relative_to(root) and ".." not in path.parts
+    )
+    for sessions in roots:
+        validate_session_directory(sessions)
+    return tuple(sorted(roots))
+
+
 class MemoryService:
     def __init__(self, data_dir: Path, *, sessions_root: Path | None = None) -> None:
         self.data_dir = Path(data_dir).absolute()
@@ -1286,6 +1311,7 @@ class MemoryService:
         self._capturing: set[str] = set()
         self.before_delete: list[Callable[[str], None]] = []
         self._delete_native_originals = False
+        self._whole_delete_check: Callable[[], None] | None = None
         self._relocated_native_custody: NativeCustody | None = None
         self._relocated_native_roots: tuple[Path, ...] = ()
         self._derived_row_purgers: list[Callable[[MemoryRepository, str], None]] = [
@@ -1312,15 +1338,21 @@ class MemoryService:
         directory = Path(os.path.abspath(root))
         self._sessions_roots.setdefault(os.path.normcase(str(directory)), directory)
 
-    def _retain_native_owners(self, identity: str, leases: ExitStack) -> None:
+    def _retain_native_owners(
+        self, identity: str, leases: ExitStack, *, whole_library: bool = False
+    ) -> None:
         """Probe only declared native roots; retain existing applicable leases."""
-        if not self._sessions_roots:
+        roots = (
+            _whole_library_sessions(self.data_dir, self._sessions_roots.values())
+            if whole_library
+            else tuple(self._sessions_roots[key] for key in sorted(self._sessions_roots))
+        )
+        if not roots:
             raise LibraryError("Explicit native ownership context is required for cleanup")
         if not _is_uuid(identity):
             raise LibraryError("Cleanup requires a canonical meeting identity")
         try:
-            for key in sorted(self._sessions_roots):
-                root = self._sessions_roots[key]
+            for root in roots:
                 # Shared validators reject redirects, junctions, non-directories,
                 # unsafe owner roles and multiple links before any file is opened.
                 path = session_artifact_path(root / ".capture_owners", f"{identity}.lock")
@@ -1424,12 +1456,68 @@ class MemoryService:
         except (OSError, ValueError, LibraryError) as exc:
             raise _ExportCleanupPending() from exc
 
+    def _retire_whole_library_exports(self, records: tuple[_DeletionRecord, ...]) -> None:
+        """Remove only the locally held registration, without opening its destination."""
+        restricted = {
+            record.meeting_id
+            for record in records
+            if record.cleanup_scope == "whole_library" and record.phase == "complete"
+        }
+        if not restricted:
+            return
+        try:
+            directory = managed_path(self.data_dir, ".exports", directory=True)
+            try:
+                names = sorted(
+                    entry.name
+                    for entry in directory.iterdir()
+                    if entry.suffix == ".json" and _is_uuid(entry.stem)
+                )
+            except FileNotFoundError:
+                return
+            if not names:
+                return
+            windows = _Windows()
+            volume = windows.volume_for(directory)
+            with windows.hold_directory(directory, volume) as chain:
+                parent = chain[-1]
+                for name in names:
+                    handle = windows.open_relative(parent, name, access=_STREAM_ACCESS, share=0)
+                    try:
+                        windows.identity(handle, volume)
+                        with windows.stream(handle) as stream:
+                            entry = _ExportRegistration.read(
+                                json.loads(stream.read().decode("utf-8")),
+                                name.removesuffix(".json"),
+                            )
+                        if not restricted.intersection(entry.meeting_ids):
+                            continue
+                        with ExitStack() as owners:
+                            for identity in entry.meeting_ids:
+                                self._retain_native_owners(identity, owners, whole_library=True)
+                                self._retain_catalog_owner(identity, owners)
+                            windows.dispose(handle)
+                    finally:
+                        windows.close(handle)
+                    windows.verify_absent(parent, name, message="Export registration remains")
+        except (OSError, ValueError, LibraryError, RecursionError) as exc:
+            raise _ExportCleanupPending() from exc
+
     def _recover_exports_locked(self, *, deleting: str | None = None) -> bool:
         """Recover a stale sibling only after claiming its selected meeting leases."""
         pending = False
         try:
+            records, stages = _deletion_registry(self.data_dir, preflight_under_lock=True)
+            protected = {
+                record.meeting_id for record in records if record.cleanup_scope == "whole_library"
+            }
+            # The validated stage name identifies an interrupted R42 write, but
+            # its scope is not committed. Leave its external siblings alone.
+            protected.update(stage[1:37] for stage in stages)
             registrations = tuple(_export_registrations(self.data_dir))
             for path, entry in registrations:
+                if protected.intersection(entry.meeting_ids):
+                    continue
                 if deleting is not None and deleting not in entry.meeting_ids:
                     continue
                 try:
@@ -2073,9 +2161,13 @@ class MemoryService:
 
     @contextmanager
     def _operation_locked(self) -> Iterator[MemoryRepository]:
+        if self._whole_delete_check is not None:
+            self._whole_delete_check()
         records, _ = _deletion_registry(self.data_dir)
         library = open_library(self.data_dir)
         try:
+            if self._whole_delete_check is not None:
+                self._whole_delete_check()
             migrate(library)
             yield _CatalogRepository(library, records)
         finally:
@@ -2796,9 +2888,18 @@ class MemoryService:
         return value
 
     def _delete_owner(
-        self, repo: MemoryRepository, identity: str, leases: ExitStack, *, accepted: bool = False
+        self,
+        repo: MemoryRepository,
+        identity: str,
+        leases: ExitStack,
+        *,
+        accepted: bool = False,
     ) -> None:
-        self._retain_native_owners(identity, leases)
+        restricted = self._whole_delete_check is not None or any(
+            record.cleanup_scope == "whole_library" and record.meeting_id == identity
+            for record in _catalog_records(repo)
+        )
+        self._retain_native_owners(identity, leases, whole_library=restricted)
         self._retain_catalog_owner(identity, leases)
         meeting = repo.get_meeting(identity)
         if (
@@ -2996,11 +3097,77 @@ class MemoryService:
             # unlink and keep the SQL journal until the final core purge succeeds.
             _remove_tree(self.data_dir, relative, set(payload["hashes"]), order=_delete_file_order)
 
+    @staticmethod
+    def _compact_deleted_catalog(repo: MemoryRepository) -> None:
+        # Compaction removes old FTS tokens and free-page residue. A busy
+        # checkpoint means physical cleanup is still pending.
+        for statement in (
+            "PRAGMA wal_checkpoint(TRUNCATE)",
+            "VACUUM",
+            "PRAGMA wal_checkpoint(TRUNCATE)",
+        ):
+            result = repo.library.execute(statement).fetchone()
+            if result is not None and result[0] != 0:
+                raise Busy("Deletion WAL cleanup is busy")
+
+    def _whole_library_staging_pending(self) -> bool:
+        staging = managed_path(self.data_dir, ".staging", directory=True)
+        if not staging.exists():
+            return False
+        for entry in staging.iterdir():
+            roles: tuple[str, ...]
+            if _IMPORT_STAGE_NAME.fullmatch(entry.name):
+                roles = (_IMPORT_REGISTRATION, _IMPORT_WORK, f"{_IMPORT_REGISTRATION}.stage")
+            elif _is_uuid(entry.name):
+                roles = (".publication.json",)
+            else:
+                continue
+            if any(session_artifact_path(entry, role).exists() for role in roles):
+                return True
+        return False
+
+    def _finish_library_cleanup(self) -> bool:
+        with self._operation() as repo:
+            if repo.library.execute("SELECT 1 FROM meetings LIMIT 1").fetchone():
+                return False
+            records, stages = _deletion_registry(self.data_dir, preflight_under_lock=True)
+            if (
+                stages
+                or any(record.phase != "complete" for record in records)
+                or self._whole_library_staging_pending()
+            ):
+                return False
+            if repo.library.execute(
+                "SELECT 1 FROM pending_operations WHERE phase='prepared' LIMIT 1"
+            ).fetchone():
+                return False
+            repo.library.execute("PRAGMA secure_delete=ON")
+            with repo.transaction():
+                for table in ("answers", "participants"):
+                    repo.library.execute(f"DELETE FROM {table}")
+                repo.library.execute("DELETE FROM pending_operations WHERE kind!='delete'")
+                if repo.library.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='segments_fts' AND type='table'"
+                ).fetchone():
+                    repo.library.execute("DELETE FROM segments_fts")
+                    repo.library.execute("INSERT INTO segments_fts(segments_fts) VALUES('rebuild')")
+            self._compact_deleted_catalog(repo)
+            if not purge_verified_backups(repo.library):
+                return False
+            self._retire_whole_library_exports(records)
+            return True
+
     def _finish_delete(
-        self, repo: MemoryRepository, record: _DeletionRecord, operation: PendingOperation
+        self,
+        repo: MemoryRepository,
+        record: _DeletionRecord,
+        operation: PendingOperation,
+        *,
+        replay: bool = False,
     ) -> DeletionResult:
         warnings = self._prepare_delete(repo, record, operation)
-        self._recover_exports_locked(deleting=record.meeting_id)
+        if record.cleanup_scope is None:
+            self._recover_exports_locked(deleting=record.meeting_id)
         if record.phase == "pending" and (
             self._has_native_deletion_marker(record.meeting_id)
             or "native" in json.loads(operation.payload_json)
@@ -3030,17 +3197,11 @@ class MemoryService:
                 )
                 repo.library.execute("INSERT INTO segments_fts(segments_fts) VALUES('rebuild')")
             repo.purge_meeting(record.meeting_id)
-        # VACUUM also removes old FTS token/free-page residue on runtimes without
-        # FTS secure-delete. Checkpoints are bounded and busy is never completion.
-        checkpoint = repo.library.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
-        if checkpoint is not None and checkpoint[0] != 0:
-            raise Busy("Deletion WAL cleanup is busy")
-        repo.library.execute("VACUUM")
-        checkpoint = repo.library.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
-        if checkpoint is not None and checkpoint[0] != 0:
-            raise Busy("Deletion WAL cleanup is busy")
-        for backup in repo.library.managed_backup_paths():
-            backup.unlink()
+        self._compact_deleted_catalog(repo)
+        # A completed receipt was written only after its original backup sweep.
+        if record.cleanup_scope is None and not (replay and record.phase == "complete"):
+            for backup in repo.library.managed_backup_paths():
+                backup.unlink()
         # All required physical work precedes completion, including retained
         # per-meeting owner cleanup (the shared publication lock is never removed).
         if repo.get_meeting(record.meeting_id) is not None:
@@ -3065,7 +3226,7 @@ class MemoryService:
     ) -> PendingOperation:
         try:
             root = os.path.normcase(str(self.data_dir / "sessions"))
-            if root not in self._sessions_roots:
+            if root not in self._sessions_roots and record.cleanup_scope is None:
                 raise ValueError("Original recording root has no explicit native lease context")
             inventory = self._validate_delete_operation(operation, record)
             saved = NativeDeletion.read(inventory["native"]) if "native" in inventory else None
@@ -3164,17 +3325,39 @@ class MemoryService:
             "pending" if accepted else "rejected", identity, reason, warnings, "io"
         )
 
+    @staticmethod
+    def _whole_library_legacy_result(
+        repo: MemoryRepository, identity: str, record: _DeletionRecord | None
+    ) -> DeletionResult | None:
+        if record is not None:
+            if record.cleanup_scope == "whole_library":
+                return None
+            if record.phase == "complete" and repo.get_meeting(identity) is None:
+                return DeletionResult("completed", identity)
+        elif not repo.library.execute(
+            "SELECT 1 FROM pending_operations WHERE kind='delete' AND meeting_id=? LIMIT 1",
+            (identity,),
+        ).fetchone():
+            return None
+        return DeletionResult("pending", identity, "legacy_cleanup_pending")
+
     def delete_meeting(self, meeting_id: str) -> DeletionResult:
         self._identity(meeting_id)
         # An unlocked observation can prove prior acceptance for phase-aware
         # Busy results. It never grants mutation; all work revalidates under lock.
         records, _ = _deletion_registry(self.data_dir)
         accepted = any(record.meeting_id == meeting_id for record in records)
+        whole_library = self._whole_delete_check is not None
         hook_error: Exception | None = None
         try:
             with self._operation() as repo, ExitStack() as leases:
                 records, _ = _deletion_registry(self.data_dir)
-                accepted = any(record.meeting_id == meeting_id for record in records)
+                record = next((item for item in records if item.meeting_id == meeting_id), None)
+                accepted = record is not None
+                if whole_library:
+                    legacy = self._whole_library_legacy_result(repo, meeting_id, record)
+                    if legacy is not None:
+                        return legacy
                 if not accepted:
                     self._meeting(repo, meeting_id)
                     self._delete_owner(repo, meeting_id, leases)
@@ -3199,6 +3382,10 @@ class MemoryService:
                         ("Deletion release acknowledgement failed",),
                         "io",
                     )
+                if whole_library:
+                    legacy = self._whole_library_legacy_result(repo, meeting_id, record)
+                    if legacy is not None:
+                        return legacy
                 if not accepted:
                     self._meeting(repo, meeting_id)
                 self._delete_owner(repo, meeting_id, leases, accepted=accepted)
@@ -3221,7 +3408,12 @@ class MemoryService:
                         if self._delete_native_originals
                         else None
                     )
-                    record = _DeletionRecord(meeting_id, origins, "pending")
+                    record = _DeletionRecord(
+                        meeting_id,
+                        origins,
+                        "pending",
+                        "whole_library" if whole_library else None,
+                    )
                     # Validate every pair before persisting the minimal barrier.
                     for origin in record.document()["origins"]:
                         _origin_pair(origin)
@@ -4166,7 +4358,7 @@ class MemoryService:
             with ExitStack() as owners:
                 if not owners_held:
                     self._delete_owner(repo, record.meeting_id, owners, accepted=True)
-                self._finish_delete(repo, record, operation)
+                self._finish_delete(repo, record, operation, replay=True)
             return
         if (
             operation.meeting_id
@@ -4696,7 +4888,7 @@ class MemoryService:
                     with ExitStack() as deletion_leases:
                         self._delete_owner(repo, record.meeting_id, deletion_leases, accepted=True)
                         operation = self._delete_journal(repo, record)
-                        result = self._finish_delete(repo, record, operation)
+                        result = self._finish_delete(repo, record, operation, replay=True)
                     if result.status == "completed":
                         completed.append(RecoveryOutcome(record.meeting_id, "Deletion completed"))
                 except Exception as exc:
@@ -4720,6 +4912,9 @@ class MemoryService:
             live = set()
             checked = set()
             native_checked = set()
+            restricted = {
+                record.meeting_id for record in records if record.cleanup_scope == "whole_library"
+            }
 
             def protect(identity: str | None) -> None:
                 if identity is None:
@@ -4734,8 +4929,10 @@ class MemoryService:
                     owner_path.parent.mkdir(parents=True, exist_ok=True)
                     probe = _FileLock(owner_path, timeout=0)
                     leases.callback(probe.close)
-                    if self._sessions_roots:
-                        self._retain_native_owners(identity, leases)
+                    if self._sessions_roots or identity in restricted:
+                        self._retain_native_owners(
+                            identity, leases, whole_library=identity in restricted
+                        )
                         native_checked.add(identity)
                 except Busy:
                     live.add(identity)

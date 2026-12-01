@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 import threading
@@ -5,6 +6,55 @@ import time
 from pathlib import Path
 
 import pytest
+
+
+@pytest.mark.parametrize(
+    ("action", "api_key", "smoke_key"),
+    [
+        pytest.param("capture", "OPENAI_API_KEY", "HERE_PROVIDER_SMOKE_KEY", id="capture"),
+        pytest.param("devices", "OpenAI_Api_Key", "Here_Provider_Smoke_Key", id="devices"),
+        pytest.param("signal", "OPENAI_API_KEY", "HERE_PROVIDER_SMOKE_KEY", id="signal"),
+    ],
+)
+def test_audio_helper_omits_provider_credentials(tmp_path, monkeypatch, action, api_key, smoke_key):
+    from here.audio_helper import OwnedHelper
+
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("HERE_PROVIDER_SMOKE_KEY", raising=False)
+    monkeypatch.setenv(api_key, "synthetic-audio-test-api-key")
+    monkeypatch.setenv(smoke_key, "synthetic-audio-test-smoke-key")
+    monkeypatch.setenv("HERE_AUDIO_TEST_CONTROL", "synthetic-nonsecret-control")
+    script = tmp_path / "check_environment.py"
+    script.write_text(
+        "import json, os, sys\n"
+        "request = json.loads(sys.stdin.buffer.readline())\n"
+        "names = {name.upper() for name in os.environ}\n"
+        "value = {\n"
+        "    'request': request,\n"
+        "    'api_key_present': 'OPENAI_API_KEY' in names,\n"
+        "    'smoke_key_present': 'HERE_PROVIDER_SMOKE_KEY' in names,\n"
+        "    'control_inherited': os.environ.get('HERE_AUDIO_TEST_CONTROL')\n"
+        "        == 'synthetic-nonsecret-control',\n"
+        "}\n"
+        "print(json.dumps({'kind': 'result', 'value': value}), flush=True)\n",
+        encoding="utf-8",
+    )
+    parameters = {"synthetic": True}
+    helper = OwnedHelper(action, parameters, command=[sys.executable, str(script)])
+    result = helper.result(5)
+
+    assert helper.process.poll() == 0
+    assert not helper.reader.is_alive()
+    assert not helper.writer.is_alive()
+    assert os.environ[api_key] == "synthetic-audio-test-api-key"
+    assert os.environ[smoke_key] == "synthetic-audio-test-smoke-key"
+    assert os.environ["HERE_AUDIO_TEST_CONTROL"] == "synthetic-nonsecret-control"
+    assert result == {
+        "request": {"action": action, "parameters": parameters},
+        "api_key_present": False,
+        "smoke_key_present": False,
+        "control_inherited": True,
+    }
 
 
 def test_helper_timeout_reaps_process_and_reader(tmp_path):

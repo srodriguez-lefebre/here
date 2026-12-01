@@ -1437,6 +1437,66 @@ Los rulings nuevos se escriben en español por el ruling 6.
      **Cost if wrong:** ajustar la activación del fixture y repetir el
      foco ordenado a ambas escalas y el CI de Windows.
 
+103. **2026-12-01 — Versión y recibo del wheel en el workflow de Windows.**
+     **Ruling:** resolver con uv fijado una única versión Windows
+     `x.y.z` desde `pyproject.toml` en el checkout del workflow. Usar
+     ese valor para el nombre del instalador, el nombre del artefacto
+     y la versión esperada por el smoke. Ejecutar los dos smokes del
+     wheel no editable y guardar su JUnit en un recibo separado de
+     los controles del bundle y del instalador.
+     **Cost if wrong:** revisar la propagación de versión y reconstruir
+     los artefactos exactos.
+
+104. **2026-12-01 — Alcance restrictivo persistente del borrado integral.**
+     **Ruling:** el recibo R42 admite el campo aditivo
+     `cleanup_scope: whole_library` para el borrado integral confirmado
+     de R93. Mantener esa restricción al reintentar, reconciliar y
+     reconstruir el catálogo. El recibo conserva la supresión. Las
+     operaciones sobre archivos requieren prueba de pertenencia y se
+     limitan al inventario administrado verificado de cada raíz.
+     Preservar originales importados, material ajeno, ubicaciones
+     externas y temporales de exportación fuera del alcance de R93.
+     El borrado seleccionado mantiene su recibo y su alcance.
+     **Cost if wrong:** corregir el recibo y los límites de recuperación,
+     y repetir los canarios de borrado, reintento y preservación.
+
+105. **2026-12-01 — Autorización de perfil aislado para el upgrade.**
+     **Ruling:** preparar la autorización explícita de la cuenta
+     desechable en `upgrade-inputs.json` en su directorio aislado
+     de evidencia. Verificar el SID, perfil y Known Folders efectivos,
+     el hash exacto del instalador 1.0.0 y las rutas admitidas. Revalidar
+     antes de los relanzamientos. Se conserva el proceso de aceptación
+     de usuario estándar sin aprovisionamiento adicional en HKLM.
+     **Cost if wrong:** repetir el preflight y la prueba exacta de upgrade.
+
+106. **2026-12-01 — Margen de tiempo para Windows CI de C.**
+     **Ruling:** fijar el máximo del job de Windows CI en 30 minutos
+     con `b2ac5b7`. La suite del relevo #39 tomó 1126,62 s y el job
+     completo 19 min 26 s. Los focos agregados de C exceden el margen
+     restante de 34 s. Se conservan comando, matriz, casos, umbrales
+     funcionales y condiciones de merge.
+     **Cost if wrong:** revisar el tiempo del job y repetir los gates del
+     head exacto.
+
+107. **2026-12-01 — Reapertura de recibos completos y registros locales de exportación.**
+     **Ruling:** al reabrir un recibo ordinario de borrado ya completo,
+     conservar el resultado del barrido de backups hecho al completarlo.
+     El replay evita un nuevo barrido por nombre. En R93, bajo exclusión
+     de raíz y con custodia local verificada, retirar el registro válido
+     de `.exports` vinculado a una reunión cuyo borrado integral ya se
+     completó. Preservar el temporal externo y su ubicación. Si hay
+     contención, dejar la limpieza pendiente para reintentar.
+     **Cost if wrong:** corregir los límites de replay y custodia y
+     repetir los canarios de reapertura, traslado y reintento.
+
+108. **2026-12-01 — Entorno del helper de audio y credenciales R19.**
+     **Ruling:** construir un entorno explícito para `OwnedHelper`
+     que excluya `OPENAI_API_KEY` y `HERE_PROVIDER_SMOKE_KEY` sin
+     distinguir mayúsculas de minúsculas. Conservar el entorno del
+     proceso padre y el funcionamiento de captura, dispositivos y señal.
+     **Cost if wrong:** corregir la construcción del entorno y repetir
+     los focos de los tres modos y los smokes exactos de R19.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4116,3 +4176,333 @@ The B merge is the base for the R14 documentation handoff to C.
 The exact 1.0.0 package and level 3 clean installation, installed first
 run and upgrade from the real 0.2.0 remain with C. The two-hour test
 remains **omitida por ruling 5**.
+
+## 2026-12-01 — M5 C R14 documentation merge
+
+The M5 C specification and plan merged in PR #39 at 14:41:37
+Montevideo (17:41:37 UTC) as `ca318d48d06ba57a1b208e3e67ac01fc571892cf`.
+Its first parent is the M5 B product merge `b4f07a5`. Its second parent
+is `c03d8c46daace145a153206400dbb36c61859804`, which received GO from
+`m5_c_r14_independent_sol`. Both the reviewed head and the merge have
+tree `d1409df8696e89466fb0ef41f05351833e8bdc63`. Copilot was omitted
+under R64. The merge is the dispatch base for T4 and T5.
+[R14 PR #39](https://github.com/srodriguez-lefebre/here/pull/39)
+
+The Windows CI on the exact documentation head completed with 2340
+passes and 106 skips in 1126.62 s. Same-volume and different-volume
+ZIP publication both passed. The exact-head Windows package workflow
+also passed. Its 0.5.0 artifact archive digest is
+`a087111e1487c332e3e8df6de04c57c6463d16f79c2fc70506c3934fe00177a9`.
+[CI 46702130550, job 142838246136](https://github.com/srodriguez-lefebre/here/actions/runs/46702130550/job/142838246136) · [Package 46702130428, job 142838245878](https://github.com/srodriguez-lefebre/here/actions/runs/46702130428/job/142838245878) · [Artifact 15517179647](https://github.com/srodriguez-lefebre/here/actions/runs/46702130428/artifacts/15517179647)
+
+The handoff receipts `pr39-c03d8c4-before-merge.json`,
+`pr39-c03d8c4-after-merge.json` and
+`ci-46702130550-job-142838246136.log` are in the local
+`m5-release-p0-prep` evidence directory. These are R14 baseline checks.
+The 1.0.0 product head and its build checkout, exact Windows gates,
+artifact digests and clean-machine observations are pending. The
+[acceptance matrix](ACCEPTANCE.md#m5-c--matriz-de-evidencia-para-100)
+indexes measured A/B evidence and the
+[release evidence scaffold](M5_RELEASE_EVIDENCE.json) lists the pending
+C receipts. The two-hour run remains **omitida por ruling 5**.
+
+## 2026-12-01 — M5 C T4/T5 RED and workflow version checkpoint
+
+The following local Windows focuses used synthetic inputs after the
+R14 handoff. They record level-2 observations for the named commits.
+The RED cases establish the reported gaps before the task fixes.
+
+| Run and checkout | Pytest result | Observation |
+| --- | --- | --- |
+| `m5-c-r93-app-red-348325a` · `348325aa093ad4771c24de4090c435b696c47094` | 3 failed in 12.62 s | The application boundary for confirmed whole-library deletion was absent. |
+| `m5-c-r93-qt-red-c1e2390` · `c1e23906331b58338949e96b1790d6e7dcdefec2` | 3 failed in 12.43 s | Settings did not expose the **Borrar mis datos** action. |
+| `m5-c-accessibility-red-c7b771d` · `c7b771dc7b55b9e5424142b5a0826e472385a010` | 4 failed and 8 passed in 3.89 s | First run and Settings lacked a visible focus change in both light and dark themes. |
+| `m5-c-upgrade-red-5255bc3` · `5255bc3fd7a3f6b9fd3830f1a3f7fcffa8c818ff` | 8 failed and 1 passed in 0.78 s | The upgrade script entrypoint was absent. The independent v1 backup control passed with the current migration path. |
+| `m5-c-t4-red-16fc83b` · `16fc83b4d17dc676bb40618569eb22658b701ace` | 13 failed, 9 passed and 3 skipped in 26.19 s | Version propagation, delivery metadata and notices, required smoke flags and the visible About action exposed the expected gaps. Two wheel smokes and one onedir runtime check were skipped because their artifact environments were unset. |
+| `m5-c-workflow-version-green-f30e87a` · `f30e87a6c9ad5f2403842b6035845462c1dc754c` | 1 passed in 0.46 s | Root's workflow-only version correction passed the installer-path and upload-name focus. Scoped review and final CI remain pending. |
+
+Each run has `pytest.log`, `pytest.xml` and `receipt.json` under its run
+name in `C:/Users/savar/.codex/evidence/here/m5-b-windows-foci-20261130/`.
+
+| Run | JUnit SHA-256 |
+| --- | --- |
+| `m5-c-r93-app-red-348325a` | `ac4786ca0db93822ec9f33f71f84087183c2f365739133afb393ad2aa3775abd` |
+| `m5-c-r93-qt-red-c1e2390` | `27563e3e1582f33d43f0bbd4f12acbafa0dabe8d8d9ee955ccea06eb9c76cb53` |
+| `m5-c-accessibility-red-c7b771d` | `fca7f86d0910c3757742dd400d7e11b61766ed6e29d13cee827ed50851eee41f` |
+| `m5-c-upgrade-red-5255bc3` | `106f2a7f5bc63895c9e4df5a55a3431ea75c416466c5bdd122c5ff1bd107845d` |
+| `m5-c-t4-red-16fc83b` | `d486e383c39d0a52a4f3d5864d950669d390023790b25220c5cb6a4175ac3792` |
+| `m5-c-workflow-version-green-f30e87a` | `e1a5db211c4bde7ef9e7152db277aaf71305030421f89b71d75f09d1a4419edb` |
+
+The T4 and T5 fixes can proceed from their RED receipts. Their GREEN
+runs, the reviewed 1.0.0 candidate and its exact release gates, and
+level-3 Windows acceptance remain pending. The two-hour capture remains
+**omitida por ruling 5**.
+
+## 2026-12-01 — M5 C T4 focused verification and workflow decision
+
+The local synthetic Windows focus `m5-c-t4-green-c43e426` on
+`c43e426d7fb4154209a73e5ab5574d43a473207c` passed 21 cases in 21.93 s.
+The two noneditable wheel smokes and the onedir Qt Multimedia check were
+skipped because the artifact prerequisites were unset. The workflow version
+case was deselected here and passed separately in
+`m5-c-workflow-version-green-f30e87a` on `f30e87a` (1/1 in 0.46 s).
+
+T4 received independent static review in its delivery front.
+`m5_c_r14_independent_sol` gave scoped GO on the workflow correction.
+The seven T4 implementation files for build, installer, packaged probes
+and About match between the focused checkout and the group checkpoint
+`19f5dbcb3527c1c38289c5d7873eb8b1afc67602`. The local results provide
+level-2 evidence for their respective focuses. R103 records the workflow
+version and separate wheel receipt decision.
+
+The run's `receipt.json`, `pytest.log` and `pytest.xml` are under
+`m5-c-t4-green-c43e426` in the Windows evidence directory above. The
+JUnit SHA-256 is
+`6b0a5ed9a8b11b3763f0497b34807f4f8f4621fe251b8fc2fe54033cf2948b62`.
+
+The preliminary manual Windows package for 0.5.0 was pending at this
+checkpoint. Its evidence belongs to that workflow, with the reviewed
+1.0.0 build, exact CI and package gates and level-3 certification still
+pending. The two-hour capture remains **omitida por ruling 5**.
+[Preliminary package 46708881414](https://github.com/srodriguez-lefebre/here/actions/runs/46708881414)
+
+## 2026-12-01 — M5 C preliminary package and T5 focused results
+
+**T4 preliminary Windows package, level 2.** The manual 0.5.0 workflow
+passed on checkout `19f5dbcb3527c1c38289c5d7873eb8b1afc67602`. The
+downloaded artifact matched SHA-256
+`aa3d45f1d2656568e936226fea053a96b37298e8f980fc1283b6552b5d3594c1`.
+The receipts under `m5-release-p0-prep/preliminary-package-19f5dbc/`
+verify seven component hashes, 776 inventory entries, two noneditable
+wheel smokes, 110 native tests, one Qt Multimedia check and six frozen
+reports with FTS5 and Qt Multimedia probes. The stable-AppId lifecycle
+passed. `release-additions.json` records the byte comparison of the
+external and embedded notice and build provenance, the checksum manifest
+hash and the separate wheel JUnit hash.
+[Package 46708881414, job 142862569174](https://github.com/srodriguez-lefebre/here/actions/runs/46708881414/job/142862569174) · [Artifact 15522955307](https://github.com/srodriguez-lefebre/here/actions/runs/46708881414/artifacts/15522955307)
+
+**T5 synthetic Windows focuses, level 2.** Each result belongs to the
+checkout named by its run. Logs, JUnit and receipts are under the run
+names in the Windows focus evidence directory above.
+
+| Run and checkout | Pytest result | Scope and limits |
+| --- | --- | --- |
+| `m5-c-accessibility-green-f5baecb` · `f5baecb5b3a6423c74d7f4b4a47c19b1cd94604e` | 12 passed in 5.11 s | The offscreen focus passed, including first-run and Settings focus visibility in both themes. About accessibility and installed visual inspection remain pending. |
+| `m5-c-db-backup-proof-regression-5d7e0b0` · `5d7e0b0808d47b9fc4568307f7efa346ae65c78e` | 17 passed and one symlink privilege skip in 1.29 s | Database regression. The preceding `m5-c-backup-proof-regression-5d7e0b0` invocation collected zero tests because the upgrade selector was absent from that branch. The database-only invocation supplied this separate result. |
+| `m5-c-upgrade-green-e11e870` · `e11e870da82424b731a1c9e665103edc5442d9f0` | 9 passed in 5.89 s | Upgrade harness and backup controls before the isolated profile guard decision. The real installer upgrade remains pending. |
+| `m5-c-upgrade-profile-red-f6e6021` · `f6e6021d4b930ae534bad91dbd143dcb7d6eace5` | 14 failed, two symlink privilege skips and nine deselected in 7.36 s | The profile receipt reader was absent. The chosen guard reads the isolated `upgrade-inputs.json` receipt and avoids HKLM provisioning. Its GREEN is pending. |
+
+| Run | JUnit SHA-256 |
+| --- | --- |
+| `m5-c-accessibility-green-f5baecb` | `d748bd4cdd360f347ebd577ff405b068724e3351ae6d7af6a02112dc7d8f7a08` |
+| `m5-c-db-backup-proof-regression-5d7e0b0` | `dcaf919c1b5a4c048b7cb0b05e1d546deeb67205aeede6cd3fa53384cac35136` |
+| `m5-c-upgrade-green-e11e870` | `305f6b3aa8935c285caef2b78c782fe163f92c81669c1efc8ea93ba0ea8f0312` |
+| `m5-c-upgrade-profile-red-f6e6021` | `4368788ebb329703450e1ced980d9eb7297c13fb522f893e78ce202bc45cbddb` |
+
+R104 is reserved for durable R93 cleanup restrictions. R105 is reserved
+for the isolated profile guard after verification. The 1.0.0 candidate,
+its release gates and the level-3 rows remain pending. The two-hour
+capture remains **omitida por ruling 5**.
+
+### M5 C Windows CI timeout reservation
+
+Root reserved R106 for `b2ac5b7c0403144e73897ce5f0ff5fae7068c0e4`,
+which raises the Windows CI job timeout from 20 to 30 minutes. On the
+accepted R14 documentation head, pytest took 1126.62 s and the full job
+took 19 min 26 s. That left 34 s under the old limit. The measured new
+C focuses already exceed that margin. The command, matrix, merge
+conditions and functional thresholds are preserved.
+[PR #39 Windows CI](https://github.com/srodriguez-lefebre/here/actions/runs/46702130550/job/142838246136)
+
+The cost if wrong is to review the job time and rerun the exact-head
+gates. Enter R106 after the R104 durable cleanup restriction and the
+R105 isolated profile guard have their measured GREEN and rulings.
+The Windows CI result for the exact 1.0.0 candidate remains pending.
+
+## 2026-12-01 — M5 C About accessibility focus
+
+These synthetic Windows Qt offscreen runs provide level-2 evidence for
+the About dialog. The independently reviewed fix is slated for
+cherry-pick into the group branch.
+
+| Run and checkout | Pytest result | Observation |
+| --- | --- | --- |
+| `m5-c-about-accessibility-red-a89774c` · `a89774c1468f91b8c7f63f5e4195032c5a0ac872` | 4 failed and 1 passed in 3.36 s | Visible focus failed in the Space and Enter cases in both themes. The bundled provenance and manual channel case passed. |
+| `m5-c-about-accessibility-green-a5d97d2` · `a5d97d2e2c7273bedad5d1e95eb45b4c34f0c948` | 5 passed in 3.11 s | Both keys passed in light and dark themes, along with the original provenance and manual channel case. |
+
+The Windows focus evidence directory above contains both logs, receipts
+and JUnit files under their run names. The RED and GREEN JUnit SHA-256
+values are, respectively,
+`4d9af6aa470d2341d6fe2783f52cf349e4058af494cb906b4a7dfd30ba2c91c2`
+and `a0fe3e8e3a3cd1b38fc3148cfe4ced5c41796322cbc106dcae59938f593cc949`.
+
+The installed light and dark visual inspection and the 1.0.0 acceptance
+rows remain pending. The two-hour capture remains
+**omitida por ruling 5**.
+
+## 2026-12-01 — M5 C isolated upgrade profile focus
+
+The level-2 synthetic Windows run `m5-c-upgrade-profile-green-23e1746`
+passed 23 cases and skipped two for unavailable Windows symlink
+privileges in 12.10 s. Its exact checkout
+`23e1746e59be92e9f1a433071e239aae03014b02` received independent static
+GO. The upgrade script and dedicated tests are byte-identical in the
+integrated product checkpoint `4e010f07aac6dd232e64d88db2fb5a3a877b5005`.
+
+The decision reserved for R105 is to stage explicit authorization for
+the disposable account in `upgrade-inputs.json` in its isolated
+evidence directory. The guard matches the live Windows SID, profile
+and Known Folders, pins the exact 1.0.0 installer hash, and retains
+guarded paths and revalidation before subsequent launches. The
+standard-user acceptance procedure stays intact and requires no
+additional HKLM provisioning. The cost if wrong is to repeat preflight
+and the exact upgrade test. R104 is still in preparation. The R106
+Windows CI timeout change is already in the product branch.
+
+The run's log, JUnit and receipt are under its run name in the Windows
+focus evidence directory above. The JUnit SHA-256 is
+`b1bc22b6c38c50a4e4e66019c64191ccdd990af869d41c79b0f40c04f79058bb`.
+The installed upgrade and level-3 acceptance remain pending.
+The two-hour capture remains **omitida por ruling 5**.
+
+## 2026-12-01 — M5 C whole-library erasure and Settings admission
+
+The first combined focus `m5-c-r93-green-549387b` on
+`549387bab1c07a48ab9701dfd56b4ad9f703586d` recorded 18 passes,
+two failures and 12 warnings in 37.98 s. The failing Settings cases
+were confirmation and retry of whole-library erasure.
+
+Two diagnostic probes on that checkout,
+`m5-c-r93-qt-diagnostic-549387b` and
+`m5-c-r93-qt-admission-probe-549387b`, each reproduced the confirmation
+failure in 5.21 s and 5.19 s respectively. The initial Settings
+`QTimer` submitted the meeting read after the erase submission and
+before the worker obtained exclusive root admission. The probe observed
+`LeaseBusy` and a `library_unavailable` rejection before publication
+or erasure. The correction marks erasure active before submission,
+defers Settings reads during erasure and resumes list loading when
+the job settles.
+
+The Level-2 rerun `m5-c-r93-green-d7161e8` on
+`d7161e8b4a371478c5c44b95c9c3040b156694a0`, tree
+`b88b0bd14d72f2f61be404297ad19b98644abf4e`, passed 20 of 20 in
+41.43 s. It covered four application cases, four Settings cases and
+12 accessibility cases, with 12 Qt deprecation warnings from the
+test helper. The application cases cover verified roots, retained
+pending cleanup and retry, custody of native originals, and external
+export temporary preservation during cold reconciliation.
+
+| Run | JUnit SHA-256 |
+| --- | --- |
+| `m5-c-r93-green-549387b` | `a684cd7fc612def10079febc089693eca6c4783a7d4d073b8815ea302b05f934` |
+| `m5-c-r93-qt-diagnostic-549387b` | `7e20e9ba39f3e6814dde2d5f69aa1928e56ed81696b942ca19d9b8924afff1ea` |
+| `m5-c-r93-qt-admission-probe-549387b` | `04169682e69bddc149346eb3b08d5effd47d740d2ea9bebd161f3c1fd800304f` |
+| `m5-c-r93-green-d7161e8` | `5786ee449af21358aec10f4c81ca392442d827450778e4b9dad8e19dbf2b651a` |
+
+Logs and JUnit are under the run names in the Windows focus evidence
+directory above. The initial and corrected runs have `receipt.json`.
+The diagnostic folders retain their instrumented `probe.py`.
+
+R104 records the durable R93 restriction. R105 records the verified
+upgrade profile input and R106 records the Windows CI timeout change.
+The release-head Windows suite and package, installed upgrade and
+deletion, visual inspection, and the R19 provider runs on the final
+head remain pending. The two-hour capture remains
+**omitida por ruling 5**.
+
+## 2026-12-01 — M5 C integrated regression and R93 review findings
+
+The level-2 Windows focus `m5-c-integration-regressions-e1e92f5` on
+`e1e92f5534122ce636e365d2b8025e8014ee9199`, tree
+`dff0d742505e91edb79d0c5e3905c9fc95a8328c`, collected 201 cases.
+It recorded 192 passes, nine skips for unavailable symlink privileges
+and zero failures or errors in 293.44 s.
+
+The Settings `QTimer` admission correction received scoped GO. The
+wider R93 review on `d7161e8` returned NO GO with two cases for the
+Settings and runtime front. The integrated re-review on `11c9052`
+confirmed the local export registration issue. The causal run
+`m5-c-r93-review-red-839c5cf` on
+`839c5cf00bc0875d84e693e2302a57f12c56d89b`, tree
+`5e7b6fd427da391c2fcd804018b276da3f93a265`, reproduced both failures
+in 12.72 s, with zero skips or errors.
+
+- Cold reconciliation after erasing an empty library removed a backup
+  without verified ownership.
+- Preserving an external export temporary left its local registration
+  in place, which blocked a later library move.
+
+| Run | JUnit SHA-256 |
+| --- | --- |
+| `m5-c-integration-regressions-e1e92f5` | `e4beb70ba3b7e49b57b5d9114b36746631336b5f5e67ca859df103027f4177ec` |
+| `m5-c-r93-review-red-839c5cf` | `272304506d92042588bf9a3c0da95ebe64b1bce57920d25146d2e57aea23c07c` |
+
+The Windows focus evidence directory above contains the logs, JUnit
+and checkout receipts. The R93 GREEN and re-review, exact-head full
+CI and package, and installed acceptance remain pending. The two-hour
+capture remains **omitida por ruling 5**.
+
+## 2026-12-01 — M5 C R93 follow-up and R19 helper boundary
+
+**Level 2, R93.** The additional RED
+`m5-c-r93-locked-export-red-1b15615` on
+`1b1561590be7273dd8bb76d8e36a901c27a54a35` reproduced one failure in
+10.96 s when the local export registration was busy. The corrected focus
+`m5-c-r93-review-green-6f82e88` on
+`6f82e88d07b433e3b2e7089e96d0177a91121bab` passed 128 cases and skipped
+six for unavailable symlink privileges in 171.93 s. The five follow-up
+files match byte-for-byte in the integrated `55e3f8b`. R107 records the
+completed-receipt and local-registration rules. The independent R93
+review gave static GO on `6f82e88d07b433e3b2e7089e96d0177a91121bab`,
+tree `1aad3c0a5181af23a134ab7c0b8daeb5592dfcab`.
+
+Root's normalized mypy comparison `m5-c-static-r93-6f82e88`, using the
+prior lock and baseline `b5e95da`, reported zero new errors, 82 remaining
+baseline errors and 33 notes, and two baseline errors removed. The six
+new errors observed at `e1e92f5` were corrected. Ruff check and format
+passed on the 20 integrated Python files. The exact release-head
+review remains pending.
+
+**Level 2, R19 synthetic RED.** `m5-c-r19-helper-red-1de7487` on
+`1de7487e3a247d14e46239149c6ddf156390a98e` recorded three causal
+failures in 1.16 s. `OwnedHelper` inherited both synthetic credential
+sentinels in the capture, device and signal modes. R19 keeps that
+credential scope in the dedicated process. R108 is reserved for an
+explicit helper environment that omits both provider credential
+variables, pending its GREEN. This run used synthetic values.
+
+| Run | JUnit SHA-256 |
+| --- | --- |
+| `m5-c-r93-locked-export-red-1b15615` | `a7a56140caf615b6e2eb805883f866f4d1445103b7263e3453b1db41e5e528a1` |
+| `m5-c-r93-review-green-6f82e88` | `5c22a07d2dc36cdea9be59836d39b7b96ae5c186e9ac8a9a712963a5242575ba` |
+| `m5-c-r19-helper-red-1de7487` | `1452643f33a644a2b08783008ceb800263dc1ee2b3a5b5556968e519909c5510` |
+
+Logs, JUnit and checkout receipts are under the run names in the
+Windows focus evidence directory above. Exact-head release gates,
+provider runs and level-3 installed acceptance remain pending.
+The two-hour capture remains **omitida por ruling 5**.
+
+## 2026-12-01 — M5 C pre-PR checkpoint
+
+The synthetic Windows focus `m5-c-r19-helper-green-ed24e61` on
+`ed24e61aacac16877f77ad4a73c0dc84368dd699` passed 60 cases and skipped
+three for missing wheel or onedir prerequisites in 103.69 s. The
+capture, device and signal modes passed the R19 environment boundary
+checks. The helper implementation and its fixture match the integrated
+`cb9ccdd` byte-for-byte. R108 records the decision. The run log, JUnit
+and receipt are under its run name in the Windows focus evidence
+directory. JUnit SHA-256 is
+`7560b34aea14152e6f0d6d6c7570bf676a075a1c277cd72e41908383547a5f83`.
+
+Commit `a5a6c77` sets version 1.0.0 in the project and lockfile.
+Root's `uv lock --check --offline --python 3.13.15` passed.
+`m5_c_r14_independent_sol` gave independent group GO on
+`d36426f0fa85d49a16ff481283c80db253b93b33`, tree
+`7aa96692e20ed6cf226a4ce906f2cccb375724a5`, before this documentation
+checkpoint. The release channel recheck found only the MVP tag and
+its release has no assets. The installation route remains manual.
+[Official releases](https://github.com/srodriguez-lefebre/here/releases)
+
+Final documentation re-review, exact-head Windows CI and package,
+R19 provider runs and level-3 installed acceptance remain pending.
+The two-hour capture remains **omitida por ruling 5**.

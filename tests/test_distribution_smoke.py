@@ -4,9 +4,11 @@ import json
 import os
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
+from fixtures.m5_windows_version_cases import BUNDLED_BUILD_PROVENANCE_PATH, SYNTHETIC_VERSION
 
 
 def test_smoke_environment_isolates_and_restores_preferences_anchor(tmp_path, monkeypatch):
@@ -65,12 +67,18 @@ def test_native_search_smoke_queries_one_real_active_hit(tmp_path, monkeypatch):
     assert not page.items[0].partial
 
 
-@pytest.mark.parametrize("unavailable", [None, "qt_local_ipc", "qt_tray_constructed"])
+@pytest.mark.parametrize(
+    "unavailable",
+    [None, "qt_local_ipc", "qt_tray_constructed", "fts5_available", "multimedia_loadable"],
+)
 def test_distribution_smoke_requires_qt_runtime(tmp_path, unavailable):
     report = tmp_path / "qt runtime.json"
     source = Path(__file__).resolve().parents[1] / "src"
     # Use this checkout's source even if pytest shares a virtual environment.
     command = """
+import importlib.metadata
+import json
+import sqlite3
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -78,8 +86,41 @@ from types import ModuleType
 package = ModuleType("here")
 package.__path__ = [sys.argv[1]]
 sys.modules["here"] = package
+unavailable = sys.argv[3]
+proof = {"fts5_vm": False, "media_player": False}
+original_version = importlib.metadata.version
+importlib.metadata.version = lambda name: sys.argv[4] if name == "here" else original_version(name)
 
-if sys.argv[3] == "qt_local_ipc":
+real_connect = sqlite3.connect
+
+def observe(sqlite_action, name, module, database, source):
+    if sqlite_action == sqlite3.SQLITE_CREATE_VTABLE and module == "fts5" and database == "temp":
+        proof["fts5_vm"] = True
+        if unavailable == "fts5_available":
+            return sqlite3.SQLITE_DENY
+    return sqlite3.SQLITE_OK
+
+def observed_connect(*args, **kwargs):
+    database = args[0] if args else kwargs["database"]
+    connection = real_connect(*args, **kwargs)
+    if database == ":memory:":
+        connection.set_authorizer(observe)
+    return connection
+
+sqlite3.connect = observed_connect
+
+from PySide6 import QtMultimedia
+
+class ObservedPlayer(QtMultimedia.QMediaPlayer):
+    def __init__(self, *args, **kwargs):
+        proof["media_player"] = True
+        if unavailable == "multimedia_loadable":
+            raise RuntimeError("synthetic multimedia constructor failure")
+        super().__init__(*args, **kwargs)
+
+QtMultimedia.QMediaPlayer = ObservedPlayer
+
+if unavailable == "qt_local_ipc":
     from PySide6 import QtNetwork
 
     class UnavailableLocalServer(QtNetwork.QLocalServer):
@@ -87,7 +128,7 @@ if sys.argv[3] == "qt_local_ipc":
             return False
 
     QtNetwork.QLocalServer = UnavailableLocalServer
-elif sys.argv[3] == "qt_tray_constructed":
+elif unavailable == "qt_tray_constructed":
     from PySide6 import QtWidgets
 
     class UnavailableTrayIcon(QtWidgets.QSystemTrayIcon):
@@ -98,12 +139,24 @@ elif sys.argv[3] == "qt_tray_constructed":
 
 from here.distribution import smoke_check
 
-raise SystemExit(smoke_check(Path(sys.argv[2])))
+result = smoke_check(Path(sys.argv[2]))
+Path(sys.argv[2]).with_suffix(".proof.json").write_text(json.dumps(proof), encoding="utf-8")
+raise SystemExit(result)
 """
     environment = os.environ.copy()
     environment["QT_QPA_PLATFORM"] = "offscreen"
     result = subprocess.run(
-        [sys.executable, "-I", "-B", "-c", command, str(source), str(report), unavailable or ""],
+        [
+            sys.executable,
+            "-I",
+            "-B",
+            "-c",
+            command,
+            str(source),
+            str(report),
+            unavailable or "",
+            SYNTHETIC_VERSION,
+        ],
         cwd=tmp_path,
         env=environment,
         capture_output=True,
@@ -112,6 +165,8 @@ raise SystemExit(smoke_check(Path(sys.argv[2])))
     assert report.is_file(), result.stderr.decode(errors="replace")
     data = json.loads(report.read_text(encoding="utf-8"))
     checks = data["checks"]
+    proof = json.loads(report.with_suffix(".proof.json").read_text(encoding="utf-8"))
+    assert data["version"] == SYNTHETIC_VERSION
     if unavailable is None:
         assert result.returncode == 0, data
         assert data["status"] == "ok"
@@ -122,10 +177,17 @@ raise SystemExit(smoke_check(Path(sys.argv[2])))
         assert checks["provider_configured"] is False
         assert checks["hardware_opened"] is False
         assert checks["recording_started"] is False
+        assert checks.get("fts5_available") is True
+        assert checks.get("multimedia_loadable") is True
+        assert proof == {"fts5_vm": True, "media_player": True}
     else:
         assert result.returncode == 1, data
         assert data["status"] == "failed"
         assert checks.get(unavailable) is not True
+        if unavailable == "fts5_available":
+            assert proof["fts5_vm"] is True
+        elif unavailable == "multimedia_loadable":
+            assert proof["media_player"] is True
 
 
 @pytest.mark.parametrize("entry", ["cli_main", "gui_main"])
@@ -156,6 +218,11 @@ def test_wheel_smoke_opens_isolated_desktop_and_reaps_helper(tmp_path, entry):
     result = subprocess.run(command, cwd=tmp_path, env=environment, capture_output=True, timeout=30)
     assert result.returncode == 0, result.stderr.decode(errors="replace")
     data = json.loads(report.read_text(encoding="utf-8"))
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    assert (
+        data["version"]
+        == tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["version"]
+    )
     assert data["status"] == "ok"
     assert data["checks"]["qt_local_ipc"] is True
     assert data["checks"]["qt_tray_constructed"] is True
@@ -167,6 +234,8 @@ def test_wheel_smoke_opens_isolated_desktop_and_reaps_helper(tmp_path, entry):
     assert data["checks"]["hardware_opened"] is False
     assert data["checks"]["recording_started"] is False
     assert data["checks"]["editable_finder"] is False
+    assert data["checks"]["fts5_available"] is True
+    assert data["checks"]["multimedia_loadable"] is True
     assert canary.read_text(encoding="utf-8") == "preserve-existing-data"
     assert sorted(path.name for path in real_root.iterdir()) == ["canary.txt"]
 
@@ -230,7 +299,7 @@ def test_windows_acceptance_isolates_and_restores_inherited_transcription_path(t
     canary = trap / "preserve.txt"
     canary.write_text("owned external data", encoding="utf-8")
     bundle = tmp_path / "fake bundle"
-    bundle.mkdir()
+    _write_bundled_smoke_version(bundle)
     evidence = tmp_path / "evidence"
     harness = tmp_path / "spawn-boundary.ps1"
     harness.write_text(
@@ -287,7 +356,7 @@ def test_windows_acceptance_isolates_fixed_preferences_at_process_spawn(tmp_path
     caller_ini = tmp_path / "caller preferences.ini"
     caller_ini.write_bytes(b"[General]\naccent=blue\n")
     bundle = tmp_path / "fake bundle"
-    bundle.mkdir()
+    _write_bundled_smoke_version(bundle)
     installer = tmp_path / "fake installer.exe"
     installer.touch()
     harness = tmp_path / "preferences-boundary.ps1"
@@ -355,3 +424,104 @@ Write-Output 'restored caller preference environment'
     assert b"restored caller preference environment" in result.stdout
     assert caller_preferences.read_bytes() == canary
     assert caller_ini.read_bytes() == b"[General]\naccent=blue\n"
+
+
+def _write_bundled_smoke_version(bundle):
+    provenance = bundle / BUNDLED_BUILD_PROVENANCE_PATH
+    provenance.parent.mkdir(parents=True)
+    provenance.write_text(json.dumps({"version": SYNTHETIC_VERSION}), encoding="utf-8")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows acceptance script environment")
+@pytest.mark.parametrize(
+    ("changed_binary", "change", "expected_failure"),
+    [
+        (None, None, None),
+        ("here.exe", "version", "version"),
+        ("here-cli.exe", "version", "version"),
+        ("here.exe", "multimedia_loadable", "multimedia_loadable"),
+        ("here-cli.exe", "fts5_available", "fts5_available"),
+    ],
+)
+def test_frozen_acceptance_requires_version_and_real_probe_flags(
+    tmp_path, changed_binary, change, expected_failure
+):
+    # Stub only the subprocess boundary. The production smoke script parses,
+    # accepts/rejects and records evidence for both frozen entry points.
+    script = Path(__file__).resolve().parents[1] / "scripts/smoke_windows.ps1"
+    bundle = tmp_path / "fake bundle"
+    _write_bundled_smoke_version(bundle)
+    fixtures = tmp_path / "reports"
+    fixtures.mkdir()
+    for binary in ["here.exe", "here-cli.exe"]:
+        report = {
+            "status": "ok",
+            "frozen": True,
+            "version": SYNTHETIC_VERSION,
+            "checks": {
+                "provider_configured": False,
+                "hardware_opened": False,
+                "recording_started": False,
+                "editable_finder": False,
+                "native_search_v2": True,
+                "qt_local_ipc": True,
+                "qt_tray_constructed": True,
+                "windowed_stdio_absent": binary == "here.exe",
+                "fts5_available": True,
+                "multimedia_loadable": True,
+            },
+        }
+        if changed_binary == binary:
+            if change == "version":
+                report["version"] = "0.5.0"
+            elif change == "fts5_available":
+                del report["checks"][change]
+            else:
+                report["checks"][change] = "true"
+        (fixtures / f"{binary}.json").write_text(json.dumps(report), encoding="utf-8")
+
+    driver = tmp_path / "frozen-reports.ps1"
+    driver.write_text(
+        """param($Smoke, $Bundle, $Evidence, $Reports)
+$ErrorActionPreference = 'Stop'
+function Start-Process {
+    param($FilePath, $ArgumentList, $WorkingDirectory, [switch]$PassThru, $WindowStyle)
+    if ($ArgumentList[0] -ne '--smoke-check') { throw 'Unexpected subprocess' }
+    $json = Join-Path $Reports ((Split-Path -Leaf $FilePath) + '.json')
+    Copy-Item -LiteralPath $json -Destination $ArgumentList[1].Trim('"')
+    $process = [pscustomobject]@{ExitCode=0}
+    $process | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { return $true }
+    $process
+}
+& $Smoke -BundlePath $Bundle -EvidenceDirectory $Evidence
+""",
+        encoding="utf-8",
+    )
+    evidence = tmp_path / "evidence"
+    result = subprocess.run(
+        [
+            "pwsh",
+            "-NoProfile",
+            "-File",
+            str(driver),
+            str(script),
+            str(bundle),
+            str(evidence),
+            str(fixtures),
+        ],
+        env=os.environ | {"TMP": str(tmp_path), "TEMP": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    receipt = evidence / "acceptance.json"
+    assert receipt.is_file(), result.stderr
+    payload = json.loads(receipt.read_text(encoding="utf-8"))
+    if expected_failure is None:
+        assert result.returncode == 0, result.stderr
+        assert payload["status"] == "ok"
+        assert payload["checks"]["offrepo-no-key"] is True
+    else:
+        assert result.returncode != 0, "Malformed frozen report was accepted"
+        assert payload["status"] == "failed"
+        assert expected_failure.casefold() in payload["error"].casefold()
