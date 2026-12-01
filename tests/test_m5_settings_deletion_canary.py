@@ -74,8 +74,10 @@ def _portable_members(root: Path, meeting_id: str) -> dict[Path, bytes]:
 
 
 def test_settings_selected_deletion_purges_canary_after_two_moves(
-    tmp_path, monkeypatch, qtbot
+    tmp_path_factory, monkeypatch, qtbot
 ) -> None:
+    # Leave room for the nested portable receipt paths on Windows.
+    tmp_path = tmp_path_factory.mktemp("dc")
     _isolate_settings(monkeypatch, tmp_path)
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "profile"))
     monkeypatch.delenv("HERE_DATA_DIR", raising=False)
