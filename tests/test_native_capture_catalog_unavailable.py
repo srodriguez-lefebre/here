@@ -18,8 +18,11 @@ from test_memory_capture_ownership import _real_child_factory
 from test_memory_delete import _hidden
 
 
+@pytest.mark.parametrize(
+    "busy_until_restart", [False, True], ids=["before-publication", "after-restart"]
+)
 def test_settings_deletion_accounts_for_originals_created_while_catalog_busy(
-    library, tmp_path, monkeypatch
+    library, tmp_path, monkeypatch, busy_until_restart
 ):
     memory, _, _ = library
     root = memory.data_dir
@@ -37,8 +40,9 @@ def test_settings_deletion_accounts_for_originals_created_while_catalog_busy(
     class Live(SyntheticLive):
         def complete(self):
             # The processor has created the original directory and materialized its audio
-            # by this stage. Final publication can reach SQLite again.
-            catalog_available.set()
+            # by this stage. Optionally keep SQLite busy through publication and teardown.
+            if not busy_until_restart:
+                catalog_available.set()
             return super().complete()
 
     def forbidden(*args, **kwargs):
@@ -84,7 +88,14 @@ def test_settings_deletion_accounts_for_originals_created_while_catalog_busy(
     assert terminal.session_dir is not None and terminal.session_dir.parent == sessions
     (identity,) = identities
     restarted = MemoryService(root, sessions_root=sessions)
-    restarted.reconcile()
+    settings = ApplicationUiAdapter(HereApplicationController(memory_service=restarted), sessions)
+    if busy_until_restart:
+        marker = terminal.session_dir / "memory_pending.json"
+        assert marker.is_file(), "The stopped controller must leave publication for recovery"
+        settings.discover_recovery()
+        assert not marker.exists(), "Startup recovery must publish the completed capture"
+    else:
+        restarted.reconcile()
     assert FINAL_TEXT in [segment.text for segment in restarted.get_meeting(identity).segments]
 
     external = tmp_path / "external" / terminal.session_dir.name
@@ -96,7 +107,6 @@ def test_settings_deletion_accounts_for_originals_created_while_catalog_busy(
     }
     assert all(originals.values())
 
-    settings = ApplicationUiAdapter(HereApplicationController(memory_service=restarted), sessions)
     deleted = settings.delete_selected_meeting(identity)
 
     _hidden(restarted, identity)
