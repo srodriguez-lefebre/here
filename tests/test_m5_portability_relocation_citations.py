@@ -43,6 +43,12 @@ from test_memory_delete import _hidden, _lose_database
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="uses native portable export")
 
 
+@pytest.fixture(name="tmp_path")
+def citation_tmp_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    # Keep the nested snapshots and imported recording fixtures within Windows path limits.
+    return tmp_path_factory.mktemp("citations")
+
+
 def _import(memory: MemoryService, archive: Path, identity: str) -> MeetingDetail:
     report = PortabilityService(memory).import_archive(archive, lambda _: None, lambda: False)
     assert [(row.meeting_id, row.status) for row in report.meetings] == [(identity, "inserted")]
