@@ -8,7 +8,7 @@ import time
 import numpy as np
 from here.audio_helper import OwnedHelper
 from here.config.settings import get_settings
-from here.output.ownership import retain_for_job
+from here.output.ownership import _job, retain_for_job
 from here.recording.control import OpenedSource
 from here.recording.journal import CaptureJournal
 from here.recording.models import CaptureFailed
@@ -73,6 +73,8 @@ class WindowsRecordingHandle:
             self._thread.join()
             if not self._scoped_owner:
                 self.close_ownership()
+            elif isinstance(self._error, CaptureFailed) and (scope := _job.get()) is not None:
+                self._error._retain_startup_owner(self._journal, scope)
             raise self._error
 
     def close_ownership(self):

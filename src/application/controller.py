@@ -323,16 +323,7 @@ class HereApplicationController:
             with self._lock:
                 self._live = live
             capture = self._capture_factory(request, self._block_sink)
-            self._meeting_id = getattr(capture, "meeting_id", None)
-            if (capture_identity := self._meeting_id) is not None:
-                self._memory_action(
-                    lambda: self._memory.begin_capture(
-                        capture_identity,
-                        started_at=self._snapshot.started_at.isoformat()
-                        if self._snapshot.started_at
-                        else None,
-                    )
-                )
+            self._reserve_capture(getattr(capture, "meeting_id", None))
             with self._lock:
                 self._capture = capture
                 self._snapshot = replace(
@@ -383,7 +374,7 @@ class HereApplicationController:
             if live is not None:
                 live.abort()
                 live.cleanup()
-            if not self._begin_processing(details={"capture_failure": True}):
+            if not self._begin_processing(details={"capture_failure": True}, startup_failure=exc):
                 exc.session.cleanup()
                 self._transition(ApplicationState.CANCELLED, details={"recoverable": False})
             else:
@@ -477,13 +468,31 @@ class HereApplicationController:
         finally:
             launched.set()
 
+    def _reserve_capture(self, identity: str | None) -> None:
+        self._meeting_id = identity
+        if identity is not None:
+            started_at = self._snapshot.started_at
+            self._memory_action(
+                lambda: self._memory.begin_capture(
+                    identity, started_at=started_at.isoformat() if started_at else None
+                )
+            )
+
     def _begin_processing(
-        self, *, details: dict[str, str | int | float | bool | None] | None = None
+        self,
+        *,
+        details: dict[str, str | int | float | bool | None] | None = None,
+        startup_failure: CaptureFailed | None = None,
     ) -> bool:
         """Serialize accepted destructive cancellation against ownership handoff."""
         with self._lock:
             if self._cancel_recording:
                 return False
+            if self._meeting_id is None and startup_failure is not None:
+                assert self._request is not None
+                identity = startup_failure._take_startup_identity(self._request.output_dir)
+                if identity is not None and identity not in self._memory._owners:
+                    self._reserve_capture(identity)
             if (processing_identity := self._meeting_id) is not None:
                 self._memory_action(
                     lambda: self._memory.set_status(processing_identity, "processing")
