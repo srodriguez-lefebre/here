@@ -49,18 +49,24 @@ y serializa esquema, `pyproject.toml`, `uv.lock` y versión. El foco integrado
 privilegios de symlink en 293,44 s, **nivel 2**. Incluyó catálogo, borrado
 seleccionado e integral, traslados, accesibilidad y el arnés de upgrade.
 
-Las revisiones de `d7161e8` y `11c9052` dejan dos correcciones abiertas
-antes del candidato. El borrado integral debe preservar un backup ajeno
-al reiniciar incluso si el catálogo ya estaba vacío, y retirar el
-registro local de exportación bajo custodia verificada mientras deja
-intacto el temporal externo. Chat A escribe las regresiones y corrige
-en su rama. Chat C prepara el control instalado R94/R96. Chat B prepara
-el arnés R19 de audio sintético. El arnés detectó que el helper de audio
-hereda el entorno de la interfaz. El frente R19 cubre la exclusión de
-credenciales antes de habilitar la captura instalada. Las corridas
-sintéticas de RED y GREEN del helper siguen pendientes. Los recibos y
-arneses locales se conservan en `m5-release-p0-prep` y
-`m5-b-windows-foci-20261130`.
+Las correcciones pedidas por las revisiones de `d7161e8` y `11c9052`
+pasaron el foco Windows `m5-c-r93-review-green-6f82e88`, con 128 casos y
+seis omisiones por symlinks en 171,93 s, **nivel 2** y GO independiente.
+El reinicio conserva un backup ajeno aunque el catálogo estuviera
+vacío. El borrado retira el registro local de exportación bajo custodia
+verificada y conserva los bytes del temporal externo.
+
+El arnés R19 detectó que el helper de audio heredaba el entorno de la
+interfaz. El RED `m5-c-r19-helper-red-1de7487` reprodujo la herencia de
+los dos centinelas sintéticos en captura, dispositivos y diagnóstico
+de señal. El filtro del proceso auxiliar quedó integrado en `cb9ccdd`.
+Siguen pendientes su foco completo de nivel 2 y la prueba instalada.
+La versión 1.0.0 está en `a5a6c77`. El lock conserva las dependencias
+y verificó con Python 3.13.15. Quedan la revisión del candidato, el
+build y las corridas de aceptación.
+
+Los recibos y arneses locales, incluido el control instalado R94/R96,
+quedan en `m5-release-p0-prep` y `m5-b-windows-foci-20261130`.
 
 ## Historial del relevo de M5 C
 

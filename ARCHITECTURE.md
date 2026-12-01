@@ -55,7 +55,9 @@ Windows distribution starts with the locked noneditable release wheel installed 
 a dedicated CPython 3.13.15 AMD64 build environment. PyInstaller creates windowed
 `here.exe` and console `here-cli.exe` sharing one inspectable `_internal` directory.
 The fixed audio child dispatch runs before Qt/provider bootstrap and uses the
-console sibling with bounded pipes and process ownership. A Windows lifetime
+console sibling with bounded pipes and process ownership. The parent starts the
+audio helper with an environment that excludes provider credential variables.
+A Windows lifetime
 mutex lets the per-user Inno Setup installer refuse replacement while here runs.
 
 Build DLL discovery uses owned Python and wheel paths and Windows system paths.
