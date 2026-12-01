@@ -1,5 +1,7 @@
 """R93 application boundary against verified synthetic library ownership."""
 
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -37,6 +39,24 @@ def _root_statuses(result):
 def _assert_purged(cases: WholeLibraryDeleteCases, root: Path):
     for path in (*cases.publications[root], cases.generated_backups[root]):
         assert not path.exists(), path
+
+    catalog = root / "library.sqlite3"
+    if not catalog.exists():
+        return
+    with closing(sqlite3.connect(f"{catalog.as_uri()}?mode=ro", uri=True)) as connection:
+        assert connection.execute(
+            "SELECT id FROM meetings WHERE id IN (?, ?)", cases.meeting_ids
+        ).fetchall() == [], root
+        assert connection.execute(
+            "SELECT id FROM participants WHERE id = ?", (cases.participant_id,)
+        ).fetchall() == [], root
+        if connection.execute(
+            "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'segments_fts'"
+        ).fetchone():
+            assert connection.execute(
+                "SELECT meeting_id FROM segments_fts WHERE meeting_id IN (?, ?)",
+                cases.meeting_ids,
+            ).fetchall() == [], root
 
 
 def _assert_preserved(paths: dict[Path, bytes]):
