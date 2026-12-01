@@ -529,7 +529,8 @@ and facade and run their source edits in sequence under root's file leases.
   removed.
   The defensive corpus began at `a326ccf`, with a later parser I/O RED at
   `e27ec20`. The pre-A `b04d30f` XML records 42 inspection cases and the
-  import rejection controls. The final-head suite will rerun the corpus.
+  import rejection controls. The exact `05ed02b` suite passed the corpus.
+  [Windows CI 46697090181](https://github.com/srodriguez-lefebre/here/actions/runs/46697090181/job/142819974905)
 - [x] Implement `inspect` and `validate_entry_name`; enforce limits from the central
   directory.
   The parser and access-error focus passed 61/61 in `9dd0422`. The six
