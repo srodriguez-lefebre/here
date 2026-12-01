@@ -237,11 +237,17 @@ def test_saving_tray_preference_updates_the_running_desktop(desktop_factory, qtb
 def test_minimized_login_respects_startup_visibility(
     desktop_factory, monkeypatch, tray_platform, residence, available, first_run, shown
 ):
+    exit_code = 23
+
+    class LoginEventLoop:
+        def exec(self) -> int:
+            return exit_code
+
     monkeypatch.setattr(QSystemTrayIcon, "isSystemTrayAvailable", staticmethod(lambda: available))
     core, desktop, quit_calls = desktop_factory(residence=residence, first_run=first_run)
     monkeypatch.setattr(sys, "argv", ["here.exe", "--minimized"])
     monkeypatch.setattr(gui, "create_production_desktop", lambda: desktop)
-    monkeypatch.setattr(QApplication, "exec", staticmethod(lambda: 0))
+    monkeypatch.setattr(gui, "application_instance", lambda _arguments: LoginEventLoop())
 
     def forbid_network(*_args, **_kwargs):
         pytest.fail("Login launch attempted provider or network work")
@@ -249,7 +255,7 @@ def test_minimized_login_respects_startup_visibility(
     monkeypatch.setattr("socket.socket.connect", forbid_network)
     monkeypatch.setattr("here.transcription.client.OpenAI", forbid_network)
 
-    assert gui.main() == 0
+    assert gui.main() == exit_code
     assert desktop.main_window.isVisible() is shown
     if first_run:
         dialog = desktop.main_window.findChild(FirstRunDialog)

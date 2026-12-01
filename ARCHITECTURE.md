@@ -696,6 +696,83 @@ and user-visible catalog I/O errors use a generic message without backend
 paths or exception details.
 
 
+## Portable meetings and answers (M5 B, development)
+
+`PortabilityService` uses a `MemoryService` for the selected library. The
+production CLI pins its configuration and holds root admission through command
+teardown. The Qt Library adapter uses the composed memory owner and holds active
+root admission through ZIP export, import and Markdown export, including
+cancellation, handle closure and cleanup. A desktop using a stale selection
+fails admission before root-dependent work. Qt schedules the transfers on
+background workers with progress and cooperative cancellation. Markdown export
+projects the active revision's raw transcript and metadata through the same
+guarded snapshot and destination publication.
+[Portability contract](docs/development/M5_PORTABILITY_SPEC.md)
+
+ZIP version 1 uses a manifest of allowlisted JSON and optional revision-linked
+WAV entries with sizes and SHA-256 digests. Local origins, paths, receipts,
+staging and suppression records stay in the library. The export view takes the
+catalog lock before opening its read transaction and resolves selected IDs,
+aliases, row versions and the suppression fingerprint together. Streaming
+uses the detached projection after the read transaction closes. An app-owned
+temporary and local registration support cleanup and recovery. Publication
+rechecks the snapshot and suppression under the catalog lock before making
+the archive visible at the destination.
+
+Import validates the bounded central directory, Windows-safe member names,
+format and manifest before extraction. It checks exact member roles, sizes,
+digests and entity links in locally registered, leased staging. Whole-batch
+meeting preflight checks UUID ownership, content collisions and R42
+suppression before the first meeting is committed. Unchanged meetings retain
+their rows, files and provenance. New meetings publish through the existing
+catalog operation journal, with a staged tree and one entity transaction per
+meeting. The transaction preserves revision IDs, numbers, the active pointer
+and exact revision-to-asset links. With audio omitted, missing assets retain
+identity, digests and metadata without creating WAV files.
+
+Locally registered import groups bind each member receipt to the complete
+portable revision set. Reconciliation uses committed rows to finish durable
+receipts or the prepared operation to roll back uncommitted work. Rebuild
+requires matching local completion proof and the full group before restoring
+a missing meeting. Partial or unproven groups remain for recovery. Ordinary
+native revisions and portable group members keep distinct receipt roles,
+including in mixed histories. Imported audio is a managed copy. Package files
+and imported provenance convey no authority over a locally recorded original.
+
+Export projects visible answers only after checking their complete R85
+inventory, including uncited dependencies. R89 adds the recorded question to
+eligible portable answers. An eligible answer with at least one selected source
+and valid dependencies outside the selection can contribute only its ID to
+`omitted`. Suppression or unavailable evidence excludes even that ID. Import
+revalidates the full inventory and every citation against durable destination
+evidence under the writer. It checks the revision hash, exact segment, quote
+and character bounds. Citation timing comes from the referenced segment.
+An identical answer is unchanged. An ID conflict preserves the local result.
+Imported results are available to guarded history without entering the R83
+cache. R51 deletes whole dependent answers through the existing SQL purge.
+Under R92, receipt-based rebuild restores meetings subject to suppression.
+The user can restore an eligible answer only by explicitly reimporting the
+package and satisfying the same source and citation checks.
+
+Relocation excludes work on both roots and recovers source export registrations
+under the existing catalog lock before inventory or copy. Recovery touches only
+proven temporaries. A target collision or unresolved source registration
+blocks the move before cutover. The inventory carries legitimately missing
+portable assets with their identifiers, metadata, hashes and revision links and
+leaves their WAV bytes absent. Available audio requires a verified file.
+
+For playback after a move, the citation resolver checks the active root against
+the verified relocation chain. It verifies the complete local portable
+receipt group and the exact meeting, revision, asset and ordinal relationship.
+This also covers a native revision linked to a portable asset when both proofs
+agree. The resolver verifies size and digest for the canonical WAV under the
+active root before returning its path for playback. The retained origin is
+provenance. Missing or unverifiable WAV
+bytes leave verified text and timing available. Native-original deletion under
+R95 and R97 uses independently verified custody in the producing library and its
+verified relocation chain. Cleanup remains pending where that custody cannot
+be proved.
+
 ## Existing Audio Transcription
 
 `here trans {file}` builds the same recoverable session shape from an existing

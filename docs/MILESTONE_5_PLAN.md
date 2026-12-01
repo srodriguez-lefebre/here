@@ -98,7 +98,7 @@ Tres grupos, cada uno con su SPEC y PLAN en `development/`, revisables por separ
 | Grupo | Tareas del diseño | Documentos | Estado |
 |---|---|---|---|
 | A. Ajustes y runtime | 1 ajustes, rutas, primera ejecución, diagnóstico · 2 bandeja, instancia única, inicio opt-in, salida segura | `M5_SETTINGS_SPEC.md`, `M5_SETTINGS_PLAN.md` | [PR #36 mergeado](https://github.com/srodriguez-lefebre/here/pull/36) en `a417059`, revisión independiente y gates Windows aprobados en `4565d62` |
-| B. Portabilidad y privacidad | 3 exportación e importación validadas, con y sin audio | `M5_PORTABILITY_SPEC.md`, `M5_PORTABILITY_PLAN.md` | Adelanto con evidencia de nivel 2 en rama hermana. Integración con A pendiente |
+| B. Portabilidad y privacidad | 3 exportación e importación validadas, con y sin audio | `M5_PORTABILITY_SPEC.md`, `M5_PORTABILITY_PLAN.md` | Foco integrado de nivel 2 en `064f528`. Gates y merge del grupo pendientes |
 | C. Distribución y aceptación | 4 build e instalador con actualización real · 5 pruebas Qt, inspección visual, accesibilidad y matriz Windows | `M5_RELEASE_SPEC.md`, `M5_RELEASE_PLAN.md` | Protocolo revisado estáticamente. Ejecución pendiente |
 
 M5 integra los grupos A, B y C en ese orden. El adelanto permitido de B tras
@@ -160,16 +160,25 @@ verificados bajo R42/R51 y preserva los originales importados. El
 foco de recuperación de `793ddb2` pasó 45 y omitió uno por el mismo
 privilegio. `green-e395b30` pasó 18/18 ante el fallo temprano de
 dispositivo que guarda muestras antes de devolver el handle.
-Los recorridos
-integrales de los criterios 3, 5 y 13 todavía esperan las superficies
-de portabilidad y su integración con B. «Borrar mis datos» (R93)
-sigue siendo una acción separada.
+«Borrar mis datos» (R93) sigue siendo una acción separada.
 [Registro de aceptación](development/ACCEPTANCE.md#checkpoint-de-m5-a-t1--arranque-y-preferencias--2026-11-30)
 
-B conserva sus focos sintéticos parciales de portabilidad y recuperación
-de respuestas en la rama hermana `e8d4ed5`. Quedan pendientes el
-reanclaje al merge de A, los adaptadores y la verificación del traslado
-con raíces administradas por portabilidad.
+El foco integrado de B `m5-b-ab-green-064f528` pasó 27 casos en
+77,454 s de JUnit y omitió uno por falta de un segundo volumen temporal
+elegible. Incluyó el traslado, la recuperación de exportaciones pendientes,
+las citas de audio desde la raíz activa y los canarios de privacidad y
+credencial (3 y 5) y de borrado seleccionado A→B→C (13).
+El foco de búsqueda y Qt `m5-b-native-timing-ba9959f` pasó 2/2 en 41,068 s
+de JUnit, con p95 de 389,525345 ms y heartbeat máximo de 15,6115 ms.
+Los focos adicionales pasaron 4/4 en 6,28 s sobre `f067396` para recuperar
+un temporal presente antes de copiar, y 4/4 en 20,84 s sobre `1e423de`
+para restaurar una respuesta por reimportación explícita tras trasladar y
+reconstruir un historial mixto. La respuesta conserva la cita nativa y
+la dependencia sin cita, y queda fuera de la caché. Son corridas locales
+de nivel 2 y ambas se integraron en `c4f40d5`. La suite completa, la
+revisión independiente, CI, paquete y merge de B siguen abiertos.
+[Recibos y alcance en el plan de portabilidad](development/M5_PORTABILITY_PLAN.md#evidencia-local-de-integración-ab)
+
 C tiene el protocolo revisado estáticamente en `4793fb8`. La ejecución
 del paquete 1.0.0 y la instalación limpia y actualización en Windows
 de nivel 3 esperan los grupos previos y el candidato exacto. La prueba de dos horas sigue **omitida por

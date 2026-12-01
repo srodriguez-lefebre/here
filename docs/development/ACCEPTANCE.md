@@ -2345,3 +2345,105 @@ Los criterios 3, 5 y 13 siguen abiertos para A+B. **Nivel 3** queda
 pendiente para M5 C en Windows limpio, con primer inicio del candidato
 1.0.0 y actualización desde el 0.2.0 real. La prueba de dos horas sigue
 **omitida por ruling 5**.
+
+### M5 B · Relevo documental de portabilidad · 2026-12-01
+
+El [PR #37](https://github.com/srodriguez-lefebre/here/pull/37) se mergeó a
+las 12:29:45 de Montevideo (15:29:45 UTC) en
+`9f0cfd898000a278b6ceb90cbee49d70a1032362`. La revisión independiente de
+`m5_b_handoff_independent_sol` dio GO sobre el head exacto
+`e3cb5d955f79ef3519115e1831aa03e248968ad6`. Copilot se omitió por ruling 64.
+
+**Nivel 2 del relevo documental.** En ese head, la suite Windows pasó
+2.140 casos y omitió 106 en 650,41 s de pytest. El paquete Windows
+0.5.0 y las comprobaciones de instalación con AppId estable también
+pasaron. [CI 46677339433, job 142748749345](https://github.com/srodriguez-lefebre/here/actions/runs/46677339433/job/142748749345) · [Paquete 46677339320, job 142748748194](https://github.com/srodriguez-lefebre/here/actions/runs/46677339320/job/142748748194) · [Artefacto 15505370909](https://github.com/srodriguez-lefebre/here/actions/runs/46677339320/artifacts/15505370909)
+
+Siguen pendientes las pruebas integradas de A+B, incluidos los
+criterios 3, 5 y 13, y la aceptación de producto de M5 B. El nivel 3
+de M5 C sigue pendiente para instalación limpia, primer inicio instalado y
+actualización real de 0.2.0 al candidato 1.0.0. La prueba de dos horas sigue
+**omitida por ruling 5**.
+
+
+### M5 B · Integración local de portabilidad · 2026-12-01
+
+**Nivel 2 focalizado.** El candidato
+`064f528312d4f605843dc81e476a4501b511fa31` pasó 27 casos y omitió uno
+en 77,45 s de pytest en Windows. La integración partió del merge
+`9c351fc` y de la base sintética `ad820c7`, con GO estático independiente.
+En esa base pasaron los 14 controles de compatibilidad en 43,22 s.
+La corrida previa de canarios dio un pase y un fallo en 7,01 s. El canario
+de borrado quedó bloqueado al mover una reunión cuyo audio se había omitido.
+
+| Alcance del foco A+B | Resultado |
+| --- | --- |
+| Criterio 5, privacidad | Pasó el canario de grabación sintética, búsqueda, pregunta explícita, exportación y borrado. Verificó la ausencia de frases canario en logs retenidos y los límites de rotación. |
+| Criterio 13, borrado de la selección | Pasó el canario tras dos traslados, con purga de la reunión seleccionada, protección del material de control y reimportación sujeta a supresión. |
+| Admisión Qt y CLI, traslado y exportes | Pasaron los bloqueos mientras el trabajo conserva recursos, el rechazo de escritorios obsoletos, la raíz fijada de CLI y la recuperación o bloqueo por registros de exportación. Pasó la publicación ZIP en el mismo volumen. |
+| Traslado, citas y custodia | Pasaron los cuatro casos de audio omitido, WAV portable en la raíz activa, revisión nativa que reutiliza audio portable e historial mixto con reconstrucción R92 y custodia diferenciada. |
+| Publicación ZIP en otro volumen | Omitida en este equipo. TEMP y TMP estaban en el único volumen temporal autorizado y RUNNER_TEMP no estaba definido. Pendiente el foco hospedado con un segundo volumen elegible. |
+
+El JUnit integrado es `m5-b-ab-green-064f528/pytest.xml`, con SHA-256
+`6de424ade2d845ee3e8d26347c6ec3a3fb3c118dd06ee25454dad4817563ec48`,
+bajo `C:/Users/savar/.codex/evidence/here/m5-b-windows-foci-20261130/`.
+El [ledger](DELIVERY.md#2026-12-01--m5-b-integrated-local-windows-evidence)
+conserva los recibos y fallos anteriores, incluido el RED de rutas largas
+y su repetición con temporales más cortos.
+
+Quedan pendientes las mediciones de rendimiento, la suite completa,
+CI y paquete Windows sobre el head final, la revisión y aceptación del
+grupo y la certificación de nivel 3 de M5 C. La prueba de dos horas sigue
+**omitida por ruling 5**.
+
+
+### M5 B · Rendimiento nativo y controles adicionales · 2026-12-01
+
+**Nivel 2 focalizado.** En `ba9959ff4e8fb51ef8e36076e15e8abf568fad88`,
+Windows pasó los dos benchmarks en 41,06 s. La búsqueda pública con
+supresión dio 389,52534500017464 ms p95 sobre 1.000 reuniones y 100.000
+segmentos, con cinco consultas de calentamiento y 40 medidas. El mayor
+intervalo del heartbeat Qt fue 15,6115 ms con ocho consultas renderizadas
+y sus workers drenados. Se usó la DLL del paquete auditado del PR #30
+con el código fuente C verificado contra el candidato.
+
+Sobre la misma fuente de producto, el control de traslado retiró el
+temporal legítimo de exportación antes de copiar (4/4 en 6,28 s, sin
+omisiones). El control de reconstrucción R92 reimportó explícitamente la
+respuesta tras recuperar el historial mixto, con su dependencia no
+citada exacta y fuera de la caché (4/4 en 20,84 s, sin omisiones).
+Los hashes JUnit, revisiones y comparación de mypy figuran en el
+[ledger](DELIVERY.md#2026-12-01--m5-b-types-native-timings-and-supplemental-controls).
+
+Siguen pendientes la suite completa, la prueba hospedada en un segundo
+volumen, CI y paquete Windows sobre el head final, la revisión y
+aceptación de grupo y la certificación de nivel 3 de M5 C. La prueba de
+dos horas sigue **omitida por ruling 5**.
+
+
+### M5 B · Custodia de citas y regresión previa al PR · 2026-12-01
+
+**Nivel 2 focalizado.** La regresión amplia en `c4f40d5` pasó 75 casos
+en 109,02 s. La revisión independiente pidió verificar el recibo propio
+de la revisión nativa citada cuando reutiliza un WAV portable.
+El RED `31718e5` dio un fallo causal y tres pases en 20,85 s. El arreglo
+en `13db9a8` recibió GO independiente y verifica el enlace exacto en
+el recibo de la revisión citada y la prueba del dueño del WAV.
+
+En `13db9a8` pasaron 27 casos del foco con prefijo temporal largo,
+incluidos todos los de admisión y citas. Hubo un fallo durante la
+preparación del recibo portable en el canario de borrado, antes de
+borrar, y una omisión por el segundo volumen, en 72,40 s.
+`e93e173` acortó el directorio del caso sin cambiar sus aserciones.
+El canario pasó solo, bajo el mismo prefijo externo, en 9,71 s.
+
+En `13db9a8`, los dos benchmarks nativos pasaron en 40,57 s.
+La búsqueda dio 401,304610000011 ms p95 en el corpus de 1.000 reuniones y
+100.000 segmentos con cinco calentamientos y 40 mediciones. El máximo
+intervalo de heartbeat fue 8,4857 ms. Mypy añadió cero diagnósticos.
+Los JUnit y sus hashes figuran en el
+[ledger](DELIVERY.md#2026-12-01--m5-b-independent-review-and-pre-pr-regression-checkpoint).
+
+Quedan pendientes la suite completa, el foco hospedado en otro volumen,
+CI y paquete del head final, la aceptación de grupo y el nivel 3 de M5 C.
+La prueba de dos horas sigue **omitida por ruling 5**.

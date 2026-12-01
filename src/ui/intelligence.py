@@ -467,6 +467,12 @@ class _GroundedView(QWidget):
                 self._regenerate_button.show()
         self._status.setText(text)
 
+        original_question = getattr(result, "original_question", None)
+        if original_question is not None:
+            question_label = _label(original_question)
+            self._cards.insertWidget(self._cards.count() - 1, question_label)
+            question_label.show()
+
         items: tuple[Claim | Extraction, ...] = (*answer.claims, *answer.extractions)
         for item in items:
             title = _KIND_LABELS[item.kind]
@@ -640,8 +646,12 @@ class IntelligenceView(_GroundedView):
         choices.addItem("Elegí una respuesta histórica")
         for result in results:
             if result.answer_id is not None:
-                request = result.request
-                label = request.question if isinstance(request, QuestionRequest) else "Extracción"
+                label = getattr(result, "original_question", None)
+                if label is None:
+                    request = result.request
+                    label = (
+                        request.question if isinstance(request, QuestionRequest) else "Extracción"
+                    )
                 choices.addItem(label, result.answer_id)
         choices.setEnabled(choices.count() > 1)
         status.setText("" if choices.isEnabled() else "No hay respuestas históricas.")

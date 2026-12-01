@@ -5,7 +5,37 @@ docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
-## M5 A integrado · relevo documental de M5 B pendiente
+## M5 A integrado · M5 B en verificación
+
+El PR documental #37 se mergeó en `9f0cfd898000a278b6ceb90cbee49d70a1032362`
+y fija el contrato de portabilidad sobre A. El grupo de producto vive en
+`codex/m5-portability-group`, worktree `m5-portability-group/here`. Su
+fuente verificada es `13db9a8`. El canario de borrado incorporó el ajuste
+de fixture en `e93e173`. [PR documental #37](https://github.com/srodriguez-lefebre/here/pull/37)
+
+- **Nivel 2 local.** Los dos canarios y los cruces de admisión, traslado,
+  exportación y citas tienen corridas nombradas. El control de recibo
+  nativo de `31718e5` reprodujo el fallo y la corrección `12d986b`
+  recibió revisión independiente. En la corrida larga de `13db9a8`
+  pasaron 27 pruebas, se omitió una por volumen y falló la preparación
+  del canario de borrado. En `e93e173` el canario pasó 1/1 con el
+  directorio de prueba acortado y las mismas aserciones.
+- **Nivel 2 de rendimiento.** `m5-b-native-timing-13db9a8` registró
+  401,304610 ms p95 (5+40 en 1.000 reuniones y 100.000 segmentos) y
+  8,4857 ms de heartbeat máximo. Los dos límites se verificaron.
+  Mypy no añadió diagnósticos respecto de `b5e95da`.
+- La suite completa, CI y paquete hospedados corresponden al head
+  del PR de producto. La instalación limpia y el upgrade quedan
+  para M5 C, cuya preparación está en `5dfa403`. La prueba de dos
+  horas queda **omitida por ruling 5**.
+
+El orquestador conserva los archivos productivos que compartieron A y B.
+Chat A coordinó la admisión de Qt. Chat B verificó los canarios y el PLAN.
+El chat de borrado nativo revalidó los docs de uso. El chat C mantiene
+la preparación de release en `codex/m5-release-prep`. Los estados
+y recibos completos están en ACCEPTANCE y DELIVERY.
+
+### Registro del merge de M5 A
 
 El PR #36 se mergeó en `a417059dcd5075536da431df76a8d9f3d6b03e9a` el
 1 de diciembre de 2026 a las 12:11:31 de Montevideo. El segundo padre
@@ -25,12 +55,17 @@ El PR #36 se mergeó en `a417059dcd5075536da431df76a8d9f3d6b03e9a` el
   indeterminada y sin JUnit. La corrida local separada del wheel exacto
   pasó 2/2. DELIVERY y ACCEPTANCE guardan los recibos y los fallos históricos.
 
-El orquestador ancla el PR documental del SPEC y PLAN de M5 B al merge
-real de A. R14 exige el merge documental antes de integrar B y el
-orquestador coordina el relevo. Siguen abiertos los criterios 3, 5 y
-13 para A+B. El nivel 3 de primer inicio e instalación limpia y
-actualización desde 0.2.0 queda para M5 C, con el candidato exacto 1.0.0.
+En el relevo histórico de M5 A, R14 exigía anclar el SPEC y PLAN de B
+al merge efectivo de A y mergear el contrato antes de integrar B.
+El PR documental #37 completó ese paso en `9f0cfd8`. Los canarios
+integrados A+B de privacidad y borrado seleccionado pasaron en Windows
+local. Siguen pendientes la suite completa, CI y paquete hospedados
+sobre el head exacto del PR de producto. M5 C conserva la aceptación
+de nivel 3 del primer inicio instalado, la instalación limpia y la
+actualización desde 0.2.0 con el candidato exacto 1.0.0.
 La prueba de dos horas queda **omitida por ruling 5**.
+
+Checkpoints de los frentes al momento del relevo de A.
 
 | Frente | Rama y checkpoint |
 | --- | --- |
@@ -163,7 +198,7 @@ su corrida de nivel 3.
 | M4 A | M4_GROUNDED | [Merge #32](https://github.com/srodriguez-lefebre/here/pull/32), a626190 |
 | M4 B | M4_PRODUCT | [Merge #34](https://github.com/srodriguez-lefebre/here/pull/34), ad110cc, 0.5.0 |
 | M5 A | M5_SETTINGS | [Merge #36](https://github.com/srodriguez-lefebre/here/pull/36), a417059, niveles 1 y 2 |
-| M5 B | M5_PORTABILITY | Focos de nivel 2 en su rama. El PR documental se ancla a a417059 y debe mergearse antes de integrar B |
+| M5 B | M5_PORTABILITY | [Contrato #37 mergeado](https://github.com/srodriguez-lefebre/here/pull/37) en `9f0cfd8`. Focos de nivel 2 en su rama. PR de producto pendiente |
 | M5 C | M5_RELEASE | Espera A/B y la fase de lanzamiento 1.0.0 |
 
 ## Ramas, chats y reanudación
