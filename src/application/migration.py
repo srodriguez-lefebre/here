@@ -576,6 +576,18 @@ def _whole_library_roster(
     with _read_relocated_root(expected) as repo, catalog_read_view(repo.library):
         _check_open_root(repo.library, expected)
         records, _ = _deletion_registry(expected.path, preflight_under_lock=True)
+        restricted = {
+            record.meeting_id for record in records if record.cleanup_scope == "whole_library"
+        }
+        if any(
+            record.phase == "pending" and record.meeting_id not in restricted for record in records
+        ) or any(
+            row[0] not in restricted
+            for row in repo.library.execute(
+                "SELECT meeting_id FROM pending_operations WHERE kind='delete' AND phase='prepared'"
+            )
+        ):
+            raise LibraryError("A prior local deletion must settle before whole-library erasure.")
         ids = {row[0] for row in repo.library.execute("SELECT id FROM meetings")}
         ids.update(record.meeting_id for record in records if record.phase == "pending")
         if retained is not None:

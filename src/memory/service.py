@@ -3060,7 +3060,12 @@ class MemoryService:
             return purge_verified_backups(repo.library)
 
     def _finish_delete(
-        self, repo: MemoryRepository, record: _DeletionRecord, operation: PendingOperation
+        self,
+        repo: MemoryRepository,
+        record: _DeletionRecord,
+        operation: PendingOperation,
+        *,
+        replay: bool = False,
     ) -> DeletionResult:
         warnings = self._prepare_delete(repo, record, operation)
         if record.cleanup_scope is None:
@@ -3095,7 +3100,12 @@ class MemoryService:
                 repo.library.execute("INSERT INTO segments_fts(segments_fts) VALUES('rebuild')")
             repo.purge_meeting(record.meeting_id)
         self._compact_deleted_catalog(repo)
-        if record.cleanup_scope is None:
+        completed_legacy_replay = (
+            replay
+            and record.phase == "complete"
+            and any(item.cleanup_scope == "whole_library" for item in _catalog_records(repo))
+        )
+        if record.cleanup_scope is None and not completed_legacy_replay:
             for backup in repo.library.managed_backup_paths():
                 backup.unlink()
         # All required physical work precedes completion, including retained
@@ -4254,7 +4264,7 @@ class MemoryService:
             with ExitStack() as owners:
                 if not owners_held:
                     self._delete_owner(repo, record.meeting_id, owners, accepted=True)
-                self._finish_delete(repo, record, operation)
+                self._finish_delete(repo, record, operation, replay=True)
             return
         if (
             operation.meeting_id
@@ -4784,7 +4794,7 @@ class MemoryService:
                     with ExitStack() as deletion_leases:
                         self._delete_owner(repo, record.meeting_id, deletion_leases, accepted=True)
                         operation = self._delete_journal(repo, record)
-                        result = self._finish_delete(repo, record, operation)
+                        result = self._finish_delete(repo, record, operation, replay=True)
                     if result.status == "completed":
                         completed.append(RecoveryOutcome(record.meeting_id, "Deletion completed"))
                 except Exception as exc:
