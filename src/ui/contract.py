@@ -403,21 +403,24 @@ class ApplicationUiAdapter:
         progress: Callable[[int], None],
         cancellation: Callable[[], bool],
     ) -> ExportResult:
-        return self._portability_backend().export(
-            ids, destination, include_audio, progress, cancellation
-        )
+        with self._root_work():
+            return self._portability_backend().export(
+                ids, destination, include_audio, progress, cancellation
+            )
 
     def export_meeting_markdown(
         self, meeting_id: str, destination: Path, cancellation: Callable[[], bool]
     ) -> MarkdownExportResult:
-        return self._portability_backend().export_markdown(
-            meeting_id, destination, cancellation=cancellation
-        )
+        with self._root_work():
+            return self._portability_backend().export_markdown(
+                meeting_id, destination, cancellation=cancellation
+            )
 
     def import_meetings(
         self, source: Path, progress: Callable[[int], None], cancellation: Callable[[], bool]
     ) -> ImportReport:
-        return self._portability_backend().import_archive(source, progress, cancellation)
+        with self._root_work():
+            return self._portability_backend().import_archive(source, progress, cancellation)
 
     @property
     def snapshot(self) -> ApplicationSnapshot:
