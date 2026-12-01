@@ -354,6 +354,27 @@ def test_moved_native_revision_can_reuse_portable_audio(tmp_path, monkeypatch):
     assert _cache_key(rebuilt_prepared) == key
     assert store.find_cached(key, rebuilt_prepared) is None
 
+    receipt = (
+        active.data_dir
+        / "meetings"
+        / MEETING_ID
+        / "revisions"
+        / new_segment.revision_id
+        / "catalog.json"
+    )
+    receipt_bytes = receipt.read_bytes()
+    held_receipt = tmp_path / "held-native-catalog.json"
+    receipt.rename(held_receipt)
+    try:
+        assert active.resolve_citation(citations[0]) == expected[0]
+        assert active.resolve_citation(citations[1]) == replace(
+            expected[1], status="missing", audio_path=None
+        )
+    finally:
+        held_receipt.rename(receipt)
+    assert receipt.read_bytes() == receipt_bytes
+    assert tuple(active.resolve_citation(citation) for citation in citations) == expected
+
 
 def test_moved_native_and_imported_history_keeps_distinct_custody(
     native_portable_retry_cases: NativePortableRetryCases, tmp_path: Path
