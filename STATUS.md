@@ -5,7 +5,37 @@ docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
-## M5 B integrado · Relevo de M5 C
+## M5 C en curso · Distribución 1.0.0 y aceptación Windows
+
+El relevo R14 se mergeó en `ca318d48d06ba57a1b208e3e67ac01fc571892cf`
+a las 14:41:37 de Montevideo. Su árbol coincide con el head `c03d8c4`,
+aprobado por `m5_c_r14_independent_sol`. Copilot se omitió por R64.
+La suite Windows aprobó 2.340 casos y omitió 106 en 1.126,62 s. Conserva
+el nivel 1 del producto. El relevo y el paquete de 0.5.0 tienen nivel 2.
+[PR #39](https://github.com/srodriguez-lefebre/here/pull/39)
+· [CI 46702130550](https://github.com/srodriguez-lefebre/here/actions/runs/46702130550/job/142838246136)
+· [Paquete 46702130428](https://github.com/srodriguez-lefebre/here/actions/runs/46702130428/artifacts/15517179647).
+
+Los contratos activos son `docs/development/M5_RELEASE_SPEC.md` y
+`docs/development/M5_RELEASE_PLAN.md`. El trabajo de C parte de
+`ca318d4`, con GPT-6.2 Sol y worktrees independientes.
+
+| Frente | Responsable | Rama y worktree |
+| --- | --- | --- |
+| Integración, workflow, versión y lockfile | Orquestador | `codex/m5-release`, `m5-release-group/here` |
+| T4, distribución, probes y Acerca de | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc` | `codex/m5-release-t4`, `m5-release-t4/here` |
+| T5, R93 y accesibilidad | Chat `01a1af04-e779-7363-be61-c840651b0b18` | `codex/m5-release-t5-settings`, `m5-release-t5-settings/here` |
+| T5, upgrade e inventario de preservación | Chat `01a1af04-b158-75a2-8933-98783880f3e8` | `codex/m5-release-t5-upgrade`, `m5-release-t5-upgrade/here` |
+| Ledger y matriz de evidencia | Chat `01a22ec0-e793-7043-ac0e-df2c72e3cfba` | `codex/m5-release-evidence`, `m5-release-evidence/here` |
+
+El primer frente abre sus pruebas RED. El orquestador conserva la única
+ventana local de tests/build Windows y serializa esquema, `pyproject.toml`,
+`uv.lock` y versión. La matriz de C registra los antecedentes y deja las
+corridas nuevas pendientes. La instalación limpia y el upgrade requieren
+un candidato 1.0.0 fijado y un recibo de nivel 3. La prueba de dos horas
+queda **omitida por ruling 5**.
+
+## Historial del relevo de M5 C
 
 El PR #38 se mergeó el 2026-12-01 a las 14:14:44 de Montevideo en
 `b4f07a531ba01068c4e7bececd5f87b4d18060a4`. El segundo padre
@@ -209,7 +239,7 @@ su corrida de nivel 3.
 | M4 B | M4_PRODUCT | [Merge #34](https://github.com/srodriguez-lefebre/here/pull/34), ad110cc, 0.5.0 |
 | M5 A | M5_SETTINGS | [Merge #36](https://github.com/srodriguez-lefebre/here/pull/36), a417059, niveles 1 y 2 |
 | M5 B | M5_PORTABILITY | [Merge #38](https://github.com/srodriguez-lefebre/here/pull/38), `b4f07a5`, niveles 1 y 2 |
-| M5 C | M5_RELEASE | Espera el merge documental de R14 y el despacho del grupo de lanzamiento 1.0.0 |
+| M5 C | M5_RELEASE | En curso sobre el [merge R14 #39](https://github.com/srodriguez-lefebre/here/pull/39), `ca318d4` |
 
 ## Ramas, chats y reanudación
 
