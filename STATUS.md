@@ -54,6 +54,19 @@ de symlink. La revisión independiente verificó el origen de los archivos y
 el reintento. El foco cubrió grabaciones propias tras dos traslados y conservó
 el original importado de control. Todos estos focos son de nivel 2.
 
+La revisión del grupo encontró dos casos adicionales de recuperación.
+El reintento fallido o cancelado y la conservación de la revisión activa
+pasaron 56/56 en `c431b02`. La captura recuperada después de reiniciar
+y el cierre tras encontrar SQLite ocupado pasaron 26/26 en `a3ea9c3`.
+La corrida conjunta de `793ddb2` pasó 45 pruebas y omitió una por permisos
+de symlink en 225,098 s de JUnit. Incluyó la indisponibilidad de SQLite
+hasta después de reiniciar. Son verificaciones automáticas de nivel 2
+sobre fuente Windows. Ruff y formato pasaron en los 74 archivos Python del
+grupo. La comparación de mypy con `b5e95da` retiró dos errores y agregó cero.
+En ese mismo candidato, la revisión pidió cubrir el dispositivo que guarda
+muestras y falla antes de que el controlador reciba el handle. La corrección
+está asignada y quedan abiertos la revisión final, el full y los gates de GitHub.
+
 M5 B conserva el adelanto de portabilidad en `e8d4ed5`. Los focos de
 exportación e importación de respuestas completas, historial con pregunta
 original (R89), exclusión de caché, supresión y caída del importador
@@ -102,6 +115,8 @@ contratos compartidos, las migraciones, pyproject y versiones en serie.
 | M5 A, ajustes y runtime | `codex/m5-settings`, `m5-settings-group/here`. Integración de T2 en `codex/m5-t2-integration`, `m5-t2-integration/here` | Chat `01a1af04-e779-7363-be61-c840651b0b18`, pruebas Windows locales y código. Orquestador para la revisión del grupo y el merge |
 | M5 A, smoke de IPC y bandeja | `codex/m5-a-t2-packaged-runtime`, `m5-a-t2-packaged-runtime/here` | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc`, entrega `faa7e90` para T2 |
 | M5 A, originales de grabación | `codex/m5-a-native-delete-red` y `codex/m5-a-native-delete-green`, worktrees homónimos | Chat `01a22ec0-e793-7043-ac0e-df2c72e3cfba`. R95 alcanza los originales propios verificados en activa y copias registradas. Los originales importados quedan preservados |
+| M5 A, recuperación y contención | `codex/m5-a-managed-recovery-fix`, `m5-a-managed-recovery-fix/here`. Tests en `codex/m5-a-recovered-originals-red` y `codex/m5-a-capture-unavailable-test`, worktrees homónimos | Orquestador para la corrección, chat C y `m5_capture_offline_red_sol` para los tests, `m5_settings_group_review_sol` para la revisión. Fuente integrada `793ddb2` |
+| M5 A, fallo temprano del dispositivo | `codex/m5-a-native-start-failure-red` y `codex/m5-a-native-start-failure-green`, worktrees homónimos | Chat `01a22ec0-e793-7043-ac0e-df2c72e3cfba`. El fixture prepara muestras sintéticas y un fallo al abrir el dispositivo, con un control de cancelación durante la preparación |
 | M5 B, portabilidad | `codex/m5-b-post-m3-integration`, `m5-b-post-m3-integration/here` | Chat `01a1af04-b158-75a2-8933-98783880f3e8`, adelanto en `e8d4ed5` |
 | M5 B, contrato y fixtures | `codex/m5-b-contract-for-main`, `m5-b-contract-for-main/here`. Fixtures en `codex/m5-privacy-canary-fixture` y `codex/m5-selected-delete-canary-fixture`, worktrees homónimos | Mismo chat. `c7c5c22` y `accab21` están revisados estáticamente. La corrida integrada requiere los grupos A y B |
 | M5 C, preparación | `codex/m5-release-prep`, `m5-release-prep/here`. Fixture en `codex/m5-release-acceptance-fixture`, `m5-release-acceptance-fixture/here` | Chat `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc`. El orquestador coordina los artefactos y la máquina limpia |
