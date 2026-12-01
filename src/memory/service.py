@@ -86,10 +86,10 @@ from here.memory.native_originals import (
 from here.memory.portable_package import validate_entry_name
 from here.memory.repository import MemoryRepository, _citation_matches_text, _PortableExportRows
 from here.output.export_binding import (
+    _STREAM_ACCESS,
     ExportBindingError,
     ExportIdentity,
     WindowsExportSibling,
-    _STREAM_ACCESS,
     _Windows,
     open_export_sibling,
     recover_export_sibling,
@@ -1487,7 +1487,8 @@ class MemoryService:
                         windows.identity(handle, volume)
                         with windows.stream(handle) as stream:
                             entry = _ExportRegistration.read(
-                                json.loads(stream.read().decode("utf-8")), name.removesuffix(".json")
+                                json.loads(stream.read().decode("utf-8")),
+                                name.removesuffix(".json"),
                             )
                         if not restricted.intersection(entry.meeting_ids):
                             continue

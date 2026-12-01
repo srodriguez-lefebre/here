@@ -21,7 +21,9 @@ from test_application_migration import library as library
 from test_application_native_recording_deletion import (
     ORIGINALS,
 )
-from test_application_native_recording_deletion import recording as recording
+from test_application_native_recording_deletion import (
+    recording as recording,
+)
 from test_portability_export_recovery import _kill, _paused_export, _registration, _temporary
 
 
