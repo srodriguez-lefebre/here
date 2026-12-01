@@ -115,10 +115,18 @@ tests with one directory symlink skip, level 2. The
 [acceptance notes](ACCEPTANCE.md#checkpoint-de-m5-a-t1--arranque-y-preferencias--2026-11-30)
 cover the R86 anchor and keyless Qt first run, verified cutover and R87
 dotenv continuity, redacted logging and explicit diagnostic export under
-R90, and local R88/R91 deletion across verified roots. Criteria 5 and 13
-remain partial until the full canaries exercise M5 B's portable export
-and managed backup inventory. The checklist below preserves the complete
-test and implementation scope.
+R90, and local R88/R91 deletion across verified roots. Criteria 3, 5
+and 13 remain partial until the integrated canaries exercise M5 B's
+portable export and managed backup inventory.
+
+The follow-up `t1-atomic-cutover-and-qt-green-4b43349` passed 94 cases
+in 47.868 s (JUnit), with one directory-symlink privilege skip on
+`test_unsafe_destination_is_rejected_before_staging[alias]`. On
+`4b43349aa40c3976c9b97b4d14c6ffbfd4b4573c` it covered cancellation
+during preferences commit, concurrent preferences reads, migration,
+first run, Settings actions, playback admission, tray, and effective
+intelligence mode. Its receipt includes the external Qt method lookup
+control. This is a level 2 focus.
 
 **Proposed interfaces.** `PreferencesService.load() -> Preferences`,
 `PreferencesService.save(Preferences) -> None`, typed `SettingsUnreadable`,
@@ -144,7 +152,10 @@ baseline for node names and record opt-in evidence separately.
   transfer inventory and cooperative drain against the merged source.
   Prepare synthetic root, credential and log canaries and a competing
   subprocess owner after authorization.
-- [ ] RED for original filesystem behavior and new preferences. Pin current
+- [x] Record local bootstrap and preference RED evidence.
+  `t1-bootstrap-causal-red-c487341` reported seven causal failures and
+  four passing controls. `t1-bootstrap-review-green-1f5ab27` passed 35.
+- [ ] Complete the filesystem and preference coverage audit. Pin current
   `test_effective_file_precedence_and_refresh`,
   `test_frozen_does_not_fall_back_to_project_env` and
   `test_production_gui_opens_without_key_or_provider`. Use an isolated
@@ -164,7 +175,12 @@ baseline for node names and record opt-in evidence separately.
   Route first run and settings through Qt adapters and store only the
   Boolean credential availability in their view state. Verify default local
   mode, the R80 model, explicit overrides, and no provider call from bootstrap.
-- [ ] RED for migration. Test content-hash or inventory drift, nested or
+- [x] Record migration, admission and cutover RED/GREEN evidence.
+  See `t1-relocation-red-2e92108`, `t1-activation-red-d18020f`,
+  `t1-activation-green-89c919a`,
+  `t1-root-admission-review-green-9a21dd8` and the follow-up on
+  `4b43349`.
+- [ ] Complete the migration coverage audit. Test content-hash or inventory drift, nested or
   aliased target, injected copy/hash/activation failure and cancellation,
   active capture/processing/recovery/import/export/delete, and a separate
   process racing to start work. Pin a successful cold restart from a changed
@@ -214,7 +230,13 @@ baseline for node names and record opt-in evidence separately.
   and invalidate and drain old-root work before exposing the new root.
   Preserve the migration chain and its retained copies for R88/R91. Keep
   Settings from repointing to a retained copy as post-activation rollback.
-- [ ] **Partial, local R88/R91/R95 coverage. Full criterion 13 awaits B.** RED/GREEN for criterion 13 with the M5 B portability and managed
+- [x] Record local R88/R91/R95 coverage. The R95 focus on `e4f4e83`
+  passed 54 cases with one directory-symlink privilege skip. It covered
+  deletion of verified native originals and retention of imported originals.
+  The joined recovery focus at `793ddb2` passed 45 with one such skip.
+  At `e395b30`, all 18 cases passed for the early device failure with
+  saved samples before the controller receives its handle.
+- [ ] **Full criterion 13 awaits B.** RED/GREEN for criterion 13 with the M5 B portability and managed
   backup inventory. Invoke Settings deletion through the real composed
   owner, restart, and assert
   the transcript canary is absent from the catalog, FTS, persisted M4 B
@@ -238,7 +260,11 @@ baseline for node names and record opt-in evidence separately.
   and cleanup path and record the canary as passed only after cleanup is
   verified in the active library and every registered copy. M5 B supplies evidence for portable temporaries and managed
   backups. Keep that evidence separate until the final accepted merge.
-- [ ] **Partial, full privacy canary pending.** RED for the log and diagnostics path. Seed keys and canaries in
+- [x] Record local redaction and diagnostic ZIP evidence for R90.
+  The T1 focus at `88255ce` covers logging and diagnostics; the sink
+  follow-up on `43e6da9` passed 9/9 and the CLI diagnostic focus on
+  `2328acc` passed 23/23. The integrated privacy canaries remain open.
+- [ ] **Integrated privacy canaries pending.** RED for the log and diagnostics path. Seed keys and canaries in
   transcript, titles, participant names, questions and nested exceptions.
   Assert bounded rotations (10 MiB per file, three-file limit), no duplicate
   sinks through startup or an accepted root change, and exact ZIP listing
@@ -260,6 +286,11 @@ baseline for node names and record opt-in evidence separately.
 
 ## Task 2 — Tray, GUI instance, capture lock, startup and safe exit
 
+**Current evidence.** Local synthetic RED/GREEN and scoped independent
+review are recorded below and in [acceptance](ACCEPTANCE.md#t2--seguimiento-de-revisión-y-focos-integrados).
+The original coverage obligations remain open where an individual case
+or packaged behavior is still unverified.
+
 **Proposed interfaces.** `SingleInstance.try_claim() -> bool` and
 `.on_restore(callback)`; `CaptureLock.acquire(timeout) -> CaptureLock` and
 `.release()` over a validated canonical root; and
@@ -274,7 +305,10 @@ remain the authoritative teardown contract.
 `tests/test_ui_lifecycle.py`, `tests/test_application_controller.py`,
 `tests/test_config_paths.py` and `tests/test_distribution_smoke.py`.
 
-- [ ] **Local tray and lifecycle focus recorded.** RED for default close, hide during active work, terminal indicator and
+- [x] Record local tray and lifecycle RED/GREEN. See
+  `t2-tray-red-6f0b4ac`, `t2-tray-error-red-5a50b6f` and
+  the 59-pass `t2-tray-instance-integrated-83cedc9` focus.
+- [ ] RED coverage audit for default close, hide during active work, terminal indicator and
   safe `Salir`; tray opt-in for Open, New recording and Exit, including exit
   during capture/processing and a drained worker with queued callbacks. Cover
   normal startup visibility when first run needs attention or tray
@@ -285,25 +319,39 @@ remain the authoritative teardown contract.
   application shutdown path. Account for active workers and tray availability
   under the existing default close and startup behavior. Preserve Qt
   signals/threads and the same root through explicit commands, restore and quit.
-- [ ] **Local instance and drain focuses recorded.** RED for two simultaneous GUI launches, stale owner/endpoint, and CLI
+- [x] Record local instance and drain RED/GREEN. See
+  `t2-single-instance-red-194bec8`, `t2-instance-exit-red-b2fa8c4`
+  and `t2-instance-exit-ipc-green-61571b9`.
+- [ ] Instance and drain coverage audit. RED for two simultaneous GUI launches, stale owner/endpoint, and CLI
   coexistence. Verify only a restore intent goes through the IPC and
   secondary launch exits cleanly. GREEN using a per-user namespace
   and race handling, after internal helper/smoke dispatch and before duplicate
   root-bound startup work. Retain the Inno lifetime mutex.
-- [ ] **Local capture, contention and helper focuses recorded.** RED for CLI/GUI/standalone record contention and the shared root alias,
+- [x] Record local capture, contention and helper RED/GREEN. See
+  `t2-capture-red-14d259c`, `t2-capture-helper-red-fc3f924`
+  and `t2-capture-startup-integrated-e8c7c86` (85 passes,
+  three opt-in skips).
+- [ ] Capture and helper coverage audit. RED for CLI/GUI/standalone record contention and the shared root alias,
   inherited capture and helper startup errors, stop/cancellation and owner
   process death, and query commands alongside a live holder. Assert exclusion
   before devices open and release only after the actual owned native handles
   close. Verify the approved root-cutover fence against the same racing starts.
   GREEN at the common application capture seam. Keep native session and
   catalog ownership and the existing processing tail.
-- [ ] **Partial, local startup and Settings call-site coverage. Packaged checks pending.** RED for frozen per-user startup with a path containing spaces,
+- [x] Record local simulated startup coverage. The helper focus
+  `t2-windows-startup-green-a4614fc` passed 2/2 with simulated
+  `winreg`. Settings call-site REDs `aed3859` and `ac30651`
+  and the integrated focus at `c3417bc` cover the application side.
+- [ ] **Packaged startup checks pending.** RED for frozen per-user startup with a path containing spaces,
   `--minimized`, exactly one Run value, idempotent unset and dev refusal.
   Use an isolated registry API or hive. GREEN for the documented opt-in only.
   Preserve installer absence-of-autorun smoke and explicit no-capture/no-provider
   behavior at login. Verify `QtNetwork`/tray packaging resources without
   relaxing QtMultimedia or native SQLite checks.
-- [ ] **Partial, 121 passes and three opt-in skips on `c3417bc`.** Run named local focused and regression checks at the exact T2 commit.
+- [x] Record the scoped T2 focus and independent review on `c3417bc`.
+  `t2-integrated-focus-c3417bc` passed 121 in 70.53 s with three
+  opt-in skips (two wheel smokes and one onedir smoke).
+- [ ] Run named local focused and regression checks at the final integrated head.
   Future focus starts with
   `uv run --no-sync pytest -vv tests/test_ui_tray.py tests/test_ui_single_instance.py tests/test_capture_lock.py tests/test_windows_startup.py tests/test_ui_lifecycle.py tests/test_application_controller.py tests/test_distribution_smoke.py`.
   Run the complete offscreen Windows suite on the integrated head. Record

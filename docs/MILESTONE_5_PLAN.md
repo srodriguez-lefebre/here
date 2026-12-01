@@ -97,7 +97,7 @@ Tres grupos, cada uno con su SPEC y PLAN en `development/`, revisables por separ
 
 | Grupo | Tareas del diseño | Documentos | Estado |
 |---|---|---|---|
-| A. Ajustes y runtime | 1 ajustes, rutas, primera ejecución, diagnóstico · 2 bandeja, instancia única, inicio opt-in, salida segura | `M5_SETTINGS_SPEC.md`, `M5_SETTINGS_PLAN.md` | T1 y T2 integrados en `76bcb04`, con focos locales de nivel 2. Suite, revisión final, CI y paquete pendientes |
+| A. Ajustes y runtime | 1 ajustes, rutas, primera ejecución, diagnóstico · 2 bandeja, instancia única, inicio opt-in, salida segura | `M5_SETTINGS_SPEC.md`, `M5_SETTINGS_PLAN.md` | Focos locales de nivel 2 hasta `4b43349`. Suite local completa, revisión final, CI, paquete y merge pendientes |
 | B. Portabilidad y privacidad | 3 exportación e importación validadas, con y sin audio | `M5_PORTABILITY_SPEC.md`, `M5_PORTABILITY_PLAN.md` | Adelanto con evidencia de nivel 2 en rama hermana. Integración con A pendiente |
 | C. Distribución y aceptación | 4 build e instalador con actualización real · 5 pruebas Qt, inspección visual, accesibilidad y matriz Windows | `M5_RELEASE_SPEC.md`, `M5_RELEASE_PLAN.md` | Protocolo revisado estáticamente. Ejecución pendiente |
 
@@ -119,12 +119,26 @@ tres smokes opt-in. Incluye Ajustes e inicio con registro simulado,
 bandeja, instancia y captura. El criterio 9 requiere aún verificación
 del paquete.
 
-A integró las correcciones en `76bcb04`. Los focos locales de nivel 2
+El foco `t1-atomic-cutover-and-qt-green-4b43349` pasó 94 pruebas
+en 47,868 s de JUnit y omitió un caso de alias del destino por falta
+de privilegios para crear symlinks de directorio. Cubrió cancelación
+durante el guardado de ajustes en el traslado, lecturas concurrentes
+de preferencias, primera ejecución, acciones de biblioteca, admisión
+de reproducción, bandeja y modo efectivo de inteligencia. Es evidencia
+local de nivel 2. La suite completa y la revisión del head final siguen
+pendientes junto con el CI Windows y el gate de paquete de A.
+
+Los focos locales de nivel 2
 cubren el aviso UNC/sincronización (`9079a9e`), el diagnóstico de CLI
 (`2328acc`), el modo efectivo y el consentimiento (`2e9077d`), y el
-dotenv de R94/R96 con arranque frozen simulado (`558dae0`). R95
-(`e4f4e83`) cubre la eliminación de originales propios verificados
-bajo R42/R51 y preserva los originales importados. Los recorridos
+dotenv de R94/R96 con arranque frozen simulado (`558dae0`, 58 pases).
+El foco de R95 en `e4f4e83` (54 pases y una omisión por privilegios de
+symlink de directorio) cubre la eliminación de originales propios
+verificados bajo R42/R51 y preserva los originales importados. El
+foco de recuperación de `793ddb2` pasó 45 y omitió uno por el mismo
+privilegio. `green-e395b30` pasó 18/18 ante el fallo temprano de
+dispositivo que guarda muestras antes de devolver el handle.
+Los recorridos
 integrales de los criterios 3, 5 y 13 todavía esperan las superficies
 de portabilidad y su integración con B. «Borrar mis datos» (R93)
 sigue siendo una acción separada.
@@ -134,8 +148,8 @@ B conserva sus focos sintéticos parciales de portabilidad y recuperación
 de respuestas en la rama hermana `e8d4ed5`. El reanclaje, los adaptadores
 pendientes y las verificaciones de cambio de raíz esperan A.
 C tiene el protocolo revisado estáticamente en `4793fb8`. La ejecución
-del paquete 1.0.0 y la certificación de nivel 3 esperan los grupos
-previos y el candidato exacto. La prueba de dos horas sigue **omitida por
+del paquete 1.0.0 y la instalación limpia y actualización en Windows
+de nivel 3 esperan los grupos previos y el candidato exacto. La prueba de dos horas sigue **omitida por
 ruling 5**.
 
 ## Decisiones acordadas
