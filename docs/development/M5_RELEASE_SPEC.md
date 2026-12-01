@@ -44,7 +44,7 @@ acceptance matrix with the two-hour run recorded as omitted under R5.
   [0.5.0 Windows artifact](https://github.com/srodriguez-lefebre/here/actions/runs/46476864901/artifacts/15405767152)
 - A must supply the final composed Windows runtime, including the fixed
   per-user settings file at `%LOCALAPPDATA%\here\settings.json` and active root (R86),
-  dotenv continuity with explicit `HERE_ENV_FILE` precedence (R87),
+  dotenv continuity and installed source selection (R87/R94/R96),
   and confirmed deletion of a selected meeting across verified managed
   copies (R88/R91/R95). B must supply integrated export and import on that same root
   and R89 answer portability. A transported answer carries its original
@@ -131,6 +131,19 @@ observed. The local full suite supplies level 1. Focused synthetic probes and
 hosted automated checks supply level 2 at their exact heads. Clean Windows 11
 installation, short real-device capture and playback, upgrade and data lifecycle
 can supply level 3 with a clean-machine receipt for each observed result.
+
+Use a separate level-2 control on the exact installed Windows build for
+R94 and R96. If the verified repository fallback was the only implicit
+development source (R94), or a historical dotenv path has no verifiable
+provenance (R96), installed startup uses the fixed user
+`%LOCALAPPDATA%\here\.env`. With that file
+absent and no process credential, the credential is absent. An explicit
+`HERE_ENV_FILE` can select the former synthetic dotenv and keeps priority.
+A verified prior user source keeps R87 continuity. In the historical
+settings case, verify startup leaves `settings.json` byte-identical and
+does not inspect the former library. Use synthetic settings and files in
+an isolated profile and record source selection and credential presence
+without recording values. Clean-machine level 3 has its own receipt.
 
 Run first launch, Library search, WAV seek and an explicit local-mode question
 with credentials unset. The default recording path reviewed at `b5e95da` requires

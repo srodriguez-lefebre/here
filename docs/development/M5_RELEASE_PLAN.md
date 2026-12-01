@@ -108,6 +108,26 @@ version propagation and About tests.
   provenance against the external `SHA256SUMS.txt`. Record the hosted artifact
   digest separately. Run the owned test-variant smoke before the delivered
   stable-AppId lifecycle on an isolated host/profile.
+- [ ] Measure installed dotenv selection (R94/R96) in a separate level-2
+  run on the exact Windows package. Use a disposable current-user profile
+  or checkpoint and synthetic fixed `settings.json`, an owned active
+  library and distinct synthetic user and development dotenv files. Clear
+  inherited `OPENAI_API_KEY`, `HERE_DATA_DIR` and `TRANSCRIPTIONS_DIR`.
+  Keep `HERE_ENV_FILE` unset
+  for the implicit cases. Exercise both a verified development-only
+  repository fallback and a historical path-only setting without verifiable
+  provenance. With the fixed user `.env` present, verify its selection. With
+  it absent, verify the credential is absent. For the explicit case, restore
+  the distinct fixed user `.env`, set `HERE_ENV_FILE` to the former synthetic
+  dotenv and verify it wins with both files present.
+  Keep a verified prior implicit user source as the R87 control.
+  Guard or monitor access to the disposable former library and require no
+  inspection for the history cases. Compare the fixed `settings.json`
+  bytes before and after startup. Record candidate and package identifiers,
+  case outcomes and credential presence without values, file contents or
+  personal paths. Observe the installed launch locally without a provider
+  call. The frozen `--smoke-check` uses its own isolated settings. Keep this receipt
+  separate from the level-3 clean-machine protocol below.
 - [ ] Run the focused and full Windows suite, collect evidence and submit
   the independently reviewed task commit.
 
