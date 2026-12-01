@@ -292,3 +292,63 @@ def test_preview_uses_synthetic_portability(
     monkeypatch.setattr(qapp, "exec", drive_preview)
     assert preview.main() == 0
     assert not forbidden_calls
+
+
+@pytest.mark.parametrize("status", ["cancelled", "failed"])
+def test_import_shows_partial_answer_publication_after_meeting_commit(
+    portability_library, qtbot, monkeypatch, tmp_path, notices, status
+):
+    from here.memory.portable_import import ImportReport, _PortableMeetingOutcome
+
+    desktop, controller, view = portability_library
+    combo = filter_status(view, desktop, controller, qtbot)
+    select(view, qtbot)
+    original_selection = selection(view)
+    original_status = combo.currentData()
+    original_snapshot = controller.snapshot
+    original_query_count = len(controller.queries)
+    source = tmp_path / "partial-answers.here.zip"
+    picker(monkeypatch, "getOpenFileName", source)
+    gate = ProgressGate()
+
+    def run(path, progress, cancellation):
+        assert path == source
+        controller.meetings += (
+            replace(controller.meetings[1], id=NEW_ID, title=IMPORTED_TITLE),
+        )
+        gate.report(progress, cancellation)
+        assert gate.cancelled is (status == "cancelled")
+        return ImportReport(
+            meetings=(
+                _PortableMeetingOutcome(NEW_ID, "inserted"),
+                _PortableMeetingOutcome(IDS[1], "unchanged"),
+            ),
+            answer_publication=status,
+        )
+
+    controller.import_operation = run
+    try:
+        action(view, r"import").click()
+        gate.observe(qtbot, desktop, view)
+        if status == "cancelled":
+            cancel_work(view)
+        assert table(view).rowCount() == 2
+    finally:
+        gate.drain(qtbot, desktop)
+
+    qtbot.waitUntil(lambda: table(view).rowCount() == 3 and not desktop.jobs.busy)
+    queries = controller.queries[original_query_count:]
+    assert queries and all(query.statuses == (original_status,) for query in queries)
+    assert combo.currentData() == original_status
+    assert selection(view) == original_selection
+    assert controller.snapshot == original_snapshot
+    assert controller.core.command_log == []
+
+    lines = feedback(view, notices)
+    _assert_outcome(lines, NEW_ID, r"insertad|importad|inserted", title=IMPORTED_TITLE)
+    _assert_outcome(lines, IDS[1], r"sin cambios|unchanged", title=controller.meetings[1].title)
+    answer_status = r"cancel" if status == "cancelled" else r"fail|fall[oó]|error"
+    assert any(
+        re.search(r"respuesta|answer", line, re.I) and re.search(answer_status, line, re.I)
+        for line in lines
+    ), lines

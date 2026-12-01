@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+import sqlite3
 import sys
 from contextlib import contextmanager
 from io import BufferedReader
@@ -11,11 +13,18 @@ from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
+from fixtures.m5_portable_answer_cases import PORTABLE_ANSWER
 from here.cli import app
+from here.intelligence.store import AnswerStore
 from here.memory.database import IntegrityFailure
+from here.memory.portability import PortabilityService
 from here.memory.repository import MemoryRepository
 from here.memory.service import MemoryService
+from loguru import logger
 from memory_fixtures import MEETING_ID, OTHER_MEETING_ID, make_session
+from test_m5_portable_answers_export import _ANSWER_TEXT
+from test_m5_portable_answers_export import stored_answer as stored_answer
+from test_m5_portable_answers_import import exported_answer as exported_answer
 from typer.testing import CliRunner
 
 MANIFEST_ORDER = (OTHER_MEETING_ID, MEETING_ID)
@@ -66,8 +75,6 @@ def _package(
     *,
     include_audio: bool = False,
 ) -> Path:
-    from here.memory.portability import PortabilityService
-
     PortabilityService(origin).export(ids, path, include_audio, lambda _: None, lambda: False)
     if len(ids) > 1:
         # The exporter sorts IDs. Use a distinct manifest order to catch CLI-side sorting.
@@ -382,3 +389,73 @@ def test_import_reports_commits_when_stage_cleanup_fails(
     target.reconcile()
     assert not stage.exists()
     assert all(target.show(identity) is not None for identity in PARTIAL_BATCH_ORDER)
+
+
+@requires_native_export
+@pytest.mark.parametrize("status", ["cancelled", "failed"])
+@pytest.mark.parametrize("json_output", [False, True], ids=["text", "json"])
+def test_import_reports_partial_answer_publication(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    exported_answer: Path,
+    status: str,
+    json_output: bool,
+) -> None:
+    target = _target(tmp_path)
+    service = PortabilityService(target)
+    manifest = service.inspect(exported_answer).manifest
+    import_archive = PortabilityService.import_archive
+    insert_answer = MemoryRepository.insert_portable_answer
+    cancelled = False
+    storage_detail = "synthetic private answer storage detail"
+    messages: list[str] = []
+    attempted_answers: list[str] = []
+
+    def interrupt_answer(repo, answer, created_at):
+        nonlocal cancelled
+        insert_answer(repo, answer, created_at)
+        attempted_answers.append(answer.id)
+        if status == "failed":
+            raise sqlite3.OperationalError(storage_detail)
+        cancelled = True
+
+    def import_with_cancellation(service, path, progress, cancellation):
+        return import_archive(service, path, progress, lambda: cancelled or cancellation())
+
+    monkeypatch.setattr(MemoryRepository, "insert_portable_answer", interrupt_answer)
+    monkeypatch.setattr(PortabilityService, "import_archive", import_with_cancellation)
+    args = ["meetings", "import", str(exported_answer)]
+    if json_output:
+        args.append("--json")
+    sink = logger.add(lambda message: messages.append(message.record["message"]), level="INFO")
+    try:
+        result = runner.invoke(app, args)
+    finally:
+        logger.remove(sink)
+
+    assert result.exception is None or isinstance(result.exception, SystemExit), result.exception
+    assert attempted_answers == list(manifest.answer_ids)
+    assert len(manifest.meeting_ids) >= 2
+    assert all(target.show(identity) is not None for identity in manifest.meeting_ids)
+    assert AnswerStore(target).get_answer(manifest.answer_ids[0]) is None
+    rendered = "\n".join((result.output, *messages))
+    assert storage_detail not in rendered
+    assert _ANSWER_TEXT not in rendered
+    assert PORTABLE_ANSWER["question"] not in rendered
+    if json_output:
+        report = json.loads(result.stdout)
+        assert report["answer_publication"] == status
+        assert _outcomes(report) == [
+            (identity, "inserted", "") for identity in manifest.meeting_ids
+        ]
+    else:
+        for identity in manifest.meeting_ids:
+            assert identity in rendered
+        assert re.search(r"inserted|importad|insertad", rendered, re.I)
+        answer_status = r"cancel" if status == "cancelled" else r"fail|fall[oó]|error"
+        assert any(
+            re.search(r"answer|respuesta", line, re.I) and re.search(answer_status, line, re.I)
+            for line in rendered.splitlines()
+        )
+    if status == "failed":
+        assert result.exit_code == 4, rendered
