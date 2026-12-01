@@ -28,18 +28,24 @@ class PreferencesConflict(ValueError):
     """The stored library selection changed before activation."""
 
 
-def _replace_preferences(staged: Path, destination: Path) -> None:
+def _replace_preferences(
+    staged: Path, destination: Path, before_replace: Callable[[], None] | None
+) -> None:
     # A normal Windows reader can temporarily prevent an atomic replacement.
     # Keep the settings writer lease and the same staged bytes until it closes.
     deadline = time.monotonic() + 0.25
     while True:
         source = session_artifact_path(staged.parent, staged.name)
         target = session_artifact_path(destination.parent, destination.name)
+        if before_replace is not None:
+            before_replace()
         try:
             source.replace(target)
             return
         except PermissionError as error:
             if getattr(error, "winerror", None) not in (5, 32, 33) or time.monotonic() >= deadline:
+                if before_replace is not None:
+                    before_replace()
                 raise
             time.sleep(0.01)
 
@@ -191,6 +197,7 @@ class PreferencesService:
         *,
         expected: Preferences,
         retained_library: RetainedLibrary | None = None,
+        before_replace: Callable[[], None] | None = None,
         on_commit: Callable[[], None] | None = None,
     ) -> Preferences:
         """Publish both paths and call the non-raising commit hook before cleanup."""
@@ -201,6 +208,7 @@ class PreferencesService:
                 "retained_library": retained_library,
             },
             expected=expected,
+            before_replace=before_replace,
             on_commit=on_commit,
         )
 
@@ -215,6 +223,7 @@ class PreferencesService:
         *,
         expected: Preferences | None = None,
         deletion: tuple[str, bool] | None = None,
+        before_replace: Callable[[], None] | None = None,
         on_commit: Callable[[], None] | None = None,
         only_if_missing: bool = False,
     ) -> Preferences:
@@ -265,7 +274,7 @@ class PreferencesService:
                     stream.write(updated.model_dump_json(indent=2) + "\n")
                     stream.flush()
                     os.fsync(stream.fileno())
-                _replace_preferences(staged, self._path)
+                _replace_preferences(staged, self._path, before_replace)
                 if on_commit is not None:
                     on_commit()
             finally:

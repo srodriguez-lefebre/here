@@ -1046,6 +1046,7 @@ class MigrateDataRoot:
                             previous_env,
                             expected=configuration.preferences,
                             retained_library=retained_library,
+                            before_replace=check_cancel,
                             on_commit=mark_activated,
                         )
             return MigrationResult("completed")
