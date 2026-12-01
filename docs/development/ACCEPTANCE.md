@@ -2226,3 +2226,32 @@ La revisión independiente dio GO de código sobre esa fuente. La corrección
 comprueba Cancelar antes de cada intento de publicar el traslado. Los
 focos se limitan a sus fuentes. El nivel 1 integrado y los gates hospedados
 siguen pendientes.
+
+### M5 A · Suite local y gates hospedados de PR #36
+
+El [PR #36](https://github.com/srodriguez-lefebre/here/pull/36) registró
+los siguientes resultados en el head exacto
+`8387ea77070f6a8c8b65c1ff9416b85d9e16f005`, árbol
+`7653abc6dcca723305351809a71ab2041d72f059`. La revisión independiente
+aprobó ese head. Copilot se omite por ruling 64.
+
+**Nivel 1, suite local Windows.** `m5-a-full-8387ea7-01` pasó 2.123
+casos, omitió 121 y tuvo cero fallos o errores en 1.030,822 s de JUnit,
+con Python 3.13.15. Pasaron ambos smokes de las entradas `cli_main` y
+`gui_main` del wheel 0.5.0 instalado en modo no editable. El recibo
+`receipt.json`, `pytest.log` y `pytest.xml` están bajo
+`m5-settings-20261130-01/m5-a-full-8387ea7-01/` en la carpeta local
+de evidencia. El SHA-256 del JUnit es
+`e1cbae7fabdca7a5f06f9c86da03b6981fefea97b6c20bdb719bba70170eff11`.
+
+**Nivel 2, gates Windows hospedados.** Ambas corridas concluyeron con
+fallo el 1 de diciembre de 2026 UTC. El nivel 2 del grupo sigue abierto.
+
+| Corrida y job | Resultado y alcance |
+| --- | --- |
+| [CI 46552462176 · Tests (windows-latest, Python 3.13) · 142319054404](https://github.com/srodriguez-lefebre/here/actions/runs/46552462176/job/142319054404) | 2.137 aprobadas, 106 omitidas y un fallo en 664,34 s de pytest. `tests/test_application_migration.py::test_unsafe_destination_is_rejected_before_staging[alias]` devolvió `failed` cuando se esperaba `blocked`. |
+| [Windows package 46552462154 · Locked Windows bundle and installer · 142319053949](https://github.com/srodriguez-lefebre/here/actions/runs/46552462154/job/142319053949) | El build y las verificaciones de SQLite y Qt Multimedia pasaron. Falló el paso de instalación con AppId estable al agotar la espera de 10 s para que saliera la GUI instalada e inactiva. `scripts/smoke_windows.ps1:145` registró `Owned idle GUI did not exit safely`. |
+
+**Nivel 3.** La instalación en Windows limpio y la actualización sobre
+el 0.2.0 real siguen abiertas para M5 C. Los criterios de M5 conservan
+sus gates y la prueba de dos horas queda **omitida por ruling 5**.

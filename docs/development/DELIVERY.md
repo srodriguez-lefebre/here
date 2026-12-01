@@ -3574,3 +3574,36 @@ request. `4b43349` rechecks cancellation before every publication
 attempt. It received independent code GO and passed 94 cases with one
 directory symlink skip in 47.868 s of JUnit time. See [ACCEPTANCE.md](ACCEPTANCE.md)
 for the level 2 receipts.
+
+## M5 A — PR #36 local suite and hosted Windows failures
+
+[PR #36](https://github.com/srodriguez-lefebre/here/pull/36) was independently
+approved at `8387ea77070f6a8c8b65c1ff9416b85d9e16f005`, tree
+`7653abc6dcca723305351809a71ab2041d72f059`. Copilot was omitted
+under ruling 64.
+
+**Level 1.** The local Windows suite `m5-a-full-8387ea7-01` on that
+head passed 2,123 tests with 121 skips and zero failures or errors
+in 1,030.822 s of JUnit time. Both non-editable 0.5.0 wheel entrypoint
+smokes passed. Ruff and its format check passed across the 79 changed
+Python files, and mypy added zero diagnostics relative to `b5e95da`.
+The local receipt, JUnit checksum and log are indexed in the
+[acceptance record](ACCEPTANCE.md#m5-a--suite-local-y-gates-hospedados-de-pr-36).
+
+**Level 2.** The hosted Windows gates failed on the same exact head.
+[CI 46552462176, Tests (windows-latest, Python 3.13), job 142319054404](https://github.com/srodriguez-lefebre/here/actions/runs/46552462176/job/142319054404)
+ran 2,137 passes, 106 skips and one failure in 664.34 s. The alias
+case of `test_unsafe_destination_is_rejected_before_staging` returned
+`failed` where `blocked` was expected.
+[Windows package 46552462154, Locked Windows bundle and installer, job 142319053949](https://github.com/srodriguez-lefebre/here/actions/runs/46552462154/job/142319053949)
+failed the stable-AppId installation check when the installed idle GUI
+exceeded the 10 s exit wait at `scripts/smoke_windows.ps1:145`. The
+build, shipped SQLite checks and Qt Multimedia audit had passed.
+The [uploaded artifact 15442730343](https://github.com/srodriguez-lefebre/here/actions/runs/46552462154/artifacts/15442730343)
+is retained for diagnosis of the failed workflow. Its SHA-256 digest is
+`73a5c4ce1e97562a10d947e1e3d632ce8fb373b1e77d792abd24ba182ed05bbd`.
+Both gates remain open for a corrected head and exact-head review.
+
+**Level 3.** Clean Windows installation and upgrade over the real 0.2.0
+installation remain open for M5 C. The two-hour test remains
+**omitida por ruling 5**.
