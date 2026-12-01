@@ -3504,3 +3504,12 @@ during audio startup before the constructor returns a handle. Chat D
 is working on it. The full criterion 13 canary still depends on M5 B;
 the full suite, hosted gates and M5 C certification retain their own
 evidence requirements.
+
+### R95 follow-up — Device failure before a capture handle is returned
+
+The [acceptance record](ACCEPTANCE.md#r95--fallo-de-dispositivo-durante-el-arranque-de-captura)
+ties the requested startup case to two causal failures and two passing
+controls on `b8c7395`, then 18/18 with a scoped review GO on `e395b30`.
+The integrated commit `da38ca0` has identical `src/` and `tests/`.
+The Windows focus is local level 2 evidence. Full verification and group
+review are pending, along with hosted gates and certification.
