@@ -4145,3 +4145,35 @@ artifact digests and clean-machine observations are pending. The
 indexes measured A/B evidence and the
 [release evidence scaffold](M5_RELEASE_EVIDENCE.json) lists the pending
 C receipts. The two-hour run remains **omitida por ruling 5**.
+
+## 2026-12-01 — M5 C T4/T5 RED and workflow version checkpoint
+
+The following local Windows focuses used synthetic inputs after the
+R14 handoff. They record level-2 observations for the named commits.
+The RED cases establish the reported gaps before the task fixes.
+
+| Run and checkout | Pytest result | Observation |
+| --- | --- | --- |
+| `m5-c-r93-app-red-348325a` · `348325aa093ad4771c24de4090c435b696c47094` | 3 failed in 12.62 s | The application boundary for confirmed whole-library deletion was absent. |
+| `m5-c-r93-qt-red-c1e2390` · `c1e23906331b58338949e96b1790d6e7dcdefec2` | 3 failed in 12.43 s | Settings did not expose the **Borrar mis datos** action. |
+| `m5-c-accessibility-red-c7b771d` · `c7b771dc7b55b9e5424142b5a0826e472385a010` | 4 failed and 8 passed in 3.89 s | First run and Settings lacked a visible focus change in both light and dark themes. |
+| `m5-c-upgrade-red-5255bc3` · `5255bc3fd7a3f6b9fd3830f1a3f7fcffa8c818ff` | 8 failed and 1 passed in 0.78 s | The upgrade script entrypoint was absent. The independent v1 backup control passed with the current migration path. |
+| `m5-c-t4-red-16fc83b` · `16fc83b4d17dc676bb40618569eb22658b701ace` | 13 failed, 9 passed and 3 skipped in 26.19 s | Version propagation, delivery metadata and notices, required smoke flags and the visible About action exposed the expected gaps. Two wheel smokes and one onedir runtime check were skipped because their artifact environments were unset. |
+| `m5-c-workflow-version-green-f30e87a` · `f30e87a6c9ad5f2403842b6035845462c1dc754c` | 1 passed in 0.46 s | Root's workflow-only version correction passed the installer-path and upload-name focus. Scoped review and final CI remain pending. |
+
+Each run has `pytest.log`, `pytest.xml` and `receipt.json` under its run
+name in `C:/Users/savar/.codex/evidence/here/m5-b-windows-foci-20261130/`.
+
+| Run | JUnit SHA-256 |
+| --- | --- |
+| `m5-c-r93-app-red-348325a` | `ac4786ca0db93822ec9f33f71f84087183c2f365739133afb393ad2aa3775abd` |
+| `m5-c-r93-qt-red-c1e2390` | `27563e3e1582f33d43f0bbd4f12acbafa0dabe8d8d9ee955ccea06eb9c76cb53` |
+| `m5-c-accessibility-red-c7b771d` | `fca7f86d0910c3757742dd400d7e11b61766ed6e29d13cee827ed50851eee41f` |
+| `m5-c-upgrade-red-5255bc3` | `106f2a7f5bc63895c9e4df5a55a3431ea75c416466c5bdd122c5ff1bd107845d` |
+| `m5-c-t4-red-16fc83b` | `d486e383c39d0a52a4f3d5864d950669d390023790b25220c5cb6a4175ac3792` |
+| `m5-c-workflow-version-green-f30e87a` | `e1a5db211c4bde7ef9e7152db277aaf71305030421f89b71d75f09d1a4419edb` |
+
+The T4 and T5 fixes can proceed from their RED receipts. Their GREEN
+runs, the reviewed 1.0.0 candidate and its exact release gates, and
+level-3 Windows acceptance remain pending. The two-hour capture remains
+**omitida por ruling 5**.
