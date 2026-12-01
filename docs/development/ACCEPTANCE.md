@@ -2506,3 +2506,21 @@ R101 registra la decisión del fixture de inicio minimizado y conserva
 el smoke de salida de la aplicación instalada de R99. Las dos corridas
 hospedadas siguen en progreso.
 [CI 46693767630](https://github.com/srodriguez-lefebre/here/actions/runs/46693767630) · [Paquete 46693767577](https://github.com/srodriguez-lefebre/here/actions/runs/46693767577)
+
+#### Resultado de la segunda corrida hospedada
+
+Windows CI completó la suite de `ce9f3c2` con 2339 pases, 106 omisiones
+y un fallo en 733,29 s. Pasaron ambos casos de volumen y las cuatro
+variantes de inicio minimizado de R101. Falló la activación de una cita
+en el historial portable. La sonda local
+`m5-b-ci-history-scale-probe-ce9f3c2` reprodujo el fallo con
+`QT_SCALE_FACTOR=1.25` después de cuatro pases de reproducción, en 5,75 s.
+[CI 46693767630, job 142807996601](https://github.com/srodriguez-lefebre/here/actions/runs/46693767630/job/142807996601)
+
+El paquete Windows 0.5.0 del mismo head pasó como evidencia de nivel 2.
+Los recibos verifican seis hashes, 776 entradas, 110 pruebas nativas,
+un control de Qt Multimedia y el smoke AppId.
+[Paquete 46693767577, job 142807996752](https://github.com/srodriguez-lefebre/here/actions/runs/46693767577/job/142807996752) · [Artefacto 15512242541](https://github.com/srodriguez-lefebre/here/actions/runs/46693767577/artifacts/15512242541)
+
+La corrección de la prueba sigue en preparación. Quedan pendientes el
+próximo head exacto, sus gates y el merge de #38.

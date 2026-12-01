@@ -4009,3 +4009,29 @@ and preserves the R99 installed app exit smoke.
 The hosted Windows gates are in progress on the same head. The
 gate results and merge of #38 remain pending.
 [CI 46693767630](https://github.com/srodriguez-lefebre/here/actions/runs/46693767630) · [Package 46693767577](https://github.com/srodriguez-lefebre/here/actions/runs/46693767577)
+
+### Second-round hosted results
+
+Windows CI finished on `ce9f3c297198f7eb134418fc23e3466ba0c243ed` with
+2339 passed, 106 skipped and one failed in 733.29 s. Both destination
+volume cases and all four R101 minimized startup cases passed. The
+failure was citation activation in portable question history,
+`test_question_history_shows_imported_question_and_opens_verified_citation`
+in `tests/test_ui_portable_history.py`. The local probe
+`m5-b-ci-history-scale-probe-ce9f3c2` reproduced that failure at
+`QT_SCALE_FACTOR=1.25` after four passing playback cases, in 5.75 s.
+The log `ci-46693767630-job-142807996601.log` and the probe receipt
+are in the evidence directory above.
+[CI 46693767630, job 142807996601](https://github.com/srodriguez-lefebre/here/actions/runs/46693767630/job/142807996601)
+
+**Level 2, Windows package.** The 0.5.0 package passed on the same head.
+The downloaded artifact matched SHA-256
+`614262d181dd6024eecb758c72964c4c172f28ef477673793e30e97be79b541f`.
+The receipts verify six component hashes, 776 inventory entries,
+110 native tests, one Qt Multimedia check and the AppId smoke.
+The evidence directory contains both `artifact-verification.json`
+and `installer-verification.json` under `hosted-package-ce9f3c2`.
+[Package 46693767577, job 142807996752](https://github.com/srodriguez-lefebre/here/actions/runs/46693767577/job/142807996752) · [Artifact 15512242541](https://github.com/srodriguez-lefebre/here/actions/runs/46693767577/artifacts/15512242541)
+
+A test-only correction is in preparation. The next exact head, its
+hosted gates and the merge of #38 remain pending.
