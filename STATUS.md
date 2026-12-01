@@ -70,6 +70,22 @@ residente, y omitió el benchmark opt-in en 82,67 s, **nivel 2**. El revisor
 dio GO sobre el head exacto. El ledger previo de Chat D está publicado en
 `61e14c0`, `codex/m5-b-closeout-ledger`, worktree homónimo.
 
+En `ce9f3c2`, el paquete `46693767577` y los dos smokes del wheel de
+`m5-b-wheel-ce9f3c2-01` pasaron, **nivel 2**. Se cotejó el digest del
+artefacto `15512242541` con la descarga y se verificaron sus seis archivos,
+776 entradas del inventario, 110 casos nativos y seis smokes frozen. En el
+segundo CI `46693767630` pasaron ambos volúmenes y las cuatro variantes de
+arranque minimizado. Terminó con 2.339 pases, 106 omisiones y un fallo de
+activación del botón de cita del historial portable en 733,29 s.
+
+El orquestador reprodujo ese fallo con `QT_SCALE_FACTOR=1.25` tras los
+cuatro casos de reproducción precedentes, en
+`m5-b-ci-history-scale-probe-ce9f3c2` (4 pases, 1 fallo, 5,75 s). Chat B
+tiene asignado solo `tests/test_ui_portable_history.py`, rama y worktree
+`m5-b-qt-history-activation`, base `ce9f3c2`. Corregirá la interacción
+offscreen y preservará la comprobación de la cita exacta. Sigue abierto
+el gate de suite completa, el merge de B y el despacho de C por R14.
+
 ### Arranque de M5 B, 1 de diciembre
 
 El [PR documental #37](https://github.com/srodriguez-lefebre/here/pull/37)
