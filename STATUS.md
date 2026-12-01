@@ -34,6 +34,24 @@ para tests y builds de Windows y serializa migraciones de esquema, `pyproject.to
 **nivel 3** espera el candidato Windows 1.0.0 y el protocolo en máquina limpia
 con el instalador 0.2.0 original. Prueba de dos horas **omitida por ruling 5**.
 
+### RED medidos y GREEN en curso
+
+Las corridas de desarrollo dejan JUnit y logs en
+`m5-b-windows-foci-20261130`. T5 R93 en `348325a` y `c1e2390` registró tres
+fallos causales por frente, aplicación y Qt. Accesibilidad `c7b771d`
+registró cuatro fallos de foco visible y ocho pases. El arnés de upgrade
+`5255bc3` registró ocho fallos por entrypoint ausente. El control sintético
+separado de backup v1 pasó, **nivel 2**. T4 `16fc83b` registró 13 fallos
+causales, nueve pases y tres omisiones por prerrequisitos de paquete.
+
+Los tres chats implementan GREEN en sus worktrees separados. El orquestador
+implementó la propagación de versión del workflow en `f30e87a`. Verificó el
+step real sobre 0.5.0 y aprobó 1/1 con versión sintética 7.8.9, nivel 2.
+`m5_c_r14_independent_sol` dio GO acotado a ese workflow. Los scripts de
+T4 y el package hospedado de C siguen abiertos. El ledger y la matriz
+inicial quedaron integrados en `0371c19`; el chat de evidencia prepara
+los recibos de RED sin cerrar filas de 1.0.0.
+
 ## Historial del relevo documental de C
 
 El [PR #38](https://github.com/srodriguez-lefebre/here/pull/38) se mergeó
