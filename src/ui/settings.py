@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 from threading import Event
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from here.application.composition import RootAdmission
 from here.application.diagnostics_export import DiagnosticsExport
@@ -36,6 +36,10 @@ from PySide6.QtWidgets import (
 )
 
 
+if TYPE_CHECKING:
+    from here.application.migration import LibraryDeletionResult
+
+
 @dataclass(frozen=True)
 class LibrarySettingsActions:
     prepare_move: Callable[[], bool]
@@ -45,6 +49,8 @@ class LibrarySettingsActions:
     deletion_state: Callable[[], tuple[dict[str, int], tuple[str, ...]]]
     delete: Callable[[str], DeletionResult]
     restart: Callable[[], None]
+    prepare_delete_library: Callable[[], bool] | None = None
+    delete_library: Callable[[], LibraryDeletionResult] | None = None
 
 
 def _require_active_root(data_dir: Path) -> None:
@@ -83,6 +89,7 @@ def _move_location_warning(selected: str) -> str | None:
 
 class SettingsDialog(QDialog):
     closeToTraySaved = Signal(bool)
+    libraryDeletionFinished = Signal()
 
     def __init__(
         self,
@@ -106,6 +113,7 @@ class SettingsDialog(QDialog):
         self._closed = False
         self._preparing_choice = False
         self._restarting = False
+        self._deleting_library = False
         self.finished.connect(self._mark_closed)
 
         layout = QVBoxLayout(self)
@@ -133,12 +141,18 @@ class SettingsDialog(QDialog):
         layout.addWidget(close_button)
         self._jobs.finished.connect(self._finished)
 
+    @property
+    def deleting_library(self) -> bool:
+        return self._deleting_library
+
     @Slot()
     def _mark_closed(self) -> None:
         self._closed = True
 
     @Slot()
     def reject(self) -> None:
+        if self._deleting_library:
+            return
         if self._cancel_event is not None:
             # The activation result still owns the desktop handoff until the
             # worker settles, including when this cancellation arrives late.
@@ -147,6 +161,9 @@ class SettingsDialog(QDialog):
         super().reject()
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 (Qt override)
+        if self._deleting_library:
+            event.ignore()
+            return
         if self._cancel_event is not None:
             self._cancel_move()
             event.ignore()
@@ -196,6 +213,12 @@ class SettingsDialog(QDialog):
         self._delete_button.clicked.connect(self._confirm_delete)
         layout.addWidget(self._delete_button)
         self._delete_button.setEnabled(False)
+        self._erase_library = QPushButton("Borrar mis datos…", self)
+        self._erase_library.clicked.connect(self._confirm_library_deletion)
+        self._erase_library.setVisible(
+            self._actions is not None and self._actions.delete_library is not None
+        )
+        layout.addWidget(self._erase_library)
         self._more_meetings.hide()
         QTimer.singleShot(0, self._load_first_meetings)
 
@@ -228,6 +251,7 @@ class SettingsDialog(QDialog):
             self._jobs.busy or self._preparing_choice or self._restarting or self._closed
         )
         self._move_button.setEnabled(available)
+        self._erase_library.setEnabled(available and not self._deleting_library)
         self._usage_button.setEnabled(available)
         self._meetings.setEnabled(available)
         self._more_meetings.setVisible(self._next_meetings is not None)
@@ -422,6 +446,94 @@ class SettingsDialog(QDialog):
         dialog.finished.connect(finished)
         dialog.open()
 
+    @Slot()
+    def _confirm_library_deletion(self) -> None:
+        actions = self._actions
+        if actions is None or self._jobs.busy or self._preparing_choice:
+            return
+        prepare = actions.prepare_delete_library
+        delete = actions.delete_library
+        if prepare is None or delete is None:
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Confirmar borrado de la biblioteca")
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        layout = QVBoxLayout(dialog)
+        label = QLabel(
+            "Se borrarán los datos administrados de la biblioteca activa y de todas sus "
+            "copias administradas cuya pertenencia se pueda verificar. Se conservan "
+            "las credenciales, los archivos ajenos y externos y los originales importados.",
+            dialog,
+        )
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        label.setWordWrap(True)
+        layout.addWidget(label)
+        cancel = QPushButton("Cancelar", dialog)
+        cancel.setDefault(True)
+        cancel.clicked.connect(dialog.reject)
+        layout.addWidget(cancel)
+        confirm = QPushButton("Borrar", dialog)
+        confirm.setAutoDefault(False)
+        confirm.clicked.connect(dialog.accept)
+        layout.addWidget(confirm)
+        cancel.setFocus(Qt.FocusReason.OtherFocusReason)
+
+        self._preparing_choice = True
+        self._update_actions()
+
+        def finished(result: int) -> None:
+            self._preparing_choice = False
+            if self._closed:
+                return
+            if result == QDialog.DialogCode.Accepted:
+                if self._jobs.busy or not prepare():
+                    self._status.setText(
+                        "Borrado bloqueado. Esperá a que termine la operación o se libere "
+                        "el audio antes de volver a intentarlo."
+                    )
+                else:
+                    self._status.setText("Borrando datos de la biblioteca…")
+                    self._request = self._jobs.submit("settings-erase-library", delete)
+                    self._deleting_library = self._request is not None
+                    self._close_button.setEnabled(not self._deleting_library)
+            self._update_actions()
+
+        dialog.finished.connect(finished)
+        dialog.open()
+
+    def _finish_library_deletion(self, result: LibraryDeletionResult | None) -> None:
+        self._deleting_library = False
+        self._close_button.setEnabled(True)
+        if result is None:
+            self._status.setText(
+                "No se pudo completar el borrado. Podés volver a intentarlo aquí."
+            )
+            return
+
+        messages = {
+            "completed": "Borrado de la biblioteca completado.",
+            "pending": "El borrado sigue pendiente. Podés volver a intentarlo aquí.",
+            "rejected": "Borrado bloqueado. Revisá las ubicaciones y el trabajo activo.",
+        }
+        root_statuses = {
+            "completed": "borrado verificado",
+            "pending": "pendiente de verificación o limpieza",
+            "rejected": "bloqueado",
+        }
+        locations = [
+            f"{entry.root} · {root_statuses.get(entry.status, 'pendiente de verificación')}"
+            for entry in result.roots
+        ]
+        self._status.setText("\n".join([messages[result.status], *locations]))
+        if result.status != "rejected":
+            self._meetings.clear()
+            self._meeting_rows.clear()
+            self._next_meetings = None
+            self._meetings.addItem("Elegí una reunión")
+            self.libraryDeletionFinished.emit()
+            self._load_first_meetings()
+
     def _finish_delete(self, result: DeletionResult | None) -> None:
         if result is not None and result.status == "completed":
             self._status.setText("Eliminación completada.")
@@ -482,6 +594,10 @@ class SettingsDialog(QDialog):
             self._finish_move(cast("MigrationResult | None", value))
             if not self._closed:
                 self._update_actions()
+            return
+        if kind == "settings-erase-library":
+            self._finish_library_deletion(cast("LibraryDeletionResult | None", value))
+            self._update_actions()
             return
         if kind == "settings-delete":
             self._finish_delete(cast("DeletionResult | None", value))
