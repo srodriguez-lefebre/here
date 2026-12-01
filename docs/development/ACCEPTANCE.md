@@ -24,10 +24,10 @@ must be synthetic; credentials and private conversations never enter evidence fi
 | M3 | Large library remains responsive | 1,000 meetings/100,000 segments benchmark and event-loop check | M3 A cerrado a nivel 2 por PR #28, merge `a1a8362`. Gates locales en `7b04f76`: 397,395940002 ms p95 (5+40 válidas) y heartbeat Qt de 9,462 ms. CI Windows `46032934133` y paquete `46032934126` verdes en el head exacto revisado `3a9cc11`. En M3 B, `063d974` pasó con 395,381 ms p95 y 13,2683 ms de heartbeat. |
 | M4 | Multi-meeting answers/extractions with valid evidence | Source-resolution and semantic synthetic corpus, provider smoke | Open |
 | M4 | Uncertainty/injection/cancellation/deletion remain honest | No-evidence, invalid-citation, concurrent delete/redaction tests | Open |
-| M5 | Offline first run, settings, tray/startup and safe exit | Qt, process concurrency and Windows settings tests | Open |
+| M5 | Offline first run, settings, tray/startup and safe exit | Qt, process concurrency and Windows settings tests | Nivel 2 de M5 A en PR #36, CI 46666741965 y paquete 46666742024. El primer inicio instalado en máquina limpia queda para M5 C. |
 | M5 | Portable data including optional audio and citations | Export/import on a fresh root, hashes and hostile ZIP tests | Open |
-| M5 | Install/update/uninstall preserve user memory | N to N+1 installation and separate uninstall test | Open |
-| All | PR groups reviewed and merged | PR URLs, reviewed heads, CI and merge SHAs, applicable review threads | M2 A mergeado en `53712c5` (PR21), M2 B en `b4b3d1b` (PR25). M3 A mergeado en `a1a8362` (PR28). M3 B mergeado en `7239ba64` (PR30). Cinco grupos pendientes con revisión independiente, CI Windows y merge protegido. Ruling 64 omite Copilot. |
+| M5 | Install/update/uninstall preserve user memory | N to N+1 installation and separate uninstall test | Nivel 2 del paquete 0.5.0 de M5 A en 46666742024, con canario sintético. Nivel 3 de instalación limpia y upgrade 0.2.0 a 1.0.0 pendiente en M5 C. |
+| All | PR groups reviewed and merged | PR URLs, reviewed heads, CI and merge SHAs, applicable review threads | M2 A mergeado en `53712c5` (PR21), M2 B en `b4b3d1b` (PR25). M3 A mergeado en `a1a8362` (PR28). M3 B mergeado en `7239ba64` (PR30). M4 A mergeado en a626190 (PR32), M4 B en ad110cc (PR34) y M5 A en a417059 (PR36). M5 B y C siguen pendientes. Ruling 64 omite Copilot. |
 
 ## Checkpoint de integración M3 A · 2026-11-13
 
@@ -2316,3 +2316,32 @@ Los recibos se conservan en `m5-a-hosted-idle-exit-20261201/`, incluida
 la corrida `portable-candidate-smoke-8276dcc`. La suite completa, el CI
 y el smoke de instalación hospedada del nuevo head integrado siguen
 pendientes. La instalación limpia queda para M5 C.
+
+### M5 A · Ajustes y runtime Windows integrados · 2026-12-01
+
+El [PR #36](https://github.com/srodriguez-lefebre/here/pull/36) se mergeó
+a las 12:11:31 de Montevideo (15:11:31 UTC) en
+`a417059dcd5075536da431df76a8d9f3d6b03e9a`. Su segundo padre es el head
+`4565d628779f0d7ac879de2314087e0931ffb2a5`. Ambos tienen el árbol
+`a976ab8b006ecbff29e783e86a76f74ea4b1b458`. La revisión independiente
+de `m5_a_hosted_independent_sol` dio GO en ese head. Copilot se omitió
+por ruling 64.
+
+| Evidencia | Resultado |
+| --- | --- |
+| Nivel 1 y 2 · [CI 46666741965, job 142710649070](https://github.com/srodriguez-lefebre/here/actions/runs/46666741965/job/142710649070) | La suite completa de Windows offscreen del head revisado pasó 2.140 casos y omitió 106 en 666,30 s de pytest. |
+| Nivel 2 · [Paquete 46666742024, job 142710649201](https://github.com/srodriguez-lefebre/here/actions/runs/46666742024/job/142710649201) | Pasaron la instalación con AppId estable, apertura real desde Inicio, rechazo del reemplazo con la app activa, salida en reposo, reinstalación y desinstalación con preservación del canario sintético. Pasaron SQLite v2 distribuido y Qt Multimedia. El smoke de reposo usa el perfil R86 aislado de R99. |
+| Nivel 2 · [Artefacto Windows 0.5.0, 15498586210](https://github.com/srodriguez-lefebre/here/actions/runs/46666742024/artifacts/15498586210) | Digest `sha256:5ea275cfc89da2bcb2322289cb2298f4bfde86329c69eb064c9947d21c57cf1c`. |
+| Nivel 2 · wheel local exacto | `m5-a-wheel-4565d62-01` pasó sus dos smokes en 18,84 s. SHA-256 del JUnit `e47ba8305ea1fe9930441564be25e5f8b420dc8eb3bf29943aec8c5d56261e0e`. |
+
+La suite local `m5-a-full-4565d62-01` quedó interrumpida al 39 % durante
+un caso de reproducción que había pasado antes. Terminó con código
+`1073807364` y sin JUnit, con causa indeterminada. Su log registra los
+dos smokes del wheel aprobados. Los recibos locales y de GitHub se guardan
+en `C:/Users/savar/.codex/evidence/here/m5-settings-20261130-01`. Las
+corridas históricas con fallos conservan sus propios resultados.
+
+Los criterios 3, 5 y 13 siguen abiertos para A+B. **Nivel 3** queda
+pendiente para M5 C en Windows limpio, con primer inicio del candidato
+1.0.0 y actualización desde el 0.2.0 real. La prueba de dos horas sigue
+**omitida por ruling 5**.
