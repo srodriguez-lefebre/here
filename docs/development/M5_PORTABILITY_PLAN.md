@@ -222,7 +222,8 @@ At `e8d4ed5` the partial report was available in the import service. On top of
 that checkpoint, `cf1e599` exposed partial answer publication in CLI and Qt
 while preserving the committed meeting report. The independently reviewed focus
 `m5-b-partial-answer-adapters-green-cf1e599` passed 28/28 in Windows, level 2
-for that pre-integration candidate. Rerun the composed adapters on A+B.
+for that pre-integration candidate. The integrated focus verifies root
+admission. Rerun the complete partial-report adapter checks in the final suite.
 The R92 focus used synthetic total catalog loss. The real-process focus verified
 the interruption before the answer commit with the same catalog.
 The remaining crash windows and rebuild checks at receipt and group-proof
@@ -282,8 +283,9 @@ Portable evidence still cannot authorize R95/R97 deletion of a native
 original. Verify that independently proven native custody can authorize
 its own cleanup, and use imported originals and an external ZIP as
 preservation controls.
-The integrated focus below verifies the transfer, including mixed revision
-rebuild and citation resolution.
+The `064f528` focus verifies transfer, mixed revision rebuild and citation
+resolution. The `1e423de` focus separately verifies explicit answer reimport
+after that move and rebuild.
 
 Milestone [criterion 5](../MILESTONE_5_PLAN.md#criterios-verificables-de-terminado)
 requires one integrated canary through the real A+B composition. Run
@@ -329,12 +331,17 @@ el del PR #30 y se usó la DLL verificada de ese paquete. El recibo
 JUnit `m5-b-native-timing-ba9959f.xml` tiene SHA-256
 `4b5b8735e6a7fb24416a6a7a02f661750c5451fb22827a0a9d9e7da79bcc43bf`.
 
-Quedan pendientes dos corridas en preparación separada. Una verifica el
-traslado con un temporal registrado que todavía existe. La otra comprueba
-la reimportación explícita de una respuesta después de trasladar y
-reconstruir un historial nativo y portable. Siguen abiertos la suite
-Windows offscreen completa, CI y paquete del head final, la revisión
-independiente del grupo y el merge.
+Los dos focos de traslado midieron las combinaciones restantes sobre la misma fuente de producto.
+
+| Foco Windows | Resultado y alcance |
+| --- | --- |
+| `m5-b-live-export-sibling-f067396` sobre `f067396` | 4/4 en 6,28 s de pytest. Bajo el lock único de catálogo, el traslado retira un temporal registrado que todavía existe y su registro antes de copiar. Se conservan el ZIP publicado y el archivo vecino en sus casos de control. También pasaron el bloqueo por una operación de origen pendiente y la colisión en destino. |
+| `m5-b-mixed-reimport-1e423de` sobre `1e423de` | 4/4 en 20,84 s de pytest. Tras mover y reconstruir el historial mixto, el ZIP se reimporta explícitamente. Se restauran la pregunta original, la respuesta, su cita nativa y el inventario de fuentes, incluida la dependencia sin cita. La respuesta queda consultable y no se reutiliza como caché local. |
+
+Cada foco conserva su `pytest.xml` y `receipt.json` en el directorio con
+su nombre. Ambos casos están integrados en `c4f40d5`. Siguen abiertos la
+suite Windows offscreen completa, CI y paquete del head final, la
+revisión independiente del grupo y el merge.
 
 ## Review focus
 

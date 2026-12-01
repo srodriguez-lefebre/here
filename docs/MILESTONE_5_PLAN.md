@@ -170,11 +170,13 @@ las citas de audio desde la raíz activa y los canarios de privacidad y
 credencial (3 y 5) y de borrado seleccionado A→B→C (13).
 El foco de búsqueda y Qt `m5-b-native-timing-ba9959f` pasó 2/2 en 41,068 s
 de JUnit, con p95 de 389,525345 ms y heartbeat máximo de 15,6115 ms.
-Son corridas locales de nivel 2. Quedan pendientes las mediciones del
-traslado con un temporal registrado todavía presente y de la reimportación
-explícita de una respuesta después de trasladar y reconstruir un
-historial mixto. La suite completa, la revisión independiente, CI,
-paquete y merge de B siguen abiertos.
+Los focos adicionales pasaron 4/4 en 6,28 s sobre `f067396` para recuperar
+un temporal presente antes de copiar, y 4/4 en 20,84 s sobre `1e423de`
+para restaurar una respuesta por reimportación explícita tras trasladar y
+reconstruir un historial mixto. La respuesta conserva la cita nativa y
+la dependencia sin cita, y queda fuera de la caché. Son corridas locales
+de nivel 2 y ambas se integraron en `c4f40d5`. La suite completa, la
+revisión independiente, CI, paquete y merge de B siguen abiertos.
 [Recibos y alcance en el plan de portabilidad](development/M5_PORTABILITY_PLAN.md#evidencia-local-de-integración-ab)
 
 C tiene el protocolo revisado estáticamente en `4793fb8`. La ejecución
