@@ -3,15 +3,24 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
+import re
 import sqlite3
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic
 from uuid import uuid4
 
-from here.output.paths import session_artifact_path, validate_session_directory
+from here.output.export_binding import _STREAM_ACCESS, _Windows
+from here.output.paths import (
+    _directory_identity,
+    reserve_artifact_path,
+    session_artifact_path,
+    validate_session_directory,
+)
 
 
 class LibraryError(RuntimeError):
@@ -225,6 +234,238 @@ class LibraryConnection:
         )
 
 
+def _backup_identity(path: Path) -> tuple[int, int]:
+    info = path.lstat()
+    if not info.st_ino:
+        raise LibraryError("Stable backup identity is unavailable")
+    return info.st_dev, info.st_ino
+
+
+def _backup_scope(root: Path) -> dict[str, object]:
+    directory_identity = _directory_identity(root)
+    if not directory_identity[1]:
+        raise LibraryError("Stable backup root identity is unavailable")
+    catalog = session_artifact_path(root, "library.sqlite3")
+    return {
+        "version": 1,
+        "root": list(directory_identity),
+        "catalog": list(_backup_identity(catalog)),
+    }
+
+
+def _backup_receipt(path: Path) -> Path:
+    return session_artifact_path(path.parent, path.name + ".receipt.json")
+
+
+def _backup_digest(path: Path, identity: tuple[int, int]) -> str:
+    path = session_artifact_path(path.parent, path.name)
+    with path.open("rb") as handle:
+        before = os.fstat(handle.fileno())
+        if (before.st_dev, before.st_ino) != identity or before.st_nlink != 1:
+            raise LibraryError("Backup handle does not match its verified identity")
+        digest = hashlib.file_digest(handle, "sha256").hexdigest()
+        after = os.fstat(handle.fileno())
+    path = session_artifact_path(path.parent, path.name)
+    if (
+        _backup_identity(path) != identity
+        or before.st_size != after.st_size
+        or before.st_mtime_ns != after.st_mtime_ns
+    ):
+        raise LibraryError("Backup changed during verification")
+    return digest
+
+
+@contextmanager
+def _backup_directory(directory: Path) -> Iterator[tuple[_Windows, int, str]]:
+    windows = _Windows()
+    volume = windows.volume_for(directory)
+    with windows.hold_directory(directory, volume) as ancestors:
+        yield windows, ancestors[-1], volume
+
+
+def _publish_backup_receipt(path: Path, document: dict[str, object]) -> None:
+    payload = json.dumps(document, separators=(",", ":")).encode()
+    if os.name == "nt":
+        with _backup_directory(path.parent) as (windows, parent, _volume):
+            stage = f".backup-proof-{uuid4().hex}.stage"
+            handle = windows.open_relative(
+                parent, stage, access=_STREAM_ACCESS, share=0, create=True
+            )
+            installed = False
+            try:
+                with windows.stream(handle) as stream:
+                    stream.write(payload)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                windows.rename(handle, path.name, None)
+                installed = True
+            finally:
+                try:
+                    if not installed:
+                        windows.dispose(handle)
+                finally:
+                    windows.close(handle)
+        return
+    # Hard-link publication provides atomic no-replace semantics on non-Windows
+    # development hosts. Removal of a verified backup requires native Windows I/O.
+    stage_path = reserve_artifact_path(path, ".stage")
+    try:
+        with stage_path.open("wb") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(stage_path, path)
+    finally:
+        stage_path.unlink(missing_ok=True)
+
+
+def attest_backup(
+    root: Path,
+    path: Path,
+    digest: str | None = None,
+    *,
+    created_identity: tuple[int, int] | None = None,
+) -> Path:
+    verified_path = session_artifact_path(root / "backups", path.name)
+    if path != verified_path:
+        raise LibraryError("Backup path is outside its managed directory")
+    identity = _backup_identity(path)
+    if created_identity is not None and created_identity != identity:
+        raise LibraryError("Backup changed before attestation")
+    actual = _backup_digest(path, identity)
+    if digest is not None and actual != digest:
+        raise LibraryError("Backup changed before attestation")
+    receipt = _backup_receipt(path)
+    if receipt.exists():
+        raise LibraryError("Backup receipt destination already exists")
+    _publish_backup_receipt(
+        receipt, {**_backup_scope(root), "file": list(identity), "sha256": actual}
+    )
+    return receipt
+
+
+@dataclass(frozen=True, slots=True)
+class VerifiedBackup:
+    digest: str
+    identity: tuple[int, int]
+    receipt_identity: tuple[int, int]
+    receipt_digest: str
+
+
+def verified_backups(library: LibraryConnection) -> tuple[dict[Path, VerifiedBackup], bool]:
+    """Discover receipts and prove scoped file identity plus content before use."""
+    root = library.data_dir
+    directory = root / "backups"
+    validate_session_directory(directory)
+    if not directory.exists():
+        return {}, False
+    verified: dict[Path, VerifiedBackup] = {}
+    unresolved = False
+    scope = _backup_scope(root)
+    suffix = ".receipt.json"
+    for entry in sorted(directory.glob("library-*.sqlite3.receipt.json")):
+        try:
+            receipt = session_artifact_path(directory, entry.name)
+            receipt_identity = _backup_identity(receipt)
+            with receipt.open("rb") as handle:
+                info = os.fstat(handle.fileno())
+                if (
+                    (info.st_dev, info.st_ino) != receipt_identity
+                    or info.st_nlink != 1
+                    or info.st_size > 2048
+                ):
+                    raise ValueError("Unsafe backup receipt")
+                payload = handle.read(2049)
+            if len(payload) != info.st_size:
+                raise ValueError("Backup receipt changed while being read")
+            document = json.loads(payload)
+            if (
+                not isinstance(document, dict)
+                or set(document) != {*scope, "file", "sha256"}
+                or type(document["version"]) is not int
+                or any(
+                    not isinstance(document[key], list)
+                    or len(document[key]) != 2
+                    or any(type(part) is not int for part in document[key])
+                    for key in ("root", "catalog", "file")
+                )
+                or not isinstance(document["sha256"], str)
+                or re.fullmatch(r"[0-9a-f]{64}", document["sha256"]) is None
+                or any(document[key] != value for key, value in scope.items())
+            ):
+                raise ValueError("Unknown backup receipt")
+            backup = session_artifact_path(directory, receipt.name.removesuffix(suffix))
+            if not backup.exists():
+                # A normal selected deletion or an interrupted purge may already have
+                # removed the backup. The sidecar has no user payload to recover.
+                continue
+            identity = _backup_identity(backup)
+            digest = _backup_digest(backup, identity)
+            if document["file"] != list(identity) or document["sha256"] != digest:
+                raise ValueError("Backup is not the attested file")
+            if (
+                _backup_identity(backup) != identity
+                or _backup_identity(receipt) != receipt_identity
+            ):
+                raise ValueError("Backup changed while being verified")
+            verified[backup] = VerifiedBackup(
+                digest, identity, receipt_identity, hashlib.sha256(payload).hexdigest()
+            )
+        except (OSError, ValueError, LibraryError, RecursionError):
+            unresolved = True
+    return verified, unresolved
+
+
+@contextmanager
+def _verified_backup_handle(
+    windows: _Windows,
+    parent: int,
+    volume: str,
+    name: str,
+    identity: tuple[int, int],
+    digest: str | None = None,
+) -> Iterator[int]:
+    handle = windows.open_relative(parent, name, access=_STREAM_ACCESS, share=0)
+    try:
+        windows.identity(handle, volume)
+        with windows.stream(handle) as stream:
+            info = os.fstat(stream.fileno())
+            if (info.st_dev, info.st_ino) != identity:
+                raise LibraryError("Verified backup identity changed before removal")
+            if digest is not None and hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                raise LibraryError("Verified backup changed before removal")
+        yield handle
+    finally:
+        windows.close(handle)
+
+
+def purge_verified_backups(library: LibraryConnection) -> bool:
+    verified, unresolved = verified_backups(library)
+    if not verified or os.name != "nt":
+        return not (unresolved or verified)
+    with _backup_directory(library.data_dir / "backups") as (windows, parent, volume):
+        for path, proof in verified.items():
+            try:
+                receipt = path.name + ".receipt.json"
+                with _verified_backup_handle(
+                    windows, parent, volume, receipt, proof.receipt_identity, proof.receipt_digest
+                ) as receipt_handle:
+                    with _verified_backup_handle(
+                        windows, parent, volume, path.name, proof.identity, proof.digest
+                    ) as backup_handle:
+                        windows.dispose(backup_handle)
+                    windows.verify_absent(
+                        parent, path.name, message="Verified backup removal is not complete"
+                    )
+                    windows.dispose(receipt_handle)
+                windows.verify_absent(
+                    parent, receipt, message="Verified backup receipt removal is not complete"
+                )
+            except (OSError, ValueError, LibraryError):
+                unresolved = True
+    return not unresolved
+
+
 def _version(connection: sqlite3.Connection) -> int:
     return int(connection.execute("PRAGMA user_version").fetchone()[0])
 
@@ -302,13 +543,31 @@ def _backup(library: LibraryConnection, version: int) -> Path:
         if status in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) and monotonic() > deadline:
             raise Busy("Library backup is busy; retry migration")
 
+    created_identity = None
     try:
-        with closing(sqlite3.connect(source_path, isolation_level=None)) as source:
-            with closing(sqlite3.connect(path, isolation_level=None)) as destination:
-                source.backup(destination, pages=128, progress=progress, sleep=0.01)
-                _check(destination)
+        # The original handle pins the Windows directory entry against a rename
+        # for the lifetime of SQLite's path-based backup and receipt publication.
+        with path.open("x+b") as reserved:
+            info = os.fstat(reserved.fileno())
+            created_identity = (info.st_dev, info.st_ino)
+            with closing(sqlite3.connect(source_path, isolation_level=None)) as source:
+                with closing(sqlite3.connect(path, isolation_level=None)) as destination:
+                    source.backup(destination, pages=128, progress=progress, sleep=0.01)
+                    _check(destination)
+            # Preserve a usable legacy backup even when its filesystem cannot
+            # supply a future R93 ownership proof.
+            with suppress(OSError, ValueError, LibraryError):
+                if created_identity[1]:
+                    attest_backup(library.data_dir, path, created_identity=created_identity)
     except BaseException:
-        path.unlink(missing_ok=True)
+        if os.name == "nt" and created_identity is not None and created_identity[1]:
+            with (
+                suppress(OSError, ValueError, LibraryError),
+                _backup_directory(directory) as (windows, parent, volume),
+                _verified_backup_handle(windows, parent, volume, path.name, created_identity)
+                as handle,
+            ):
+                windows.dispose(handle)
         raise
     return path
 
