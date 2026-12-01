@@ -1,6 +1,8 @@
 """Exercise confirmed R93 deletion through the production Settings entry."""
 
 from pathlib import Path
+from threading import Event
+from types import SimpleNamespace
 
 import pytest
 from fixtures.m5_whole_library_delete_cases import (
@@ -8,8 +10,11 @@ from fixtures.m5_whole_library_delete_cases import (
     make_whole_library_delete_cases,
 )
 from here.config.paths import configuration_paths
+from here.memory.models import MeetingPage
+from here.ui.bridge import BackgroundJobs
 from here.ui.gui import create_production_desktop
-from PySide6.QtWidgets import QApplication
+from here.ui.settings import LibrarySettingsActions, SettingsDialog
+from PySide6.QtWidgets import QApplication, QWidget
 from test_ui_library_settings_actions import CANCEL, CONFIRM, _catalog_rows, _confirmation_text
 from test_ui_settings import _activate, _visible_labels
 
@@ -130,3 +135,67 @@ def test_settings_whole_library_deletion_reports_pending_and_retries(library_cas
     for root in library_cases.roots:
         _assert_erased(library_cases, root)
     _assert_preserved(library_cases)
+
+
+def test_settings_pending_library_deletion_receipt_survives_refresh_failure(tmp_path, qtbot):
+    active = tmp_path / "active"
+    retained = tmp_path / "synthetic-retained-r93"
+    active.mkdir()
+    deleted = Event()
+
+    def delete_library():
+        deleted.set()
+        return SimpleNamespace(
+            status="pending",
+            roots=(
+                SimpleNamespace(root=active, status="completed"),
+                SimpleNamespace(root=retained, status="pending"),
+            ),
+        )
+
+    def list_meetings(_query):
+        if deleted.is_set():
+            raise OSError("synthetic post-deletion refresh failure")
+        return MeetingPage()
+
+    jobs = BackgroundJobs()
+    actions = LibrarySettingsActions(
+        prepare_move=lambda: False,
+        move=lambda *_args: None,
+        usage=lambda: None,
+        list_meetings=list_meetings,
+        deletion_state=lambda: ({}, ()),
+        delete=lambda _meeting: None,
+        restart=lambda: None,
+        prepare_delete_library=lambda: True,
+        delete_library=delete_library,
+    )
+    parent = QWidget()
+    qtbot.addWidget(parent)
+    settings = SettingsDialog(
+        active, jobs, device_names=tuple, parent=parent, library_actions=actions
+    )
+    qtbot.addWidget(settings)
+
+    def meetings_loaded(_request, kind, _value, error):
+        return kind == "settings-meetings" and error is None
+
+    def refresh_failed(_request, kind, _value, error):
+        return kind == "settings-meetings" and isinstance(error, OSError)
+
+    try:
+        with qtbot.waitSignal(jobs.finished, check_params_cb=meetings_loaded):
+            settings.open()
+
+        _ask_to_erase(qtbot, settings)
+        with qtbot.waitSignal(jobs.finished, check_params_cb=refresh_failed):
+            _activate(qtbot, CONFIRM_ERASURE)
+
+        receipt = _visible_labels().casefold()
+        assert any(
+            retained.name.casefold() in line and "pendiente" in line
+            for line in receipt.splitlines()
+        ), "The per-root pending receipt must survive a failed meeting-list refresh"
+    finally:
+        jobs.close()
+        qtbot.waitUntil(lambda: not jobs.busy)
