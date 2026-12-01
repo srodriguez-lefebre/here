@@ -283,7 +283,9 @@ def _backup_directory(directory: Path) -> Iterator[tuple[_Windows, int, str]]:
         yield windows, ancestors[-1], volume
 
 
-def _publish_backup_receipt(path: Path, document: dict[str, object]) -> None:
+def _publish_backup_receipt(
+    path: Path, document: dict[str, object]
+) -> tuple[int, int]:
     payload = json.dumps(document, separators=(",", ":")).encode()
     if os.name == "nt":
         with _backup_directory(path.parent) as (windows, parent, _volume):
@@ -297,6 +299,7 @@ def _publish_backup_receipt(path: Path, document: dict[str, object]) -> None:
                     stream.write(payload)
                     stream.flush()
                     os.fsync(stream.fileno())
+                    info = os.fstat(stream.fileno())
                 windows.rename(handle, path.name, None)
                 installed = True
             finally:
@@ -305,7 +308,7 @@ def _publish_backup_receipt(path: Path, document: dict[str, object]) -> None:
                         windows.dispose(handle)
                 finally:
                     windows.close(handle)
-        return
+        return info.st_dev, info.st_ino
     # Hard-link publication provides atomic no-replace semantics on non-Windows
     # development hosts. Removal of a verified backup requires native Windows I/O.
     stage_path = reserve_artifact_path(path, ".stage")
@@ -314,7 +317,9 @@ def _publish_backup_receipt(path: Path, document: dict[str, object]) -> None:
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
+            info = os.fstat(stream.fileno())
         os.link(stage_path, path)
+        return info.st_dev, info.st_ino
     finally:
         stage_path.unlink(missing_ok=True)
 
@@ -325,7 +330,7 @@ def attest_backup(
     digest: str | None = None,
     *,
     created_identity: tuple[int, int] | None = None,
-) -> Path:
+) -> tuple[Path, tuple[int, int]]:
     verified_path = session_artifact_path(root / "backups", path.name)
     if path != verified_path:
         raise LibraryError("Backup path is outside its managed directory")
@@ -338,10 +343,10 @@ def attest_backup(
     receipt = _backup_receipt(path)
     if receipt.exists():
         raise LibraryError("Backup receipt destination already exists")
-    _publish_backup_receipt(
+    receipt_identity = _publish_backup_receipt(
         receipt, {**_backup_scope(root), "file": list(identity), "sha256": actual}
     )
-    return receipt
+    return receipt, receipt_identity
 
 
 @dataclass(frozen=True, slots=True)
@@ -437,6 +442,16 @@ def _verified_backup_handle(
         yield handle
     finally:
         windows.close(handle)
+
+
+def rollback_backup_receipt(path: Path, identity: tuple[int, int]) -> None:
+    """Retire only the exact file installed by the current cutover."""
+    if os.name != "nt" or not identity[1]:
+        return
+    with suppress(OSError, ValueError, LibraryError):
+        with _backup_directory(path.parent) as (windows, parent, volume):
+            with _verified_backup_handle(windows, parent, volume, path.name, identity) as handle:
+                windows.dispose(handle)
 
 
 def purge_verified_backups(library: LibraryConnection) -> bool:

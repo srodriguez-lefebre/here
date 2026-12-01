@@ -1288,6 +1288,18 @@ def _remove_tree(
     directory.rmdir()
 
 
+def _whole_library_sessions(root: Path, candidates: Iterable[Path]) -> tuple[Path, ...]:
+    roots = {root / "sessions"}
+    roots.update(
+        path for path in candidates
+        if path != root and path.is_relative_to(root) and ".." not in path.parts
+    )
+    for sessions in roots:
+        validate_session_directory(sessions)
+    return tuple(sorted(roots))
+
+
+
 class MemoryService:
     def __init__(self, data_dir: Path, *, sessions_root: Path | None = None) -> None:
         self.data_dir = Path(data_dir).absolute()
@@ -1325,15 +1337,21 @@ class MemoryService:
         directory = Path(os.path.abspath(root))
         self._sessions_roots.setdefault(os.path.normcase(str(directory)), directory)
 
-    def _retain_native_owners(self, identity: str, leases: ExitStack) -> None:
+    def _retain_native_owners(
+        self, identity: str, leases: ExitStack, *, whole_library: bool = False
+    ) -> None:
         """Probe only declared native roots; retain existing applicable leases."""
-        if not self._sessions_roots:
+        roots = (
+            _whole_library_sessions(self.data_dir, self._sessions_roots.values())
+            if whole_library
+            else tuple(self._sessions_roots[key] for key in sorted(self._sessions_roots))
+        )
+        if not roots:
             raise LibraryError("Explicit native ownership context is required for cleanup")
         if not _is_uuid(identity):
             raise LibraryError("Cleanup requires a canonical meeting identity")
         try:
-            for key in sorted(self._sessions_roots):
-                root = self._sessions_roots[key]
+            for root in roots:
                 # Shared validators reject redirects, junctions, non-directories,
                 # unsafe owner roles and multiple links before any file is opened.
                 path = session_artifact_path(root / ".capture_owners", f"{identity}.lock")
@@ -2822,9 +2840,18 @@ class MemoryService:
         return value
 
     def _delete_owner(
-        self, repo: MemoryRepository, identity: str, leases: ExitStack, *, accepted: bool = False
+        self,
+        repo: MemoryRepository,
+        identity: str,
+        leases: ExitStack,
+        *,
+        accepted: bool = False,
     ) -> None:
-        self._retain_native_owners(identity, leases)
+        restricted = self._whole_delete_check is not None or any(
+            record.cleanup_scope == "whole_library" and record.meeting_id == identity
+            for record in _catalog_records(repo)
+        )
+        self._retain_native_owners(identity, leases, whole_library=restricted)
         self._retain_catalog_owner(identity, leases)
         meeting = repo.get_meeting(identity)
         if (
@@ -3035,12 +3062,31 @@ class MemoryService:
             if result is not None and result[0] != 0:
                 raise Busy("Deletion WAL cleanup is busy")
 
+    def _whole_library_staging_pending(self) -> bool:
+        staging = managed_path(self.data_dir, ".staging", directory=True)
+        if not staging.exists():
+            return False
+        for entry in staging.iterdir():
+            if _IMPORT_STAGE_NAME.fullmatch(entry.name):
+                roles = (_IMPORT_REGISTRATION, _IMPORT_WORK, f"{_IMPORT_REGISTRATION}.stage")
+            elif _is_uuid(entry.name):
+                roles = (".publication.json",)
+            else:
+                continue
+            if any(session_artifact_path(entry, role).exists() for role in roles):
+                return True
+        return False
+
     def _finish_library_cleanup(self) -> bool:
         with self._operation() as repo:
             if repo.library.execute("SELECT 1 FROM meetings LIMIT 1").fetchone():
                 return False
             records, stages = _deletion_registry(self.data_dir, preflight_under_lock=True)
-            if stages or any(record.phase != "complete" for record in records):
+            if (
+                stages
+                or any(record.phase != "complete" for record in records)
+                or self._whole_library_staging_pending()
+            ):
                 return False
             if repo.library.execute(
                 "SELECT 1 FROM pending_operations WHERE phase='prepared' LIMIT 1"
@@ -3132,7 +3178,7 @@ class MemoryService:
     ) -> PendingOperation:
         try:
             root = os.path.normcase(str(self.data_dir / "sessions"))
-            if root not in self._sessions_roots:
+            if root not in self._sessions_roots and record.cleanup_scope is None:
                 raise ValueError("Original recording root has no explicit native lease context")
             inventory = self._validate_delete_operation(operation, record)
             saved = NativeDeletion.read(inventory["native"]) if "native" in inventory else None
@@ -4818,6 +4864,9 @@ class MemoryService:
             live = set()
             checked = set()
             native_checked = set()
+            restricted = {
+                record.meeting_id for record in records if record.cleanup_scope == "whole_library"
+            }
 
             def protect(identity: str | None) -> None:
                 if identity is None:
@@ -4832,8 +4881,10 @@ class MemoryService:
                     owner_path.parent.mkdir(parents=True, exist_ok=True)
                     probe = _FileLock(owner_path, timeout=0)
                     leases.callback(probe.close)
-                    if self._sessions_roots:
-                        self._retain_native_owners(identity, leases)
+                    if self._sessions_roots or identity in restricted:
+                        self._retain_native_owners(
+                            identity, leases, whole_library=identity in restricted
+                        )
                         native_checked.add(identity)
                 except Busy:
                     live.add(identity)

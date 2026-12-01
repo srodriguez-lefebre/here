@@ -47,6 +47,7 @@ from here.memory.database import (
     LibraryError,
     _check,
     attest_backup,
+    rollback_backup_receipt,
     verified_backups,
 )
 from here.memory.models import AudioAsset, IngestSource, PendingOperation, SettingsDeletionResult
@@ -64,6 +65,7 @@ from here.memory.service import (
     _is_uuid,
     _legacy_retry_parent,
     _suppressed_meeting_ids,
+    _whole_library_sessions,
     catalog_read_view,
 )
 from here.output.metadata import SessionMetadata
@@ -228,6 +230,8 @@ class _RetainedMemory(MemoryService):
         retained: RetainedLibrary,
         meeting_id: str,
         predecessors: tuple[RetainedLibrary, ...],
+        *,
+        whole_library: bool = False,
     ) -> None:
         self._retained = retained
         self._selected = meeting_id
@@ -245,7 +249,12 @@ class _RetainedMemory(MemoryService):
         self._relocated_native_roots = tuple(
             move.source.path for move in predecessors if meeting_id in move.meeting_fingerprints
         )
-        for sessions in retained.sessions_roots:
+        sessions_roots = (
+            _whole_library_sessions(root.path, retained.sessions_roots)
+            if whole_library
+            else retained.sessions_roots
+        )
+        for sessions in sessions_roots:
             self._register_sessions_root(sessions)
 
     @contextmanager
@@ -608,6 +617,14 @@ def _whole_root_check(
         raise LibraryError("The deletion catalog generation changed.")
 
 
+def _check_whole_library_sessions(memory: MemoryService, sessions: tuple[Path, ...]) -> None:
+    records, _ = _deletion_registry(memory.data_dir)
+    suppressed = {record.meeting_id for record in records}
+    for root in sessions:
+        _check_pending_sessions(root)
+        _check_unregistered_recovery(root, {}, suppressed)
+
+
 def _erase_active_meetings(
     memory: MemoryService,
     expected: RelocatedRoot,
@@ -617,8 +634,10 @@ def _erase_active_meetings(
     operation = copy(memory)
     operation._whole_delete_check = check
     operation._delete_native_originals = True
-    operation._sessions_roots = memory._sessions_roots.copy()
-    operation._register_sessions_root(memory.data_dir / "sessions")
+    bounded_sessions = _whole_library_sessions(expected.path, memory._sessions_roots.values())
+    operation._sessions_roots = {}
+    for sessions in bounded_sessions:
+        operation._register_sessions_root(sessions)
     settled = True
     for identity in _whole_library_roster(expected):
         operation._relocated_native_custody = _move_custody(
@@ -642,7 +661,7 @@ def _erase_retained_library(
 ) -> bool:
     settled = True
     for identity in _whole_library_roster(retained.source, retained):
-        operation = _RetainedMemory(retained, identity, predecessors)
+        operation = _RetainedMemory(retained, identity, predecessors, whole_library=True)
         operation._whole_delete_check = check
         if operation.delete_meeting(identity).status != "completed":
             settled = False
@@ -650,6 +669,8 @@ def _erase_retained_library(
         return False
     cleanup = MemoryService(retained.source.path)
     cleanup._whole_delete_check = check
+    bounded_sessions = _whole_library_sessions(retained.source.path, retained.sessions_roots)
+    _check_whole_library_sessions(cleanup, bounded_sessions)
     return cleanup._finish_library_cleanup()
 
 
@@ -675,7 +696,10 @@ def delete_library_data(memory: MemoryService) -> LibraryDeletionResult:
                     memory, expected, moves, lambda: _whole_root_check(expected, check_selection)
                 )
                 active_settled = operation is not None
-                return operation is not None and operation._finish_library_cleanup()
+                if operation is None:
+                    return False
+                _check_whole_library_sessions(operation, tuple(operation._sessions_roots.values()))
+                return operation._finish_library_cleanup()
 
             active = _library_root_result(active_root, erase_active)
             results = [active]
@@ -1253,16 +1277,13 @@ class MigrateDataRoot:
                             relative = backup.relative_to(source)
                             if files.get(relative.as_posix()) != proof.digest:
                                 raise _Blocked("Verified backup differs from the move snapshot.")
-                            receipt = attest_backup(
+                            receipt, receipt_identity = attest_backup(
                                 target,
                                 target / relative,
                                 proof.digest,
                                 created_identity=staged_backups[relative],
                             )
-                            info = receipt.lstat()
-                            rollback.callback(
-                                _remove_installed_file, receipt, (info.st_dev, info.st_ino)
-                            )
+                            rollback.callback(rollback_backup_receipt, receipt, receipt_identity)
                         _check_retained_target(target, moves)
                         for identity, custody in native_custody.items():
                             target_directory = custody.directory(target)
