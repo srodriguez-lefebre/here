@@ -2157,3 +2157,20 @@ el arranque con audio aun cuando el constructor no llegue a devolver el
 handle. Ese caso sigue en trabajo en el chat D. El criterio 13 completo
 también requiere el inventario de portabilidad y backups de B. Quedan
 pendientes la suite completa, los gates hospedados y la certificación de C.
+
+### R95 · Fallo de dispositivo durante el arranque de captura
+
+**Nivel 2, foco local sintético de Windows.** En
+`m5-a-r95-native-start-failure-20261130`, el RED
+`red-b8c73957fd6ec528e998329e83c70440a8ac4cbd.xml` registra dos fallos
+causales y dos controles aprobados en 27,100 s de JUnit. El foco ejercita
+un fallo de arranque con audio antes de que el constructor entregue el
+handle. El GREEN `green-e395b30` registró 18/18, cero fallos, errores
+u omisiones y 70,980 s de JUnit sobre
+`e395b30166f4186de6360bebca5d64b3d68177c0`, con GO de revisión para
+ese foco. `src/` y `tests/` coinciden con el integrado
+`da38ca07a273ac8857f839f8e7c596af364f00e5`.
+
+El foco cubre el caso adicional pedido en revisión. La suite completa,
+la revisión del grupo, los gates hospedados y la certificación siguen
+pendientes. El canario integral del criterio 13 conserva su dependencia de B.
