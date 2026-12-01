@@ -3461,3 +3461,46 @@ Independent reviewer `m5_settings_group_review_sol` gave GO on
 `558dae06fd58723b89f77ee80840a7567c42a3a1`, tree
 `565e27348210897e9c6ac2492f7c3447345e95de`, after inspecting the source
 and JUnit receipts. The review reused the recorded runs.
+
+## M5 A — Second group review and recovered native originals
+
+The second review examined integrated source `76bcb04`. Its five
+previously accepted corrections retain scoped local level 2 evidence:
+the UNC and known sync-location warning (`9079a9e`, 9 passes after the
+fixture alignment), the CLI diagnostic boundary (`2328acc`, 23 passes),
+effective intelligence mode and provider consent (`2e9077d`, 9 focused
+and 14 regression passes), R94/R96 dotenv selection (see the preceding
+58-pass checkpoint), and R95 verified native originals (`e4f4e83`,
+54 passes and one directory symlink skip). The detailed RED and GREEN
+receipts for those slices are indexed in [ACCEPTANCE.md](ACCEPTANCE.md).
+
+The review left two recovery paths open under R95: an interrupted native
+capture whose catalog reservation was blocked by a busy database, and one
+whose reservation had succeeded. Both need to prove custody of the
+recovered originals through transcription and confirmed deletion, with
+imported and external controls preserved.
+
+The first fixture attempt, `t1-r95-recovered-originals-red-bc1b6d3` in
+`m5-settings-20261130-01`, ended with two setup errors in 2.95 s
+(pytest summary). The seed-session import returned `rejected` where the
+shared fixture expected `inserted`. Neither recovery case reached the
+assertion, so causal RED and GREEN evidence for these paths are pending.
+Full local verification, exact-head group review and hosted CI and package
+gates remain pending. Installed and hardware certification retain their
+separate scope.
+
+### R95 follow-up — Retry and capture recovery
+
+The [R95 acceptance record](ACCEPTANCE.md#r95--reintento-nativo-y-recuperación-tras-contención-del-catálogo)
+indexes the causal retry and recovery REDs and the separate GREEN focuses:
+56 passes on `c431b02` and 26 on `a3ea9c3`. The integrated
+`t1-r95-joined-recovery-green-793ddb2` receipt records 45 passes, one
+directory symlink skip and zero failures or errors in 225.098 s (JUnit)
+on `793ddb2690d83525197f11d4451f1e2134f4372b`. This is scoped local
+level 2 evidence.
+
+The integrated review requested a further case for a device failure
+during audio startup before the constructor returns a handle. Chat D
+is working on it. The full criterion 13 canary still depends on M5 B;
+the full suite, hosted gates and M5 C certification retain their own
+evidence requirements.

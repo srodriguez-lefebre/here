@@ -2134,3 +2134,26 @@ Este foco de R95 queda acotado a los originales nativos verificables
 y su borrado confirmado. El canario integral con temporales y backups
 de portabilidad, la acción «Borrar mis datos» de R93 y la suite
 completa tienen alcances de verificación propios.
+
+### R95 · Reintento nativo y recuperación tras contención del catálogo
+
+**Nivel 2, focos locales sintéticos.** Los tiempos corresponden a JUnit.
+Los recibos de reintento están en `m5-a-r95-native-retry-20261130`.
+Los demás están en `m5-settings-20261130-01`.
+
+| Fuente y recibo | Resultado y alcance |
+| --- | --- |
+| RED `8983b40` | Cuatro fallos y un control aprobado en 24,180 s. Cubre el borrado de originales tras cancelar un reintento en curso. |
+| `supplemental-red-68245c3` | Dos fallos y un control aprobado en 11,752 s. Cubre la ruta de procesamiento con audio existente y cambio de estado. |
+| `green-c431b02` | 56/56 en 128,877 s sobre `c431b02667e16e9b7523eb65ee3edc106af753a2`. |
+| `t1-r95-recovery-restart-red-6ec2cea` | Tres fallos causales en 14,769 s al recuperar la custodia de originales tras contención del catálogo. |
+| `t1-r95-recovery-restart-green-a3ea9c3` | 26/26 en 41,001 s. |
+| `t1-r95-busy-through-materialization-red-230a82c` | Un fallo en 5,813 s cuando la contención sigue durante la materialización. |
+| `t1-r95-busy-restart-red-6544671` | Dos fallos en 12,982 s al recuperar después de que SQLite vuelva a estar disponible al reiniciar. |
+| `t1-r95-joined-recovery-green-793ddb2` | 45 pases, una omisión por symlink y cero fallos o errores en 225,098 s, sobre `793ddb2690d83525197f11d4451f1e2134f4372b`. |
+
+La revisión del integrado pidió cubrir un fallo de dispositivo durante
+el arranque con audio aun cuando el constructor no llegue a devolver el
+handle. Ese caso sigue en trabajo en el chat D. El criterio 13 completo
+también requiere el inventario de portabilidad y backups de B. Quedan
+pendientes la suite completa, los gates hospedados y la certificación de C.
