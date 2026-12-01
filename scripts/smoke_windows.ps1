@@ -21,13 +21,9 @@ $taskCanary = Join-Path $taskData 'preserve.txt'
 [IO.File]::WriteAllText($taskCanary, 'owned synthetic user data must survive')
 $taskCanaryHash = (Get-FileHash -LiteralPath $taskCanary).Hash
 $taskEnvironment = @{}
-foreach ($taskVariable in @('HERE_DATA_DIR','HERE_ENV_FILE','HERE_SETTINGS_FILE','TRANSCRIPTIONS_DIR','OPENAI_API_KEY','PYTHONPATH','QT_QPA_PLATFORM')) {
+foreach ($taskVariable in @('LOCALAPPDATA','HERE_DATA_DIR','HERE_ENV_FILE','HERE_SETTINGS_FILE','TRANSCRIPTIONS_DIR','OPENAI_API_KEY','PYTHONPATH','QT_QPA_PLATFORM')) {
     $taskEnvironment[$taskVariable] = [Environment]::GetEnvironmentVariable($taskVariable, 'Process')
 }
-$env:HERE_DATA_DIR = $taskData
-$env:HERE_ENV_FILE = Join-Path $taskOwned 'absent.env'
-$env:HERE_SETTINGS_FILE = Join-Path $taskOwned 'preferences.ini'
-Remove-Item Env:TRANSCRIPTIONS_DIR, Env:OPENAI_API_KEY, Env:PYTHONPATH, Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue
 $taskResult = [ordered]@{schema=1; os=[Environment]::OSVersion.VersionString; bundle=$taskBundle;
     installer=$InstallerPath; app_id=$AppId; group=$Group; owned_root=$taskOwned;
     status='failed'; checks=[ordered]@{} }
@@ -36,6 +32,9 @@ $taskInstalled = $false
 $taskProgram = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) ('Programs/here-acceptance-' + [Guid]::NewGuid().ToString('N'))
 $taskRegistry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\' + $AppId + '_is1'
 $taskStart = Join-Path ([Environment]::GetFolderPath('Programs')) $Group
+$taskStartup = [Environment]::GetFolderPath('Startup')
+$taskLocalAppData = Join-Path $taskOwned 'local app data'
+New-Item -ItemType Directory -Path $taskLocalAppData | Out-Null
 
 function Invoke-Process([string]$Path, [string[]]$Arguments, [int]$Timeout = 60) {
     $taskProcess = Start-Process -FilePath $Path -ArgumentList $Arguments -WorkingDirectory $taskOwned -PassThru -WindowStyle Hidden
@@ -56,7 +55,6 @@ function Assert-Canary {
 function Assert-NoAutomaticStartup {
     $taskRun = Get-Item -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue
     if ($taskRun -and $null -ne $taskRun.GetValue('here', $null)) { throw 'Unexpected here automatic startup entry' }
-    $taskStartup = [Environment]::GetFolderPath('Startup')
     if (Test-Path -LiteralPath (Join-Path $taskStartup 'here.lnk')) { throw 'Unexpected here Startup shortcut' }
 }
 
@@ -83,6 +81,16 @@ function Check-Bundle([string]$Path, [string]$Label) {
 }
 
 try {
+    $env:LOCALAPPDATA = $taskLocalAppData
+    $env:HERE_DATA_DIR = $taskData
+    $env:HERE_ENV_FILE = Join-Path $taskOwned 'absent.env'
+    $env:HERE_SETTINGS_FILE = Join-Path $taskOwned 'preferences.ini'
+    Remove-Item Env:TRANSCRIPTIONS_DIR, Env:OPENAI_API_KEY, Env:PYTHONPATH, Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue
+    # The idle-window gate starts with first run already dismissed.
+    $taskPreferencesDir = Join-Path $taskLocalAppData 'here'
+    New-Item -ItemType Directory -Path $taskPreferencesDir | Out-Null
+    [ordered]@{schema_version=1; data_dir=$taskData; close_to_tray=$false; launch_at_login=$false} |
+        ConvertTo-Json | Set-Content -LiteralPath (Join-Path $taskPreferencesDir 'settings.json') -Encoding utf8
     Check-Bundle $taskBundle 'offrepo-no-key'
     Assert-Canary
     if ($InstallerPath) {
@@ -130,19 +138,32 @@ try {
         # the real Start/visible-window acceptance check.
         Start-Process -FilePath $taskShortcut -WorkingDirectory $taskOwned -WindowStyle Normal
         $taskDeadline = [DateTime]::UtcNow.AddSeconds(20)
+        $taskMainWindowOpened = $false
         while ([DateTime]::UtcNow -lt $taskDeadline) {
             $taskGui = Get-Process -Name 'here' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $taskProgram 'here.exe') } | Select-Object -First 1
-            if ($taskGui) { $taskGui.Refresh(); if ($taskGui.MainWindowHandle -ne [IntPtr]::Zero) { break } }
+            if ($taskGui) {
+                $taskGui.Refresh()
+                if ($taskGui.MainWindowHandle -ne [IntPtr]::Zero -and $taskGui.MainWindowTitle -ceq 'here') {
+                    $taskMainWindowOpened = $true
+                    break
+                }
+            }
             Start-Sleep -Milliseconds 100
         }
-        if (-not $taskGui -or $taskGui.MainWindowHandle -eq [IntPtr]::Zero) { throw 'Start shortcut did not open the real GUI' }
+        if (-not $taskMainWindowOpened) { throw 'Start shortcut did not open the here main window' }
         $taskResult.checks.start_shortcut_gui_opened = $true
         $taskBefore = (Get-FileHash -LiteralPath (Join-Path $taskProgram 'here.exe')).Hash
         $taskBlockedArgs = $taskInstallArguments + @('/LOG="' + (Join-Path $taskEvidence 'blocked-update.log') + '"')
         $taskBlockedExit = Invoke-Process $InstallerPath $taskBlockedArgs 30
         if ($taskBlockedExit -eq 0 -or $taskGui.HasExited -or (Get-FileHash -LiteralPath (Join-Path $taskProgram 'here.exe')).Hash -ne $taskBefore) { throw 'Installer did not refuse active application replacement' }
         $taskResult.checks.active_update_refused_exit = $taskBlockedExit
-        if (-not $taskGui.CloseMainWindow() -or -not $taskGui.WaitForExit(10000)) { throw 'Owned idle GUI did not exit safely' }
+        $taskGui.Refresh()
+        if ($taskGui.MainWindowTitle -cne 'here') { throw 'Owned idle GUI no longer has the here main window' }
+        $taskResult.checks.idle_gui_close_requested = $taskGui.CloseMainWindow()
+        if (-not $taskResult.checks.idle_gui_close_requested) { throw 'Owned idle GUI rejected the close request' }
+        if (-not $taskGui.WaitForExit(10000)) { throw 'Owned idle GUI did not exit after the close request' }
+        $taskResult.checks.idle_gui_exit_code = $taskGui.ExitCode
+        if ($taskGui.ExitCode -ne 0) { throw "Owned idle GUI exited with code $($taskGui.ExitCode)" }
         $taskResult.checks.idle_gui_exit = $true
         $taskGui = $null
         Assert-Canary
@@ -163,15 +184,21 @@ try {
     $taskResult.error = $_.Exception.Message
     throw
 } finally {
-    if ($taskGui -and -not $taskGui.HasExited) { $taskGui.CloseMainWindow() | Out-Null; if (-not $taskGui.WaitForExit(10000)) { $taskGui.Kill(); $taskGui.WaitForExit() } }
-    # Failure cleanup may only uninstall the exact synthetic directory that this
-    # script registered after its preflight. Preserve data/evidence for inspection.
-    if ($taskInstalled -and (Test-Path -LiteralPath $taskRegistry)) {
-        $taskOwnedRegistration = Get-ItemProperty -LiteralPath $taskRegistry
-        if ($taskOwnedRegistration.InstallLocation.TrimEnd('\') -eq $taskProgram.TrimEnd('\')) {
-            Invoke-Process (Join-Path $taskProgram 'unins000.exe') @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') 120 | Out-Null
+    try {
+        if ($taskGui -and -not $taskGui.HasExited) {
+            $taskGui.CloseMainWindow() | Out-Null
+            if (-not $taskGui.WaitForExit(10000)) { $taskGui.Kill(); $taskGui.WaitForExit() }
         }
+        # Failure cleanup may only uninstall the exact synthetic directory that this
+        # script registered after its preflight. Preserve data/evidence for inspection.
+        if ($taskInstalled -and (Test-Path -LiteralPath $taskRegistry)) {
+            $taskOwnedRegistration = Get-ItemProperty -LiteralPath $taskRegistry
+            if ($taskOwnedRegistration.InstallLocation.TrimEnd('\') -eq $taskProgram.TrimEnd('\')) {
+                Invoke-Process (Join-Path $taskProgram 'unins000.exe') @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') 120 | Out-Null
+            }
+        }
+        $taskResult | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $taskEvidence 'acceptance.json') -Encoding utf8
+    } finally {
+        foreach ($taskVariable in $taskEnvironment.Keys) { [Environment]::SetEnvironmentVariable($taskVariable, $taskEnvironment[$taskVariable], 'Process') }
     }
-    $taskResult | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $taskEvidence 'acceptance.json') -Encoding utf8
-    foreach ($taskVariable in $taskEnvironment.Keys) { [Environment]::SetEnvironmentVariable($taskVariable, $taskEnvironment[$taskVariable], 'Process') }
 }
