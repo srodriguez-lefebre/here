@@ -2419,3 +2419,31 @@ Siguen pendientes la suite completa, la prueba hospedada en un segundo
 volumen, CI y paquete Windows sobre el head final, la revisión y
 aceptación de grupo y la certificación de nivel 3 de M5 C. La prueba de
 dos horas sigue **omitida por ruling 5**.
+
+
+### M5 B · Custodia de citas y regresión previa al PR · 2026-12-01
+
+**Nivel 2 focalizado.** La regresión amplia en `c4f40d5` pasó 75 casos
+en 109,02 s. La revisión independiente pidió verificar el recibo propio
+de la revisión nativa citada cuando reutiliza un WAV portable.
+El RED `31718e5` dio un fallo causal y tres pases en 20,85 s. El arreglo
+en `13db9a8` recibió GO independiente y verifica el enlace exacto en
+el recibo de la revisión citada y la prueba del dueño del WAV.
+
+En `13db9a8` pasaron 27 casos del foco con prefijo temporal largo,
+incluidos todos los de admisión y citas. Hubo un fallo durante la
+preparación del recibo portable en el canario de borrado, antes de
+borrar, y una omisión por el segundo volumen, en 72,40 s.
+`e93e173` acortó el directorio del caso sin cambiar sus aserciones.
+El canario pasó solo, bajo el mismo prefijo externo, en 9,71 s.
+
+En `13db9a8`, los dos benchmarks nativos pasaron en 40,57 s.
+La búsqueda dio 401,304610000011 ms p95 en el corpus de 1.000 reuniones y
+100.000 segmentos con cinco calentamientos y 40 mediciones. El máximo
+intervalo de heartbeat fue 8,4857 ms. Mypy añadió cero diagnósticos.
+Los JUnit y sus hashes figuran en el
+[ledger](DELIVERY.md#2026-12-01--m5-b-independent-review-and-pre-pr-regression-checkpoint).
+
+Quedan pendientes la suite completa, el foco hospedado en otro volumen,
+CI y paquete del head final, la aceptación de grupo y el nivel 3 de M5 C.
+La prueba de dos horas sigue **omitida por ruling 5**.

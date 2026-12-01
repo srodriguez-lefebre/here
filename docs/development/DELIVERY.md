@@ -3865,3 +3865,50 @@ The following JUnit paths are relative to
 The full suite, hosted second-volume run, final-head Windows CI and
 packaging, and final group review and acceptance remain pending.
 Level 3 stays with M5 C. The two-hour test remains **omitida por ruling 5**.
+
+
+## 2026-12-01 — M5 B independent review and pre-PR regression checkpoint
+
+The wide Windows regression on `c4f40d5` passed 75 cases in 109.02 s
+of pytest. Independent reviewer `m5_b_group_independent_sol` requested
+proof from the cited native revision's own receipt when it plays a
+portable-owned WAV in mixed history. RED `31718e5` gave one causal
+failure and three passes in 20.85 s. The native citation remained playable
+with its receipt absent, while its text and timing were preserved.
+
+Fix `12d986b` verifies the exact audio link in the cited native or
+portable revision's own receipt and retains the separate check of the
+WAV owner's proof. The independent reviewer gave GO on
+`13db9a828b4211338c2ee6468f7e5e7c0c211d60`. Mypy on that exact source
+reported 82 existing errors and 33 notes against 84 errors and 33 notes on
+`b5e95da`, with zero new diagnostics.
+
+**Focused level 2.** The longer-prefix focus on `13db9a8` gave 27 passes,
+one failure and one skip in 72.40 s. All admission and citation cases
+passed. The selected-deletion canary failed during portable receipt setup
+at a deep temporary path, before reaching deletion. The second-volume
+publication test was skipped. Fixture-only `e93e173` shortened the
+canary's case directory while preserving its assertions, and the exact
+canary passed in 9.71 s under the same long-prefix harness. Product
+source is equivalent to `13db9a8`. The longer-prefix focus retains its
+original failure.
+
+The native timing repeat on exact `13db9a8` passed both cases in 40.57 s.
+Public guarded search measured 401.304610000011 ms p95 across 40
+measured searches after five warmups on 1,000 meetings and 100,000
+segments. The maximum Qt heartbeat gap was 8.4857 ms.
+
+JUnit paths are relative to
+`C:/Users/savar/.codex/evidence/here/m5-b-windows-foci-20261130/`.
+
+| JUnit path | SHA-256 |
+| --- | --- |
+| `m5-b-regressions-c4f40d5/pytest.xml` | `ac382e8e76e29431d0c55fd83f8a14e2caf779af3d09db53a2e7eae830f67798` |
+| `m5-b-native-receipt-red-31718e5/pytest.xml` | `848e5589afce6bb8346651f024b57b40be134e17e4d8fc3cfdf8a8421abb6d07` |
+| `m5-b-final-green-13db9a8/pytest.xml` | `20ffb0567a4a0f20ab89e1d9af66f6f0b2317ee452b5ea137f0953420ffd12fe` |
+| `m5-b-delete-canary-e93e173/pytest.xml` | `b4720ea5ec073cf8e9012c0be1651fedc824949a18915a75f993c1b25e17aab1` |
+| `m5-b-native-timing-13db9a8.xml` | `f325ae72bc0b839c54bc7c6b38580d4d830c3b39ce909df0ef77cd023432003d` |
+
+The full suite, hosted second-volume check, final-head Windows CI and
+packaging, and group acceptance remain pending. Level 3 remains with
+M5 C. The two-hour test remains **omitida por ruling 5**.
