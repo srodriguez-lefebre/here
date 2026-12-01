@@ -51,6 +51,7 @@ from here.memory.database import (
     LibraryError,
     migrate,
     open_library,
+    purge_verified_backups,
     storage_error,
 )
 from here.memory.models import (
@@ -1286,6 +1287,7 @@ class MemoryService:
         self._capturing: set[str] = set()
         self.before_delete: list[Callable[[str], None]] = []
         self._delete_native_originals = False
+        self._whole_delete_check: Callable[[], None] | None = None
         self._relocated_native_custody: NativeCustody | None = None
         self._relocated_native_roots: tuple[Path, ...] = ()
         self._derived_row_purgers: list[Callable[[MemoryRepository, str], None]] = [
@@ -2073,9 +2075,13 @@ class MemoryService:
 
     @contextmanager
     def _operation_locked(self) -> Iterator[MemoryRepository]:
+        if self._whole_delete_check is not None:
+            self._whole_delete_check()
         records, _ = _deletion_registry(self.data_dir)
         library = open_library(self.data_dir)
         try:
+            if self._whole_delete_check is not None:
+                self._whole_delete_check()
             migrate(library)
             yield _CatalogRepository(library, records)
         finally:
@@ -2996,6 +3002,43 @@ class MemoryService:
             # unlink and keep the SQL journal until the final core purge succeeds.
             _remove_tree(self.data_dir, relative, set(payload["hashes"]), order=_delete_file_order)
 
+    @staticmethod
+    def _compact_deleted_catalog(repo: MemoryRepository) -> None:
+        # Compaction removes old FTS tokens and free-page residue. A busy
+        # checkpoint means physical cleanup is still pending.
+        for statement in (
+            "PRAGMA wal_checkpoint(TRUNCATE)",
+            "VACUUM",
+            "PRAGMA wal_checkpoint(TRUNCATE)",
+        ):
+            result = repo.library.execute(statement).fetchone()
+            if result is not None and result[0] != 0:
+                raise Busy("Deletion WAL cleanup is busy")
+
+    def _finish_library_cleanup(self) -> bool:
+        with self._operation() as repo:
+            if repo.library.execute("SELECT 1 FROM meetings LIMIT 1").fetchone():
+                return False
+            records, stages = _deletion_registry(self.data_dir, preflight_under_lock=True)
+            if stages or any(record.phase != "complete" for record in records):
+                return False
+            if repo.library.execute(
+                "SELECT 1 FROM pending_operations WHERE phase='prepared' LIMIT 1"
+            ).fetchone():
+                return False
+            repo.library.execute("PRAGMA secure_delete=ON")
+            with repo.transaction():
+                for table in ("answers", "participants"):
+                    repo.library.execute(f"DELETE FROM {table}")
+                repo.library.execute("DELETE FROM pending_operations WHERE kind!='delete'")
+                if repo.library.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='segments_fts' AND type='table'"
+                ).fetchone():
+                    repo.library.execute("DELETE FROM segments_fts")
+                    repo.library.execute("INSERT INTO segments_fts(segments_fts) VALUES('rebuild')")
+            self._compact_deleted_catalog(repo)
+            return purge_verified_backups(repo.library)
+
     def _finish_delete(
         self, repo: MemoryRepository, record: _DeletionRecord, operation: PendingOperation
     ) -> DeletionResult:
@@ -3030,15 +3073,7 @@ class MemoryService:
                 )
                 repo.library.execute("INSERT INTO segments_fts(segments_fts) VALUES('rebuild')")
             repo.purge_meeting(record.meeting_id)
-        # VACUUM also removes old FTS token/free-page residue on runtimes without
-        # FTS secure-delete. Checkpoints are bounded and busy is never completion.
-        checkpoint = repo.library.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
-        if checkpoint is not None and checkpoint[0] != 0:
-            raise Busy("Deletion WAL cleanup is busy")
-        repo.library.execute("VACUUM")
-        checkpoint = repo.library.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
-        if checkpoint is not None and checkpoint[0] != 0:
-            raise Busy("Deletion WAL cleanup is busy")
+        self._compact_deleted_catalog(repo)
         for backup in repo.library.managed_backup_paths():
             backup.unlink()
         # All required physical work precedes completion, including retained

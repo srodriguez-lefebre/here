@@ -41,7 +41,14 @@ from here.memory.artifacts import (
     read_artifacts,
     read_retry_artifacts,
 )
-from here.memory.database import Busy, LibraryConnection, LibraryError, _check
+from here.memory.database import (
+    Busy,
+    LibraryConnection,
+    LibraryError,
+    _check,
+    attest_backup,
+    verified_backups,
+)
 from here.memory.models import AudioAsset, IngestSource, PendingOperation, SettingsDeletionResult
 from here.memory.native_originals import (
     NativeCustody,
@@ -527,6 +534,176 @@ def _delete_retained_copies(
     except (OSError, ValueError, sqlite3.Error, LibraryError, LeaseBusy):
         return _retained_cleanup_pending(active)
     return SettingsDeletionResult("completed", meeting_id, warnings=tuple(warnings))
+
+
+LibraryDeletionStatus = Literal["completed", "pending", "rejected"]
+
+
+@dataclass(frozen=True, slots=True)
+class LibraryRootDeletionResult:
+    root: Path
+    status: LibraryDeletionStatus
+    reason: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LibraryDeletionResult:
+    status: LibraryDeletionStatus
+    roots: tuple[LibraryRootDeletionResult, ...]
+
+
+def _whole_library_selection(root: Path) -> tuple[RetainedLibrary, ...]:
+    preferences = _selected_preferences(root)
+    moves = preferences.retained_moves
+    active_directory = _directory_identity(root)
+    if any(
+        move.source.path == root or move.source.directory_identity == active_directory
+        for move in moves
+    ):
+        raise LibraryError("A superseded library cannot be erased directly.")
+    if moves and moves[-1].destination.path == root:
+        if _relocated_root(root) != moves[-1].destination:
+            raise LibraryError("The active library differs from the verified cutover.")
+        return moves
+    # An explicitly selected independent library has no authority over the
+    # relocation history of a different generation.
+    return ()
+
+
+def _whole_library_roster(
+    expected: RelocatedRoot, retained: RetainedLibrary | None = None
+) -> tuple[str, ...]:
+    with _read_relocated_root(expected) as repo, catalog_read_view(repo.library):
+        _check_open_root(repo.library, expected)
+        records, _ = _deletion_registry(expected.path, preflight_under_lock=True)
+        ids = {row[0] for row in repo.library.execute("SELECT id FROM meetings")}
+        ids.update(record.meeting_id for record in records if record.phase == "pending")
+        if retained is not None:
+            roster = retained.meeting_fingerprints.keys()
+            if ids - roster:
+                raise LibraryError("The retained roster differs from its verified cutover.")
+            ids.update(roster)
+        if not all(_is_uuid(identity) for identity in ids):
+            raise LibraryError("The library has an invalid meeting identity.")
+        return tuple(sorted(ids))
+
+
+def _whole_root_check(
+    expected: RelocatedRoot, recheck_selection: Callable[[], None]
+) -> None:
+    recheck_selection()
+    if _relocated_root(expected.path) != expected:
+        raise LibraryError("The deletion catalog generation changed.")
+
+
+def _erase_active_meetings(
+    memory: MemoryService,
+    expected: RelocatedRoot,
+    moves: tuple[RetainedLibrary, ...],
+    check: Callable[[], None],
+) -> MemoryService | None:
+    operation = copy(memory)
+    operation._whole_delete_check = check
+    operation._delete_native_originals = True
+    operation._sessions_roots = memory._sessions_roots.copy()
+    operation._register_sessions_root(memory.data_dir / "sessions")
+    for identity in _whole_library_roster(expected):
+        operation._relocated_native_custody = _move_custody(
+            moves[-1] if moves else None,
+            identity,
+            destination=True,
+            predecessor=moves[-2] if len(moves) >= 2 else None,
+        )
+        operation._relocated_native_roots = tuple(
+            move.source.path for move in moves if identity in move.meeting_fingerprints
+        )
+        if operation.delete_meeting(identity).status != "completed":
+            return None
+    return operation
+
+
+def _erase_retained_library(
+    retained: RetainedLibrary,
+    predecessors: tuple[RetainedLibrary, ...],
+    check: Callable[[], None],
+) -> bool:
+    for identity in _whole_library_roster(retained.source, retained):
+        operation = _RetainedMemory(retained, identity, predecessors)
+        operation._whole_delete_check = check
+        if operation.delete_meeting(identity).status != "completed":
+            return False
+    cleanup = MemoryService(retained.source.path)
+    cleanup._whole_delete_check = check
+    return cleanup._finish_library_cleanup()
+
+
+def delete_library_data(memory: MemoryService) -> LibraryDeletionResult:
+    """Reject until the replay policy can preserve the scope of a confirmed erasure."""
+    root = LibraryRootDeletionResult(memory.data_dir, "rejected", "replay_policy_unavailable")
+    return LibraryDeletionResult("rejected", (root,))
+
+
+def _erase_library_data(memory: MemoryService) -> LibraryDeletionResult:
+    """Erase a confirmed library and retained generations with independently verified custody."""
+    root = memory.data_dir
+    admission = RootAdmission()
+    try:
+        active_root = _directory(root)
+        with admission.relocation(active_root, active_root):
+            moves = _whole_library_selection(active_root)
+            expected = _relocated_root(active_root)
+
+            def check_selection() -> None:
+                if _whole_library_selection(active_root) != moves:
+                    raise LibraryError("The active library selection changed during erasure.")
+
+            active_settled = False
+
+            def erase_active() -> bool:
+                nonlocal active_settled
+                operation = _erase_active_meetings(
+                    memory, expected, moves, lambda: _whole_root_check(expected, check_selection)
+                )
+                active_settled = operation is not None
+                return operation is not None and operation._finish_library_cleanup()
+
+            active = _library_root_result(active_root, erase_active)
+            results = [active]
+            # A failed active ACK or pending suppression cannot authorize work
+            # on retained copies while the active meeting may still be usable.
+            for index in reversed(range(len(moves))):
+                retained = moves[index]
+
+                def erase_retained() -> bool:
+                    with admission.relocation(retained.source.path, retained.source.path):
+                        def check_retained() -> None:
+                            _whole_root_check(retained.source, check_selection)
+
+                        check_retained()
+                        return _erase_retained_library(retained, moves[:index], check_retained)
+
+                result = (
+                    _library_root_result(retained.source.path, erase_retained)
+                    if active_settled
+                    else LibraryRootDeletionResult(retained.source.path, "pending", "active_pending")
+                )
+                results.append(result)
+            complete = all(entry.status == "completed" for entry in results)
+            status: LibraryDeletionStatus = "completed" if complete else "pending"
+            return LibraryDeletionResult(status, tuple(results))
+    except (OSError, ValueError, sqlite3.Error, LibraryError, LeaseBusy, _Blocked):
+        return LibraryDeletionResult(
+            "rejected", (LibraryRootDeletionResult(root, "rejected", "library_unavailable"),)
+        )
+
+
+def _library_root_result(root: Path, erase: Callable[[], bool]) -> LibraryRootDeletionResult:
+    try:
+        if erase():
+            return LibraryRootDeletionResult(root, "completed")
+    except (OSError, ValueError, sqlite3.Error, LibraryError, LeaseBusy, _Blocked):
+        pass
+    return LibraryRootDeletionResult(root, "pending", "cleanup_unverified")
 
 
 def _check_target(
@@ -1024,6 +1201,7 @@ class MigrateDataRoot:
                 files, aliases, meeting_fingerprints, native_custody = _source_inventory(
                     self._memory, repo, sessions_roots, target, moves
                 )
+                backups, _ = verified_backups(library)
                 notify(MigrationProgress("snapshot", total_files=len(files)))
 
                 with TemporaryDirectory(prefix=".here-move-", dir=target.parent) as work:
@@ -1042,6 +1220,11 @@ class MigrateDataRoot:
                     notify(MigrationProgress("verify", len(files), len(files)))
                     result_files = {**files, database.name: file_hash(staged_database)}
                     _verify_files(stage, result_files)
+                    staged_backups = {}
+                    for backup in backups:
+                        relative = backup.relative_to(source)
+                        info = managed_path(stage, relative.as_posix()).lstat()
+                        staged_backups[relative] = (info.st_dev, info.st_ino)
                     _check_target(source, _destination_directory(target), installed, moves)
                     with ExitStack() as rollback:
                         _publish(target, stage, result_files, rollback)
@@ -1054,6 +1237,22 @@ class MigrateDataRoot:
                         ):
                             raise _Blocked("The active library changed during the move.")
                         _verify_published(target, result_files, original_dotenv)
+                        if verified_backups(library)[0] != backups:
+                            raise _Blocked("Verified backups changed during the move.")
+                        for backup, proof in backups.items():
+                            relative = backup.relative_to(source)
+                            if files.get(relative.as_posix()) != proof.digest:
+                                raise _Blocked("Verified backup differs from the move snapshot.")
+                            receipt = attest_backup(
+                                target,
+                                target / relative,
+                                proof.digest,
+                                created_identity=staged_backups[relative],
+                            )
+                            info = receipt.lstat()
+                            rollback.callback(
+                                _remove_installed_file, receipt, (info.st_dev, info.st_ino)
+                            )
                         _check_retained_target(target, moves)
                         for identity, custody in native_custody.items():
                             target_directory = custody.directory(target)
