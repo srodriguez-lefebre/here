@@ -137,7 +137,26 @@
     }
   },
   "planned_checks": {
-    "exact_windows_suite": { "status": "pending" },
+    "exact_windows_suite": {
+      "status": "passed",
+      "evidence_levels": [1, 2],
+      "source_commit": "94b33a315e169e80d18f7ab99277fd0352ef2e09",
+      "windows_ci_run_id": 46718382694,
+      "windows_ci_job_id": 142896706178,
+      "run_attempt": 1,
+      "passed": 2408,
+      "skipped": 106,
+      "warnings": 18,
+      "pytest_seconds": 920.59,
+      "built_distributions": [
+        "here-1.0.0-py3-none-any.whl",
+        "here-1.0.0.tar.gz"
+      ],
+      "receipt_files": [
+        "pr40-94b33a3-windows-gates.json",
+        "ci-46718382694-job-142896706178.log"
+      ]
+    },
     "locked_build_and_distribution_hashes": {
       "status": "passed",
       "evidence_level": 2,

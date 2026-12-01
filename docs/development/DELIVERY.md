@@ -4584,3 +4584,21 @@ Exact Windows CI, the installed R94/R96 dotenv control, clean-machine
 installation and capture, and the real 0.2.0 upgrade remain pending.
 The two-hour capture remains **omitida por ruling 5**.
 [CI 46718382694, job 142896706178](https://github.com/srodriguez-lefebre/here/actions/runs/46718382694/job/142896706178)
+
+## 2026-12-01 — M5 C exact Windows CI gate
+
+The first Windows CI attempt passed on the independently reviewed
+product checkout `94b33a315e169e80d18f7ab99277fd0352ef2e09`. The
+integrated product has level-1 evidence from the completed suite. The
+hosted gate is level 2, with 2408 passes, 106 skips and 18 warnings in
+920.59 s of pytest. CI also built the 1.0.0 wheel and sdist. The verified
+Windows package remains the separate level-2 delivery artifact.
+[CI 46718382694, job 142896706178](https://github.com/srodriguez-lefebre/here/actions/runs/46718382694/job/142896706178)
+
+The evidence directory `m5-release-p0-prep/` contains
+`pr40-94b33a3-windows-gates.json` and
+`ci-46718382694-job-142896706178.log`. Clean Windows 11 x64 was requested
+with the exact-head protocol in `clean-windows-94b33a3.md`. The installed
+dotenv control, R19 audio smoke, clean-machine level-3 results and
+product merge remain pending. The two-hour capture remains
+**omitida por ruling 5**.
