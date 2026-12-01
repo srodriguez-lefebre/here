@@ -14,11 +14,27 @@ locales van en serie. Los chats y subagentes usan GPT-6.2 Sol.
 
 | Frente | Responsable y alcance | Rama y worktree bajo `C:/Users/savar/.codex/worktrees/` |
 | --- | --- | --- |
-| M5 A T1 · destino inválido | `m5_a_windows_destination_red_sol` escribe el RED en `test_application_migration.py`. El orquestador integra y corrige el servicio después de medirlo. | `codex/m5-a-hosted-destination-red`, `m5-a-hosted-destination-red/here`, base `8387ea7`. |
-| M5 A T2 · cierre instalado | Chat A `01a1af04-e779-7363-be61-c840651b0b18` lleva el smoke de la GUI instalada y el primer foco Windows local. | Ramas RED y GREEN del frente `m5-a-hosted-idle-exit`, base `8387ea7`. |
-| M5 A · evidencia | `m5_a_windows_failures_docs_sol` registra los recibos en ACCEPTANCE y DELIVERY. | `codex/m5-a-hosted-failure-evidence`, worktree homónimo, base `8387ea7`. |
-| M5 B · volúmenes | Chat B `01a1af04-b158-75a2-8933-98783880f3e8` revisa el fixture y prepara su corrida. | `codex/m5-b-export-volumes`, worktree homónimo, `bb8f5dd`. Espera el turno de Windows. |
+| M5 A T1 · destino inválido | `m5_a_windows_destination_red_sol` entregó `661ed74`. El orquestador midió el fallo y corrigió la clasificación en `58d9bf6`. Nivel 2 en el foco final con 22 aprobadas y una omitida por permisos de symlink. | `codex/m5-a-hosted-destination-red` en `m5-a-hosted-destination-red-cli/here`, y `codex/m5-a-hosted-destination-green` en el worktree homónimo. |
+| M5 A T2 · cierre instalado | Chat A `01a1af04-e779-7363-be61-c840651b0b18` reprodujo el efecto del diálogo inicial en el portable exacto de `8387ea7`. `8276dcc` aísla el perfil del smoke e inicia con preferencias sintéticas. Nivel 2 con 38 aprobadas y tres omisiones opt-in. | `codex/m5-a-hosted-idle-exit-red` y `codex/m5-a-hosted-idle-exit-green` en `m5-a-hosted-idle-exit/red/here` y `m5-a-hosted-idle-exit/green/here`. |
+| M5 A · evidencia | `m5_a_windows_failures_docs_sol` entregó el registro `ab01a82`, con ambos fallos hospedados y ambos focos. | `codex/m5-a-hosted-failure-evidence`, worktree homónimo, base `8387ea7`. |
+| M5 B · volúmenes | Chat B `01a1af04-b158-75a2-8933-98783880f3e8` completó la revisión y ejecutó el foco `m5-b-export-volumes-bb8f5dd`. Pasó el mismo volumen y quedó omitido el segundo por falta de otro volumen temporal autorizado, nivel 2 parcial. | `codex/m5-b-export-volumes`, worktree homónimo, `bb8f5dd`. |
 | M5 C · evidencia de instalación | Chat C `01a22d1d-191a-7481-b7c4-f6ecc89a4ccc` comprueba el protocolo y el kit sintético. | `codex/m5-release-prep`, worktree homónimo, `812a945`. El producto espera A y B. |
+
+El orquestador publicó en el PR #36 el head
+`4565d628779f0d7ac879de2314087e0931ffb2a5`, árbol `a976ab8b`.
+`m5_a_hosted_independent_sol` aprobó el commit exacto. Ruff y formato
+pasaron para los 79 archivos Python modificados y PowerShell verificó la
+sintaxis del smoke. El orquestador tiene la ventana Windows y corre
+`m5-a-full-4565d62-01` en `codex/m5-t2-integration`, worktree homónimo.
+Antes de reiniciar una suite, consultar el recibo y log bajo
+`m5-settings-20261130-01/m5-a-full-4565d62-01/`.
+[CI 46666741965](https://github.com/srodriguez-lefebre/here/actions/runs/46666741965)
+y [paquete 46666742024](https://github.com/srodriguez-lefebre/here/actions/runs/46666742024)
+corren en el mismo head. No se ha mergeado.
+
+El chat de borrado nativo `01a22ec0-e793-7043-ac0e-df2c72e3cfba` publicó
+el fixture de destino ocupado `7881dc0` en `codex/m5-b-relocation-destination-fixture`,
+worktree homónimo. Su revisión es estática. La ejecución queda para A+B.
 
 ### Punto guardado en la pausa del 30 de noviembre
 
@@ -41,8 +57,9 @@ privilegio de symlink. En el head del PR, Windows CI registró 2.137 aprobadas,
 106 omitidas y un fallo. En el caso `alias` de
 `test_unsafe_destination_is_rejected_before_staging`, el resultado fue
 `failed` y el test esperaba `blocked`. El workflow de paquete falló en la
-verificación de instalación con AppId estable. La GUI inactiva siguió abierta
-tras los diez segundos de espera de `scripts/smoke_windows.ps1`.
+verificación de instalación con AppId estable. El smoke no confirmó la
+salida de la GUI inactiva mediante `CloseMainWindow` y su espera de hasta
+diez segundos. El recibo no identifica cuál de esas dos comprobaciones falló.
 [CI de Windows](https://github.com/srodriguez-lefebre/here/actions/runs/46552462176/job/142319054404)
 · [Paquete de Windows](https://github.com/srodriguez-lefebre/here/actions/runs/46552462154/job/142319053949).
 
