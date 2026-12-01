@@ -2395,3 +2395,27 @@ Quedan pendientes las mediciones de rendimiento, la suite completa,
 CI y paquete Windows sobre el head final, la revisión y aceptación del
 grupo y la certificación de nivel 3 de M5 C. La prueba de dos horas sigue
 **omitida por ruling 5**.
+
+
+### M5 B · Rendimiento nativo y controles adicionales · 2026-12-01
+
+**Nivel 2 focalizado.** En `ba9959ff4e8fb51ef8e36076e15e8abf568fad88`,
+Windows pasó los dos benchmarks en 41,06 s. La búsqueda pública con
+supresión dio 389,52534500017464 ms p95 sobre 1.000 reuniones y 100.000
+segmentos, con cinco consultas de calentamiento y 40 medidas. El mayor
+intervalo del heartbeat Qt fue 15,6115 ms con ocho consultas renderizadas
+y sus workers drenados. Se usó la DLL del paquete auditado del PR #30
+con el código fuente C verificado contra el candidato.
+
+Sobre la misma fuente de producto, el control de traslado retiró el
+temporal legítimo de exportación antes de copiar (4/4 en 6,28 s, sin
+omisiones). El control de reconstrucción R92 reimportó explícitamente la
+respuesta tras recuperar el historial mixto, con su dependencia no
+citada exacta y fuera de la caché (4/4 en 20,84 s, sin omisiones).
+Los hashes JUnit, revisiones y comparación de mypy figuran en el
+[ledger](DELIVERY.md#2026-12-01--m5-b-types-native-timings-and-supplemental-controls).
+
+Siguen pendientes la suite completa, la prueba hospedada en un segundo
+volumen, CI y paquete Windows sobre el head final, la revisión y
+aceptación de grupo y la certificación de nivel 3 de M5 C. La prueba de
+dos horas sigue **omitida por ruling 5**.

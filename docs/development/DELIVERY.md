@@ -3821,3 +3821,47 @@ Windows CI and packaging, and final group review and acceptance remain
 pending. Level 3 clean installation, installed first run and upgrade from
 the original 0.2.0 remain with M5 C. The two-hour test remains **omitida por
 ruling 5**.
+
+
+## 2026-12-01 — M5 B types, native timings and supplemental controls
+
+`m5_b_citation_independent_sol` gave GO on exact source
+`ba9959ff4e8fb51ef8e36076e15e8abf568fad88`. Ruff lint, format checks
+and `py_compile` passed. Mypy reported 82 existing errors and 33 notes,
+compared with 84 errors and 33 notes on `b5e95da`, with zero new
+diagnostics. The comparison receipt is
+`m5-settings-20261130-01/t1-static-quality-88255ce/m5-b-mypy-ba9959f/mypy-comparison.json`
+under `C:/Users/savar/.codex/evidence/here/`.
+
+**Focused level 2.** The local native Windows timing run on that exact
+source passed both benchmarks in 41.06 s of pytest and reported two
+warnings for the unregistered slow mark. Public guarded search measured
+389.52534500017464 ms p95 on 1,000 meetings and 100,000 segments, with
+five warmup and 40 measured searches. Qt measured a maximum heartbeat
+gap of 15.6115 ms over eight completed searches with render and worker
+drain. The x64 search DLL came from the audited PR #30 Windows package.
+Its SHA-256 was
+`1d8c95f0763b31f6a5a4bed6fd7c2f106d530ba705bd696ba2718bb81c4e0d9c`.
+The exact candidate's `native/search_v2.c` matched the audited source
+SHA-256 `7a860838c875bf4d25b95c98558ef465f9d5a1474b5af4f0e72d40ad28b0981b`.
+
+Two test-only follow-ups were measured on the same product source.
+`f067396` passed 4/4 in 6.28 s and verified removal of a present,
+legitimate registered export temporary before the relocation copy.
+`1e423de` passed 4/4 in 20.84 s and verified that after mixed-history
+rebuild the user can explicitly reimport the answer with its exact
+uncited dependency, preserving its exclusion from the local cache.
+The controls were integrated as `681bdf8` and `c4f40d5`, respectively.
+
+The following JUnit paths are relative to
+`C:/Users/savar/.codex/evidence/here/m5-b-windows-foci-20261130/`.
+
+| JUnit path | SHA-256 |
+| --- | --- |
+| `m5-b-native-timing-ba9959f.xml` | `4b5b8735e6a7fb24416a6a7a02f661750c5451fb22827a0a9d9e7da79bcc43bf` |
+| `m5-b-live-export-sibling-f067396/pytest.xml` | `0f2eb7de62dcb3dc816c4b6b71a89becfe7d0a699ee0e32dab69cee676767f12` |
+| `m5-b-mixed-reimport-1e423de/pytest.xml` | `e91921687a213cd72e4b3c7920088fa59e4bfbff5c1d74a21ffe883cfe75d7b8` |
+
+The full suite, hosted second-volume run, final-head Windows CI and
+packaging, and final group review and acceptance remain pending.
+Level 3 stays with M5 C. The two-hour test remains **omitida por ruling 5**.
