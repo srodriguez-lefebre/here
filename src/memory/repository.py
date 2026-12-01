@@ -29,6 +29,7 @@ from here.memory.models import (
 from here.memory.portable_package import _SHA256, _is_uuid
 
 if TYPE_CHECKING:
+    from _typeshed import DataclassInstance
     from here.memory.portable_import import _PortableImportedMeeting
 
 T = TypeVar("T")
@@ -203,7 +204,7 @@ class MemoryRepository:
         if not self._writing or not self.connection.in_transaction:
             raise IntegrityFailure("Catalog mutation requires an explicit transaction")
 
-    def _insert(self, table: str, value: T) -> None:
+    def _insert(self, table: str, value: DataclassInstance) -> None:
         self._require_transaction()
         values = asdict(value)
         columns = ", ".join(values)

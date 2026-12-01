@@ -87,9 +87,7 @@ def test_partial_import_reports_committed_and_rejected(
         calls.append(path)
         gate.report(progress, cancellation)
         assert gate.cancelled is (not pending)
-        controller.meetings += (
-            replace(controller.meetings[1], id=NEW_ID, title=IMPORTED_TITLE),
-        )
+        controller.meetings += (replace(controller.meetings[1], id=NEW_ID, title=IMPORTED_TITLE),)
         return _report(
             (NEW_ID, "inserted", "local_recovery_pending" if pending else ""),
             (REJECTED_ID, "rejected", "batch_stopped"),
@@ -313,9 +311,7 @@ def test_import_shows_partial_answer_publication_after_meeting_commit(
 
     def run(path, progress, cancellation):
         assert path == source
-        controller.meetings += (
-            replace(controller.meetings[1], id=NEW_ID, title=IMPORTED_TITLE),
-        )
+        controller.meetings += (replace(controller.meetings[1], id=NEW_ID, title=IMPORTED_TITLE),)
         gate.report(progress, cancellation)
         assert gate.cancelled is (status == "cancelled")
         return ImportReport(

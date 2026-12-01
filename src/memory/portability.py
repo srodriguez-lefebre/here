@@ -267,7 +267,7 @@ def _participants(rows: _PortableExportRows) -> tuple[Participant, ...]:
 
 
 def _json_payloads(rows: _PortableExportRows, include_audio: bool) -> Iterator[tuple[str, bytes]]:
-    links = []
+    links: list[dict[str, str | None]] = []
     assignments = []
     for meeting in rows.meetings:
         yield from (

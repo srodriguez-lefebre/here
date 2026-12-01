@@ -183,9 +183,7 @@ def feedback(view, notices=()):
     output = list(notices)
     output.extend(widget.text() for widget in root.findChildren(QLabel) if widget.isVisible())
     output.extend(
-        widget.toPlainText()
-        for widget in root.findChildren(QPlainTextEdit)
-        if widget.isVisible()
+        widget.toPlainText() for widget in root.findChildren(QPlainTextEdit) if widget.isVisible()
     )
     for widget in root.findChildren(QListWidget):
         if widget.isVisible():

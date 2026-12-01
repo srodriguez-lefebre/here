@@ -689,7 +689,7 @@ def validate_portable_group_members(
 
     previous_number = 0
     state_assets = {asset["id"]: asset for asset in state["audio_assets"]}
-    first_revision_by_asset = {}
+    first_revision_by_asset: dict[str, str] = {}
     state_origin = state["ingest_sources"][0]
     speakers_by_revision: dict[str, set[str]] = {}
     for member in completion.members:

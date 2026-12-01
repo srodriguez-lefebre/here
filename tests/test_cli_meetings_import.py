@@ -143,9 +143,7 @@ def test_import_reports_conflict_and_blocks_other_meetings_in_preflight(tmp_path
     original = target.show(MEETING_ID)
     assert original is not None
 
-    conflict = _package(
-        origin, tmp_path / "with-audio.here.zip", (MEETING_ID,), include_audio=True
-    )
+    conflict = _package(origin, tmp_path / "with-audio.here.zip", (MEETING_ID,), include_audio=True)
     assert _outcomes(_import_json(conflict, code=3)) == [
         (MEETING_ID, "conflict", "different_meeting")
     ]

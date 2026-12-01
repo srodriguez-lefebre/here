@@ -4246,7 +4246,7 @@ class MemoryService:
     ) -> Path | None:
         meeting = repo.get_meeting(identity)
         if meeting is None:
-            return
+            return None
         directory = managed_path(self.data_dir, f"meetings/{identity}/states", directory=True)
         directory.mkdir(parents=True, exist_ok=True)
         snapshot = {

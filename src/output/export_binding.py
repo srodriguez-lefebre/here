@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from ctypes import wintypes
 from pathlib import Path
-from typing import BinaryIO, TypeVar
+from typing import Any, BinaryIO, TypeVar, cast
 from uuid import uuid4
 
 from here.output.paths import UnsafeSessionPath, validate_session_directory
@@ -156,11 +156,11 @@ def _bind(
     name: str,
     result: type[ctypes._SimpleCData],
     *arguments: type,
-) -> ctypes._CFuncPtr:
+) -> Callable[..., Any]:
     entry = getattr(library, name)
     entry.restype = result
     entry.argtypes = arguments
-    return entry  # type: ignore[no-any-return]
+    return cast(Callable[..., Any], entry)
 
 
 def _win32_failure(operation: str) -> ExportBindingError:
@@ -602,7 +602,10 @@ class _Windows:
             or not info.BytesPerSector
         ):
             raise ExportBindingError("The export volume returned invalid space information")
-        return info.AvailableAllocationUnits * info.SectorsPerAllocationUnit * info.BytesPerSector
+        available_units: int = info.AvailableAllocationUnits
+        sectors_per_unit: int = info.SectorsPerAllocationUnit
+        bytes_per_sector: int = info.BytesPerSector
+        return available_units * sectors_per_unit * bytes_per_sector
 
     def verify_absent(self, parent: int, name: str, *, message: str) -> None:
         try:
