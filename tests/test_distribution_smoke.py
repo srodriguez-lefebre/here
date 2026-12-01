@@ -303,6 +303,20 @@ function Start-Process {
         throw 'The Windows process can read fixed preferences outside the owned smoke root'
     }
     if ($env:HERE_SETTINGS_FILE -eq $CallerIni) { throw 'Inherited legacy INI reached spawn' }
+    $fixedPreferences = Join-Path $env:LOCALAPPDATA 'here/settings.json'
+    if (-not (Test-Path -LiteralPath $fixedPreferences -PathType Leaf)) {
+        throw 'Fixed preferences must be seeded before the first acceptance child'
+    }
+    $preferences = Get-Content -Raw -LiteralPath $fixedPreferences | ConvertFrom-Json
+    $version = $preferences.schema_version
+    if (($version -isnot [int] -and $version -isnot [long]) -or $version -ne 1) {
+        throw 'Expected acceptance preferences schema version 1'
+    }
+    foreach ($field in @('close_to_tray', 'launch_at_login')) {
+        if ($preferences.$field -isnot [bool] -or $preferences.$field) {
+            throw "Expected explicit false for acceptance preference $field"
+        }
+    }
     # Stop before running any executable or querying the Windows registry.
     throw 'expected-isolated-spawn-boundary'
 }
