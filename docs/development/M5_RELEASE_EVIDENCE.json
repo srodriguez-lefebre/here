@@ -53,6 +53,47 @@
     "archive_sha256": null,
     "component_sha256": null
   },
+  "development_focuses": {
+    "whole_library_erasure_r93": {
+      "evidence_level": 2,
+      "initial_run": {
+        "run_id": "m5-c-r93-green-549387b",
+        "checkout": "549387bab1c07a48ab9701dfd56b4ad9f703586d",
+        "passed": 18,
+        "failed": 2,
+        "pytest_seconds": 37.98,
+        "junit_sha256": "a684cd7fc612def10079febc089693eca6c4783a7d4d073b8815ea302b05f934"
+      },
+      "diagnostic_probes": [
+        {
+          "run_id": "m5-c-r93-qt-diagnostic-549387b",
+          "failed": 1,
+          "pytest_seconds": 5.21,
+          "junit_sha256": "7e20e9ba39f3e6814dde2d5f69aa1928e56ed81696b942ca19d9b8924afff1ea"
+        },
+        {
+          "run_id": "m5-c-r93-qt-admission-probe-549387b",
+          "failed": 1,
+          "pytest_seconds": 5.19,
+          "junit_sha256": "04169682e69bddc149346eb3b08d5effd47d740d2ea9bebd161f3c1fd800304f"
+        }
+      ],
+      "corrected_run": {
+        "run_id": "m5-c-r93-green-d7161e8",
+        "checkout": "d7161e8b4a371478c5c44b95c9c3040b156694a0",
+        "tree": "b88b0bd14d72f2f61be404297ad19b98644abf4e",
+        "passed": 20,
+        "failed": 0,
+        "skipped": 0,
+        "application_cases": 4,
+        "settings_cases": 4,
+        "accessibility_cases": 12,
+        "qt_helper_deprecation_warnings": 12,
+        "pytest_seconds": 41.43,
+        "junit_sha256": "5786ee449af21358aec10f4c81ca392442d827450778e4b9dad8e19dbf2b651a"
+      }
+    }
+  },
   "planned_checks": {
     "exact_windows_suite": { "status": "pending" },
     "locked_build_and_distribution_hashes": { "status": "pending" },
