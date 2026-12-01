@@ -1,11 +1,12 @@
 # M5 release and acceptance specification
 
-Status: provisional R14 handoff. The preparation started from the merged
-M4 base `ad110ccf8424bce9fceca25b518ab3388c738999` (0.5.0).
-M5 C implementation waits for the accepted M5 B merge and exact receipts,
-review and merge of the reconciled documentation under R14, and root
-dispatch under CLAUDE §11. `PRODUCT_DESIGN.md` §7–9 governs the design
-under ruling 3. `../MILESTONE_5_PLAN.md` defines criteria 14–20.
+Status: R14 documentation handoff on the accepted M5 A/B product. The
+preparation started from the merged M4 base
+`ad110ccf8424bce9fceca25b518ab3388c738999` (0.5.0). M5 C implementation
+waits for review and merge of these documents under R14 and root dispatch
+on that exact documentation merge under CLAUDE §11.
+`PRODUCT_DESIGN.md` §7–9 governs the design under ruling 3.
+`../MILESTONE_5_PLAN.md` defines criteria 14–20.
 
 ## Intent
 
@@ -47,18 +48,34 @@ acceptance matrix with the two-hour run recorded as omitted under R5.
   forward the fixed user settings and active root (R86), dotenv selection
   (R87/R94/R96) and verified selected-meeting deletion (R88/R91/R95).
   [M5 A package](https://github.com/srodriguez-lefebre/here/actions/runs/46666742024/artifacts/15498586210)
-- The M5 B handoff contract merged in #37 at `9f0cfd8`. The focused
-  integrated source run at `064f528` recorded 27 passes and one skip at
-  level 2, including the relocation, citation/custody and selected-deletion
-  canaries. At this handoff snapshot, B product PR #38 is open at
-  `45056a4278eeeba180ea72ef332b6e334d70dbfb`, based on `9f0cfd8`, with
-  independent GO on that exact head. Windows CI run `46688432348` and
-  package run `46688432248` are in progress. The final outcomes, artifact
-  receipt and merged product SHA remain pending. R89 keeps an imported
-  answer's question, citations and dependencies together and keeps the
-  answer outside query-cache reuse.
+- M5 B's contract merged in #37 at `9f0cfd8`. Product PR #38 merged at
+  `2026-12-01T17:14:44Z` in `b4f07a531ba01068c4e7bececd5f87b4d18060a4`.
+  Its second parent, the reviewed build checkout, is
+  `05ed02bb9679c48f8c20bbb94fbaa2c21aebfc2f`. Both have tree
+  `da6d3fbda9e3e49776654bf01f3e1146de73ae42`.
+  `m5_b_group_independent_sol` gave GO on that head. R64 applied.
+  The focused level-2 predecessor `064f528` recorded 27 passes and one skip.
+  Final Windows CI `46697090181`, job `142819974905`, passed 2,340 cases
+  and skipped 106 in 1,052.83 seconds, including both volumes, portable
+  history and all four startup scenarios. R101 and R102 adjust the
+  automated fixtures. Keep the installed R99 smoke and the clean-machine
+  visual and first-run checks.
   [M5 B handoff contract](https://github.com/srodriguez-lefebre/here/pull/37)
-  [M5 B product candidate](https://github.com/srodriguez-lefebre/here/pull/38)
+  [M5 B product merge](https://github.com/srodriguez-lefebre/here/pull/38)
+  [Exact Windows CI](https://github.com/srodriguez-lefebre/here/actions/runs/46697090181/job/142819974905)
+- The exact-head Windows package passed in run `46697090102`, job
+  `142819974447`. Artifact `15514663107` has archive SHA-256
+  `ddc05eb163afc3d78e78ec5fa048798b3c73146c330795e993319294e390d17a`.
+  The 0.5.0 setup SHA-256 is
+  `3d52edd305ac24fc18154e7e71c068f78f489133f39ec1268f6e458588569cf1`,
+  and the onedir ZIP SHA-256 is
+  `a1906e11eb284d827a033e2adb4c5b5970f838f261c5b3d5e633f4ecaea2ee2f`.
+  This is level-2 package evidence for the merged A/B comparison. M5 C
+  still needs its exact 1.0.0 candidate and observed clean-machine results.
+  R89 keeps an imported answer's original question, citations and
+  dependencies together and outside query-cache reuse.
+  [Exact Windows package job](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102/job/142819974447)
+  [Verified package artifact](https://github.com/srodriguez-lefebre/here/actions/runs/46697090102/artifacts/15514663107)
 
 ## Decisions
 

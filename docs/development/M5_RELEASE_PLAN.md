@@ -3,9 +3,9 @@
 > Read `CLAUDE.md` first. Work task by task with RED/GREEN, self-review and
 > independent review. Root owns submission, exact-head Windows gates and
 > guarded merge. Apply R64 to pending PRs.
-> This is the provisional R14 handoff. Root reconciles this plan with the
-> accepted B merge and exact receipts, then submits the documentation for
-> review and merge under R14 before dispatching M5 C.
+> This R14 handoff records the accepted A/B product and exact receipts.
+> Root submits the documents for review and merge under R14, then pins
+> the documentation merge as the base for dispatching M5 C.
 
 **Goal** Deliver an installable 1.0.0 candidate with audited multimedia and FTS5,
 About, the real 0.2.0 upgrade path and the Windows acceptance matrix.
@@ -16,19 +16,16 @@ About, the real 0.2.0 upgrade path and the Windows acceptance matrix.
 
 ## Gates and inherited checks
 
-- M5 A #36 merged at `a417059`. M5 B's contract #37 merged at `9f0cfd8`.
-  The focused A/B source result on `064f528` is level 2. Rebind to the
-  eventual merged B product and its exact gates. Carry forward A's Settings,
-  data-root, dotenv and deletion behavior (R88/R91/R95, R93) and B's
-  verified portability, preservation and citation authority (R89/R100).
-  At the handoff snapshot, B product PR #38 is open at
-  `45056a4278eeeba180ea72ef332b6e334d70dbfb` against `9f0cfd8`, with
-  independent GO on that head. Windows CI `46688432348` and package
-  `46688432248` are in progress. Before dispatch, record the actual merge
-  SHA, final reviewed head, hosted results and package receipt with its
-  artifact ID and hashes. Root serializes schema, `pyproject.toml`, the
-  version bump, lockfile and toolchain work.
-- Use the exact M4 B package only as the 0.5.0 comparison. Its hosted run
+- M5 A #36 merged at `a417059`. B's contract #37 merged at `9f0cfd8` and
+  B product #38 at `b4f07a5`. The reviewed head `05ed02b` and the merge
+  share the same tree. Use the hosted CI and package receipts in the
+  [SPEC](M5_RELEASE_SPEC.md#inherited-evidence-and-dependencies) as the A/B
+  baseline. Carry forward Settings, data-root, dotenv and deletion behavior
+  (R88/R91/R95, R93), verified portability and preservation, and citation
+  authority (R89/R100). Preserve the installed smoke and visual inspection
+  alongside the four startup and portable-history fixture controls under
+  R101 and R102. Root serializes schema, version, lockfile and toolchain work.
+- Retain the exact M4 B package as an earlier 0.5.0 comparison. Its hosted run
   `46476864901` at `d852d96` passed native SQLite v2 and fallback, Qt Multimedia
   inventory and automated installer lifecycle checks at level 2. Installed
   playback and real hardware capture on clean Windows 11 remain separate.
@@ -45,19 +42,20 @@ About, the real 0.2.0 upgrade path and the Windows acceptance matrix.
 
 ## Ownership for dispatch
 
-Root assigns a RED author, a GREEN author, an independent exact-head
-reviewer and an evidence owner for each task. Keep one writer per file.
-T4 owns the build, package, distribution and About files below. It hands
-the pinned Windows candidate and delivery receipts to T5. Root owns the
-serial version, lockfile and toolchain handoff and the final PR gates.
+Assign a RED author, GREEN author, independent exact-head reviewer and
+evidence owner for each front. Root records one writer per file and confirms
+the exact base and Windows window at dispatch.
 
-T5 owns the upgrade harness, acceptance evidence and accessibility tests
-below, plus the R93 Settings and application surfaces after verifying the
-merged A/B entry points. Use `src/ui/settings.py` and its application adapter
-as the Qt boundary and reuse the accepted guarded application path. Confirm
-the exact shared application files and ownership with root before edits.
-Serialize any changes to the Windows distribution guide or shared UI files
-through the T4 handoff. Root retains STATUS and merge annotations.
+| Front | Proposed branch | File handoff |
+| --- | --- | --- |
+| T4 distribution and About, release chat C | `codex/m5-release-t4` | Build, notices, Inno, PyInstaller, distribution and smoke files below, plus `src/ui/about.py` and `src/ui/main_window.py`. Hand the pinned candidate and delivery receipts to T5. |
+| T5 R93 and accessibility, Settings chat A | `codex/m5-release-t5-settings` | `src/ui/settings.py`, `src/ui/contract.py`, `src/ui/app.py`, the guarded path in `src/application/migration.py` and focused Qt/application tests. Reuse the verified A/B authorities and inventory. |
+| T5 upgrade, portability chat B | `codex/m5-release-t5-upgrade` | `scripts/upgrade_windows.ps1` and its dedicated RED. Reuse the verified 0.2.0 inputs and keep the existing fresh-install collision guard. |
+| Delivery evidence, chat D | `codex/m5-release-evidence` | `ACCEPTANCE.md`, `DELIVERY.md` and `M5_RELEASE_EVIDENCE.json`. Root assigns the shared release documentation after the measured handoffs. |
+
+Root retains `pyproject.toml`, `uv.lock`, `.github/workflows/windows-package.yml`,
+the 1.0.0 bump, toolchain and PR gates, `STATUS.md` and merge annotations.
+Shared changes outside a front's ownership require a serialized handoff.
 
 ## Review focus
 
@@ -76,9 +74,9 @@ through the T4 handoff. Root retains STATUS and merge annotations.
 Files include `packaging/windows.spec`, `packaging/installer.iss`,
 `scripts/build_windows.ps1`, `scripts/smoke_windows.ps1`,
 `scripts/windows_notices.py`, `.github/workflows/windows-package.yml`,
-`src/distribution.py`, `src/ui/about.py`, `src/ui/main_window.py`,
-`pyproject.toml`, `docs/development/WINDOWS_DISTRIBUTION.md` and the distribution,
-version propagation and About tests.
+`src/distribution.py`, `src/ui/about.py`, `src/ui/main_window.py` and the
+distribution, version propagation and About tests. Root owns the workflow
+and version inputs. The Windows distribution guide follows the evidence handoff.
 
 - [ ] Write a version-propagation RED using a synthetic project version different
   from the baseline release, in an isolated test fixture. Derive it from
@@ -187,8 +185,8 @@ accepted Settings deletion surface and the Qt accessibility tests.
   the actual outcome per root.
 - [ ] GREEN for **Borrar mis datos** through Settings, the accepted Qt
   application adapter and the guarded application deletion path.
-  After B merges, verify the final entry points and inventory against the
-  integrated contracts before implementing. Reuse A's positive ownership,
+  Verify the entry points and inventory on the dispatched base before
+  implementing. Reuse A's positive ownership,
   root coordination and deletion/replay authorities and B's registered
   managed roles and inventory. Require explicit confirmation and apply
   cleanup only to positively verified managed material. Keep the product
