@@ -3912,3 +3912,49 @@ JUnit paths are relative to
 The full suite, hosted second-volume check, final-head Windows CI and
 packaging, and group acceptance remain pending. Level 3 remains with
 M5 C. The two-hour test remains **omitida por ruling 5**.
+
+## 2026-12-01 — M5 B portability product candidate
+
+Independent reviewer `m5_b_group_independent_sol` gave GO on
+`45056a4278eeeba180ea72ef332b6e334d70dbfb`, tree
+`37963bdee3d29f5652ed48fe10a61481af71e0aa`, against the portability
+contract accepted in PR #37. Copilot was omitted under ruling 64.
+[Product PR #38](https://github.com/srodriguez-lefebre/here/pull/38)
+
+The candidate incorporates root admission through transfer cleanup,
+verified relocation and export recovery under the catalog lock, exact
+local receipt checks for moved citations and mixed native/portable audio
+links, and explicit R92 answer reimport. The integrated canaries for
+criteria 3, 5 and 13 and their limits are recorded in the local evidence
+above. Each observation retains its own source and environment.
+
+**Level 2, Windows package.** The 0.5.0 package job succeeded on the
+reviewed head. The downloaded workflow artifact matched SHA-256
+`272c2f18320dfd52e9da5910abcfdd94c722977a9a2a27c48418aac876bebc29`.
+The verification receipt checked six component hashes, 776 inventory
+entries, 110 native tests and six frozen smokes. Qt Multimedia passed
+1/1. The receipt is `hosted-package-45056a4/artifact-verification.json`
+under `C:/Users/savar/.codex/evidence/here/m5-b-windows-foci-20261130/`.
+[Package 46688432248, job 142788793803](https://github.com/srodriguez-lefebre/here/actions/runs/46688432248/job/142788793803) · [Artifact 15511227310](https://github.com/srodriguez-lefebre/here/actions/runs/46688432248/artifacts/15511227310)
+
+**First Windows CI attempt.** The job on `45056a4` was canceled after
+about 20 minutes. Its log records 2320 passed, 104 skipped and four
+failed cases before cancellation. The suite did not finish. Both Library
+and open-detail accessibility cases failed in light and dark themes in
+`tests/test_ui_library.py`. Local focus `m5-b-ci-qt-red-45056a4`
+reproduced all four accessible-name failures and passed the 11 tray
+controls. The evidence directory above contains the hosted log
+`ci-46688432348-job-142788792416.log` and the local focus receipt
+`m5-b-ci-qt-red-45056a4/receipt.json`.
+[CI 46688432348, job 142788792416](https://github.com/srodriguez-lefebre/here/actions/runs/46688432348/job/142788792416)
+
+**Level 2, destination volumes.** Both
+`test_portable_zip_publication_on_destination_volume` cases,
+`same-volume` and `different-volume`, passed in that same hosted job on
+`45056a4`. The next product head, successful CI for that head and the
+merge of #38 remain pending.
+
+M5 C still owns the R14 release handoff and level 3 clean Windows
+installation, installed first run and upgrade from the original 0.2.0
+on the exact 1.0.0 candidate. The two-hour test remains
+**omitida por ruling 5**.

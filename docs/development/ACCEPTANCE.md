@@ -2447,3 +2447,37 @@ Los JUnit y sus hashes figuran en el
 Quedan pendientes la suite completa, el foco hospedado en otro volumen,
 CI y paquete del head final, la aceptación de grupo y el nivel 3 de M5 C.
 La prueba de dos horas sigue **omitida por ruling 5**.
+
+### M5 B · Candidato de portabilidad · 2026-12-01
+
+La revisión independiente de `m5_b_group_independent_sol` dio GO al head
+exacto `45056a4278eeeba180ea72ef332b6e334d70dbfb` del PR de producto.
+Copilot se omitió por ruling 64.
+[PR #38](https://github.com/srodriguez-lefebre/here/pull/38)
+
+Los focos sintéticos de nivel 2 para admisión, traslado, exportación, citas
+y los canarios de los criterios 3, 5 y 13 conservan los resultados y límites
+de sus propios heads. El paquete Windows 0.5.0 del head revisado pasó
+como evidencia de nivel 2. El recibo verifica seis hashes de componentes,
+776 entradas de inventario, 110 pruebas nativas y seis smokes frozen.
+Qt Multimedia pasó 1/1. El ledger conserva el digest del artefacto
+descargado y la ubicación del recibo.
+[Paquete 46688432248, job 142788793803](https://github.com/srodriguez-lefebre/here/actions/runs/46688432248/job/142788793803) · [Artefacto 15511227310](https://github.com/srodriguez-lefebre/here/actions/runs/46688432248/artifacts/15511227310)
+
+En el primer intento de CI de #38, el job Windows se canceló cerca de los
+20 minutos. El log alcanzó 2320 pases, 104 omisiones y cuatro fallos de
+accesibilidad antes de la cancelación. La suite quedó incompleta. El foco
+local `m5-b-ci-qt-red-45056a4` reprodujo los cuatro fallos de nombre
+accesible en Biblioteca y en el detalle, en ambos temas, con 11/11 pases
+en el control de bandeja.
+[CI 46688432348, job 142788792416](https://github.com/srodriguez-lefebre/here/actions/runs/46688432348/job/142788792416)
+
+En ese mismo job pasaron los dos casos de publicación ZIP en el volumen de
+destino, `same-volume` y `different-volume`, como evidencia de nivel 2
+para `45056a4`. Quedan pendientes el próximo head de producto, el CI verde
+de ese head y el merge de #38.
+
+El relevo documental de C debe anclarse al merge real de B bajo R14.
+El nivel 3 de instalación limpia, primer inicio instalado y actualización
+real desde 0.2.0 queda para el candidato exacto 1.0.0. La prueba de dos
+horas sigue **omitida por ruling 5**.
