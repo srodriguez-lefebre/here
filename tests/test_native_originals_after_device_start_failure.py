@@ -2,6 +2,7 @@
 
 import json
 from shutil import copytree
+from threading import Event
 
 import pytest
 import soundfile as sf
@@ -41,9 +42,9 @@ from here.recording.helper_worker import run
 '''
 
 
-@pytest.mark.parametrize("move_first", [False, True], ids=["active-only", "retained-copy"])
+@pytest.mark.parametrize("outcome", ["active-only", "retained-copy", "cancel-before-handoff"])
 def test_confirmed_delete_purges_originals_when_native_start_failed_before_ready(
-    library, tmp_path, monkeypatch, move_first
+    library, tmp_path, monkeypatch, outcome
 ):
     memory, fixed_file, _ = library
     root = memory.data_dir
@@ -66,6 +67,11 @@ def test_confirmed_delete_purges_originals_when_native_start_failed_before_ready
 
     returned = []
     startup_failures = []
+    cancel_before_handoff = outcome == "cancel-before-handoff"
+    failure_observed = Event()
+    handoff = Event()
+    imported = sessions / DATA_ROOT_RELOCATION["session_origin"] / "audio.wav"
+    imported_audio = imported.read_bytes()
 
     def capture(request, sink):
         try:
@@ -77,6 +83,9 @@ def test_confirmed_delete_purges_originals_when_native_start_failed_before_ready
             )
         except CaptureFailed as exc:
             startup_failures.append(exc)
+            if cancel_before_handoff:
+                failure_observed.set()
+                assert handoff.wait(10), "Test did not release the startup failure"
             raise
         returned.append(handle)
         return handle
@@ -90,21 +99,39 @@ def test_confirmed_delete_purges_originals_when_native_start_failed_before_ready
     events = []
     controller.subscribe(events.append)
     controller.start(StartRequest(sessions, source_mode=SourceMode.MICROPHONE))
+    if cancel_before_handoff:
+        try:
+            assert failure_observed.wait(15), "Startup helper did not report the failure"
+            assert controller.snapshot.state is ApplicationState.PREPARING
+            controller.cancel()
+        finally:
+            handoff.set()
     terminal = controller.wait_until_terminal(25)
-    assert terminal.worker_complete and terminal.state is ApplicationState.FAILED
-    assert terminal.recoverable and terminal.memory_warning is None
-    assert terminal.last_error is not None and terminal.last_error.stage == "capture"
-    assert terminal.last_error.message == OPEN_FAILURE
+    assert terminal.worker_complete
     assert not returned
     (failure,) = startup_failures
     assert failure.session.sources[0].frames == 1024
     assert len(helpers) == 1 and helpers[0].process.poll() == 1
     assert all(event.state is not ApplicationState.RECORDING for event in events)
 
-    directory = terminal.session_dir
-    assert directory is not None and directory.parent == sessions
     identity = failure.session.meeting_id
-    assert identity is not None
+    journal = failure.session.journal
+    assert identity is not None and journal is not None
+    if cancel_before_handoff:
+        assert terminal.state is ApplicationState.CANCELLED
+        assert not terminal.recoverable and terminal.session_dir is None
+        assert memory.show(identity) is None
+        assert not journal.destination.exists()
+        assert not journal.directory.exists()
+        assert imported.read_bytes() == imported_audio
+        return
+
+    assert terminal.state is ApplicationState.FAILED
+    assert terminal.recoverable and terminal.memory_warning is None
+    assert terminal.last_error is not None and terminal.last_error.stage == "capture"
+    assert terminal.last_error.message == OPEN_FAILURE
+    directory = terminal.session_dir
+    assert directory == journal.destination and directory.parent == sessions
     assert memory.get_meeting(identity).audio_assets
     metadata = json.loads((directory / "session.json").read_bytes())
     assert metadata["meeting_id"] == identity
@@ -125,6 +152,7 @@ def test_confirmed_delete_purges_originals_when_native_start_failed_before_ready
         for path in (root / imported_relative, foreign / "audio.wav", external / "audio.wav")
     }
 
+    move_first = outcome == "retained-copy"
     active = _move(memory, fixed_file, tmp_path / "after-failed-start") if move_first else memory
     roots = (root, active.data_dir) if move_first else (root,)
     for copy in roots:
@@ -137,8 +165,8 @@ def test_confirmed_delete_purges_originals_when_native_start_failed_before_ready
     assert result.status == "completed", result
 
     for copy in roots:
-        for name in original_names:
-            assert not (copy / relative / name).exists(), f"Original retained in {copy.name}: {name}"
+        remaining = [name for name in original_names if (copy / relative / name).exists()]
+        assert remaining == [], f"Originals retained in {copy.name}: {remaining}"
         _assert_restarted(_restart(copy), identity, relative)
     assert {path: path.read_bytes() for path in controls} == controls
     assert (active.data_dir / imported_relative).read_bytes() == controls[root / imported_relative]
