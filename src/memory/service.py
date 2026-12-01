@@ -5378,8 +5378,7 @@ class MemoryService:
             if (
                 not _is_uuid(asset.id)
                 or filename != f"audio_{UUID(asset.id).hex}.wav"
-                or owner.origin != local_origin
-                or (cited_portable and revision.origin != local_origin)
+                or (cited_portable and revision.origin != owner.origin)
             ):
                 raise ValueError("Portable citation disagrees with the managed audio identity")
 
@@ -5391,6 +5390,10 @@ class MemoryService:
                     raise ValueError("Portable revision has mixed receipt roles")
                 receipts[revision_id] = read_portable_receipt(directory, group)
             validate_portable_group_members(group, completion, receipts.values())
+            if owner.origin != local_origin and not MemoryService._relocated_portable_origin(
+                repo, root, owner.origin, completion
+            ):
+                raise ValueError("Portable citation lacks a verified relocation origin")
         except (KeyError, TypeError, RecursionError) as exc:
             raise ValueError("Invalid portable audio proof") from exc
 
@@ -5402,6 +5405,48 @@ class MemoryService:
         ]:
             raise ValueError("Portable receipt does not authorize the citation link")
         return cited_portable
+
+    @staticmethod
+    def _relocated_portable_origin(
+        repo: MemoryRepository, group_root: Path, origin: str, completion: PortableCompletion
+    ) -> bool:
+        """Bind historical provenance to a verified group in the active library."""
+        from here.config.paths import _resolve_data_dir
+
+        data_dir = repo.library.data_dir
+        active_dir, preferences, error = _resolve_data_dir()
+        moves = preferences.retained_moves
+        if error is not None or active_dir.absolute() != data_dir or not moves:
+            return False
+        active = moves[-1].destination
+        if active.path != data_dir or _directory_identity(data_dir) != active.directory_identity:
+            return False
+
+        state = completion.state
+        assert state is not None  # The caller has validated the sealed group.
+        provenance = IngestSource(**state["ingest_sources"][0])
+        if (
+            origin != provenance.origin_path
+            or repo.get_ingest_source(origin, provenance.origin_fingerprint) != provenance
+        ):
+            return False
+
+        catalog = managed_path(data_dir, "library.sqlite3").lstat()
+        if not catalog.st_ino:
+            return False
+        if (catalog.st_dev, catalog.st_ino) != active.catalog_identity:
+            # Catalog rebuild restores the sealed group and its provenance without
+            # recreating the portable publication journal in the replacement database.
+            if repo.get_pending_operation(completion.operation_id) is not None:
+                return False
+
+        relative = group_root.relative_to(data_dir)
+        for move in reversed(moves):
+            if completion.meeting_id not in move.meeting_fingerprints:
+                break
+            if origin == os.path.normcase(str(move.source.path / relative)):
+                return True
+        return False
 
     @staticmethod
     def _native_citation_receipt(revisions: Path, revision: TranscriptRevision) -> dict[str, Any]:
