@@ -64,3 +64,9 @@ result needs no transcription request. Evidence is recorded in
 The user excluded the two-hour capture/resource and long generated-audio/provider
 acceptance runs. Existing short hardware/provider observations retain their actual
 source/version limits. M2–M5 are not implemented by this delivery.
+
+## Windows recording reliability — local fix
+
+When Windows temporarily blocks an update to the recovery journal, Here keeps
+writing audio and saves the latest progress once the lock clears. If the file
+stays locked through the final retries, Here reports the save failure.
