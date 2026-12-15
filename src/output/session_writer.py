@@ -20,6 +20,8 @@ from here.output.metadata import (
     build_session_metadata,
 )
 from here.output.paths import (
+    UnsafeSessionPath,
+    replace_artifact,
     reserve_artifact_path,
     session_artifact_path,
     validate_session_directory,
@@ -167,26 +169,26 @@ def _publish_metadata_and_segments(
                 backup = reserve_artifact_path(destination, ".backup")
                 backups[destination] = backup
                 # Rename the validated entry itself, without following a redirect.
-                destination.replace(backup)
+                replace_artifact(destination, backup)
                 moved_backups.add(destination)
         if staged_segments is not None:
-            staged_segments.replace(segments_path)
+            replace_artifact(staged_segments, segments_path)
             published_paths.add(segments_path)
         if staged_raw is not None:
-            staged_raw.replace(raw_path)
+            replace_artifact(staged_raw, raw_path)
             published_paths.add(raw_path)
         if before_metadata_commit is not None:
             before_metadata_commit(staged_metadata)
-        staged_metadata.replace(metadata_path)
+        replace_artifact(staged_metadata, metadata_path)
         committed = True
     except Exception as publication_error:
-        rollback_error: OSError | None = None
+        rollback_error: OSError | UnsafeSessionPath | None = None
         for destination, backup in reversed(backups.items()):
             if destination not in moved_backups:
                 continue
             try:
-                backup.replace(destination)
-            except OSError as error:
+                replace_artifact(backup, destination)
+            except (OSError, UnsafeSessionPath) as error:
                 rollback_error = rollback_error or error
                 rollback_error.add_note(
                     f"Previous {destination.name} retained at {backup}: {error}"

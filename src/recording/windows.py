@@ -45,7 +45,7 @@ def _capture_windows_stream_to_file(
                 break
             if pause_event is not None and pause_event.is_set():
                 if not was_paused and isinstance(writer, CaptureWriter):
-                    writer.checkpoint()
+                    writer.checkpoint(live=True)
                     writer.journal.event("paused", source=label, frames=written_frames[0])
                 was_paused = True
                 get_read_available = getattr(stream, "get_read_available", None)
@@ -94,7 +94,7 @@ def _capture_windows_stream_to_file(
                         progress_sink(label)
                     next_deadline += chunk_duration
                 if inserted and isinstance(writer, CaptureWriter):
-                    writer.checkpoint()
+                    writer.checkpoint(live=True)
                     writer.journal.event(
                         "scheduling_gap",
                         source=label,

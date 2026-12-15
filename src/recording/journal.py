@@ -14,6 +14,7 @@ import numpy as np
 import soundfile as sf
 from here.output.ownership import FileLease
 from here.output.paths import (
+    LiveCheckpoint,
     UnsafeSessionPath,
     session_artifact_path,
     validate_session_directory,
@@ -48,6 +49,7 @@ class CaptureJournal:
         self.root = root.absolute()
         self.document = document
         self._lock = threading.RLock()
+        self._live_checkpoint = LiveCheckpoint()
         self._owner: FileLease | None = None
         self.validate()
 
@@ -129,12 +131,16 @@ class CaptureJournal:
             raise UnsafeSessionPath("Capture identity disagrees with directory")
         return cls(root, document)
 
-    def _publish(self) -> None:
+    def _publish(self, *, live: bool = False) -> None:
         self.validate()
         self.document.updated_at = datetime.now().astimezone()
-        write_artifact_text(
-            self.directory / "journal.json", self.document.model_dump_json(indent=2)
-        )
+        path = self.directory / "journal.json"
+        content = self.document.model_dump_json(indent=2)
+        if live:
+            self._live_checkpoint.publish(path, content)
+        else:
+            self._live_checkpoint.cleanup()
+            write_artifact_text(path, content)
 
     def open_writer(
         self, *, label: str, sample_rate: int, channels: int, device_name: str | None = None
@@ -164,7 +170,8 @@ class CaptureJournal:
                     "details": details,
                 }
             )
-            self._publish()
+            # Live events stay in the document until the next successful publication.
+            self._publish(live=self.document.state == "capturing")
 
     def finish(self, error: BaseException | None = None) -> None:
         with self._lock:
@@ -268,9 +275,9 @@ class CaptureWriter:
         self._writer.write(block)
         self._frames += len(block)
         if time.monotonic() - self._checkpoint_at >= 0.5:
-            self.checkpoint()
+            self.checkpoint(live=True)
 
-    def checkpoint(self) -> None:
+    def checkpoint(self, *, live: bool = False) -> None:
         self.journal.validate()
         self._writer.flush()
         # libsndfile 1.2.2 sndfile.h: SFC_UPDATE_HEADER_NOW = 0x1060.
@@ -282,7 +289,12 @@ class CaptureWriter:
         self._writer.flush()
         with self.journal._lock:
             self.source.frames = self._frames
-            self.journal._publish()
+            # The readable WAV header already covers these frames. Never sleep on a
+            # live device thread for a locked journal. Close still requires publication.
+            if live:
+                self.journal._publish(live=True)
+            else:
+                self.journal._publish()
         self._checkpoint_at = time.monotonic()
 
     def close(self) -> None:
