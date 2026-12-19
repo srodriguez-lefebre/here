@@ -4170,3 +4170,20 @@ The merge tree matches the reviewed tree. Copilot was omitted under R64.
 [Windows tests and packaging](ACCEPTANCE.md#gui-2--halo) passed on the
 reviewed revision at level 2. Local receipts include `build/halo/pr42-before.json`,
 `build/halo/pr42-after.json` and `build/halo/pr-verified.md`.
+
+## 2026-12-15 — Windows capture contention on `codex/capture-win5`
+
+Ruling: Ante WinError 5, 32 o 33 al reemplazar el diario durante la captura,
+diferir su publicación sin esperar en el hilo de audio. Mantener la cabecera
+WAV actualizada y publicar el estado más reciente cuando se libere el archivo.
+En el cierre y al guardar la sesión, reintentar únicamente el reemplazo con
+esperas acotadas. Cost if wrong: habría que ajustar los límites y volver a
+validar la recuperación del WAV y los eventos de pausa tras una interrupción.
+
+**Local Windows regression tests.** On `ca318d4`, five of the first seven
+cases failed, then three additional cases failed. A native reader holding
+the staged file exposed a cleanup failure in the initial fix. With the
+cleanup correction, all 11 cases in `tests/test_capture_checkpoint_contention.py`
+passed in 3.35 s using synthetic audio. A persistent lock can still prevent
+final publication. Events awaiting publication can be lost if the process
+dies. This run covers neither physical capture nor a two-hour meeting.

@@ -59,8 +59,8 @@ from here.recording.journal import CaptureJournal, CaptureWriter
 checkpoint = CaptureWriter.checkpoint
 event = CaptureJournal.event
 def source_index(label): return 7 if label == "microphone" else 8
-def checkpointed(writer):
-    checkpoint(writer)
+def checkpointed(writer, **kwargs):
+    checkpoint(writer, **kwargs)
     index = source_index(writer.source.label)
     marker(f"checkpoint-{index}").touch()
     # Publish the measured count only after the real WAV/header/journal checkpoint.
