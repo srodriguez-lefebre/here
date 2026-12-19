@@ -2795,3 +2795,26 @@ A future 1.0.0 publication still requires a newly pinned artifact and the
 [clean Windows 11 protocol](M5_RELEASE_PLAN.md#written-protocol-for-the-future-clean-machine-request),
 including upgrade from the original 0.2.0, installed use, uninstall and
 separate deletion checks. The two-hour recording remains omitted under R5.
+
+### Desktop deletion checks · 2026-12-19
+
+Level 2 Windows checks during the UI integration committed as `6f9d749`.
+The JUnit reports in `build/integration/` cover overlapping cases with
+synthetic data, temporary libraries and Qt offscreen.
+
+| Report | Passed | Skipped | Failed | JUnit time |
+| --- | ---: | ---: | ---: | ---: |
+| `integration.xml` | 79 | 0 | 0 | 73.273 s |
+| `recovery-plus-red.xml` | 0 | 0 | 1 | 2.492 s |
+| `recovery-green.xml` | 75 | 3 | 0 | 51.642 s |
+
+Both initial project tests reproduced stale selectors and Halo consent
+after successful whole-library erasure. Both passed in the two green runs.
+Starting from a custom project or General, both selectors return to General
+alone, the glossary clears and assistant, web and AI consent reset.
+
+The recovery regression first reproduced a deleted entry in **Sesiones
+recuperables**. All 12 cases then passed for completed or pending deletion
+from the reader and both Settings actions. **Captura** hides the deleted
+session's retry and retains it for an unaffected session. The three skips
+required a noneditable wheel environment (two) or a Windows bundle (one).

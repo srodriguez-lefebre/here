@@ -7,19 +7,25 @@ y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
 ## Integración de Windows · 0.5.0 de prueba
 
-Por pedido del usuario, integrar todos los PR abiertos en `main` y mantener
-**0.5.0**. No crear etiqueta ni publicar 1.0.0. Los PR #45, #46 y #47
+La integración conserva **0.5.0** por pedido del usuario. No crear
+etiqueta ni publicar 1.0.0. Los PR #45, #46 y #47
 entraron con el [PR #48](https://github.com/srodriguez-lefebre/here/pull/48)
 en `bd77232`. El [PR #40](https://github.com/srodriguez-lefebre/here/pull/40)
-reúne ese trabajo con distribución, accesibilidad y borrado. En **Biblioteca**,
-**Eliminar** actúa solo sobre la reunión abierta. El diálogo propone
-**Cancelar** y la limpieza pendiente se reintenta en **Ajustes**.
+es el registro estable de la revisión exacta, el dictamen independiente,
+los controles de Windows y el commit de merge una vez integrado.
+
+En **Biblioteca**, **Eliminar** actúa solo sobre la reunión abierta.
+El diálogo propone **Cancelar** y la limpieza pendiente se reintenta en
+**Ajustes**. El borrado integral restablece General y los permisos de Halo.
+En `6f9d749` también se actualizan las sesiones recuperables y el reintento
+de **Captura**. En las [pruebas de nivel 2](docs/development/ACCEPTANCE.md#desktop-deletion-checks--2026-12-19)
+con datos sintéticos pasaron 79 casos en una corrida y 75 en otra.
+La segunda omitió tres controles de empaquetado.
 
 El [SPEC](docs/development/M5_RELEASE_SPEC.md) y el
 [PLAN](docs/development/M5_RELEASE_PLAN.md) conservan los requisitos de
-publicación. La nueva integración necesita revisión y controles propios.
-Antes de publicar hay que fijar otro candidato y verificarlo en Windows 11
-limpio, incluida la actualización desde el 0.2.0 original. La prueba de dos
+publicación. Antes de publicar hay que fijar otro candidato y verificarlo
+en Windows 11 limpio, incluida la actualización desde el 0.2.0 original. La prueba de dos
 horas sigue **omitida por ruling 5**.
 
 ## Preview integrada en main · 2026-12-19
@@ -340,7 +346,7 @@ su corrida de nivel 3.
 | M4 B | M4_PRODUCT | [Merge #34](https://github.com/srodriguez-lefebre/here/pull/34), ad110cc, 0.5.0 |
 | M5 A | M5_SETTINGS | [Merge #36](https://github.com/srodriguez-lefebre/here/pull/36), a417059, niveles 1 y 2 |
 | M5 B | M5_PORTABILITY | [Merge #38](https://github.com/srodriguez-lefebre/here/pull/38), `b4f07a5`, niveles 1 y 2 |
-| M5 C | M5_RELEASE | Integración del [PR #40](https://github.com/srodriguez-lefebre/here/pull/40) en 0.5.0. Publicación y certificación pendientes |
+| M5 C | M5_RELEASE | Integración del [PR #40](https://github.com/srodriguez-lefebre/here/pull/40) en 0.5.0. Certificación pendiente en Windows 11 limpio |
 
 ## Ramas, chats y reanudación
 

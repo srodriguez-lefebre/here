@@ -4691,3 +4691,16 @@ Copilot omitted under R64. Combining it with `ba8b466` and the new
 single-meeting deletion entry point requires fresh review and checks.
 [Integration acceptance](ACCEPTANCE.md#windows-integration) keeps those
 checks separate from future 1.0.0 certification and publication.
+
+### Desktop deletion and recovery · 2026-12-19
+
+`6f9d749` refreshes project selection and Halo consent after whole-library
+erasure and refreshes recovery and retry controls after accepted deletions.
+The [focused Windows checks](ACCEPTANCE.md#desktop-deletion-checks--2026-12-19)
+reproduced both defects with synthetic data. The two passing runs recorded
+79 passes and 75 passes with three packaging prerequisites skipped.
+
+[PR #40](https://github.com/srodriguez-lefebre/here/pull/40) is the permanent
+record for the exact reviewed revision, independent GO, Windows CI and
+package results, and the merge commit once integrated. Its second parent
+will identify the reviewed revision. Copilot review is omitted under R64.
