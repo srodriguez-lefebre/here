@@ -4709,3 +4709,9 @@ Review follow-up `d736e5d` verifies backup ownership under R42 before
 single-meeting deletion. [Acceptance](ACCEPTANCE.md#desktop-deletion-checks--2026-12-19)
 records the focused checks and the synthetic desktop trial. R93 retains
 its separate whole-library policy.
+
+Final storage review at `22a11c8` additionally scopes verified backups to
+the selected meeting. The follow-up [checks](ACCEPTANCE.md#desktop-deletion-checks--2026-12-19)
+cover a backup made before a second meeting, corrupted snapshots and the
+atomic PID test fixture at `47adf72`. The [PR record](https://github.com/srodriguez-lefebre/here/pull/40)
+identifies the final reviewed revision and its exact Windows checks.

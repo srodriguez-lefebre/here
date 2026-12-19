@@ -2834,3 +2834,12 @@ deletion and preserved the item. Explicit confirmation removed the
 catalog entry and the verified native audio and transcript. Processing
 the same input without reserving a native capture left the external
 originals intact. No real recording or provider was used.
+
+At `22a11c8`, the follow-up cases reproduced and fixed over-removal
+of verified snapshots. Removing B preserved both the pre-B migration
+backup and its receipt byte for byte, removed a later A+B snapshot, and
+left the earlier snapshot eligible for removal when deleting A. Damaged
+SQLite copies remained pending. Twelve focused checks passed in two runs.
+The helper lifetime test at `47adf72` published its PID atomically.
+The prior test read an empty file twice in seven trials. Twelve consecutive
+repeats passed with the same process lifetime assertions.
