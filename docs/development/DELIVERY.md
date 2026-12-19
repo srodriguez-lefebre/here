@@ -4213,9 +4213,11 @@ is the second parent. Copilot review is omitted under R64.
 
 Independent review gave code GO at `bfa8c76515a6c9883e84b739e6543b9c10d7d520`
 after fixes for historical actions and invalid recovery durations.
-[Focused Windows checks](ACCEPTANCE.md#gui-3--library) cover the source.
+Product code remained unchanged through the independent GO at
+`555f727ef9ddb0f8d5eca94d0e140c450f076fc2`. All 225 [focused Windows checks](ACCEPTANCE.md#gui-3--library)
+passed after the test corrections.
 
-The [library PR](https://github.com/srodriguez-lefebre/here/pulls?q=is%3Apr+head%3Acodex%2Fm5-library)
+[PR #44](https://github.com/srodriguez-lefebre/here/pull/44)
 is the permanent record for the verified final SHA, Windows CI for that
 revision and the GitHub merge commit once merged. The reviewed head is
 the second parent. Copilot review is omitted under R64.
