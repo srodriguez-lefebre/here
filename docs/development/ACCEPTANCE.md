@@ -2818,3 +2818,19 @@ recuperables**. All 12 cases then passed for completed or pending deletion
 from the reader and both Settings actions. **Captura** hides the deleted
 session's retry and retains it for an unaffected session. The three skips
 required a noneditable wheel environment (two) or a Windows bundle (one).
+
+At `6f9d749` the combined Windows focus run (`windows-final.xml`) passed
+175 tests. Five were skipped, including the three artifact-dependent
+checks above and two Windows symlink cases lacking the required privilege.
+At `d736e5d` thirteen focused deletion checks passed across two runs.
+A matching filename alone did not authorize removal of a foreign file.
+Legacy snapshots required the Here migration history and matching origin.
+An altered attested backup remained pending across catalog loss and retry.
+
+A separate offscreen desktop trial at `d736e5d` used a disposable project,
+an 18-second generated recording, synthetic transcript and a fake controller.
+It opened a price-change card and its evidence. Enter cancelled the
+deletion and preserved the item. Explicit confirmation removed the
+catalog entry and the verified native audio and transcript. Processing
+the same input without reserving a native capture left the external
+originals intact. No real recording or provider was used.

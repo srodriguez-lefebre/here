@@ -4704,3 +4704,8 @@ reproduced both defects with synthetic data. The two passing runs recorded
 record for the exact reviewed revision, independent GO, Windows CI and
 package results, and the merge commit once integrated. Its second parent
 will identify the reviewed revision. Copilot review is omitted under R64.
+
+Review follow-up `d736e5d` verifies backup ownership under R42 before
+single-meeting deletion. [Acceptance](ACCEPTANCE.md#desktop-deletion-checks--2026-12-19)
+records the focused checks and the synthetic desktop trial. R93 retains
+its separate whole-library policy.
