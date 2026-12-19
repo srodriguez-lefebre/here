@@ -28,17 +28,21 @@ function Invoke-Checked([string]$Executable, [string[]]$Arguments) {
 
 Push-Location $taskRoot
 try {
+    $taskVersion = Invoke-Checked uv @('version','--short','--frozen')
+    if (@($taskVersion).Count -ne 1 -or $taskVersion -notmatch '^\d+\.\d+\.\d+$') {
+        throw 'Expected one Windows release version from pyproject.toml'
+    }
     Invoke-Checked uv @('venv','--python',$Python,'--no-python-downloads','--allow-existing',$taskVenv)
     Invoke-Checked uv @('export','--frozen','--no-dev','--no-default-groups','--group','build','--no-emit-project',
         '--format','requirements.txt','--output-file',"$taskBuild/requirements.txt",'--quiet')
     Invoke-Checked uv @('pip','sync','--python',$taskPython,'--require-hashes','--only-binary',':all:',"$taskBuild/requirements.txt")
     Invoke-Checked $taskPython @('-I','-B','-c',"import sys,platform,importlib.util; assert sys.version_info[:3]==(3,13,15); assert platform.machine()=='AMD64'; assert importlib.util.find_spec('here') is None")
     Invoke-Checked uv @('build','--wheel','--no-build-isolation','--python',$taskPython,'--out-dir',"$taskBuild/wheel",'--quiet')
-    $taskWheels = @(Get-ChildItem -LiteralPath "$taskBuild/wheel" -Filter 'here-0.5.0-*.whl')
+    $taskWheels = @(Get-ChildItem -LiteralPath "$taskBuild/wheel" -Filter "here-${taskVersion}-*.whl")
     if ($taskWheels.Count -ne 1) { throw 'Expected exactly one versioned build wheel' }
     $taskWheel = $taskWheels[0]
     Invoke-Checked uv @('pip','install','--python',$taskPython,'--no-deps',$taskWheel.FullName)
-    Invoke-Checked $taskPython @('-I','-B','-c',"import here,sys,importlib.metadata; assert 'site-packages' in here.__file__; assert importlib.metadata.version('here')=='0.5.0'; assert not any(n.startswith('__editable__') for n in sys.modules)")
+    Invoke-Checked $taskPython @('-I','-B','-c',"import here,sys,importlib.metadata; assert 'site-packages' in here.__file__; assert importlib.metadata.version('here')=='$taskVersion'; assert not any(n.startswith('__editable__') for n in sys.modules)")
     $taskNativeOutput = Join-Path $taskBuild ("native-search-" + [guid]::NewGuid().ToString('N'))
     & "$PSScriptRoot/build_search_native.ps1" -Python $taskPython -OutputDirectory $taskNativeOutput -ToolchainArchives $NativeToolchainArchives
     $taskSitePackages = & $taskPython -I -B -c 'import sysconfig; print(sysconfig.get_path("purelib"))'
@@ -74,7 +78,7 @@ try {
     $CompilerPath = (Resolve-Path -LiteralPath $CompilerPath).Path
     # The Inno 6 ISCC PE resource reports 0.0.0.0. installer.iss checks the
     # authoritative preprocessor/compiler engine VER against exact 6.7.0.
-    $taskCompilerArgs = @('/Qp',('/DBundleDir=' + "$taskOutput/here"),('/DOutputDir=' + $taskOutput),'/DAppVersion=0.5.0')
+    $taskCompilerArgs = @('/Qp',('/DBundleDir=' + "$taskOutput/here"),('/DOutputDir=' + $taskOutput),"/DAppVersion=$taskVersion")
     if ($TestAppId) { $taskCompilerArgs += '/DHereAppId={{' + ([Guid]::Parse($TestAppId)).ToString().ToUpperInvariant() + '}' }
     if ($TestGroup) {
         if ($TestGroup -notmatch '^[A-Za-z0-9][A-Za-z0-9 -]{0,63}$') { throw 'Test Start group must be a simple owned name' }

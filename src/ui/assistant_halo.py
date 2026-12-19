@@ -87,6 +87,19 @@ class HaloAssistant(QObject):
         self.engine = Engine()
         self.muted = False
 
+    def reset_library(self) -> None:
+        """Discard live evidence and permissions even when General stays selected."""
+        if self.closed:
+            return
+        self.end()
+        self._forget_history()
+        self.skipped.clear()
+        self.limits.clear()
+        self.engine = Engine()
+        self.project = "general"
+        self.prefs = Preferences()
+        self.muted = False
+
     def _forget_history(self) -> None:
         if self.dialog:
             self.dialog.reject()

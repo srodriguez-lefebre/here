@@ -20,6 +20,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from here.memory import database
 from here.memory import service as service_module
 from here.memory.database import Busy, LibraryConnection, LibraryError, open_library
 from here.memory.service import MemoryService, NotFound
@@ -181,6 +182,133 @@ def test_delete_idle_purges_rows_owned_files_backups_and_retains_minimal_tombsto
     assert _files(source.directory) == before
     assert memory.ingest_session(source.directory).status == "rejected"
     memory.reconcile()
+    memory.reconcile()
+    _assert_purged(memory)
+
+
+def test_delete_purges_real_legacy_and_attested_backups_but_preserves_lookalikes(
+    tmp_path, monkeypatch
+):
+    source = make_session(tmp_path / "source", meeting_id=MEETING_ID, transcript_text=CANARY)
+    root = tmp_path / "library"
+    with monkeypatch.context() as old:
+        old.setattr(database, "MIGRATIONS", database.MIGRATIONS[:3])
+        memory = MemoryService(root, sessions_root=tmp_path / "sessions")
+        assert memory.ingest_session(source.directory).status == "inserted"
+    backups = root / "backups"
+    backups.mkdir()
+    legacy = backups / f"library-v3-{uuid4().hex}.sqlite3"
+    with closing(sqlite3.connect(root / "library.sqlite3")) as live:
+        with closing(sqlite3.connect(legacy)) as target:
+            live.backup(target)
+    assert CANARY.encode() in legacy.read_bytes()
+    with closing(open_library(root)) as library:
+        attested = database.migrate(library).backup_path
+    assert attested is not None and CANARY.encode() in attested.read_bytes()
+    decoy = backups / "library-v1-00000000000000000000000000000000.sqlite3"
+    decoy.write_bytes(b"Unowned R93 backup lookalike")
+    foreign = backups / "library-unrelated.sqlite3"
+    with closing(sqlite3.connect(foreign)) as other:
+        other.execute("CREATE TABLE meetings(id TEXT)")
+        other.execute("INSERT INTO meetings VALUES (?)", (MEETING_ID,))
+        other.commit()
+    preserved = {path: path.read_bytes() for path in (decoy, foreign)}
+
+    _assert_result(_delete(memory), "completed")
+    memory.reconcile()
+    assert not legacy.exists() and not attested.exists()
+    for path, content in preserved.items():
+        assert path.read_bytes() == content
+    _assert_purged(memory)
+
+
+def test_delete_keeps_earlier_attested_backup_until_its_meeting_is_deleted(tmp_path, monkeypatch):
+    root = tmp_path / "library"
+    first = make_session(tmp_path / "first", meeting_id=MEETING_ID, transcript_text=CANARY)
+    with monkeypatch.context() as old:
+        old.setattr(database, "MIGRATIONS", database.MIGRATIONS[:3])
+        memory = MemoryService(root, sessions_root=tmp_path / "sessions")
+        assert memory.ingest_session(first.directory).status == "inserted"
+    with closing(open_library(root)) as library:
+        earlier = database.migrate(library).backup_path
+    assert earlier is not None
+    receipt = earlier.with_suffix(".sqlite3.receipt.json")
+    before = {path: path.read_bytes() for path in (earlier, receipt)}
+
+    second = make_session(tmp_path / "second", meeting_id=OTHER_MEETING_ID)
+    assert memory.ingest_session(second.directory).status == "inserted"
+    with closing(open_library(root)) as library:
+        both = database._backup(library, library.execute("PRAGMA user_version").fetchone()[0])
+    assert _delete(memory, OTHER_MEETING_ID).status == "completed"
+    memory.reconcile()
+    assert not both.exists() and not both.with_suffix(".sqlite3.receipt.json").exists()
+    for path, data in before.items():
+        assert path.read_bytes() == data
+    assert memory.get_meeting(MEETING_ID).meeting.id == MEETING_ID
+
+    _assert_result(_delete(memory), "completed")
+    assert not earlier.exists() and not receipt.exists()
+
+
+def test_attested_backup_of_a_capture_without_ingest_origins_can_be_purged(tmp_path):
+    memory = MemoryService(tmp_path, sessions_root=tmp_path / "sessions")
+    memory.begin_capture(MEETING_ID)
+    memory.finish_capture(MEETING_ID)
+    memory.set_status(MEETING_ID, "failed")
+    with closing(open_library(tmp_path)) as library:
+        assert not library.execute("SELECT 1 FROM ingest_sources").fetchone()
+        backup = database._backup(library, library.execute("PRAGMA user_version").fetchone()[0])
+    _assert_result(_delete(memory), "completed")
+    assert not backup.exists() and not backup.with_suffix(".sqlite3.receipt.json").exists()
+
+
+@pytest.mark.parametrize("attested", [True, False])
+def test_corrupt_backup_stays_pending_without_raw_sqlite_errors(catalog, attested):
+    memory, _ = catalog
+    backup = memory.data_dir / "backups" / "library-damaged.sqlite3"
+    backup.parent.mkdir()
+    damaged = b"SQLite format 3\x00" + b"invalid page" * 100
+    backup.write_bytes(damaged)
+    if attested:
+        database.attest_backup(memory.data_dir, backup)
+    with closing(open_library(memory.data_dir)) as library, pytest.raises(LibraryError):
+        database.purge_meeting_backups(library, MEETING_ID, ())
+
+    _assert_result(_delete(memory), "pending")
+    memory.reconcile()
+    _hidden(memory)
+    assert backup.read_bytes() == damaged
+
+
+def test_delete_never_downgrades_a_replaced_attested_backup_to_legacy_on_retry(catalog, tmp_path):
+    memory, _ = catalog
+    with closing(open_library(memory.data_dir)) as library:
+        backup = database._backup(library, library.execute("PRAGMA user_version").fetchone()[0])
+    original = tmp_path / "original"
+    backup.rename(original)
+    shutil.copyfile(original, backup)
+    _assert_result(_delete(memory), "pending")
+    _lose_database(memory.data_dir, tmp_path)
+    memory.reconcile()
+    _hidden(memory)
+    assert json.loads(_registry(memory.data_dir).read_bytes())["phase"] == "pending"
+    assert backup.read_bytes() == original.read_bytes()
+
+
+def test_legacy_backup_with_same_meeting_id_but_different_origin_is_retained(catalog, tmp_path):
+    memory, _ = catalog
+    other = MemoryService(tmp_path / "other")
+    origin = make_session(tmp_path / "unrelated", meeting_id=MEETING_ID)
+    assert other.ingest_session(origin.directory).status == "inserted"
+    backup = memory.data_dir / "backups" / "library-foreign.sqlite3"
+    backup.parent.mkdir()
+    with closing(open_library(other.data_dir)) as library, closing(sqlite3.connect(backup)) as copy:
+        library.connection.backup(copy)
+    before = backup.read_bytes()
+    _assert_result(_delete(memory), "pending")
+    _hidden(memory)
+    assert backup.read_bytes() == before
+    backup.rename(tmp_path / "preserved.sqlite3")
     memory.reconcile()
     _assert_purged(memory)
 

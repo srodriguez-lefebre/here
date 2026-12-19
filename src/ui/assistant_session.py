@@ -160,6 +160,13 @@ class AssistantSession(QObject):
         if not self.closed:
             self.assistant.set_context([])
 
+    def reset_library(self) -> None:
+        self._invalidate()
+        self.confirmed = self.mode = ""
+        self.active = False
+        self.assistant.reset_library()
+        self._update_button()
+
     def _load(self) -> None:
         project = self.assistant.project
         adapter = self.adapter

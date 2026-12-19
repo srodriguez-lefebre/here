@@ -13,12 +13,14 @@ import shutil
 import subprocess
 import sys
 import zipfile
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE_SOURCE = "native/search_v2.c"
 NATIVE_DLL = "_native_search_v2.dll"
 NATIVE_RELATIVE = f"_internal/here/memory/{NATIVE_DLL}"
+NOTICE_NAME = "THIRD_PARTY_NOTICES.md"
 BUILD_ONLY = {
     "altgraph",
     "packaging",
@@ -112,7 +114,7 @@ def prepare(destination, wheel, native_build):
     lines = [
         "# Third-party notices",
         "",
-        "here 0.5.0 Windows distribution.",
+        f"here {metadata.version('here')} Windows distribution.",
         "",
         "Full license/copyright texts are retained under component-specific paths.",
         "Wheel versions below describe the exact installed locked build environment.",
@@ -162,7 +164,7 @@ def prepare(destination, wheel, native_build):
         "This is a notice/provenance inventory, not an independent legal certificate.",
         "",
     ]
-    (destination / "THIRD_PARTY_NOTICES.md").write_text("\n".join(lines), encoding="utf-8")
+    (destination / NOTICE_NAME).write_text("\n".join(lines), encoding="utf-8")
     print(f"Prepared {len(entries)} namespaced wheel/runtime notice entries")
 
 
@@ -324,6 +326,7 @@ def audit(bundle, wheel, native_build):
         {
             "schema": 1,
             "version": metadata.version("here"),
+            "build_date_utc": datetime.now(UTC).isoformat(timespec="seconds"),
             "source_commit": result.stdout.strip(),
             "tracked_tree_dirty": bool(dirty),
             "source_inputs_sha256": inputs,
@@ -387,7 +390,8 @@ def checksums(destination, compiler):
         destination / "compiler-provenance.json", {"version": "6.7.0", "sha256": digest(compiler)}
     )
     bundle = destination / "here"
-    archive = destination / "here-0.5.0-windows-x64.zip"
+    archive = destination / f"here-{metadata.version('here')}-windows-x64.zip"
+    shutil.copyfile(bundle / "_internal/notices" / NOTICE_NAME, destination / NOTICE_NAME)
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as output:
         for path in sorted(bundle.rglob("*")):
             if path.is_file():

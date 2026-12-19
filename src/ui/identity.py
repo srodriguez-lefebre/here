@@ -127,6 +127,20 @@ def _draw(p: QPainter, name: str, color: QColor) -> None:
         line(9, 20, 3, 21)
         line(3, 21, 4, 15)
         line(13, 6, 18, 11)
+    elif name == "info":
+        circle(12, 12, 9.5)
+        line(12, 11, 12, 16.5)
+        line(10, 11, 12, 11)
+        line(10, 16.5, 14, 16.5)
+        p.drawPoint(QPointF(12, 7))
+    elif name == "trash":
+        line(3, 6, 21, 6)
+        p.drawRoundedRect(QRectF(9, 2, 6, 4), 1, 1)
+        line(5, 6, 6, 21)
+        line(6, 21, 18, 21)
+        line(19, 6, 18, 21)
+        for x in (10, 14):
+            line(x, 10, x, 17)
     elif name == "history":
         p.drawArc(QRectF(3, 3, 18, 18), 155 * 16, -310 * 16)
         line(3, 3, 3, 9)

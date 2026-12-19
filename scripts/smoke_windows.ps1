@@ -3,7 +3,8 @@ param(
     [string]$InstallerPath,
     [string]$EvidenceDirectory,
     [string]$AppId = '{94BE3378-6B95-48A1-BD13-C534746C7319}',
-    [string]$Group = 'here'
+    [string]$Group = 'here',
+    [string]$ExpectedVersion
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -65,14 +66,18 @@ function Check-Bundle([string]$Path, [string]$Label) {
         if ($taskExit -ne 0) { throw "Frozen startup failed for $taskExecutable ($Label), exit $taskExit" }
         $taskSmoke = Get-Content -Raw -LiteralPath $taskReport | ConvertFrom-Json
         if ($taskSmoke.status -ne 'ok' -or -not $taskSmoke.frozen -or $taskSmoke.checks.provider_configured -or $taskSmoke.checks.hardware_opened -or $taskSmoke.checks.recording_started -or $taskSmoke.checks.editable_finder) { throw 'Frozen smoke violated startup contract' }
+        $taskReportedVersion = $taskSmoke.PSObject.Properties['version']
+        if ($null -eq $taskReportedVersion -or $taskReportedVersion.Value -isnot [string] -or $taskReportedVersion.Value -cne $taskVersion) {
+            throw "Frozen smoke version mismatch for $taskExecutable ($Label at $Path): expected $taskVersion"
+        }
         $taskNativeSearch = $taskSmoke.checks.PSObject.Properties['native_search_v2']
         if ($null -eq $taskNativeSearch -or $taskNativeSearch.Value -isnot [bool] -or -not $taskNativeSearch.Value) {
             throw "Frozen native search smoke failed for $taskExecutable ($Label at $Path): expected checks.native_search_v2 to be true"
         }
-        foreach ($taskQtCheck in @('qt_local_ipc', 'qt_tray_constructed')) {
-            $taskProbe = $taskSmoke.checks.PSObject.Properties[$taskQtCheck]
+        foreach ($taskCheck in @('qt_local_ipc', 'qt_tray_constructed', 'fts5_available', 'multimedia_loadable')) {
+            $taskProbe = $taskSmoke.checks.PSObject.Properties[$taskCheck]
             if ($null -eq $taskProbe -or $taskProbe.Value -isnot [bool] -or -not $taskProbe.Value) {
-                throw "Frozen Qt runtime smoke failed for $taskExecutable ($Label at $Path): expected checks.$taskQtCheck to be true"
+                throw "Frozen runtime smoke failed for $taskExecutable ($Label at $Path): expected checks.$taskCheck to be true"
             }
         }
         if ($taskExecutable -eq 'here.exe' -and -not $taskSmoke.checks.windowed_stdio_absent) { throw 'GUI unexpectedly has Python console stdio' }
@@ -81,6 +86,17 @@ function Check-Bundle([string]$Path, [string]$Label) {
 }
 
 try {
+    $taskProvenancePath = Join-Path $taskBundle '_internal/notices/build-provenance.json'
+    $taskProvenance = Get-Content -Raw -LiteralPath $taskProvenancePath | ConvertFrom-Json
+    $taskBundleVersion = $taskProvenance.PSObject.Properties['version']
+    if ($null -eq $taskBundleVersion -or $taskBundleVersion.Value -isnot [string] -or [string]::IsNullOrWhiteSpace($taskBundleVersion.Value)) {
+        throw 'Bundled build provenance has no valid version'
+    }
+    $taskVersion = $taskBundleVersion.Value
+    if ($PSBoundParameters.ContainsKey('ExpectedVersion') -and $ExpectedVersion -cne $taskVersion) {
+        throw "Bundled build provenance version mismatch: expected $ExpectedVersion, found $taskVersion"
+    }
+    $taskResult.version = $taskVersion
     $env:LOCALAPPDATA = $taskLocalAppData
     $env:HERE_DATA_DIR = $taskData
     $env:HERE_ENV_FILE = Join-Path $taskOwned 'absent.env'

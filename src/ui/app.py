@@ -19,6 +19,7 @@ from here.ui.contract import ApplicationState, ApplicationUiAdapter, EventKind, 
 from here.ui.first_run import FirstRunDialog
 from here.ui.main_window import MainWindow
 from here.ui.overlay import LiveLogoOverlay
+from here.ui.playback import PlaybackDetachPending
 from here.ui.preferences import VisualPreferences
 from here.ui.settings import LibrarySettingsActions, SettingsDialog
 from here.ui.tray import DesktopTray
@@ -41,6 +42,7 @@ class HereDesktop:
         self.controller = controller
         self.jobs = BackgroundJobs()
         self._exit_intent = False
+        self._exit_after_library_deletion = False
         self._on_exit_started: Callable[[], None] | None = None
         self._exit_started = False
         self._defer_job_close = False
@@ -164,6 +166,8 @@ class HereDesktop:
                 deletion_state=self.controller.relocation_deletion_state,
                 delete=self.controller.delete_selected_meeting,
                 restart=self.request_exit,
+                prepare_delete_library=self._prepare_library_deletion,
+                delete_library=self.controller.delete_library,
             )
         dialog = SettingsDialog(
             data_dir,
@@ -176,9 +180,15 @@ class HereDesktop:
         )
         dialog.finished.connect(self._settings_closed)
         dialog.closeToTraySaved.connect(self._set_close_to_tray)
+        dialog.libraryDeletionFinished.connect(self._library_erased)
         self._settings_dialog = dialog
         self._sync_tray_recording_action()
         dialog.open()
+
+    def _library_erased(self) -> None:
+        if self._assistance:
+            self._assistance.reset_library()
+        self.main_window.reset_library()
 
     def _prepare_library_move(self) -> bool:
         snapshot = self.controller.snapshot
@@ -192,6 +202,13 @@ class HereDesktop:
         self.main_window.library.close_detail()
         self.main_window.shutdown_intelligence()
         return True
+
+    def _prepare_library_deletion(self) -> bool:
+        try:
+            return self._prepare_library_move() and self.main_window.library.playback_settled
+        except PlaybackDetachPending:
+            # A backend still owns the source until its deferred destruction.
+            return False
 
     @Slot()
     def _settings_closed(self) -> None:
@@ -316,8 +333,19 @@ class HereDesktop:
             self._submit("retry", lambda: self.controller.retry_candidate(candidate))
 
     def _job_finished(self, request, kind, value, error):
+        if self._exit_intent:
+            return
+        if (
+            kind in {"library-delete", "settings-delete", "settings-erase-library"}
+            and error is None
+            and getattr(value, "status", None) in {"completed", "pending"}
+        ):
+            # Wait for the deletion barrier and catalog refresh before scanning the disk.
+            self.main_window.invalidate_recovery()
+            self._refresh_pending = True
+            return
         expected = self._requests.get(kind)
-        if self._exit_intent or expected != (request, self._epoch):
+        if expected != (request, self._epoch):
             return
         if kind == "diagnostics":
             if not self.controller.snapshot.has_active_work:
@@ -328,6 +356,10 @@ class HereDesktop:
             self.main_window.set_recovery_error(error)
 
     def _jobs_changed(self, _busy=None):
+        if self._exit_after_library_deletion and not self.jobs.busy:
+            self._exit_after_library_deletion = False
+            self.request_exit()
+            return
         if self._refresh_pending and not self.jobs.busy and not self._exit_intent:
             self._discover()
         self.main_window.set_background_busy(self.jobs.busy, exiting=self._exit_intent)
@@ -388,6 +420,10 @@ class HereDesktop:
     @Slot()
     def request_exit(self):
         if self._exit_intent:
+            return
+        if self._settings_dialog is not None and self._settings_dialog.deleting_library:
+            # Keep the deletion acknowledgement alive until the worker returns.
+            self._exit_after_library_deletion = True
             return
         if self._on_exit_started is not None:
             self._on_exit_started()

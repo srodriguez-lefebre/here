@@ -4,6 +4,7 @@ from pathlib import Path
 
 from here.ui.identity import icon
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QPainter, QPaintEvent, QPalette, QPen
 from PySide6.QtWidgets import (
     QDialog,
     QFormLayout,
@@ -14,6 +15,18 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+
+class FocusRingButton(QPushButton):
+    """Add a palette-aware focus cue to the native button rendering."""
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 (Qt override)
+        super().paintEvent(event)
+        if self.hasFocus():
+            painter = QPainter(self)
+            painter.setPen(QPen(self.palette().color(QPalette.ColorRole.ButtonText), 2))
+            painter.drawRect(self.rect().adjusted(3, 3, -4, -4))
+            painter.end()
 
 
 class FirstRunDialog(QDialog):
@@ -69,15 +82,18 @@ class FirstRunDialog(QDialog):
 
         layout.addWidget(
             self._label(
-                "Al iniciar una grabación, Here empieza a enviar audio a OpenAI en segundo plano. "
-                "También envía audio cuando pedís una transcripción manual o un reintento."
+                "Solo grabar y Local conservan el audio en este equipo. En Tiempo real y Por "
+                "intervalos, al iniciar una grabación Here empieza a enviar audio a OpenAI en "
+                "segundo plano. Con «Al finalizar» lo envía al detener la grabación. También "
+                "se envía si pedís transcribir o reintentar en la nube."
             )
         )
         layout.addWidget(
             self._label(
                 "Si activás la limpieza de texto, Here también envía la transcripción a OpenAI. "
                 "Preguntar y Extraer funcionan en modo local. Estas acciones envían texto "
-                "a OpenAI solo si elegís el modo proveedor."
+                "a OpenAI solo si elegís el modo proveedor. La asistencia en línea puede enviar "
+                "consultas automáticas si la activás."
             )
         )
         status = "disponible" if credential_available else "ausente"
@@ -86,11 +102,11 @@ class FirstRunDialog(QDialog):
         layout.addWidget(key_info)
         if not credential_available:
             layout.addWidget(
-                self._label("Configurá OPENAI_API_KEY en el entorno o en .env para transcribir.")
+                self._label("Configurá OPENAI_API_KEY en el entorno o en .env para usar OpenAI.")
             )
 
         layout.addStretch()
-        continue_button = QPushButton("Continuar", self)
+        continue_button = FocusRingButton("Continuar", self)
         continue_button.setProperty("role", "primary")
         continue_button.setAccessibleName("Continuar")
         continue_button.setDefault(True)

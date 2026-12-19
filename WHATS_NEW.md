@@ -1,13 +1,13 @@
 # What's new
 
-## Integrated Windows Preview · `codex/here-preview`
+## Windows test build · 0.5.0
 
 Keep meetings together in a project and use **Destacar** to return to a
 moment in **Biblioteca**. Start with **Solo grabar** or choose when to
 transcribe. For calculations and reminders alongside Halo, enable
 **Asistencia** with **Tiempo real** or **Por intervalos**. See the
 [Preview guide](README.md#integrated-windows-preview) for local setup,
-optional online requests and the catalog upgrade before trying this branch.
+optional online requests and the catalog upgrade.
 
 ## Desktop redesign (in development)
 
@@ -22,19 +22,29 @@ Open a meeting with Enter, hide the list for more reading space and use
 **Copiar** to copy the transcript revision on screen. **Reuniones** returns
 you to the same selection and filters.
 
+Use **Eliminar** in a meeting's detail to remove just that meeting. The
+confirmation defaults to **Cancelar**. Here removes verified originals it
+manages and preserves external originals. Retry pending cleanup in **Ajustes**.
+
 ## Windows recording reliability
 
 When Windows temporarily blocks an update to the recovery journal, Here keeps
 writing audio and saves the latest progress once the lock clears. If the file
 stays locked through the final retries, Here reports the save failure.
 
-## M5 (in development) — Transfer meetings and their evidence
+## M5 (in development) — Take your meeting library with you
 
 Export selected meetings to a verified `.here.zip` and import them into
 another library. The package preserves meeting and revision identities,
 transcripts, citation timing, and optional audio. Saved answers travel
 with their original questions and citations when all their sources are
 included, so you can trace an imported answer back to the meeting evidence.
+
+Use **Ajustes** to move your library, inspect disk use, or confirm deletion
+across copies Here can verify. Here can stay reachable in the Windows tray
+and keeps your recording available through the overlay. Check the installed
+version and build details in **Acerca de**. The Windows installer provides
+the per-user update path, and uninstalling preserves your library.
 
 ## 0.5.0 — Ask your meeting library and follow the evidence
 

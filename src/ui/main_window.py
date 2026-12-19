@@ -8,6 +8,7 @@ from html import escape
 from here.intelligence.store import ProductCancellation
 from here.memory.models import Citation
 from here.memory.project_memory import auto_title
+from here.ui.about import AboutDialog
 from here.ui.bridge import BackgroundJobs
 from here.ui.capture import SOURCE_LABELS, CaptureMonitor, SourceChoice
 from here.ui.capture_options import CaptureOptions
@@ -26,7 +27,7 @@ from here.ui.preferences import VisualPreferences
 from here.ui.projects import ProjectBar, edit_project, populate
 from here.ui.theme import desktop_theme, stylesheet
 from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal, Slot
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
@@ -78,6 +79,7 @@ class MainWindow(QMainWindow):
         self._controller = controller
         self._preferences = preferences
         self._snapshot = controller.snapshot
+        self._retry_invalidated = False
         self._background_busy = False
         self._close_to_tray = False
         self._exiting = False
@@ -139,6 +141,10 @@ class MainWindow(QMainWindow):
         self._update_accent_button()
         self.set_snapshot(self._snapshot)
 
+    @Slot()
+    def _open_about(self) -> None:
+        AboutDialog(self).open()
+
     def _build_navigation(self) -> None:
         brand = _HeaderEnd()
         name = QHBoxLayout(brand)
@@ -156,6 +162,14 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout(tools)
         row.setContentsMargins(4, 0, 22, 0)
         row.setSpacing(4)
+        about = QToolButton()
+        about.setObjectName("aboutButton")
+        about.setAccessibleName("Acerca de Here")
+        action = QAction(icon("info", self._theme.secondary), "Acerca de", about)
+        action.setToolTip("Acerca de Here y actualizaciones")
+        action.triggered.connect(self._open_about)
+        about.setDefaultAction(action)
+        row.addWidget(about)
         self.settings_button = QToolButton()
         self.settings_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.settings_button.hide()
@@ -413,6 +427,13 @@ class MainWindow(QMainWindow):
 
             self._invoke(lambda: self._load_project(identity), on_error=restore)
 
+    def reset_library(self):
+        self.clear_capture()
+        if self._projects is not None:
+            self._project = {"id": "general", "name": "General"}
+            self._invoke(lambda: self._load_project("general"))
+        self.library.invalidate_catalog()
+
     def _load_project(self, identity):
         assert self._projects is not None
         if identity != self._project["id"]:
@@ -654,6 +675,12 @@ class MainWindow(QMainWindow):
 
     @Slot(object)
     def set_snapshot(self, snapshot: ApplicationSnapshot) -> None:
+        if (
+            snapshot.has_active_work
+            or snapshot.session_id != self._snapshot.session_id
+            or snapshot.session_dir != self._snapshot.session_dir
+        ):
+            self._retry_invalidated = False
         self._snapshot = snapshot
         state = snapshot.state
         self.library.set_application_state(state)
@@ -684,7 +711,7 @@ class MainWindow(QMainWindow):
         }:
             detail = "El audio está guardado y la sesión se puede reintentar."
         self._detail_label.setText(detail)
-        self._detail_label.setVisible(bool(detail))
+        self._detail_label.setVisible(bool(detail) and not self._retry_invalidated)
 
         recording = state in {ApplicationState.RECORDING, ApplicationState.PAUSED}
         self._start_button.setVisible(
@@ -718,7 +745,9 @@ class MainWindow(QMainWindow):
             }
         )
         self._retry_button.setVisible(
-            snapshot.recoverable and state in {ApplicationState.FAILED, ApplicationState.CANCELLED}
+            snapshot.recoverable
+            and not self._retry_invalidated
+            and state in {ApplicationState.FAILED, ApplicationState.CANCELLED}
         )
         self._update_enabled()
 
@@ -805,8 +834,25 @@ class MainWindow(QMainWindow):
         """A failed explicit retry leaves the current selection available to try again."""
         self.library.recovery.show_error(_display_error(error))
 
+    def invalidate_recovery(self) -> None:
+        self.library.recovery.populate([], "")
+        if self._snapshot.recoverable:
+            self._retry_invalidated = True
+            self._retry_button.hide()
+            self._detail_label.hide()
+
     def set_recovery(self, candidates, error=None):
         self.library.recovery.populate(candidates or [], _display_error(error) if error else "")
+        if (
+            self._retry_invalidated
+            and not error
+            and any(
+                candidate.can_retry and candidate.session_dir == self._snapshot.session_dir
+                for candidate in candidates or ()
+            )
+        ):
+            self._retry_invalidated = False
+            self.set_snapshot(self._snapshot)
         self._update_enabled()
 
     @Slot(float)

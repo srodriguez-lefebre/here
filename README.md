@@ -1,7 +1,8 @@
 # here
 
-`here` is a Windows desktop app and Python CLI. Record your microphone,
-system audio or both, keep recoverable sessions and search past transcripts.
+Here is a Windows desktop app with a Python CLI. Record your microphone,
+system audio or both. Keep recoverable audio, search transcripts, play a
+matching passage or ask a local question and follow its citations.
 
 If cloud transcription fails during recording, Here can automatically send
 the entire saved recording to OpenAI after you stop. This can incur additional
@@ -17,14 +18,19 @@ charges even for audio already sent.
 
 ## Installation
 
-For the Windows 11 x64 packaged application, run the generated
+This integration uses **0.5.0 for testing**. Version 1.0.0 remains
+unpublished. For the Windows 11 x64 packaged app, run the generated
 `here-0.5.0-windows-x64-setup.exe`. It installs for the current user under
 `%LOCALAPPDATA%\Programs\here` and creates Start entries for here and its
-uninstaller. Exit here before reinstalling or updating: the installer refuses
-to replace a running application. Uninstalling preserves `%LOCALAPPDATA%\here`
+uninstaller. Exit through **Salir** before reinstalling or updating so the
+installer can replace the application. Uninstalling preserves `%LOCALAPPDATA%\here`
 and any configured data directory. It never enables automatic startup or recording.
 
-The Windows package workflow uploads the installer and portable onedir ZIP.
+The Windows package workflow uploads the installer, portable ZIP, SHA-256
+manifest, inventory, build provenance and third-party notices. To use the
+ZIP, verify its hash, extract it and open `here.exe` from the extracted folder.
+**Acerca de** shows the installed version, source commit, build date and tool
+versions. Use it to verify the result of a manual update.
 [Workflow](https://github.com/srodriguez-lefebre/here/actions/workflows/windows-package.yml) ·
 [Build instructions](docs/development/WINDOWS_DISTRIBUTION.md)
 
@@ -54,8 +60,8 @@ controls without recording audio, opening your library or calling OpenAI.
 
 ### Integrated Windows Preview
 
-These features are on `codex/here-preview`, separate from `main`. Use the
-branch's `here-gui` or Windows build. `here-gui-preview` remains a simulator.
+The Preview features are now in `main`. Use `here-gui` or the Windows
+build for recording. `here-gui-preview` remains a simulator.
 Before upgrading an existing catalog to schema v4, Here automatically saves
 a verified SQLite copy in `<data_dir>\backups`. It covers the catalog only.
 Older builds may refuse to open v4. Keep your original audio separately.
@@ -88,7 +94,7 @@ See [recording modes](docs/development/HERE_RECORDING.md),
 [projects](docs/development/HERE_PROJECTS.md) and
 [assistant controls](docs/development/HERE_ASSISTANT.md) for details.
 
-### Record from the desktop in the development branch
+### Record from the desktop
 
 1. In **Captura**, choose **Micrófono y sistema** (default), **Solo micrófono**
    or **Solo sistema**. Recordings started from **Biblioteca** or the tray
@@ -136,9 +142,9 @@ directory. Frozen builds do not read a development `.env`. `HERE_SETTINGS_FILE`
 optionally selects an INI file for presentation preferences, including isolated
 portable/test launches; ordinary launches retain the existing per-user preferences.
 
-### Settings in the development branch
+### Settings
 
-The development branch opens without an OpenAI key. On first run, **Continuar**
+The desktop app opens without an OpenAI key. On first run, **Continuar**
 dismisses the page that shows the effective library and sessions folders and
 whether a credential is available. The page explains which actions use the
 network. Starting a cloud recording can send audio to OpenAI during capture.
@@ -147,7 +153,7 @@ the transcript to OpenAI even when local intelligence is selected. Questions
 and extractions send text only in provider mode. Library browsing, recovery
 inspection and local intelligence work without a credential.
 
-The development build stores non-secret preferences in the fixed per-user file
+Here stores non-secret preferences in the fixed per-user file
 `%LOCALAPPDATA%\here\settings.json`. It imports the existing accent preference
 on first run. `HERE_SETTINGS_FILE` remains the legacy INI selector. A nonempty
 `HERE_DATA_DIR` overrides the saved library path. A null saved path uses the
@@ -172,7 +178,7 @@ You can choose that file explicitly
 with `HERE_ENV_FILE`. Startup leaves the saved reference intact and does
 not inspect the old library.
 
-### Manage the library in the development branch
+### Manage the library
 
 Open **Ajustes** and choose **Mover biblioteca…** to pick a new library folder.
 Finish active work first. Here warns about network (UNC) paths and known
@@ -184,15 +190,24 @@ on the new location. It retains the old copy. Explicit external session folders
 and import origins stay in place.
 
 **Uso de disco** reports the active catalog, managed audio and backup sizes.
-Retention is indefinite with manual deletion. To remove a meeting across a
-chain of library moves, select it under **Ajustes** and confirm **Eliminar
-reunión…**. Here removes the selected meeting from the active library and each
+Retention is indefinite with manual deletion. Open one meeting in
+**Biblioteca** and choose **Eliminar**. Only the open meeting is affected,
+even if other rows are selected. Check the title before confirming.
+**Cancelar** is the default. You can also select a meeting in **Ajustes**
+and use **Eliminar reunión…**.
+
+Here removes the selected meeting from the active library and each
 retained managed copy whose identity and ownership it can verify. This includes
 the original audio and transcript Here created in `sessions` when Here can
 verify that they belong to the meeting. If Here cannot verify a native copy
 or finish cleaning it up, the copy is reported as pending. The meeting stays
-hidden and the same Settings control can retry it. Imported originals,
+hidden. Retry in **Ajustes** under **Eliminar reunión…**. Imported originals,
 unrelated meetings and external data stay in place.
+
+To clear the library, confirm **Borrar mis datos…** in **Ajustes**. Here clears
+managed data in the active library and each retained copy it can verify.
+Credentials, external files and imported originals stay in place. Review
+the result for any copy that still needs verification or cleanup.
 
 Logs in `<data_dir>\logs` retain up to three files of at most 10 MiB each.
 They contain operational fields such as stages and error types. **Exportar
@@ -264,9 +279,6 @@ sample rates, channels, and frame counts after mixing.
 
 Application-driven recordings can also include `events.json`, which records
 pause/resume and processing lifecycle events without storing raw audio blocks.
-
-The project produces transcripts and processing metadata. It does not currently
-generate summaries or action items.
 
 ## Local catalog
 
@@ -396,7 +408,7 @@ The group also offers `rename`, `participant`, `retry`, `import-session`,
 failures and 5 for a provider failure during explicit `retry`. Local browsing,
 search and playback work without a provider key.
 
-### Portable meetings in the development branch
+### Portable meetings
 
 In **Biblioteca**, select the meetings you want to move and click
 **Exportar**. **Incluir audio** starts checked. Clear it to export
@@ -459,12 +471,11 @@ your question and click **Preguntar** in the new tab. To search across meetings
 without a selection, explicitly enable **Toda la biblioteca**. That option
 starts off, and reopening **Preguntar** from selected rows resets it to
 the selected meetings. For decisions, tasks and blockers from one meeting,
-open its detail and choose **Extraer**. In the integrated Preview with
+open its detail and choose **Extraer**. With
 multiple projects, **Preguntar** stays within the selected project.
 
-In 0.5.0, both views start in **Local**. In the M5 development branch, they
-start in the effective configured mode, which defaults to **Local**. Local
-mode uses the saved transcripts without a network request or API key.
+Both views use the configured starting mode, which defaults to **Local**.
+Local mode uses saved transcripts without a network request or API key.
 Local extractions are labeled **Candidato
 detectado**. The views report how many fragments and meetings were consulted
 and flag truncation. Click a citation to open its source in **Biblioteca**.
