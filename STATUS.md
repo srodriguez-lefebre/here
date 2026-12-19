@@ -1,9 +1,20 @@
 # Estado de here
 
-Actualizado el 2026-12-01. Para retomar, leé CLAUDE.md, este archivo,
+Actualizado el 2026-12-19. Para retomar, leé CLAUDE.md, este archivo,
 docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
+
+## Rediseño de escritorio · GUI-1
+
+La rama `codex/m5-recorder-redesign` parte de `ca318d4`. Renueva la
+selección de fuentes, el monitor de captura, la marca y el indicador
+flotante. Para recorrer la interfaz con audio simulado, usá `here-gui-preview`.
+
+`independent_ui_review` dio GO al código de `7f5d2d1`. Las pruebas
+locales registradas para GUI-1 corresponden a versiones previas.
+La entrega 1.0.0 de M5 C sigue pendiente y se gestiona por separado
+en el [PR #40](https://github.com/srodriguez-lefebre/here/pull/40).
 
 ## M5 B integrado · Relevo de M5 C
 

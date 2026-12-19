@@ -6,10 +6,10 @@ from contextlib import ExitStack
 
 from here.memory.models import CitationTarget
 from here.ui.contract import ApplicationState
+from here.ui.theme import ChoiceBox
 from PySide6.QtCore import QEventLoop, Qt, Signal
 from PySide6.QtWidgets import (
     QApplication,
-    QComboBox,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -36,6 +36,7 @@ class PlaybackWidget(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self.setObjectName("playback")
         self._target: CitationTarget | None = None
         self._segment_start: int | None = None
         self._notice = ""
@@ -51,7 +52,7 @@ class PlaybackWidget(QWidget):
         self._volume.setAccessibleName("Volumen")
         self._volume.setRange(0, 100)
         self._volume.setValue(100)
-        self._speed = QComboBox()
+        self._speed = ChoiceBox()
         self._speed.setAccessibleName("Velocidad de reproducción")
         controls = QHBoxLayout()
         for widget in (self._play, self._slider, self._time, self._volume, self._speed):

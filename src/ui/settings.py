@@ -20,17 +20,21 @@ from here.config.paths import get_data_dir
 from here.memory.models import DeletionResult, MeetingPage, MeetingQuery
 from here.ui.bridge import BackgroundJobs
 from here.ui.preferences_editor import PreferencesEditor
+from here.ui.theme import ChoiceBox
 from PySide6.QtCore import Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QFileDialog,
+    QFrame,
+    QHBoxLayout,
     QLabel,
     QListWidget,
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -108,29 +112,67 @@ class SettingsDialog(QDialog):
         self._restarting = False
         self.finished.connect(self._mark_closed)
 
-        layout = QVBoxLayout(self)
-        location = QLabel(f"Biblioteca: {data_dir}", self)
-        location.setTextFormat(Qt.TextFormat.PlainText)
-        location.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        location.setWordWrap(True)
-        layout.addWidget(location)
+        self.resize(600, 660)
+        shell = QVBoxLayout(self)
+        shell.setContentsMargins(22, 18, 22, 18)
+        shell.setSpacing(12)
+        title = QLabel("Ajustes")
+        title.setProperty("role", "title")
+        shell.addWidget(title)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        page = QWidget()
+        page.setObjectName("settingsPage")
+        scroll.setWidget(page)
+        shell.addWidget(scroll, 1)
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 4, 0)
+        layout.setSpacing(10)
         editor = PreferencesEditor(self)
         editor.closeToTraySaved.connect(self.closeToTraySaved)
-        layout.addWidget(editor)
+        preferences = QFrame()
+        preferences.setProperty("role", "panel")
+        panel = QVBoxLayout(preferences)
+        panel.setContentsMargins(16, 14, 16, 14)
+        general = QLabel("Preferencias")
+        general.setProperty("role", "heading")
+        panel.addWidget(general)
+        panel.addWidget(editor)
+        layout.addWidget(preferences)
+        location = QLabel(f"Biblioteca: {data_dir}", self)
+        location.setTextFormat(Qt.TextFormat.PlainText)
+        location.setProperty("role", "note")
+        location.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        location.setWordWrap(True)
+        library = QFrame()
+        library.setProperty("role", "panel")
+        actions = QVBoxLayout(library)
+        actions.setContentsMargins(16, 14, 16, 14)
+        actions.setSpacing(9)
+        heading = QLabel("Almacenamiento")
+        heading.setProperty("role", "heading")
+        actions.addWidget(heading)
+        actions.addWidget(location)
+        layout.addWidget(library)
+        layout.addStretch()
+        footer = QHBoxLayout()
         self._export = QPushButton("Exportar diagnóstico…", self)
         self._export.clicked.connect(self._prepare)
-        layout.addWidget(self._export)
+        footer.addWidget(self._export)
         self._status = QLabel(self)
         self._status.setTextFormat(Qt.TextFormat.PlainText)
         self._status.setWordWrap(True)
-        layout.addWidget(self._status)
+        shell.addWidget(self._status)
         if library_actions is not None:
-            self._add_library_controls(layout)
+            self._add_library_controls(actions)
             self._jobs.busyChanged.connect(self._busy_changed)
         close_button = QPushButton("Cerrar", self)
         close_button.clicked.connect(self.reject)
         self._close_button = close_button
-        layout.addWidget(close_button)
+        footer.addStretch()
+        footer.addWidget(close_button)
+        shell.addLayout(footer)
         self._jobs.finished.connect(self._finished)
 
     @Slot()
@@ -159,10 +201,13 @@ class SettingsDialog(QDialog):
         self._meeting_rows: dict[str, int] = {}
         self._move_button = QPushButton("Mover biblioteca…", self)
         self._move_button.clicked.connect(self._move_library)
-        layout.addWidget(self._move_button)
+        storage = QHBoxLayout()
+        storage.addWidget(self._move_button)
         self._usage_button = QPushButton("Uso de disco", self)
         self._usage_button.clicked.connect(self._measure_disk_usage)
-        layout.addWidget(self._usage_button)
+        storage.addWidget(self._usage_button)
+        storage.addStretch()
+        layout.addLayout(storage)
         self._usage_text = QLabel(self)
         self._usage_text.setTextFormat(Qt.TextFormat.PlainText)
         self._usage_text.setWordWrap(True)
@@ -180,11 +225,16 @@ class SettingsDialog(QDialog):
         self._cancel_button.hide()
         layout.addWidget(self._cancel_button)
 
-        self._meetings = QComboBox(self)
+        self._meetings = ChoiceBox(self)
+        self._meetings.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
         self._meetings.setAccessibleName("Reunión para eliminar")
         self._meetings.addItem("Elegí una reunión")
         self._meetings.currentIndexChanged.connect(self._meeting_changed)
-        layout.addWidget(self._meetings)
+        deletion = QHBoxLayout()
+        deletion.addWidget(self._meetings, 1)
+        layout.addLayout(deletion)
         self._meeting_description = QLabel(self)
         self._meeting_description.setTextFormat(Qt.TextFormat.PlainText)
         self._meeting_description.setWordWrap(True)
@@ -193,8 +243,9 @@ class SettingsDialog(QDialog):
         self._more_meetings.clicked.connect(self._load_next_meetings)
         layout.addWidget(self._more_meetings)
         self._delete_button = QPushButton("Eliminar reunión…", self)
+        self._delete_button.setProperty("role", "danger")
         self._delete_button.clicked.connect(self._confirm_delete)
-        layout.addWidget(self._delete_button)
+        deletion.addWidget(self._delete_button)
         self._delete_button.setEnabled(False)
         self._more_meetings.hide()
         QTimer.singleShot(0, self._load_first_meetings)
