@@ -51,6 +51,7 @@ from here.memory.database import (
     LibraryError,
     migrate,
     open_library,
+    purge_meeting_backups,
     purge_verified_backups,
     storage_error,
 )
@@ -3205,8 +3206,7 @@ class MemoryService:
         self._compact_deleted_catalog(repo)
         # A completed receipt was written only after its original backup sweep.
         if record.cleanup_scope is None and not (replay and record.phase == "complete"):
-            for backup in repo.library.managed_backup_paths():
-                backup.unlink()
+            purge_meeting_backups(repo.library, record.meeting_id, record.origins)
         # All required physical work precedes completion, including retained
         # per-meeting owner cleanup (the shared publication lock is never removed).
         if repo.get_meeting(record.meeting_id) is not None:

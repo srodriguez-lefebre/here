@@ -504,6 +504,60 @@ def purge_verified_backups(library: LibraryConnection) -> bool:
     return not unresolved
 
 
+def _legacy_backup_contains(
+    path: Path, meeting_id: str, origins: tuple[tuple[str, str], ...]
+) -> bool:
+    """A pre-receipt snapshot needs the Here ledger and the accepted meeting's origin."""
+    with path.open("rb") as stream:
+        if stream.read(16) != b"SQLite format 3\x00":
+            return False
+    # A managed snapshot is self-contained. Never follow, create or ignore live sidecars.
+    for suffix in ("-wal", "-shm", "-journal"):
+        if session_artifact_path(path.parent, path.name + suffix).exists():
+            raise LibraryError("Backup has unresolved sidecars")
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True)) as copy:
+        copy.execute("PRAGMA trusted_schema=OFF")
+        tables = copy.execute(
+            "SELECT count(*) FROM sqlite_schema WHERE type='table' "
+            "AND name IN ('schema_migrations','meetings','ingest_sources')"
+        ).fetchone()[0]
+        if tables != 3:
+            return False
+        version = _supported(copy)
+        expected = [(m.version, m.name, m.checksum) for m in MIGRATIONS if m.version <= version]
+        ledger = copy.execute(
+            "SELECT version,name,checksum FROM schema_migrations ORDER BY version"
+        ).fetchall()
+        if not expected or ledger != expected:
+            raise LibraryError("Unrecognized backup migration ledger")
+        if not copy.execute("SELECT 1 FROM meetings WHERE id=?", (meeting_id,)).fetchone():
+            return False
+        matches = copy.execute(
+            "SELECT origin_path,origin_fingerprint FROM ingest_sources WHERE meeting_id=?",
+            (meeting_id,),
+        )
+        if not set(origins).intersection(matches):
+            raise LibraryError("Cannot verify the meeting origin in the backup")
+        _check(copy)
+        return True
+
+
+def purge_meeting_backups(
+    library: LibraryConnection, meeting_id: str, origins: tuple[tuple[str, str], ...]
+) -> None:
+    """Never downgrade an invalid receipt to the legacy deletion authority."""
+    if not purge_verified_backups(library):
+        raise LibraryError("Verified backup cleanup remains pending")
+    for path in library.managed_backup_paths():
+        identity = _backup_identity(path)
+        digest = _backup_digest(path, identity)
+        if not _legacy_backup_contains(path, meeting_id, origins):
+            continue
+        if _backup_receipt(path).exists() or _backup_digest(path, identity) != digest:
+            raise LibraryError("Legacy backup changed during verification")
+        path.unlink()
+
+
 def _version(connection: sqlite3.Connection) -> int:
     return int(connection.execute("PRAGMA user_version").fetchone()[0])
 
