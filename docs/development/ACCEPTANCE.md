@@ -2647,3 +2647,22 @@ passed 160 tests in 7.90 s. The host lacked permission to create symlinks,
 so one test was skipped. This level 2 check (`build/halo-update/focus-final.log`)
 covers journal contention and session writes. See the [integration record](DELIVERY.md#halo-windows-update)
 for final build evidence.
+
+## GUI-3 · Library
+
+Focused Windows checks with synthetic data, level 2, 2026-12-19.
+Local receipts in `build/library-ui/` cover the source changes.
+
+| Revision | Receipt | Result |
+|---|---|---|
+| `4fc9480` | `red.log` | 11 expected failures, 37 passed |
+| `aa56d44` | `review-red.log` | 2 failures reproduced during review |
+| `bfa8c76` | `reviewed.log`, `reviewed.xml` | 152 passed in 48.01 s |
+
+Qt previews covered 900 × 650 and 650 × 480 windows in light and dark
+themes, plus light mode at 150% scale. Ruff and formatting passed on nine
+files. Mypy reported three existing findings, down from four.
+
+At this checkpoint the full local run was still in progress with a
+failure under investigation in `test_real_kill_at_publication_boundaries[final_before]`.
+See the [delivery record](DELIVERY.md#gui-3--library) for subsequent checks.

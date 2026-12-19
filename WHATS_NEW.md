@@ -8,6 +8,11 @@ sound, shows two bars on pause and turns into a spiral during processing.
 Right-click it to pause, resume or save. Open **Personalizar Halo** to preview its
 color and transparency against light and dark backgrounds.
 
+Find **Sesiones recuperables** in **Biblioteca** alongside saved meetings.
+Open a meeting with Enter, hide the list for more reading space and use
+**Copiar** to copy the transcript revision on screen. **Reuniones** returns
+you to the same selection and filters.
+
 ## Windows recording reliability
 
 When Windows temporarily blocks an update to the recovery journal, Here keeps

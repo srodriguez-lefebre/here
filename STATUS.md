@@ -5,6 +5,15 @@ docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
+## Biblioteca · GUI-3
+
+**Biblioteca** reúne las sesiones recuperables y los errores de recuperación.
+**Captura** conserva el reintento de la sesión actual. El lector permite
+copiar la revisión visible y volver a la lista sin perder los filtros.
+Pasaron 152 pruebas locales con datos sintéticos, nivel 2. La
+[entrega de Biblioteca](docs/development/DELIVERY.md#gui-3--library)
+enlaza el PR y sus verificaciones.
+
 ## Actualización de Windows con Halo
 
 La rama `codex/m5-halo-update` conserva la corrección de bloqueos del diario
