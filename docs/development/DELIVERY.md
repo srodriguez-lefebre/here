@@ -4132,3 +4132,13 @@ remains **omitida por ruling 5**.
 covering the cleanup disclosure, saved-audio retry display and keyboard
 focus in compact mode. [Focused Windows runs](ACCEPTANCE.md#gui-1--desktop-redesign)
 cover earlier revisions. M5 C and PR #40 remain separate and pending.
+
+### GUI-1 · Merge record
+
+[PR #41](https://github.com/srodriguez-lefebre/here/pull/41) merged at
+`2026-12-19T14:59:46Z` as `4afc50ce43e1a33fcfd283b1faf6d051428d056c`.
+The parents are `ca318d4` and `8bdf04e92fa4351e76c8a3ebac1f496cc56f1479`.
+`independent_ui_review` gave GO on the second parent. Its tree matches
+the merge. Copilot review was omitted under R64. [Windows CI and packaging](ACCEPTANCE.md#gui-1--desktop-redesign)
+passed at level 2. Local records in `build/visual/` include `pr41-before.json`,
+`pr41-after.json` and `pr-verified.md`.
