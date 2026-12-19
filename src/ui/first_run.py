@@ -75,8 +75,9 @@ class FirstRunDialog(QDialog):
         )
         layout.addWidget(
             self._label(
-                "Preguntar y Extraer funcionan en modo local. Solo si elegís el modo proveedor "
-                "se envía texto a OpenAI."
+                "Si activás la limpieza de texto, Here también envía la transcripción a OpenAI. "
+                "Preguntar y Extraer funcionan en modo local. Estas acciones envían texto "
+                "a OpenAI solo si elegís el modo proveedor."
             )
         )
         status = "disponible" if credential_available else "ausente"

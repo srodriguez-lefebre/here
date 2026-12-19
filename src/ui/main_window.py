@@ -60,6 +60,7 @@ class MainWindow(QMainWindow):
 
     idleCloseRequested = Signal()
     exitRequested = Signal()
+    compactRequested = Signal()
     diagnosticsRequested = Signal(str)
     recoveryRequested = Signal(object)
 
@@ -379,6 +380,7 @@ class MainWindow(QMainWindow):
     def _compact(self) -> None:
         if self._controller.snapshot.has_active_work and not self._exiting:
             self.hide()
+            self.compactRequested.emit()
 
     def _diagnose(self, source: str) -> None:
         self._diagnostics_label.setText(
@@ -395,6 +397,11 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def _show_sources(self) -> None:
+        if self._monitor.saved_audio:
+            self._monitor.source.setText("Audio guardado")
+            self._monitor.source.setToolTip("")
+            self._devices.hide()
+            return
         opened = self._snapshot.opened_sources if self._snapshot.has_active_work else ()
         labels = {"microphone": "Micrófono", "system audio": "Sistema", "system_audio": "Sistema"}
         description = "\n".join(f"{labels.get(s.label, s.label)}: {s.device_name}" for s in opened)
@@ -497,8 +504,8 @@ class MainWindow(QMainWindow):
         self._snapshot = snapshot
         state = snapshot.state
         self.library.set_application_state(state)
-        self._show_sources()
         self._monitor.set_state(state)
+        self._show_sources()
         self._options.setVisible(not snapshot.has_active_work)
         self._live_panel.setVisible(snapshot.has_active_work)
         if snapshot.has_active_work:

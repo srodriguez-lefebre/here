@@ -155,6 +155,14 @@ class LiveLogoOverlay(QWidget):
         if self._snapshot.state is ApplicationState.RECORDING:
             self._target_level = min(1.0, max(0.0, level))
 
+    @Slot()
+    def focus_for_restore(self) -> None:
+        """Take focus only when the user explicitly switches to the indicator."""
+        if self.isVisible():
+            self.raise_()
+            self.activateWindow()
+            self.setFocus(Qt.FocusReason.OtherFocusReason)
+
     def reset_position(self) -> None:
         """Place every new session at the lower-right; never persist drag position."""
 
@@ -269,7 +277,7 @@ class LiveLogoOverlay(QWidget):
             return
         with QPainter(self) as p:
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            p.setPen(QPen(QColor("#555574"), 1))
+            p.setPen(QPen(QColor("#bfb5ff"), 2) if self.hasFocus() else QPen(QColor("#555574"), 1))
             p.setBrush(QColor("#18192f"))
             p.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 22, 22)
 

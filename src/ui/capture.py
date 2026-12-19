@@ -122,6 +122,7 @@ class CaptureMonitor(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self._state = ApplicationState.IDLE
+        self.saved_audio = False
         self._elapsed = QElapsedTimer()
         self._accumulated_ms = 0
         self._phase = 0.0
@@ -172,23 +173,31 @@ class CaptureMonitor(QWidget):
             if self._elapsed.isValid():
                 self._accumulated_ms += self._elapsed.elapsed()
                 self._elapsed.invalidate()
+            # A retry can inherit the previous session's opened_sources. Neither
+            # those devices nor the current selector describe the saved file.
+            if state is ApplicationState.PROCESSING:
+                self.saved_audio = previous not in {
+                    ApplicationState.RECORDING,
+                    ApplicationState.PAUSED,
+                    ApplicationState.STOPPING,
+                }
+            elif state in {
+                ApplicationState.IDLE,
+                ApplicationState.PREPARING,
+                ApplicationState.RECORDING,
+                ApplicationState.PAUSED,
+            }:
+                self.saved_audio = False
             if (
-                state in {ApplicationState.IDLE, ApplicationState.PREPARING}
+                self.saved_audio
+                or state in {ApplicationState.IDLE, ApplicationState.PREPARING}
                 or (state is ApplicationState.RECORDING and previous is not ApplicationState.PAUSED)
-                or (
-                    state is ApplicationState.PROCESSING
-                    and previous
-                    not in {
-                        ApplicationState.RECORDING,
-                        ApplicationState.PAUSED,
-                        ApplicationState.STOPPING,
-                    }
-                )
             ):
                 self._accumulated_ms = 0
             if state is ApplicationState.RECORDING:
                 self._elapsed.start()
         self._state = state
+        self.elapsed.setVisible(not self.saved_audio)
         self.state.setText(STATE_LABELS[state])
         color = {
             ApplicationState.RECORDING: "#ff526f",

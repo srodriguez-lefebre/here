@@ -60,6 +60,7 @@ class HereDesktop:
         self.bridge.audioLevelChanged.connect(self.main_window.set_audio_level)
         self.bridge.audioLevelChanged.connect(self.overlay.set_audio_level)
         self.overlay.restoreRequested.connect(self.restore_main_window)
+        self.main_window.compactRequested.connect(self.overlay.focus_for_restore)
         self.overlay.terminalDisplayFinished.connect(self._terminal_display_finished)
         self.main_window.idleCloseRequested.connect(self.request_exit)
         self.main_window.exitRequested.connect(self.request_exit)

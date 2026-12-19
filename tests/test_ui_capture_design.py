@@ -9,6 +9,7 @@ from here.ui import preview
 from here.ui.app import HereDesktop
 from here.ui.contract import ApplicationUiAdapter
 from here.ui.fake_controller import FakeApplicationController
+from here.ui.first_run import FirstRunDialog
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QAccessible
 from PySide6.QtWidgets import QAbstractButton, QComboBox, QLabel
@@ -164,6 +165,7 @@ def test_compact_recording_restores_by_keyboard_and_pause_freezes_elapsed(record
     qtbot.mouseClick(compact, Qt.MouseButton.LeftButton)
     assert not window.isVisible() and desktop.overlay.isVisible()
     assert core.snapshot.state is ApplicationState.RECORDING
+    qtbot.waitUntil(desktop.overlay.hasFocus)
     qtbot.keyClick(desktop.overlay, Qt.Key.Key_Return)
     qtbot.waitUntil(window.isVisible)
     assert core.command_log == ["start"]
@@ -174,3 +176,46 @@ def test_compact_recording_restores_by_keyboard_and_pause_freezes_elapsed(record
     paused = elapsed.text()
     qtbot.wait(1100)
     assert paused and elapsed.text() == paused
+
+
+@pytest.mark.parametrize("prior_recording", [False, True])
+def test_retry_shows_saved_audio_without_a_live_clock_or_previous_devices(
+    recorder, prior_recording
+):
+    _, desktop = recorder
+    window = desktop.main_window
+    window.findChild(QAbstractButton, "sourceMicrophone").click()
+    source = window.findChild(QLabel, "sourceLabel")
+    elapsed = window.findChild(QLabel, "elapsed")
+    device = OpenedSource("microphone", "Previous USB", 2, 48000, 2)
+    if prior_recording:
+        for state in (ApplicationState.RECORDING, ApplicationState.FAILED):
+            window.set_snapshot(ApplicationSnapshot(state=state, opened_sources=(device,)))
+
+    retry = ApplicationSnapshot(
+        state=ApplicationState.PROCESSING, opened_sources=(device,) if prior_recording else ()
+    )
+    for _ in range(2):
+        window.set_snapshot(retry)
+        assert source.isVisible() and "Audio guardado" in source.text()
+        assert device.device_name not in source.text()
+        assert not elapsed.isVisible()
+
+    window.set_snapshot(ApplicationSnapshot(state=ApplicationState.COMPLETED))
+    window.set_snapshot(ApplicationSnapshot(state=ApplicationState.RECORDING))
+    assert elapsed.isVisible()
+    assert "micrófono" in source.text().casefold()
+
+
+def test_first_run_explains_optional_transcript_cleanup(qtbot, tmp_path):
+    dialog = FirstRunDialog(tmp_path, tmp_path / "sessions", credential_available=True)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    sentences = (
+        sentence.casefold()
+        for label in dialog.findChildren(QLabel)
+        if label.isVisible()
+        for sentence in label.text().split(".")
+    )
+    terms = ("si ", "limpieza", "envía", "transcripción", "openai")
+    assert any(all(term in sentence for term in terms) for sentence in sentences)
