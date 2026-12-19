@@ -2663,6 +2663,8 @@ Qt previews covered 900 × 650 and 650 × 480 windows in light and dark
 themes, plus light mode at 150% scale. Ruff and formatting passed on nine
 files. Mypy reported three existing findings, down from four.
 
-At this checkpoint the full local run was still in progress with a
-failure under investigation in `test_real_kill_at_publication_boundaries[final_before]`.
-See the [delivery record](DELIVERY.md#gui-3--library) for subsequent checks.
+The initial local suite reported a failure in
+`test_real_kill_at_publication_boundaries[final_before]`. A separate level 2
+rerun of all six cases in that group passed in 10.85 s (`publication.log`
+and `publication.xml`). See the [PR record](DELIVERY.md#gui-3--library)
+for the final full-suite and Windows CI results.
