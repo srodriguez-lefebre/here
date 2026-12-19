@@ -24,8 +24,10 @@ from here.ui.fake_controller import FakeApplicationController
 from PySide6.QtCore import QModelIndex, QSettings, Qt, QTimer
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QAbstractItemView,
     QAbstractSpinBox,
+    QCheckBox,
     QComboBox,
     QLabel,
     QLineEdit,
@@ -195,6 +197,15 @@ def _results(view):
     ]
     assert len(matches) == 1, "Library results need a uniquely named item view"
     return matches[0]
+
+
+def _open_filters(view, qtbot):
+    toggle = view.findChild(QAbstractButton, "libraryFilters")
+    assert toggle is not None and toggle.isVisible() and toggle.isEnabled()
+    assert "filtro" in toggle.text().casefold()
+    toggle.setFocus()
+    qtbot.keyClick(toggle, Qt.Key.Key_Space)
+    return toggle
 
 
 def _continue(view, qtbot):
@@ -500,13 +511,17 @@ def test_closing_detail_discards_its_delayed_failure(library, qtbot):
 
 
 def test_keyboard_reaches_search_date_status_participant_filters_and_results(library, qtbot, qapp):
-    _, _, view = library
+    _, controller, view = library
+    _load_listing(controller, view, qtbot, _meeting())
+    toggle = _open_filters(view, qtbot)
     expected = [
         _named(view, QLineEdit, r"busca"),
+        toggle,
         _named(view, QAbstractSpinBox, r"(desde|inicio)"),
         _named(view, QAbstractSpinBox, r"(hasta|fin)"),
         _named(view, QComboBox, r"estado"),
         _named(view, QComboBox, r"participante"),
+        _named(view, QCheckBox, r"parcial"),
         _results(view),
     ]
     expected[0].setFocus()
@@ -580,8 +595,9 @@ def _luminance(color):
 
 
 @pytest.mark.parametrize("dark", [False, True], ids=["light", "dark"])
-def test_library_controls_have_accessible_names_and_readable_contrast(library, dark):
+def test_library_controls_have_accessible_names_and_readable_contrast(library, qtbot, dark):
     _, _, view = library
+    _open_filters(view, qtbot)
     # Inject OS light/dark palettes; no product theme selector is invented.
     palette = QPalette(view.palette())
     background, foreground = ("#202020", "#ffffff") if dark else ("#ffffff", "#202020")
@@ -718,6 +734,70 @@ def test_detail_renders_original_literal_segments_instead_of_cleaned_presentatio
     for label in view.findChildren(QLabel):
         if "ORIGINAL_SEGMENT" in label.text():
             assert label.textFormat() == Qt.TextFormat.PlainText
+
+
+def test_open_meeting_preserves_filtered_selection_across_reader_sizes(library, qtbot):
+    desktop, controller, view = library
+    window = desktop.main_window
+    window.resize(900, 650)
+    detail = _detail()
+    other = _meeting("Other meeting", "00000000-0000-0000-0000-000000000009")
+    controller.detail_handler = lambda meeting_id: (
+        detail if meeting_id == detail.meeting.id else None
+    )
+    _load_listing(controller, view, qtbot, other, detail.meeting)
+    toggle = _open_filters(view, qtbot)
+    status = _named(view, QComboBox, r"estado")
+    completed = _option_index(status, r"complet")
+    status.setCurrentIndex(completed)
+    qtbot.waitUntil(
+        lambda: any(
+            kind == "list" and query.statuses == (MeetingStatus.COMPLETED,)
+            for kind, query, _ in controller.calls
+        )
+    )
+    qtbot.waitUntil(lambda: not desktop.jobs.busy)
+    toggle.click()
+    results = _results(view)
+    index = results.model().index(1, 0)
+    qtbot.mouseClick(
+        results.viewport(), Qt.MouseButton.LeftButton, pos=results.visualRect(index).center()
+    )
+    open_button = view.findChild(QAbstractButton, "openMeeting")
+    assert open_button is not None and open_button.isVisible() and open_button.isEnabled()
+    assert "abrir" in open_button.text().casefold()
+    open_button.click()
+    qtbot.waitUntil(lambda: detail.segments[0].text in _text(view))
+    transcript = _transcript(view)
+    assert results.isVisible() and transcript.width() > results.width()
+    assert (
+        results.mapTo(view, results.rect().topRight()).x()
+        < transcript.mapTo(view, transcript.rect().topLeft()).x()
+    )
+
+    window.resize(650, 600)
+    qtbot.waitUntil(lambda: not results.isVisible())
+    assert transcript.isVisible() and transcript.width() > view.width() // 2
+    _named(view, QPushButton, r"cerrar.*detalle").click()
+    assert not transcript.isVisible() and results.isVisible()
+    assert [row.row() for row in results.selectionModel().selectedRows()] == [1]
+    assert status.currentIndex() == completed
+    assert controller.core.command_log == []
+
+
+def test_long_transcript_segment_wraps_in_the_reader_and_remains_literal(library, qtbot):
+    desktop, _, _ = library
+    desktop.main_window.resize(650, 600)
+    text = "<b>Original & literal</b> " + "Un texto largo para leer en varias líneas. " * 20
+    detail = _detail(text=text.rstrip())
+    view = _open_detail(library, qtbot, detail)
+    transcript = _transcript(view)
+    index = transcript.model().index(0, 0)
+    assert detail.segments[0].text in index.data()
+    rect = transcript.visualRect(index)
+    assert rect.height() >= 4 * transcript.fontMetrics().height()
+    assert rect.width() <= transcript.viewport().width()
+    assert not transcript.horizontalScrollBar().isVisible()
 
 
 @pytest.mark.parametrize("measured", [True, False], ids=["measured-zero", "absent"])
@@ -858,6 +938,7 @@ def test_status_filter_transports_canonical_status_and_changes_visible_listing(l
         return _page(controller.dto, completed, failed)
 
     controller.list_handler = filtered_page
+    _open_filters(view, qtbot)
     status = _named(view, QComboBox, r"estado")
     failed_options = [
         index
@@ -881,6 +962,41 @@ def _option_index(selector, pattern):
     return matches[0]
 
 
+def test_collapsed_filters_show_active_count_and_clear_even_with_matches(library, qtbot):
+    desktop, controller, view = library
+    _load_listing(controller, view, qtbot, _meeting())
+    dates = [
+        widget
+        for widget in view.findChildren(QAbstractSpinBox)
+        if re.search("desde|inicio|hasta|fin", widget.accessibleName(), re.IGNORECASE)
+    ]
+    assert len(dates) == 2 and not any(date.isVisible() for date in dates)
+    toggle = _open_filters(view, qtbot)
+    status = _named(view, QComboBox, r"estado")
+    partial = _named(view, QCheckBox, r"parcial")
+    participant = _named(view, QComboBox, r"participante")
+    status.setCurrentIndex(_option_index(status, r"complet"))
+    partial.click()
+    toggle.click()
+    assert not any(control.isVisible() for control in (*dates, status, partial, participant))
+    qtbot.waitUntil(
+        lambda: any(
+            kind == "list"
+            and query.include_partial
+            and query.statuses == (MeetingStatus.COMPLETED,)
+            for kind, query, _ in controller.calls
+        )
+    )
+    qtbot.waitUntil(lambda: not desktop.jobs.busy)
+    assert "Planning" in _text(view)
+    assert "2" in toggle.text()
+    _named(view, QPushButton, r"limpiar").click()
+    qtbot.waitUntil(lambda: not desktop.jobs.busy)
+    assert "2" not in toggle.text()
+    assert not partial.isChecked() and status.currentData() is None
+    assert "Planning" in _text(view)
+
+
 def test_participant_choices_load_off_thread_and_id_selection_changes_visible_listing(
     library, qtbot
 ):
@@ -891,6 +1007,7 @@ def test_participant_choices_load_off_thread_and_id_selection_changes_visible_li
         meeting_id="00000000-0000-0000-0000-000000000012",
     )
     _load_listing(controller, view, qtbot, selected, other)
+    _open_filters(view, qtbot)
     selector = _named(view, QComboBox, r"participante")
     alice_index = _option_index(selector, r"Alice Synthetic")
     _option_index(selector, r"Bob Synthetic")
@@ -929,6 +1046,7 @@ def test_no_matches_clear_action_resets_text_status_participant_and_restores_lis
         return _page(controller.dto)
 
     controller.list_handler = unfiltered_page
+    _open_filters(view, qtbot)
     search = _named(view, QLineEdit, r"busca")
     status = _named(view, QComboBox, r"estado")
     participant = _named(view, QComboBox, r"participante")
@@ -1067,6 +1185,7 @@ def test_real_r48_custom_catalog_meeting_and_detail_participants_use_injected_ba
 ):
     desktop, view, meeting, _, segments, participants, default_root = real_catalog_library
     assert meeting.title in _text(view)
+    _open_filters(view, qtbot)
     selector = _named(view, QComboBox, r"participante")
     _option_index(selector, r"Alice R48 Explicit")
     _option_index(selector, r"Bob R48 Roster Only")
@@ -1219,6 +1338,7 @@ def test_participant_busy_stays_visible_and_retry_recovers_replaceable_options(
         assert view is not None
         library_index = next(index for index in range(tabs.count()) if tabs.widget(index) is view)
         tabs.setCurrentIndex(library_index)
+        _open_filters(view, qtbot)
         qtbot.waitUntil(lambda: "SYNTHETIC_PARTICIPANTS_BUSY" in _text(view))
         release_page.set()
         qtbot.waitUntil(lambda: "PAGE_SUCCESS_DURING_PARTICIPANT_BUSY" in _text(view))
