@@ -3126,7 +3126,9 @@ class MemoryService:
                 return True
         return False
 
-    def _finish_library_cleanup(self) -> bool:
+    def _finish_library_cleanup(
+        self, erase_project_settings: Callable[[MemoryRepository], None]
+    ) -> bool:
         with self._operation() as repo:
             if repo.library.execute("SELECT 1 FROM meetings LIMIT 1").fetchone():
                 return False
@@ -3143,8 +3145,11 @@ class MemoryService:
                 return False
             repo.library.execute("PRAGMA secure_delete=ON")
             with repo.transaction():
-                for table in ("answers", "participants"):
+                # Keep the project IDs available for retry if a settings file is locked.
+                erase_project_settings(repo)
+                for table in ("answers", "participants", "project_meetings", "projects"):
                     repo.library.execute(f"DELETE FROM {table}")
+                repo.library.execute("INSERT INTO projects(id,name) VALUES ('general','General')")
                 repo.library.execute("DELETE FROM pending_operations WHERE kind!='delete'")
                 if repo.library.execute(
                     "SELECT 1 FROM sqlite_master WHERE name='segments_fts' AND type='table'"

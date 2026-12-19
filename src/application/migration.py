@@ -624,6 +624,21 @@ def _check_whole_library_sessions(memory: MemoryService, sessions: tuple[Path, .
         _check_unregistered_recovery(root, {}, suppressed)
 
 
+def _project_settings(repo: MemoryRepository, *, strict_io: bool = False) -> Iterator[Path]:
+    """The same registered project and valid consent must authorize a move or erasure."""
+    for (project,) in repo.library.execute("SELECT id FROM projects"):
+        if project != "general" and not _is_uuid(project):
+            raise LibraryError("The library has an invalid project identity.")
+        path = project_file(repo.library.data_dir, project)
+        if read_preferences(path, strict_io=strict_io) is not None:
+            yield managed_path(repo.library.data_dir, path.name)
+
+
+def _erase_project_settings(repo: MemoryRepository) -> None:
+    for path in _project_settings(repo, strict_io=True):
+        path.unlink()
+
+
 def _erase_active_meetings(
     memory: MemoryService,
     expected: RelocatedRoot,
@@ -670,7 +685,7 @@ def _erase_retained_library(
     cleanup._whole_delete_check = check
     bounded_sessions = _whole_library_sessions(retained.source.path, retained.sessions_roots)
     _check_whole_library_sessions(cleanup, bounded_sessions)
-    return cleanup._finish_library_cleanup()
+    return cleanup._finish_library_cleanup(_erase_project_settings)
 
 
 def delete_library_data(memory: MemoryService) -> LibraryDeletionResult:
@@ -698,7 +713,7 @@ def delete_library_data(memory: MemoryService) -> LibraryDeletionResult:
                 if operation is None:
                     return False
                 _check_whole_library_sessions(operation, tuple(operation._sessions_roots.values()))
-                return operation._finish_library_cleanup()
+                return operation._finish_library_cleanup(_erase_project_settings)
 
             active = _library_root_result(active_root, erase_active)
             results = [active]
@@ -865,10 +880,8 @@ def _source_inventory(
 
     # Move only well-formed settings belonging to a registered project. Include
     # their digests in the existing cutover inventory and revalidation.
-    for (project,) in repo.library.execute("SELECT id FROM projects"):
-        path = project_file(source, project)
-        if read_preferences(path) is not None:
-            _record_file(source, files, path)
+    for path in _project_settings(repo):
+        _record_file(source, files, path)
 
     for sessions in sessions_roots:
         _check_pending_sessions(sessions)
