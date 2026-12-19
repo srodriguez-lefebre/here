@@ -1,0 +1,311 @@
+"""GUI-thread entry point. Workers never access Qt or call back into destroyed windows."""
+
+import re
+from collections import deque
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import replace
+from pathlib import Path
+from threading import Event
+from time import monotonic
+
+from here.intelligence.assistant_local import Engine, is_urgent
+from here.intelligence.assistant_types import Card, Preferences
+from here.ui.assistant_card import Bubble
+from here.ui.assistant_dialog import AssistantDialog, detail
+from here.ui.assistant_preferences import load, project_file, save
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import QMessageBox, QWidget
+
+
+def _lookup(card: Card, prefs: Preferences, cancelled: Event) -> Card | None:
+    from here.intelligence.assistant_remote import lookup
+
+    return lookup(card, prefs, cancelled)
+
+
+class HaloAssistant(QObject):
+    evidenceRequested = Signal(str, str)
+
+    def __init__(self, parent: QWidget, overlay: QWidget, data_dir: Path):
+        super().__init__(parent)
+        self.host = parent
+        self.root = data_dir
+        self.project: str | None = None
+        self.prefs = Preferences()
+        self.history: list[Card] = []
+        self.current: Card | None = None
+        self.bubble = Bubble(overlay)
+        self.bubble.action.connect(self._action)
+        overlay.installEventFilter(self)
+        self.engine = Engine()
+        self.active = self.paused = self.closed = self.muted = False
+        self.local = ThreadPoolExecutor(1, "here-detector")
+        self.remote = ThreadPoolExecutor(2, "here-lookup")
+        self.work: deque[Future[list[Card]]] = deque()
+        self.pending: dict[Future[Card | None], tuple[float, Card, Event]] = {}
+        self.limits: dict[str, tuple[deque[float], deque[float]]] = {}
+        self.seen: dict[tuple[str, str], float] = {}
+        self.skipped: set[tuple[str, str]] = set()
+        self.waiting: deque[Card] = deque(maxlen=12)
+        self.last = -1000.0
+        self.timer = QTimer(self)
+        self.timer.setInterval(40)
+        self.timer.timeout.connect(self._poll)
+        self.buffer = ""
+        self.stable = QTimer(self)
+        self.stable.setSingleShot(True)
+        self.stable.timeout.connect(self._flush)
+
+    @property
+    def enabled(self) -> bool:
+        return self.prefs.enabled and not self.closed
+
+    def eventFilter(self, obj: QObject, event: QEvent) -> bool:
+        if event.type() in (QEvent.Type.Move, QEvent.Type.Resize) and self.current:
+            self.bubble.slide.stop()
+            self.bubble.move(self.bubble.anchor())
+        return False
+
+    def set_project(self, project_id: str) -> None:
+        if self.closed or self.project == project_id:
+            return
+        self._clear()
+        self.project = project_id
+        self.prefs = load(project_file(self.root, project_id))
+        self.engine = Engine()
+        self.history.clear()
+        self.skipped.clear()
+        self.muted = False
+
+    def configure(self) -> None:
+        if self.closed:
+            return
+        if self.project is None:
+            self.set_project("")
+        project = self.project or ""
+        dialog = AssistantDialog(self.host, self.prefs, self.history, self._source, self._vote)
+        if dialog.exec() and self.project == project and not self.closed:
+            prefs = dialog.preferences()
+            if prefs != self.prefs:
+                self._clear()
+                self.prefs = prefs
+                self.local.submit(
+                    self.engine.reset if not prefs.enabled else self.engine.forget_prompt
+                )
+            if not save(project_file(self.root, project), prefs):
+                QMessageBox.warning(
+                    self.host,
+                    "Asistente",
+                    "No pude guardar los cambios. Solo valen durante esta sesión.",
+                )
+        dialog.deleteLater()
+
+    def set_context(self, entries: list[dict]) -> None:
+        if self.closed:
+            return
+        self._clear()
+        self.history[:] = [c for c in self.history if not c.meeting_id]
+        self.local.submit(self.engine.set_context, [dict(e) for e in entries])
+
+    def begin(self) -> None:
+        if self.closed:
+            return
+        self._clear()
+        self.local.submit(self.engine.reset)
+        self.history[:] = [replace(c, group="") for c in self.history]
+        self.active = True
+        self.muted = self.paused = False
+
+    def feed(self, text: str, *, final: bool = True) -> None:
+        if not self.enabled or not self.active or self.paused or self.muted:
+            return
+        if not final:
+            # An incoming question can expedite the previous confirmed sentence.
+            # Never send or retain recognition hypotheses.
+            if (
+                self.buffer
+                and is_urgent(text, self.prefs)
+                and not is_urgent(self.buffer, self.prefs)
+            ):
+                self._flush()
+            return
+        if not text.strip():
+            return
+        if self.buffer and re.match(
+            r"(?i)^(pendientes?|hay que|decidimos|acordamos|tenemos que|queda pendiente)\b",
+            text.strip(),
+        ):
+            self._flush()
+        self.buffer = (self.buffer + " " + text.strip()).strip()
+        if self.buffer.endswith((".", "?", "!", ";")) or len(self.buffer) >= 500:
+            self._flush()
+        else:
+            self.stable.start(120 if is_urgent(self.buffer, self.prefs) else 520)
+
+    def _flush(self) -> None:
+        self.stable.stop()
+        if self.buffer:
+            self.work.append(self.local.submit(self.engine.process, self.buffer, self.prefs))
+            self.buffer = ""
+            self.timer.start()
+
+    def pause(self, paused: bool) -> None:
+        if self.closed:
+            return
+        self.paused = paused
+        if paused:
+            self._clear()
+            self.local.submit(self.engine.forget_prompt)
+
+    def _clear(self) -> None:
+        self.buffer = ""
+        self.stable.stop()
+        self.timer.stop()
+        for _, _, cancelled in self.pending.values():
+            cancelled.set()
+        for task in self.work:
+            task.cancel()
+        for future in self.pending:
+            future.cancel()
+        self.work.clear()
+        self.pending.clear()
+        self.waiting.clear()
+        self.seen.clear()
+        self.last = -1000.0
+        self.current = None
+        self.bubble.dismiss()
+
+    def end(self) -> None:
+        if not self.closed:
+            self.active = False
+            self._clear()
+            self.local.submit(self.engine.reset)
+
+    def shutdown(self) -> None:
+        if self.closed:
+            return
+        self.end()
+        self.closed = True
+        self.history.clear()
+        self.engine = Engine()
+        self.local.shutdown(wait=False, cancel_futures=True)
+        self.remote.shutdown(wait=False, cancel_futures=True)
+        self.bubble.overlay.removeEventFilter(self)
+        self.bubble.deleteLater()
+
+    def _poll(self) -> None:
+        while self.work and self.work[0].done():
+            job = self.work.popleft()
+            if not job.exception():
+                for card in job.result():
+                    self._consider(card)
+        for future, (deadline, card, cancelled) in list(self.pending.items()):
+            if future.done() or monotonic() >= deadline:
+                del self.pending[future]
+                answer = None
+                if monotonic() < deadline and future.done() and not future.exception():
+                    answer = future.result()
+                else:
+                    cancelled.set()
+                    future.cancel()
+                self._deliver(answer or card)
+        if not self.work and not self.pending:
+            self.timer.stop()
+
+    def _consider(self, card: Card) -> None:
+        p = self.prefs
+        key = (card.category, (card.query or card.body).casefold())
+        if card.category not in p.categories or key in self.skipped:
+            return
+        now = monotonic()
+        if now - self.seen.get(key, -1000) < (60 if card.query else 20):
+            return
+        shown, requests = self.limits.setdefault(self.project or "", (deque(), deque()))
+        for queue in (shown, requests):
+            while queue and now - queue[0] >= 3600:
+                queue.popleft()
+        update = bool(
+            card.group and any(c and c.group == card.group for c in [self.current, *self.waiting])
+        )
+        if not update:
+            if len(shown) >= p.hourly:
+                return
+            if not card.urgent and now - self.last < (90, 25, 0)[p.intensity] and not card.group:
+                return
+            shown.append(now)
+            self.last = now
+        self.seen[key] = now
+        if len(self.seen) > 256:
+            del self.seen[next(iter(self.seen))]
+        if card.query:
+            if len(requests) < p.requests and len(self.pending) < 2:
+                requests.append(now)
+                cancelled = Event()
+                future = self.remote.submit(_lookup, card, p, cancelled)
+                self.pending[future] = (now + 15, card, cancelled)
+                self.timer.start()
+                return
+            if card.category not in ("suggestions", "questions"):
+                card = replace(card, body="Sin consulta disponible. Revisá el límite por hora.")
+        self._deliver(card)
+
+    def _deliver(self, card: Card) -> None:
+        if card.group:
+            self.history[:] = [c for c in self.history if c.group != card.group]
+            self.waiting = deque((c for c in self.waiting if c.group != card.group), maxlen=12)
+        self.history.append(card)
+        del self.history[:-100]
+        if self.current and not (card.group and self.current.group == card.group):
+            if self.bubble.pin.isChecked() or not card.urgent:
+                self.waiting.append(card)
+                return
+        self.current = card
+        self.bubble.present(card)
+
+    def _source(self, card: Card) -> None:
+        if card.url:
+            from here.intelligence.assistant_remote import valid_url
+
+            if valid_url(card.url):
+                QDesktopServices.openUrl(QUrl(card.url))
+        elif card.meeting_id and self.receivers("2evidenceRequested(QString,QString)"):
+            self.evidenceRequested.emit(card.meeting_id, card.quote)
+        else:
+            message = QMessageBox(self.host)
+            message.setTextFormat(Qt.TextFormat.PlainText)
+            message.setText(detail(card))
+            message.exec()
+
+    def _vote(self, card: Card, value: int) -> None:
+        for i, old in enumerate(self.history):
+            if replace(old, feedback=0) == replace(card, feedback=0):
+                updated = replace(old, feedback=value)
+                self.history[i] = updated
+                if old == self.current:
+                    self.current = updated
+                    self.bubble.present(updated)
+
+    def _action(self, key: str) -> None:
+        card = self.current
+        if not card:
+            return
+        if key == "pin":
+            return
+        if key == "source":
+            self._source(card)
+            return
+        if key in ("yes", "no"):
+            self._vote(card, 1 if key == "yes" else -1)
+            return
+        if key == "mute":
+            self.muted = True
+            self._clear()
+            return
+        if key == "skip":
+            self.skipped.add((card.category, (card.query or card.body).casefold()))
+        self.current = None
+        self.bubble.dismiss()
+        if self.waiting:
+            self.current = self.waiting.popleft()
+            self.bubble.present(self.current)
