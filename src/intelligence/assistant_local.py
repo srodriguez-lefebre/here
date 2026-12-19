@@ -5,29 +5,24 @@ from dataclasses import replace
 from decimal import Decimal
 from typing import Iterator
 
-from here.intelligence.assistant_local_numbers import numerical
+from here.intelligence.assistant_local_numbers import numerical, spoken_numbers
+from here.intelligence.assistant_notes import Notes
+from here.intelligence.assistant_notes import normalized as _norm
+from here.intelligence.assistant_opportunities import concept, constraints_in, opportunity
 from here.intelligence.assistant_types import Card, Preferences
 
 _PRICE = re.compile(
     r"(?:(?:el|la|un|una|precio de|precio del) )?([\w -]{2,70}?)"
-    r"(?: cuesta | sale | vale | esta a | a |: | se cotiza a | es de )"
-    r"(?:(usd|ars|eur|dolares|pesos|euros|us\$|\$) *)?"
+    r"(?: cuesta | salia | costaba | sale | vale | esta a | a |: | se cotiza a | es de )"
+    r"(?:(usd|ars|uyu|eur|dolares|pesos|euros|us\$|\$) *)?"
     r"(\d{1,12}(?:[.,]\d{1,3})?)"
-    r"(?: *(usd|ars|eur|dolares|pesos|euros))?( .{1,90})?"
+    r"(?: *(usd|ars|uyu|eur|dolares|pesos|euros))?( .{1,90})?"
 )
 _QUESTION = r"^(?:cuanto[s]?|cuanta[s]?|cuando|donde|como|que|quien|por que|cual)\b"
 _COMMAND = r"^(?:busca(?:me)?|averigua(?:me)?|investiga(?:me)?|consulta(?:me)?)\s+"
 _SENSITIVE = re.compile(
     r"[@:/\\]|www\.|https?|clave|contrasena|token|password|secreto|privad|tarjeta|dni|\d{6}"
 )
-_LISTS = (
-    ("tasks", "Pendientes", r"pendientes?|hay que|tenemos que|tengo que|falta|queda pendiente"),
-    ("decisions", "Decisiones", r"decision|decidimos|acordamos|resolvimos|quedamos en"),
-)
-
-
-def _norm(text: str) -> str:
-    return text.lower().translate(str.maketrans("áéíóúü", "aeiouu"))
 
 
 def _sentences(text: str) -> Iterator[str]:
@@ -52,6 +47,7 @@ def is_urgent(text: str, prefs: Preferences) -> bool:
     return bool(
         _address(text, prefs)
         or "?" in text
+        or "cuanto es " in _norm(text)
         or "¿" in text
         or (
             re.match(_QUESTION, _norm(text))
@@ -62,7 +58,9 @@ def is_urgent(text: str, prefs: Preferences) -> bool:
 
 
 def _price(sentence: str) -> tuple[tuple[str, str, str], Decimal] | None:
-    m = _PRICE.fullmatch(_norm(sentence.strip(".! ")))
+    if len(sentence) > 240:
+        return None
+    m = _PRICE.fullmatch(spoken_numbers(_norm(sentence.strip(".! "))))
     if not m or bool(m[2]) == bool(m[4]):
         return None
     product, prefix, amount, suffix, context = m.groups()
@@ -101,6 +99,7 @@ def _online(category: str, title: str, query: str, prefs: Preferences) -> Card:
 
 class Engine:
     def __init__(self) -> None:
+        self._project = Notes()
         self._prices: dict[tuple[str, str, str], tuple[Decimal, str, str, str]] = {}
         self._evidence: list[tuple[str, str, str]] = []
         self.reset()
@@ -108,30 +107,35 @@ class Engine:
     def reset(self) -> None:
         """Start a recording with the same project index but no live evidence."""
         self._live: dict[tuple[str, str, str], tuple[Decimal, str, str, str]] = {}
-        self._lists: dict[str, list[str]] = {"tasks": [], "decisions": []}
-        self._topic = ""
-        self._listening = False
+        self._notes = Notes()
+        self.forget_prompt()
 
     def forget_prompt(self) -> None:
         self._topic = ""
+        self._constraints: tuple[str, ...] = ()
         self._listening = False
 
     def set_context(self, entries: list[dict]) -> None:
+        self._project = Notes()
         self._prices.clear()
         self._evidence.clear()
         self.reset()
         for entry in sorted(entries, key=lambda e: e["started_at"])[-40:]:
             for sentence in _sentences(entry["text"][:50000]):
+                if "?" in sentence or "¿" in sentence:
+                    continue
                 if 0 < len(sentence) <= 400 and re.search(
                     r"\b(?:decidimos|acordamos|resolvimos|queda pendiente|hay que)\b",
                     _norm(sentence),
                 ):
+                    self._project.index(sentence, entry["meeting_id"], entry["title"])
                     self._evidence.append((sentence, entry["meeting_id"], entry["title"]))
                 if parsed := _price(sentence):
                     key, amount = parsed
                     self._prices[key] = (amount, sentence, entry["meeting_id"], entry["title"])
 
         self._evidence = self._evidence[-500:]
+        self._prices = dict(list(self._prices.items())[-500:])
 
     def process(self, text: str, prefs: Preferences) -> list[Card]:
         if not prefs.enabled:
@@ -155,21 +159,18 @@ class Engine:
 
     def _detect(self, raw: str, sentence: str, prefs: Preferences, trigger: bool) -> Iterator[Card]:
         text = _norm(raw)
-        for category, title, pattern in _LISTS:
-            if m := re.match(rf"^(?:{pattern})[: ,]+", text):
-                items = self._lists[category]
-                for item in re.split(r", |\s+y\s+(?=[a-z]+(?:ar|er|ir)\b)", raw[m.end() :]):
-                    if item.strip() and item not in items:
-                        items.append(item[:250])
-                del items[:-40]
-                if items:
-                    yield Card(
-                        category,
-                        f"{title} · {len(items)}",
-                        "\n".join(f"• {i}" for i in items),
-                        group=category,
-                    )
-                return
+        prior_constraints = self._constraints
+        self._constraints = tuple(constraints_in(raw)) if prefs.ai else ()
+        if note := self._notes.process(raw, sentence, self._project):
+            yield note
+            return
+        if re.fullmatch(
+            r"(?:como (?:andas|estas|va|te va|andan)(?: todos)?|que tal(?: todo)?|"
+            r"que haces|todo bien|me escuchan|se escucha|si|no|dale|ok|gracias|hola|"
+            r"entendido|verdad|viste|no es cierto)",
+            text,
+        ):
+            return
         if card := numerical(text):
             yield card
             return
@@ -209,24 +210,41 @@ class Engine:
                     return
             yield Card("questions", "En el proyecto", "No encontré una cita para esa pregunta.")
             return
+        if re.search(
+            r"\bno (?:voy a salir|salimos|queremos salir|quiero salir|vamos a salir)\b", text
+        ):
+            return
+        if topic := concept(raw):
+            self._topic = topic
+        if hint := opportunity(raw, prefs, prior_constraints):
+            if _query(hint.query):
+                yield hint
+            return
+        location = " ".join(prefs.city.replace(",", " ").split())
         if re.search(r"\b(?:clima|pronostico|va a llover|voy a salir|salimos a caminar)\b", text):
             if prefs.city and (prefs.web or trigger):
-                yield _online("weather", "Clima", f"clima {prefs.city}", prefs)
+                yield _online("weather", "Clima", f"clima {location}", prefs)
             elif trigger:
                 yield Card("weather", "Clima", "Indicá tu ciudad en los ajustes.")
             return
         if re.search(r"\b(?:tipo de cambio|cotizacion|cuanto (?:esta|vale) el dolar)\b", text):
             currency = re.search(r"\b(?:dolar(?: blue| mep| oficial)?|euro|real|usd|eur)\b", text)
-            if currency:
+            region = re.search(
+                r"\b(?:uruguay|argentina|chile|brasil|mexico|uyu|ars|clp|brl)\b", text
+            )
+            area = region[0] if region else location
+            if currency and not area:
+                yield Card("exchange", "Tipo de cambio", "Indicá la región o moneda de destino.")
+            elif currency:
                 yield _online(
-                    "exchange", "Tipo de cambio", f"cotización {currency[0]} en ARS", prefs
+                    "exchange", "Tipo de cambio", f"cotización {currency[0]} en {area}", prefs
                 )
             else:
                 yield Card("exchange", "Tipo de cambio", "¿Qué moneda querés consultar?")
             return
         if re.match(r"^(?:donde (?:comer|cenar|almorzar)|recomendame |lugares para )", text):
             topic = raw.removeprefix("recomendame ")
-            yield _online("places", "Lugares", f"{topic} {prefs.city}", prefs)
+            yield _online("places", "Lugares", f"{topic} {location}", prefs)
             return
         if m := re.match(
             r"^(?:que es|que significa|defini|explicame) (?:(?:un|una|el|la) )?", text
@@ -240,7 +258,7 @@ class Engine:
                 topic = self._topic
             yield _online("search", "Búsqueda", topic, prefs)
             return
-        if m := re.match(r"^(?:hablemos de|estamos hablando de|el tema es) ", text):
+        if m := re.match(r"^(?:hablemos del?|estamos hablando del?|el tema es) ", text):
             self._topic = _query(raw[m.end() :])
         if trigger:
             yield Card(
@@ -256,5 +274,7 @@ class Engine:
                 "suggestions",
                 "Para destrabarlo",
                 "¿Quién puede confirmarlo y para cuándo?",
-                query=_query(raw) if prefs.ai else "",
+                query="Cómo acordar un responsable y plazo para una decisión pendiente"
+                if prefs.ai
+                else "",
             )

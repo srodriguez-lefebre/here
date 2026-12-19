@@ -63,12 +63,61 @@ def _arithmetic(expr: str) -> Decimal | None:
     return total + term
 
 
+_LOW = dict(
+    enumerate(
+        (
+            "cero uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece "
+            "catorce quince dieciseis diecisiete dieciocho diecinueve veinte veintiuno "
+            "veintidos veintitres veinticuatro veinticinco veintiseis veintisiete "
+            "veintiocho veintinueve"
+        ).split()
+    )
+)
+_VALUES = {word: value for value, word in _LOW.items()}
+_VALUES.update(un=1, una=1, veintiun=21, veintiuna=21, cien=100, ciento=100)
+_TENS = "treinta cuarenta cincuenta sesenta setenta ochenta noventa".split()
+_VALUES.update({word: i * 10 for i, word in enumerate(_TENS, 3)})
+_HUNDREDS = (
+    "doscientos trescientos cuatrocientos quinientos seiscientos setecientos "
+    "ochocientos novecientos"
+).split()
+for _i, _word in enumerate(_HUNDREDS, 2):
+    _VALUES[_word] = _VALUES[_word[:-2] + "as"] = _i * 100
+
+_ONES_PATTERN = "|".join(word for word, value in _VALUES.items() if 0 < value < 10)
+_UNDER_100 = (
+    rf"(?:{'|'.join(_TENS)})(?: y (?:{_ONES_PATTERN}))?"
+    rf"|{'|'.join(word for word, value in _VALUES.items() if 0 < value < 30)}"
+)
+_UNDER_1000 = (
+    rf"(?:{'|'.join(word for word, value in _VALUES.items() if value >= 200)})"
+    rf"(?: (?:{_UNDER_100}))?|ciento (?:{_UNDER_100})|cien|(?:{_UNDER_100})"
+)
+_SPOKEN = re.compile(
+    rf"\b(?:(?:(?:{_UNDER_1000}) )?mil(?: (?:{_UNDER_1000}))?|{_UNDER_1000}|cero)\b"
+)
+
+
+def spoken_numbers(text: str) -> str:
+    """Convert normalized Spanish cardinals up to 999999, preserving articles."""
+
+    def convert(match: re.Match[str]) -> str:
+        if match[0] in ("un", "una"):
+            return match[0]
+        thousands = units = 0
+        for word in match[0].split():
+            if word == "mil":
+                thousands = (units or 1) * 1000
+                units = 0
+            elif word != "y":
+                units += _VALUES[word]
+        return str(thousands + units)
+
+    return _SPOKEN.sub(convert, text)
+
+
 def numerical(text: str) -> Card | None:
-    words = (
-        "cero uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece "
-        "catorce quince dieciseis diecisiete dieciocho diecinueve veinte"
-    ).split()
-    text = " ".join(str(words.index(w)) if w in words else w for w in text.split())
+    text = spoken_numbers(" ".join(text.split()))
     today = date.today()
     when = re.search(r"\b(?:dentro de|en|de aca a)\s+(\d{1,3}) (dias?|semanas?)\b", text)
     if when:
@@ -85,18 +134,24 @@ def numerical(text: str) -> Card | None:
         except ValueError:
             return None
         return Card("dates", "Fecha", f"{_DAYS[target.weekday()]} {target:%d/%m/%Y}")
-    expr = re.sub(
-        r"^(?:cuantos? (?:es|son|da|seria)|calcula(?:me)?|converti(?:me)?|cuanto equivale)"
+    # Only discard a conversational lead-in when an explicit calculation cue
+    # follows. Validate the entire remainder, including the last operand.
+    cue = re.search(
+        r"\b(?:cuantos? (?:es|son|da|seria)|calcula(?:me)?|converti(?:me)?|cuanto equivale)"
         r"\s+",
-        "",
         text,
-    ).replace(",", ".")
+    )
+    expr = text[cue.end() :] if cue else text
+    if cue:
+        expr = re.sub(r",? por favor$", "", expr)
+        expr = expr.removeprefix("el ")
+    expr = expr.replace(",", ".")
     if match := re.fullmatch(rf"({_NUMBER})\s*(\w+) (?:a|en) (\w+)", expr):
         src, dst = _FACTORS.get(match[2]), _FACTORS.get(match[3])
         if src and dst and src[0] == dst[0]:
             n = Decimal(match[1]) * src[1] / dst[1]
             return Card("conversion", "Conversión", f"{expr} ≈ {_display(n)} {match[3]}")
-    if re.search(r"\d\s+\d", expr):
+    if re.search(r"\d\s+\d", expr) or re.fullmatch(r"\d{1,4}[/-]\d{1,2}[/-]\d{2,4}", expr):
         return None
     try:
         result = _arithmetic(expr)
