@@ -54,6 +54,7 @@ from here.ui.library_rows import (
 from here.ui.playback_widget import PlaybackWidget
 from here.ui.project_memory import MemoryDialog
 from here.ui.projects import edit_meetings, populate
+from here.ui.recording_delete import confirm_recording
 from here.ui.theme import ChoiceBox, desktop_theme, draw_chevron
 from PySide6.QtCore import QDate, QItemSelectionModel, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
@@ -403,6 +404,15 @@ class LibraryView(QWidget):
         self._save.setAccessibleName("Guardar título de reunión")
         self._save.clicked.connect(self._save_title)
         self._save.hide()
+        self._delete_request = None
+        self._delete_dialog = None
+        self._delete_notice = _Notice()
+        self._delete = QPushButton(icon("trash", self._theme.danger), "Eliminar")
+        self._delete.setObjectName("deleteRecordingButton")
+        self._delete.setAccessibleName("Eliminar grabación")
+        self._delete.setToolTip("Eliminar esta grabación de la biblioteca")
+        self._delete.setProperty("role", "danger")
+        self._delete.clicked.connect(self._prepare_delete)
         self._title.textChanged.connect(self._title_changed)
         self._export_markdown = QPushButton("Markdown")
         self._export_markdown.setToolTip("Exportar la reunión actual a Markdown")
@@ -450,6 +460,7 @@ class LibraryView(QWidget):
             self._transcript,
             self._title,
             self._save,
+            self._delete,
             self._revision,
             self._copy,
             self._current_revision,
@@ -478,6 +489,8 @@ class LibraryView(QWidget):
         self._partial.toggled.connect(self._query_changed)
         self._jobs.finished.connect(self._finished)
         self._jobs.settled.connect(self._read_settled)
+        if isinstance(controller, ApplicationUiAdapter):
+            self._jobs.busyChanged.connect(self._update_delete_button)
 
     def _setup_layout(self) -> None:
         control: QWidget
@@ -617,6 +630,7 @@ class LibraryView(QWidget):
         progress.addWidget(self._portable_cancel)
         layout.addLayout(progress)
         layout.addWidget(self._portable_report)
+        layout.addWidget(self._delete_notice)
 
         detail = QVBoxLayout(self._detail_panel)
         detail.setContentsMargins(1, 12, 1, 10)
@@ -625,6 +639,7 @@ class LibraryView(QWidget):
         heading.setContentsMargins(12, 0, 16, 0)
         heading.addWidget(self._title, 1)
         heading.addWidget(self._save)
+        heading.addWidget(self._delete)
         detail.addLayout(heading)
         self._metadata = _Notice()
         self._metadata.setProperty("role", "note")
@@ -850,7 +865,7 @@ class LibraryView(QWidget):
             return self._participant_generation
         if kind == "library-citation":
             return self._citation_generation
-        if kind in {"library-detail", "library-title"}:
+        if kind in {"library-detail", "library-title", "library-delete-preview"}:
             return self._detail_generation
         return self._generation
 
@@ -1027,6 +1042,9 @@ class LibraryView(QWidget):
         if kind in {"portable-export", "portable-import", "portable-markdown"}:
             self._finish_portable_job(request, kind, value, error)
             return
+        if kind == "library-delete" and not self._closed and request == self._delete_request:
+            self._finish_delete(value, error)
+            return
         if self._closed or kind not in self._requests:
             return
         expected_request, generation = self._requests[kind]
@@ -1072,6 +1090,8 @@ class LibraryView(QWidget):
                 value, attributes = value
                 self._attributes.update(attributes)
             self._render_page(value)
+        elif kind == "library-delete-preview":
+            self._confirm_delete(value, error)
         elif kind == "library-detail":
             if error is not None:
                 self._detail_message.setText(str(error))
@@ -1223,6 +1243,93 @@ class LibraryView(QWidget):
         )
         self._import.setEnabled(enabled)
         self._export_markdown.setEnabled(enabled and current)
+        self._update_delete_button()
+
+    def _can_delete_recording(self):
+        if not isinstance(self._controller, ApplicationUiAdapter):
+            return False
+        snapshot = self._controller.snapshot
+        return (
+            self._can_transfer()
+            and self._detail is not None
+            and not self._historical
+            and self._delete_dialog is None
+            and not self._jobs.busy
+            and not snapshot.has_active_work
+            and snapshot.worker_complete
+        )
+
+    def _update_delete_button(self, *_):
+        self._delete.setVisible(
+            isinstance(self._controller, ApplicationUiAdapter)
+            and self._detail is not None
+            and not self._historical
+        )
+        self._delete.setEnabled(self._can_delete_recording())
+
+    def _prepare_delete(self):
+        if not self._can_delete_recording():
+            return
+        self._delete_notice.clear()
+        self._start_job(
+            "library-delete-preview",
+            self._controller.relocation_deletion_state,
+            self._detail_generation,
+        )
+
+    def _confirm_delete(self, state, error):
+        if error is not None or state is None:
+            self._delete_notice.setText("No se pudieron verificar las copias de la grabación.")
+            return
+        if not self._can_delete_recording() or not self.isVisible():
+            return
+        detail = self._detail
+        meeting = detail.meeting
+        generation = self._detail_generation
+        controller = self._controller
+        date = _date(meeting.started_at or meeting.created_at)
+        dialog = confirm_recording(
+            self,
+            meeting.title,
+            f"{date}   ·   {_duration(meeting.duration_ms)}\n{meeting.id}",
+            state[0].get(meeting.id, 0),
+        )
+        self._delete_dialog = dialog
+        self._update_delete_button()
+
+        def finished(result):
+            self._delete_dialog = None
+            self._update_delete_button()
+            if result != QDialog.DialogCode.Accepted or self._closed:
+                return
+            if (
+                self._detail_generation != generation
+                or self._detail is not detail
+                or not self.isVisible()
+                or not self._can_delete_recording()
+            ):
+                self._delete_notice.setText("La selección cambió o hay otra operación en curso.")
+                return
+            # The standard acknowledgement clears reader requests and stops playback.
+            # This result belongs to the deletion itself, independent of the reader.
+            self._delete_request = self._jobs.submit(
+                "library-delete", lambda: controller.delete_selected_meeting(meeting.id)
+            )
+            self._delete_notice.setText("Eliminando grabación…")
+
+        dialog.finished.connect(finished)
+        dialog.open()
+
+    def _finish_delete(self, result, error):
+        self._delete_request = None
+        if error is not None or result is None:
+            self._delete_notice.setText("No se pudo eliminar la grabación. Revisá Ajustes.")
+        elif result.status == "completed":
+            self._delete_notice.setText("Grabación eliminada.")
+        elif result.status == "pending":
+            self._delete_notice.setText("Eliminación pendiente. Podés reintentar desde Ajustes.")
+        else:
+            self._delete_notice.setText("No se pudo eliminar la grabación. Revisá Ajustes.")
 
     def _choose_export(self):
         ids = self._selected_meeting_ids()
@@ -1459,6 +1566,7 @@ class LibraryView(QWidget):
                 self._open_detail(identity)
 
     def set_application_state(self, state: ApplicationState) -> None:
+        self._update_delete_button()
         self._playback.set_application_state(state)
         if self._clips:
             self._clips.set_application_state(state)
@@ -1761,6 +1869,9 @@ class LibraryView(QWidget):
 
     def _clear_detail(self, *, release_playback: bool = True) -> None:
         self._detail_generation += 1
+        if self._delete_dialog is not None:
+            self._delete_dialog.reject()
+        self._requests.pop("library-delete-preview", None)
         for kind in _DETAIL_READS:
             self._pending_reads.pop(kind, None)
             self._requests.pop(kind, None)
