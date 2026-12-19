@@ -2,11 +2,11 @@
 
 ## Desktop redesign (in development)
 
-Choose what to record in **Captura** and watch the input level and elapsed
-time as you speak. Select **Solo indicador** to keep a small, movable status
-display on screen. Its bars respond to sound and its label tells you when
-Here is preparing, recording, paused or processing. Right-click it to pause,
-resume or save without opening the full window.
+Choose your sources in **Captura** and select **Iniciar**. Select
+**Solo indicador** to keep just Halo on screen. The ring ripples with
+sound, shows two bars on pause and turns into a spiral during processing.
+Right-click it to pause, resume or save. Open **Personalizar Halo** to preview its
+color and transparency against light and dark backgrounds.
 
 ## M5 (in development) — Transfer meetings and their evidence
 

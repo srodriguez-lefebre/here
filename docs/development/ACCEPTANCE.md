@@ -2599,3 +2599,22 @@ results. The packaged GUI opened offscreen at 150% scale. The wheel passed
 synthetic capture through save, including compact mode, pause, resume and
 keyboard restore, at 125%, 150% and 200%. GUI-1 excludes physical devices,
 real provider calls and clean-machine certification.
+
+## GUI-2 · Halo
+
+Focused Windows checks with synthetic data, level 2, 2026-12-19. Local receipts
+in `build/halo/` cover the following stages.
+
+| Run | Scope | Result |
+|---|---|---|
+| `red.log` | Original indicator | 11 failed, 19 passed |
+| `focus-final.log` | Initial Halo implementation | 81 passed |
+| `review-red.log` | Contrast and compact window close before fixes | 6 failed, 1 passed |
+| `all-focus.log` | Final selection at `061c2e7` | 88 passed in 12.04 s |
+
+Light and dark renders were inspected. The synthetic Qt check at 150%
+covered the color picker, transparency, saving with **Aplicar** and closing
+Halo in compact mode. Ruff passed on all ten changed Python files. Mypy reported
+18 existing findings, down from 22. The full suite and hosted Windows CI
+remain pending. This evidence excludes installed builds, physical devices
+and real provider calls.

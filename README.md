@@ -57,15 +57,27 @@ controls without recording audio, opening your library or calling OpenAI.
 1. In **Captura**, choose **Micrófono y sistema** (default), **Solo micrófono**
    or **Solo sistema**. Recordings started from **Biblioteca** or the tray
    use that choice until you change it or restart the app.
-2. Check the destination and select **Iniciar grabación**. The bars show
+2. Check the destination and select **Iniciar**. The bars show
    the incoming level. The clock stops during pauses.
-3. Choose **Solo indicador** to hide the window. Drag the indicator to move
+3. Choose **Solo indicador** to leave just Halo on screen. Drag the ring to move
    it or right-click to pause, resume or select **Detener y guardar**.
    Click it to reopen the window, or press Enter or Space when it has focus.
 
 Confirming **Cancelar grabación** discards the recording.
 **Cancelar procesamiento** keeps the audio. To retry a recoverable session,
 select it in **Captura** and choose **Recuperar y reintentar**.
+
+### Customize Halo
+
+In **Captura**, open **Personalizar Halo** before or during recording.
+Pick a swatch or select the color code to choose any color. Adjust
+**Transparencia** from 0% to 85% and check the simulated preview on
+light and dark backgrounds. **Aplicar** saves both settings together.
+Changes in `here-gui-preview` last only until you close the preview.
+
+Halo keeps your previous color. If you changed transparency, reset it
+to **12%** and select **Aplicar** before downgrading. This removes the
+extra setting that older builds with strict settings validation reject.
 
 ## Configuration
 
