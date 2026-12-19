@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-import soundfile as sf
+import soundfile as sf  # type: ignore[import-untyped]
 from here.output.session_writer import _publish_metadata_and_segments
 from here.recording.journal import CaptureJournal
 
@@ -53,6 +53,7 @@ def test_checkpoint_survives_transient_replace_conflict(tmp_path, monkeypatch, c
         writer.close()
     journal.finish()
     session = journal.recording_session()
+    assert session.journal is not None
     assert session.journal.document.state == "closed"
     data, rate = sf.read(writer.path, dtype="int16")
     assert rate == 8000
@@ -184,7 +185,7 @@ def test_transient_metadata_commit_conflict_does_not_repeat_seal(tmp_path, monke
     target = tmp_path / "session.json"
     target.write_text("{}", encoding="utf-8")
     replace = Path.replace
-    seals = []
+    seals: list[Path] = []
     attempts = []
 
     def obstruct(stage, destination):
@@ -218,7 +219,7 @@ def test_live_checkpoint_with_real_stage_reader_recovers_and_cleans_up(tmp_path,
     block = np.arange(256, dtype=np.int16)
     target = journal.directory / "journal.json"
     replace = Path.replace
-    held = []
+    held: list[Path] = []
 
     def hold_stage(stage, destination):
         if destination == target and not held:
