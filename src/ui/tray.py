@@ -21,7 +21,7 @@ class DesktopTray(QSystemTrayIcon):
         self.setToolTip("Here")
         self._menu = QMenu(parent)
         self._menu.addAction("Abrir", restore)
-        self._record_action = self._menu.addAction("Nueva grabación", record)
+        self._record_action = self._menu.addAction("Iniciar", record)
         self._menu.addAction("Salir", quit_app)
         self.setContextMenu(self._menu)
 

@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-from here.ui.capture import BUSY_STATES
+from math import isfinite, sqrt
+
 from here.ui.contract import ApplicationSnapshot, ApplicationState, VisualController
-from here.ui.identity import draw_mark
+from here.ui.halo import HALO_SIZE, draw_halo, halo_frame
 from here.ui.preferences import VisualPreferences
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, Signal, Slot
+from PySide6.QtCore import QElapsedTimer, QPoint, QPointF, QRectF, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import (
     QAction,
     QColor,
     QContextMenuEvent,
-    QFont,
     QKeyEvent,
     QMouseEvent,
     QPainter,
@@ -52,13 +52,14 @@ class LiveLogoOverlay(QWidget):
         self._snapshot = ApplicationSnapshot()
         self._level = 0.0
         self._target_level = 0.0
+        self._last_sample = QElapsedTimer()
         self._phase = 0.0
         self._press_global: QPoint | None = None
         self._window_at_press: QPoint | None = None
         self._dragged = False
 
         self.setObjectName("liveLogoOverlay")
-        self.setFixedSize(166, 54)
+        self.setFixedSize(HALO_SIZE, HALO_SIZE)
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
@@ -77,7 +78,7 @@ class LiveLogoOverlay(QWidget):
         self._terminal_timer.setSingleShot(True)
         self._terminal_timer.timeout.connect(self._finish_terminal_display)
 
-        self._preferences.accentChanged.connect(lambda _color: self.update())
+        self._preferences.indicatorChanged.connect(self.update)
         self.set_snapshot(controller.snapshot)
 
     @property
@@ -121,7 +122,7 @@ class LiveLogoOverlay(QWidget):
             self.show()
             if state is ApplicationState.PAUSED:
                 self._animation_timer.stop()
-            else:
+            elif previous is not state:
                 self._animation_timer.start()
         elif state in {ApplicationState.COMPLETED, ApplicationState.FAILED} or (
             state is ApplicationState.CANCELLED and snapshot.recoverable
@@ -148,12 +149,16 @@ class LiveLogoOverlay(QWidget):
         if state is not ApplicationState.RECORDING:
             self._level = 0.0
             self._target_level = 0.0
+            self._last_sample.invalidate()
         self.update()
 
     @Slot(float)
     def set_audio_level(self, level: float) -> None:
         if self._snapshot.state is ApplicationState.RECORDING:
-            self._target_level = min(1.0, max(0.0, level))
+            self._target_level = min(1.0, max(0.0, level)) if isfinite(level) else 0.0
+            self._last_sample.start()
+            if self._target_level > 0 and not self._animation_timer.isActive():
+                self._animation_timer.start()
 
     @Slot()
     def focus_for_restore(self) -> None:
@@ -277,67 +282,38 @@ class LiveLogoOverlay(QWidget):
             return
         with QPainter(self) as p:
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            p.setPen(QPen(QColor("#bfb5ff"), 2) if self.hasFocus() else QPen(QColor("#555574"), 1))
-            p.setBrush(QColor("#18192f"))
-            p.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 22, 22)
-
-            accent = self._preferences.accent
-            # Retain the user's exact color, including very light and very dark accents.
-            badge = QRectF(9, 9, 36, 36)
+            # Windows layered windows pass clicks through fully transparent pixels.
+            # Keep the center draggable without a visible plate or opaque corners.
             p.setPen(Qt.PenStyle.NoPen)
-            dark = accent.lightnessF() < 0.38 and self._snapshot.has_active_work
-            p.setBrush(QColor("#f6f6ff") if dark else QColor("#2a294b"))
-            p.drawEllipse(badge)
-            p.save()
-            p.translate(15, 15)
-            self._draw_symbol(p, state, accent)
-            p.restore()
+            p.setBrush(QColor(0, 0, 0, 1))
+            p.drawEllipse(QPointF(self.width() / 2, self.height() / 2), 30, 30)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            if _is_active_overlay_state(state):
+                frame = halo_frame(state, self._preferences.accent, self._phase, sqrt(self._level))
+                draw_halo(p, QRectF(self.rect()), frame, self._preferences.transparency)
+                if self.hasFocus():
+                    p.setPen(QPen(self._preferences.accent, 1, Qt.PenStyle.DotLine))
+                    p.setOpacity(0.55 * (1 - self._preferences.transparency / 100))
+                    p.drawEllipse(QRectF(self.rect()).adjusted(2, 2, -2, -2))
+                return
 
-            font = QFont("Segoe UI")
-            font.setPixelSize(14)
-            font.setWeight(QFont.Weight.DemiBold)
-            p.setFont(font)
-            p.setPen(QColor("#fcfbff"))
-            p.drawText(
-                QRectF(55, 0, self.width() - 65, self.height()),
-                Qt.AlignmentFlag.AlignVCenter,
-                _CAPTIONS[state],
-            )
-            if state is ApplicationState.RECORDING:
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(QColor("#ff526f"))
-                p.drawEllipse(QPointF(self.width() - 21, 27), 4.5, 4.5)
-
-    def _draw_symbol(self, p: QPainter, state: ApplicationState, accent: QColor) -> None:
-        if state is ApplicationState.RECORDING:
-            draw_mark(p, accent, self._level)
-            return
-        if state in BUSY_STATES:
-            p.setPen(QPen(accent, 2.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            start = int(-self._phase * 360 * 16)
-            p.drawArc(QRectF(1, 1, 22, 22), start, 240 * 16)
-            p.translate(6, 6)
-            p.scale(0.5, 0.5)
-            draw_mark(p, accent)
-            return
-        color = {
-            ApplicationState.PAUSED: accent,
-            ApplicationState.COMPLETED: QColor("#21b36b"),
-            ApplicationState.FAILED: QColor("#e5484d"),
-            ApplicationState.CANCELLED: QColor("#abb0c4"),
-        }[state]
-        p.setPen(QPen(color, 3.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        if state is ApplicationState.PAUSED:
-            for x in (8, 16):
-                p.drawLine(QPointF(x, 5), QPointF(x, 19))
-        elif state is ApplicationState.COMPLETED:
-            p.drawLine(QPointF(3, 12), QPointF(9, 18))
-            p.drawLine(QPointF(9, 18), QPointF(21, 6))
-        elif state is ApplicationState.FAILED:
-            p.drawLine(QPointF(5, 5), QPointF(19, 19))
-            p.drawLine(QPointF(5, 19), QPointF(19, 5))
-        else:
-            p.drawLine(QPointF(5, 12), QPointF(19, 12))
+            color = {
+                ApplicationState.COMPLETED: QColor("#21b36b"),
+                ApplicationState.FAILED: QColor("#e5484d"),
+                ApplicationState.CANCELLED: QColor("#abb0c4"),
+            }[state]
+            p.translate(self.width() / 2, self.height() / 2)
+            p.setPen(QPen(color, 2.2))
+            p.drawEllipse(QPointF(), 22, 22)
+            p.setPen(QPen(color, 4.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            if state is ApplicationState.COMPLETED:
+                p.drawLine(-10, 0, -4, 6)
+                p.drawLine(-4, 6, 11, -8)
+            elif state is ApplicationState.FAILED:
+                p.drawLine(-7, -7, 7, 7)
+                p.drawLine(-7, 7, 7, -7)
+            else:
+                p.drawLine(-9, 0, 9, 0)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
@@ -348,8 +324,16 @@ class LiveLogoOverlay(QWidget):
 
     @Slot()
     def _animate(self) -> None:
-        self._phase = (self._phase + 0.028) % 1.0
-        self._level += (self._target_level - self._level) * 0.24
+        self._phase += self._animation_timer.interval() / 1000
+        if self._snapshot.state is ApplicationState.RECORDING:
+            # Let the rim settle even if the last sample before a gap was loud.
+            if self._last_sample.isValid() and self._last_sample.elapsed() > 220:
+                self._target_level = 0.0
+            rate = 0.54 if self._target_level > self._level else 0.24
+            self._level += (self._target_level - self._level) * rate
+            if self._target_level == 0 and self._level < 0.0001:
+                self._level = 0.0
+                self._animation_timer.stop()
         self.update()
 
     @Slot()

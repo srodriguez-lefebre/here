@@ -66,6 +66,18 @@ def test_halo_reacts_to_combined_level_at_equal_animation_time_and_freezes_on_pa
     assert loud.grab().toImage() == paused
 
 
+def test_gap_after_loud_audio_settles_until_the_next_sample(halo_factory, qtbot):
+    overlay, _ = halo_factory()
+    qtbot.waitUntil(lambda: not overlay.animation_timer.isActive())
+    quiet = overlay.grab().toImage()
+    overlay.set_audio_level(0.8)
+    assert overlay.animation_timer.isActive()
+    overlay.animation_timer.timeout.emit()
+    assert overlay.grab().toImage() != quiet
+    qtbot.waitUntil(lambda: not overlay.animation_timer.isActive())
+    assert overlay.grab().toImage() == quiet
+
+
 @pytest.mark.parametrize("state", [ApplicationState.RECORDING, ApplicationState.PROCESSING])
 def test_appearance_changes_affect_visible_halo_and_never_hide_it(halo_factory, state):
     overlay, preferences = halo_factory()
@@ -93,7 +105,7 @@ def test_existing_settings_get_a_bounded_transparency_default():
     assert previous.indicator_transparency == 12
     for invalid in (-1, 86, 12.5):
         with pytest.raises(ValueError):
-            Preferences(indicator_transparency=invalid)
+            Preferences.model_validate({"indicator_transparency": invalid})
 
 
 def test_indicator_commits_both_values_once_and_preserves_them_on_write_failure(
@@ -146,7 +158,7 @@ def test_indicator_dialog_supports_escape_and_explicit_apply(
         core.set_state(ApplicationState.RECORDING)
         qtbot.waitUntil(desktop.overlay.isVisible)
     button = window.findChild(QAbstractButton, "liveAccent" if live else "accentButton")
-    assert button.isVisible() and button.isEnabled()
+    assert button is not None and button.isVisible() and button.isEnabled()
     saved = get_preferences_path().read_bytes()
     for apply in (False, True):
         button.click()
@@ -154,12 +166,22 @@ def test_indicator_dialog_supports_escape_and_explicit_apply(
         assert any(d.isVisible() for d in dialogs)
         dialog = next(d for d in dialogs if d.isVisible())
         slider = dialog.findChild(QSlider, "indicatorTransparency")
+        assert slider is not None
         assert (slider.minimum(), slider.maximum(), slider.value()) == (0, 85, 12)
+        mint = next(
+            b for b in dialog.findChildren(QAbstractButton) if b.accessibleName() == "Menta"
+        )
+        mint.click()
+        assert mint.isChecked()
         slider.setValue(54)
         assert get_preferences_path().read_bytes() == saved
+        assert desktop.preferences.accent.name() == "#abcdef"
         if apply:
-            dialog.findChild(QAbstractButton, "applyIndicator").click()
+            save = dialog.findChild(QAbstractButton, "applyIndicator")
+            assert save is not None
+            save.click()
             assert service.load().indicator_transparency == 54
+            assert service.load().accent == desktop.preferences.accent.name() == "#19dda7"
             assert desktop.preferences.transparency == 54
         else:
             qtbot.keyClick(dialog, Qt.Key.Key_Escape)
