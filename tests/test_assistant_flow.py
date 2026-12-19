@@ -182,3 +182,84 @@ def test_budget_counts_one_queued_list(assistant, qtbot):
         a.feed(f"Hay que revisar el plano {i}.")
     qtbot.waitUntil(lambda: not a.work)
     assert len(a.waiting) == 1 and "plano 4" in a.waiting[0].body
+
+
+def test_empty_context_clears_history_votes_and_open_dialog(assistant, qtbot):
+    a = assistant
+    a.set_context(
+        [dict(meeting_id="m", title="Old", text="El monitor sale 100 USD.", started_at="1")]
+    )
+    a.feed("El monitor sale 150 USD.")
+    qtbot.waitUntil(lambda: bool(a.current))
+    a._action("yes")
+    assert a.history[0].feedback == 1
+    a.feed("Hay que revisar.")
+    qtbot.waitUntil(lambda: len(a.history) == 2)
+    dismissed = []
+
+    def erase():
+        dialog = QApplication.activeModalWidget()
+        a.set_context([])
+        dismissed.append(not dialog.isVisible())
+        dialog.reject()
+
+    QTimer.singleShot(10, erase)
+    a.configure()
+    assert dismissed == [True]
+    assert not a.history and not a.current and not a.bubble.content.text()
+    for i in range(4):
+        a.set_project(str(i))
+        a.set_context(
+            [dict(meeting_id="old", title="Old", text="El monitor sale 100 USD.", started_at="1")]
+        )
+        a.set_context([])
+    a.prefs = Preferences(enabled=True)
+    a.feed("El monitor sale 200 USD.")
+    qtbot.waitUntil(lambda: not a.work)
+    assert not a.history
+
+
+def test_recall_and_completion_refresh_group(assistant, qtbot):
+    a = assistant
+    a.feed("Hay que enviar el presupuesto")
+    a.feed("Hay que revisar el plano")
+    a.feed("¿Qué nos queda pendiente?")
+    qtbot.waitUntil(lambda: not a.work)
+    assert a.current.category == "tasks" and "plano" in a.current.body
+    assert "queda pendiente" not in a.current.body
+    a._action("close")
+    a.feed("¿Qué falta cerrar esta reunión?")
+    qtbot.waitUntil(lambda: not a.work)
+    assert a.current and "presupuesto" in a.current.body
+    a.feed("Ya revisé el plano.")
+    qtbot.waitUntil(lambda: not a.work)
+    assert "plano" not in a.current.body and "presupuesto" in a.current.body
+
+
+def test_explicit_followup_promotes_once_and_skip_suppresses_search(assistant, qtbot, monkeypatch):
+    a = assistant
+    calls = []
+
+    def fake(card, prefs, cancelled):
+        calls.append(card.query)
+        return replace(card, body="Concepto simulado")
+
+    monkeypatch.setattr("here.ui.assistant_halo._lookup", fake)
+    a.prefs = replace(a.prefs, web=True)
+    a.feed("¿Cuánto es tres por cinco?")
+    qtbot.waitUntil(lambda: bool(a.current))
+    prompt = "Dicen que hay algo del botón de arrepentimiento que estaría bueno saber."
+    a.feed(prompt)
+    qtbot.waitUntil(lambda: bool(a.waiting))
+    a.feed("Here, averiguame esto.")
+    qtbot.waitUntil(lambda: a.current.body == "Concepto simulado")
+    a._action("close")
+    assert not a.current
+    a.feed("Here, averiguame esto.")
+    qtbot.waitUntil(lambda: bool(a.current))
+    a._action("skip")
+    a.set_context([])
+    a.feed(prompt)
+    a.feed("Here, averiguame esto.")
+    qtbot.waitUntil(lambda: not a.work and not a.pending)
+    assert not a.current and calls == ["botón de arrepentimiento"]
