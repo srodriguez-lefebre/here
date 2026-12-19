@@ -3947,7 +3947,9 @@ class MemoryService:
                     revision_number=number,
                     raw_text=source.raw_text,
                     presentation_text=source.presentation_text,
-                    provider="openai",
+                    provider={"local-import": "none", "whisper.cpp": "local"}.get(
+                        metadata.transcription_model, "openai"
+                    ),
                     model=metadata.transcription_model,
                     origin=source.origin_path,
                     content_hash=source.content_hash,
