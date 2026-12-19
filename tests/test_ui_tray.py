@@ -109,7 +109,7 @@ def test_tray_idle_close_open_and_new_recording(desktop_factory, qtbot, tray_pla
     assert core.command_log == []
     desktop.main_window.close()
 
-    _trigger(tray_platform, "Nueva grabación")
+    _trigger(tray_platform, "Iniciar")
 
     qtbot.waitUntil(desktop.overlay.isVisible)
     assert core.command_log == ["start"]
@@ -146,7 +146,7 @@ def test_hidden_tray_new_surfaces_root_admission_error(
     assert not window.isVisible()
     monkeypatch.setenv("HERE_DATA_DIR", str(tmp_path / "moved-library"))
 
-    _trigger(tray_platform, "Nueva grabación")
+    _trigger(tray_platform, "Iniciar")
 
     assert core.command_log == []
     assert not quit_calls

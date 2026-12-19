@@ -72,9 +72,12 @@ def test_main_window_exposes_only_compatible_actions(tmp_path: Path, qtbot: QtBo
     _, desktop = _desktop(tmp_path, qtbot)
     window = desktop.main_window
 
-    window.set_snapshot(ApplicationSnapshot(state=ApplicationState.IDLE))
-    assert window.findChild(object, "startButton").isVisibleTo(window)
-    assert not window.findChild(object, "pauseButton").isVisibleTo(window)
+    start = window.findChild(object, "startButton")
+    for state in (ApplicationState.IDLE, ApplicationState.COMPLETED, ApplicationState.CANCELLED):
+        window.set_snapshot(ApplicationSnapshot(state=state))
+        assert start.isVisibleTo(window)
+        assert start.text() == "Iniciar"
+        assert not window.findChild(object, "pauseButton").isVisibleTo(window)
 
     window.set_snapshot(ApplicationSnapshot(state=ApplicationState.PAUSED))
     pause_button = window.findChild(object, "pauseButton")
@@ -84,7 +87,7 @@ def test_main_window_exposes_only_compatible_actions(tmp_path: Path, qtbot: QtBo
 
     window.set_snapshot(ApplicationSnapshot(state=ApplicationState.FAILED, recoverable=True))
     assert window.findChild(object, "retryButton").isVisibleTo(window)
-    assert window.findChild(object, "startButton").text() == "Nueva grabación"
+    assert start.text() == "Iniciar"
 
 
 def test_main_window_allows_recoverable_cancellation_while_stopping(
