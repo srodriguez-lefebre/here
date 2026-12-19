@@ -2615,6 +2615,35 @@ in `build/halo/` cover the following stages.
 Light and dark renders were inspected. The synthetic Qt check at 150%
 covered the color picker, transparency, saving with **Aplicar** and closing
 Halo in compact mode. Ruff passed on all ten changed Python files. Mypy reported
-18 existing findings, down from 22. The full suite and hosted Windows CI
-remain pending. This evidence excludes installed builds, physical devices
-and real provider calls.
+18 existing findings, down from 22.
+
+**Windows verification at `8fbf4e1`.** The full local suite with the
+noneditable CI wheel, frozen bundle and shipped native extension passed
+2,452 tests and skipped 22 in 786.21 s (`windows-final.xml`). Synthetic
+PCM passed through the application controller, adapter and Qt bridge to
+Halo. Tests at 125%, 150% and 200% covered saving, retrying a failed
+write, restoring the 12% default and keyboard restore. The installed
+preview entry point also exercised compact drag, pause, resume, click
+restore and processing at 150% with temporary preferences.
+
+[Hosted attempt 1](https://github.com/srodriguez-lefebre/here/actions/runs/50519739864/job/155882191407)
+failed two isolated capture timing checks involving pause and a blocked
+catch-up write. Both passed locally in the full suite and three focused
+repeats. [Hosted attempt 2](https://github.com/srodriguez-lefebre/here/actions/runs/50519739864/job/155887689547)
+passed 2,368 and skipped 106 in 738.24 s with unchanged source and limits.
+
+The [Windows package job](https://github.com/srodriguez-lefebre/here/actions/runs/50519739860/job/155882190878)
+verified 110 native search cases, Qt Multimedia, six frozen launches and
+the installer lifecycle with synthetic data. The [unsigned 0.5.0 artifact](https://github.com/srodriguez-lefebre/here/actions/runs/50519739860/artifacts/17322159427)
+matched its archive digest, source revision, six checksums and 776 inventory
+entries. A local frozen GUI smoke at 150% also passed. Receipts are under
+`build/halo/ci-8fbf4e1/`. Level 2 excludes physical audio devices, live
+provider calls, clean-machine certification and the 1.0.0 release.
+
+## Halo Windows update
+
+On 2026-12-19, the focused Windows run on the source committed as `f42ac36`
+passed 160 tests in 7.90 s. The host lacked permission to create symlinks,
+so one test was skipped. This level 2 check (`build/halo-update/focus-final.log`)
+covers journal contention and session writes. See the [integration record](DELIVERY.md#halo-windows-update)
+for final build evidence.

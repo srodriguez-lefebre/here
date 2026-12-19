@@ -4159,3 +4159,43 @@ Independent review gave code GO at `061c2e7b539c2ad02f0d6b56f56e1962e7d56a30`
 after fixes for contrast and restoring the window when closing Halo.
 [Focused Windows checks](ACCEPTANCE.md#gui-2--halo) cover the source build.
 The separate 1.0.0 candidate in PR #40 still requires integration and revalidation.
+
+### GUI-2 · Merge record
+
+[PR #42](https://github.com/srodriguez-lefebre/here/pull/42) merged at
+`2026-12-19T18:21:52Z` as `79905dacc71c8565a7392d0d119737dff20433ff`.
+The first parent is `4afc50c`. Independent reviewer `independent_ui_review`
+gave GO on the second parent `8fbf4e1e0fca1bf07a64de9fc15a9abb3d13d5a6`.
+The merge tree matches the reviewed tree. Copilot was omitted under R64.
+[Windows tests and packaging](ACCEPTANCE.md#gui-2--halo) passed on the
+reviewed revision at level 2. Local receipts include `build/halo/pr42-before.json`,
+`build/halo/pr42-after.json` and `build/halo/pr-verified.md`.
+
+## 2026-12-15 — Windows capture contention on `codex/capture-win5`
+
+Ruling: Ante WinError 5, 32 o 33 al reemplazar el diario durante la captura,
+diferir su publicación sin esperar en el hilo de audio. Mantener la cabecera
+WAV actualizada y publicar el estado más reciente cuando se libere el archivo.
+En el cierre y al guardar la sesión, reintentar únicamente el reemplazo con
+esperas acotadas. Cost if wrong: habría que ajustar los límites y volver a
+validar la recuperación del WAV y los eventos de pausa tras una interrupción.
+
+**Local Windows regression tests.** On `ca318d4`, five of the first seven
+cases failed, then three additional cases failed. A native reader holding
+the staged file exposed a cleanup failure in the initial fix. With the
+cleanup correction, all 11 cases in `tests/test_capture_checkpoint_contention.py`
+passed in 3.35 s using synthetic audio. A persistent lock can still prevent
+final publication. Events awaiting publication can be lost if the process
+dies. This run covers neither physical capture nor a two-hour meeting.
+
+## Halo Windows update
+
+The installed build and Halo update both use unsigned version 0.5.0.
+`9eb154b` retained the journal contention fix from `895af31` unchanged
+and received independent GO. `f42ac36` refined only the regression tests.
+[Focused Windows results](ACCEPTANCE.md#halo-windows-update) cover the source.
+
+The [update PR](https://github.com/srodriguez-lefebre/here/pulls?q=is%3Apr+head%3Acodex%2Fm5-halo-update)
+is the permanent record for the verified final SHA, Windows evidence for
+that revision and the GitHub merge commit once merged. The reviewed head
+is the second parent. Copilot review is omitted under R64.

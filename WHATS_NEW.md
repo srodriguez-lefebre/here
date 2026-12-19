@@ -8,6 +8,12 @@ sound, shows two bars on pause and turns into a spiral during processing.
 Right-click it to pause, resume or save. Open **Personalizar Halo** to preview its
 color and transparency against light and dark backgrounds.
 
+## Windows recording reliability
+
+When Windows temporarily blocks an update to the recovery journal, Here keeps
+writing audio and saves the latest progress once the lock clears. If the file
+stays locked through the final retries, Here reports the save failure.
+
 ## M5 (in development) — Transfer meetings and their evidence
 
 Export selected meetings to a verified `.here.zip` and import them into
