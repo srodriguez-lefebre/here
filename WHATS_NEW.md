@@ -8,6 +8,12 @@ sound, shows two bars on pause and turns into a spiral during processing.
 Right-click it to pause, resume or save. Open **Personalizar Halo** to preview its
 color and transparency against light and dark backgrounds.
 
+## Windows recording reliability
+
+When Windows temporarily blocks an update to the recovery journal, Here keeps
+writing audio and saves the latest progress once the lock clears. If the file
+stays locked through the final retries, Here reports the save failure.
+
 ## M5 (in development) — Transfer meetings and their evidence
 
 Export selected meetings to a verified `.here.zip` and import them into
@@ -72,9 +78,3 @@ result needs no transcription request. Evidence is recorded in
 The user excluded the two-hour capture/resource and long generated-audio/provider
 acceptance runs. Existing short hardware/provider observations retain their actual
 source/version limits. M2–M5 are not implemented by this delivery.
-
-## Windows recording reliability — local fix
-
-When Windows temporarily blocks an update to the recovery journal, Here keeps
-writing audio and saves the latest progress once the lock clears. If the file
-stays locked through the final retries, Here reports the save failure.

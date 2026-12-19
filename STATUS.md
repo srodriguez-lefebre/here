@@ -5,6 +5,13 @@ docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
+## Actualización de Windows con Halo
+
+La rama `codex/m5-halo-update` conserva la corrección de bloqueos del diario
+de recuperación de la compilación instalada `895af31`. Ambas compilaciones
+son 0.5.0 sin firma. El [registro de integración](docs/development/DELIVERY.md#halo-windows-update)
+enlaza el PR de esta actualización.
+
 ## Halo integrado · GUI-2
 
 El [PR #42](https://github.com/srodriguez-lefebre/here/pull/42) se integró

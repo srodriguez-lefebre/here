@@ -133,6 +133,13 @@ their provenance remain available for retry; recovery validates each filename
 and resolved path within the session. Destructive recording cancellation takes
 precedence over recovery and leaves no session.
 
+Live checkpoints flush the WAV header before publishing the recovery
+journal. If Windows blocks replacement with error 5, 32 or 33,
+`LiveCheckpoint` defers publication without sleeping on the audio thread.
+The next checkpoint writes the latest state. A crash can lose unpublished
+events. Closing and saving use bounded retries for the file replacement
+alone and report persistent failures.
+
 Catch-up silence is offered to live processing in disk-write order so both paths
 share the recording timeline. Capture completion and failure recovery atomically
 leave destructive-cancellation states; any later accepted cancellation preserves

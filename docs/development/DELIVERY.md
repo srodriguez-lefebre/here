@@ -4187,3 +4187,15 @@ cleanup correction, all 11 cases in `tests/test_capture_checkpoint_contention.py
 passed in 3.35 s using synthetic audio. A persistent lock can still prevent
 final publication. Events awaiting publication can be lost if the process
 dies. This run covers neither physical capture nor a two-hour meeting.
+
+## Halo Windows update
+
+The installed build and Halo update both use unsigned version 0.5.0.
+`9eb154b` retained the journal contention fix from `895af31` unchanged
+and received independent GO. `f42ac36` refined only the regression tests.
+[Focused Windows results](ACCEPTANCE.md#halo-windows-update) cover the source.
+
+The [update PR](https://github.com/srodriguez-lefebre/here/pulls?q=is%3Apr+head%3Acodex%2Fm5-halo-update)
+is the permanent record for the verified final SHA, Windows evidence for
+that revision and the GitHub merge commit once merged. The reviewed head
+is the second parent. Copilot review is omitted under R64.

@@ -2639,3 +2639,11 @@ matched its archive digest, source revision, six checksums and 776 inventory
 entries. A local frozen GUI smoke at 150% also passed. Receipts are under
 `build/halo/ci-8fbf4e1/`. Level 2 excludes physical audio devices, live
 provider calls, clean-machine certification and the 1.0.0 release.
+
+## Halo Windows update
+
+On 2026-12-19, the focused Windows run on the source committed as `f42ac36`
+passed 160 tests in 7.90 s. The host lacked permission to create symlinks,
+so one test was skipped. This level 2 check (`build/halo-update/focus-final.log`)
+covers journal contention and session writes. See the [integration record](DELIVERY.md#halo-windows-update)
+for final build evidence.
