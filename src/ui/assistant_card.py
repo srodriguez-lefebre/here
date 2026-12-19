@@ -68,7 +68,10 @@ class Bubble(QWidget):
         footer.addStretch()
         self.yes = self.button(footer, "Útil", "yes")
         self.no = self.button(footer, "No útil", "no")
-        self.button(footer, "No repetir", "skip")
+        self.button(footer, "No repetir", "skip").setToolTip(
+            "Ocultá esta respuesta o consulta hasta cambiar de proyecto o cerrar Here. "
+            "Las listas pueden volver cuando cambien."
+        )
         stack.addLayout(footer)
         self.slide = QPropertyAnimation(self, b"pos", self)
         self.slide.setDuration(220)
@@ -104,6 +107,8 @@ class Bubble(QWidget):
         self.pin.setChecked(False)
         self.expiry.stop()
         self.hide()
+        self.content.clear()
+        self.title.clear()
 
     def anchor(self) -> QPoint:
         bounds = self.overlay.screen().availableGeometry()

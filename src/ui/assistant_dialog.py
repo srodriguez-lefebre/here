@@ -96,7 +96,7 @@ class AssistantDialog(QDialog):
         self.city = QLineEdit(p.city)
         self.city.setMaxLength(80)
         self.city.setPlaceholderText("Opcional")
-        form.addRow("Ciudad para clima y lugares", self.city)
+        form.addRow("Ciudad o región", self.city)
         self.level = ChoiceBox()
         self.level.addItems(["Discreta", "Equilibrada", "Frecuente"])
         self.level.setCurrentIndex(p.intensity)
@@ -119,7 +119,7 @@ class AssistantDialog(QDialog):
             label(
                 "Pueden generar cargos. Al activarlas, autorizás el envío automático a OpenAI "
                 "de la pregunta o el tema detectado, que puede incluir datos privados. "
-                "La web puede compartir consultas con buscadores e incluir tu ciudad. "
+                "La web puede compartir consultas con buscadores e incluir tu ciudad o región. "
                 "La biblioteca queda en tu equipo.",
                 "note",
             )
@@ -142,7 +142,7 @@ class AssistantDialog(QDialog):
         panel = QVBoxLayout(past)
         panel.addWidget(
             label(
-                "Últimas tarjetas en memoria. Se borran al cambiar de proyecto o cerrar Here.",
+                "Se borra al cambiar de proyecto, actualizar el contexto o cerrar Here.",
                 "note",
             )
         )

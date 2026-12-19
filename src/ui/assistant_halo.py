@@ -4,6 +4,7 @@ import re
 from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 from threading import Event
 from time import monotonic
@@ -24,11 +25,18 @@ def _lookup(card: Card, prefs: Preferences, cancelled: Event) -> Card | None:
     return lookup(card, prefs, cancelled)
 
 
+def _key(card: Card) -> tuple[str, str]:
+    kind = "web" if card.category in ("concepts", "search") and card.query else card.category
+    value = " ".join((card.query or card.body).casefold().split())
+    return (kind, sha256(value.encode()).hexdigest())
+
+
 class HaloAssistant(QObject):
     evidenceRequested = Signal(str, str)
 
     def __init__(self, parent: QWidget, overlay: QWidget, data_dir: Path):
         super().__init__(parent)
+        self.dialog: AssistantDialog | QMessageBox | None = None
         self.host = parent
         self.root = data_dir
         self.project: str | None = None
@@ -39,6 +47,7 @@ class HaloAssistant(QObject):
         self.bubble.action.connect(self._action)
         overlay.installEventFilter(self)
         self.engine = Engine()
+        self.indexing: Future[None] | None = None
         self.active = self.paused = self.closed = self.muted = False
         self.local = ThreadPoolExecutor(1, "here-detector")
         self.remote = ThreadPoolExecutor(2, "here-lookup")
@@ -71,12 +80,20 @@ class HaloAssistant(QObject):
         if self.closed or self.project == project_id:
             return
         self._clear()
+        self._forget_history()
+        self.skipped.clear()
         self.project = project_id
         self.prefs = load(project_file(self.root, project_id))
         self.engine = Engine()
-        self.history.clear()
-        self.skipped.clear()
         self.muted = False
+
+    def _forget_history(self) -> None:
+        if self.dialog:
+            self.dialog.reject()
+        self.history.clear()
+        if self.indexing:
+            self.indexing.cancel()
+            self.indexing = None
 
     def configure(self) -> None:
         if self.closed:
@@ -85,6 +102,7 @@ class HaloAssistant(QObject):
             self.set_project("")
         project = self.project or ""
         dialog = AssistantDialog(self.host, self.prefs, self.history, self._source, self._vote)
+        self.dialog = dialog
         if dialog.exec() and self.project == project and not self.closed:
             prefs = dialog.preferences()
             if prefs != self.prefs:
@@ -99,14 +117,17 @@ class HaloAssistant(QObject):
                     "Asistente",
                     "No pude guardar los cambios. Solo valen durante esta sesión.",
                 )
+        self.dialog = None
         dialog.deleteLater()
 
     def set_context(self, entries: list[dict]) -> None:
         if self.closed:
             return
         self._clear()
-        self.history[:] = [c for c in self.history if not c.meeting_id]
-        self.local.submit(self.engine.set_context, [dict(e) for e in entries])
+        # Treat replacement as revocation, including for a now empty project.
+        self._forget_history()
+        self.engine = Engine()
+        self.indexing = self.local.submit(self.engine.set_context, [dict(e) for e in entries])
 
     def begin(self) -> None:
         if self.closed:
@@ -132,9 +153,15 @@ class HaloAssistant(QObject):
             return
         if not text.strip():
             return
-        if self.buffer and re.match(
-            r"(?i)^(pendientes?|hay que|decidimos|acordamos|tenemos que|queda pendiente)\b",
-            text.strip(),
+        if self.buffer and (
+            is_urgent(text, self.prefs)
+            and not is_urgent(self.buffer, self.prefs)
+            or re.match(
+                r"(?i)^(pendientes?|hay que|decidimos|acordamos|tenemos que|"
+                r"queda pendiente|marcá|ya|listo|hecho|completado|(?:el|la) [\w -]{2,60} "
+                r"(?:cuesta|sale|vale|salía|costaba))\b",
+                text.strip(),
+            )
         ):
             self._flush()
         self.buffer = (self.buffer + " " + text.strip()).strip()
@@ -187,7 +214,7 @@ class HaloAssistant(QObject):
             return
         self.end()
         self.closed = True
-        self.history.clear()
+        self._forget_history()
         self.engine = Engine()
         self.local.shutdown(wait=False, cancel_futures=True)
         self.remote.shutdown(wait=False, cancel_futures=True)
@@ -209,18 +236,31 @@ class HaloAssistant(QObject):
                 else:
                     cancelled.set()
                     future.cancel()
-                self._deliver(answer or card)
+                self._deliver(replace(answer, urgent=card.urgent) if answer else card)
         if not self.work and not self.pending:
             self.timer.stop()
 
     def _consider(self, card: Card) -> None:
         p = self.prefs
-        key = (card.category, (card.query or card.body).casefold())
+        key = _key(card)
         if card.category not in p.categories or key in self.skipped:
             return
         now = monotonic()
         if now - self.seen.get(key, -1000) < (60 if card.query else 20):
-            return
+            if card.query:
+                if card.urgent:
+                    for future, (deadline, pending, cancel) in self.pending.items():
+                        if _key(pending) == key:
+                            self.pending[future] = (deadline, replace(pending, urgent=True), cancel)
+                            return
+                    previous = next((c for c in reversed(self.history) if _key(c) == key), None)
+                    if previous and not self.bubble.pin.isChecked():
+                        self.waiting = deque((c for c in self.waiting if _key(c) != key), maxlen=12)
+                        self.current = previous
+                        self.bubble.present(previous)
+                return
+            if not card.group:
+                return
         shown, requests = self.limits.setdefault(self.project or "", (deque(), deque()))
         for queue in (shown, requests):
             while queue and now - queue[0] >= 3600:
@@ -275,7 +315,10 @@ class HaloAssistant(QObject):
             message = QMessageBox(self.host)
             message.setTextFormat(Qt.TextFormat.PlainText)
             message.setText(detail(card))
+            self.dialog = message
             message.exec()
+            self.dialog = None
+            message.deleteLater()
 
     def _vote(self, card: Card, value: int) -> None:
         for i, old in enumerate(self.history):
@@ -303,7 +346,14 @@ class HaloAssistant(QObject):
             self._clear()
             return
         if key == "skip":
-            self.skipped.add((card.category, (card.query or card.body).casefold()))
+            identity = _key(card)
+            self.skipped.add(identity)
+            self.waiting = deque((c for c in self.waiting if _key(c) != identity), maxlen=12)
+            for future, (_, candidate, cancel) in list(self.pending.items()):
+                if _key(candidate) == identity:
+                    cancel.set()
+                    future.cancel()
+                    del self.pending[future]
         self.current = None
         self.bubble.dismiss()
         if self.waiting:
