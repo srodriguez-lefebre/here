@@ -4159,3 +4159,14 @@ Independent review gave code GO at `061c2e7b539c2ad02f0d6b56f56e1962e7d56a30`
 after fixes for contrast and restoring the window when closing Halo.
 [Focused Windows checks](ACCEPTANCE.md#gui-2--halo) cover the source build.
 The separate 1.0.0 candidate in PR #40 still requires integration and revalidation.
+
+### GUI-2 · Merge record
+
+[PR #42](https://github.com/srodriguez-lefebre/here/pull/42) merged at
+`2026-12-19T18:21:52Z` as `79905dacc71c8565a7392d0d119737dff20433ff`.
+The first parent is `4afc50c`. Independent reviewer `independent_ui_review`
+gave GO on the second parent `8fbf4e1e0fca1bf07a64de9fc15a9abb3d13d5a6`.
+The merge tree matches the reviewed tree. Copilot was omitted under R64.
+[Windows tests and packaging](ACCEPTANCE.md#gui-2--halo) passed on the
+reviewed revision at level 2. Local receipts include `build/halo/pr42-before.json`,
+`build/halo/pr42-after.json` and `build/halo/pr-verified.md`.
