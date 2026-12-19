@@ -5,8 +5,8 @@ from dataclasses import replace
 import pytest
 import test_ui_playback_navigation as navigation_tests
 from here.memory.database import Busy
-from PySide6.QtWidgets import QLabel
-from test_ui_library import _detail, _text
+from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit
+from test_ui_library import _detail, _named, _text
 from test_ui_playback_navigation import _buttons, _passive, _transcript
 
 dto = navigation_tests.dto
@@ -48,6 +48,9 @@ def test_same_meeting_navigation_preserves_pending_title_edit(
     view.open_target(_passive(target))
     complete_job("library-detail", detail)
     complete_job("library-citation", target)
+    editor = _named(view, QLineEdit, "Editar título")
+    assert not _buttons(view, r"Guardar título")
+    editor.setText("Pending title edit")
     (save,) = _buttons(view, r"Guardar título")
     save.click()
     assert not save.isEnabled()
@@ -59,6 +62,7 @@ def test_same_meeting_navigation_preserves_pending_title_edit(
     complete_job("library-title", error=Busy(failure))
 
     assert (enabled_while_pending, failure in _text(view), save.isEnabled()) == (False, True, True)
+    assert editor.text() == "Pending title edit"
 
 
 @pytest.fixture
@@ -89,12 +93,21 @@ def test_opening_current_citation_retains_earlier_evidence(
 
     view.open_target(_passive(target))
     complete_job("library-detail", detail)
-    assert historical_segment.text in _text(view)
+    picker = _named(view, QComboBox, "Elegir revisión")
+    earlier = picker.findData(historical_segment.revision_id)
+    assert earlier >= 0 and picker.currentData() == target.revision_id
     complete_job("library-citation", target)
 
     selected = _transcript(view).currentItem()
     assert selected is not None and target.text in selected.text()
-    assert historical_segment.text in _text(view)
+    assert picker.currentData() == target.revision_id
+    # The reader displays one revision at a time. Follow both directions to
+    # prove that landing on a citation kept the earlier evidence accessible.
+    assert picker.findData(historical_segment.revision_id) == earlier
+    picker.setCurrentIndex(earlier)
+    assert historical_segment.text in _text(view) and target.text not in _text(view)
+    picker.setCurrentIndex(picker.findData(target.revision_id))
+    assert target.text in _text(view) and historical_segment.text not in _text(view)
 
 
 def test_historical_citation_with_missing_audio_still_links_to_current_revision(
@@ -118,7 +131,7 @@ def test_historical_citation_with_missing_audio_still_links_to_current_revision(
     assert selected is not None and historical.text in selected.text()
     assert (
         any(
-            label.isVisibleTo(view) and label.text() == "Revisión histórica"
+            label.isVisibleTo(view) and label.text().startswith("Revisión histórica")
             for label in view.findChildren(QLabel)
         ),
         bool(_buttons(view, r"revisión actual")),
