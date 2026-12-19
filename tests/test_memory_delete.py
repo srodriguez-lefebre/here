@@ -222,6 +222,64 @@ def test_delete_purges_real_legacy_and_attested_backups_but_preserves_lookalikes
     _assert_purged(memory)
 
 
+def test_delete_keeps_earlier_attested_backup_until_its_meeting_is_deleted(tmp_path, monkeypatch):
+    root = tmp_path / "library"
+    first = make_session(tmp_path / "first", meeting_id=MEETING_ID, transcript_text=CANARY)
+    with monkeypatch.context() as old:
+        old.setattr(database, "MIGRATIONS", database.MIGRATIONS[:3])
+        memory = MemoryService(root, sessions_root=tmp_path / "sessions")
+        assert memory.ingest_session(first.directory).status == "inserted"
+    with closing(open_library(root)) as library:
+        earlier = database.migrate(library).backup_path
+    assert earlier is not None
+    receipt = earlier.with_suffix(".sqlite3.receipt.json")
+    before = {path: path.read_bytes() for path in (earlier, receipt)}
+
+    second = make_session(tmp_path / "second", meeting_id=OTHER_MEETING_ID)
+    assert memory.ingest_session(second.directory).status == "inserted"
+    with closing(open_library(root)) as library:
+        both = database._backup(library, library.execute("PRAGMA user_version").fetchone()[0])
+    assert _delete(memory, OTHER_MEETING_ID).status == "completed"
+    memory.reconcile()
+    assert not both.exists() and not both.with_suffix(".sqlite3.receipt.json").exists()
+    for path, data in before.items():
+        assert path.read_bytes() == data
+    assert memory.get_meeting(MEETING_ID).meeting.id == MEETING_ID
+
+    _assert_result(_delete(memory), "completed")
+    assert not earlier.exists() and not receipt.exists()
+
+
+def test_attested_backup_of_a_capture_without_ingest_origins_can_be_purged(tmp_path):
+    memory = MemoryService(tmp_path, sessions_root=tmp_path / "sessions")
+    memory.begin_capture(MEETING_ID)
+    memory.finish_capture(MEETING_ID)
+    memory.set_status(MEETING_ID, "failed")
+    with closing(open_library(tmp_path)) as library:
+        assert not library.execute("SELECT 1 FROM ingest_sources").fetchone()
+        backup = database._backup(library, library.execute("PRAGMA user_version").fetchone()[0])
+    _assert_result(_delete(memory), "completed")
+    assert not backup.exists() and not backup.with_suffix(".sqlite3.receipt.json").exists()
+
+
+@pytest.mark.parametrize("attested", [True, False])
+def test_corrupt_backup_stays_pending_without_raw_sqlite_errors(catalog, attested):
+    memory, _ = catalog
+    backup = memory.data_dir / "backups" / "library-damaged.sqlite3"
+    backup.parent.mkdir()
+    damaged = b"SQLite format 3\x00" + b"invalid page" * 100
+    backup.write_bytes(damaged)
+    if attested:
+        database.attest_backup(memory.data_dir, backup)
+    with closing(open_library(memory.data_dir)) as library, pytest.raises(LibraryError):
+        database.purge_meeting_backups(library, MEETING_ID, ())
+
+    _assert_result(_delete(memory), "pending")
+    memory.reconcile()
+    _hidden(memory)
+    assert backup.read_bytes() == damaged
+
+
 def test_delete_never_downgrades_a_replaced_attested_backup_to_legacy_on_retry(catalog, tmp_path):
     memory, _ = catalog
     with closing(open_library(memory.data_dir)) as library:
