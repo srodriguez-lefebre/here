@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-import soundfile as sf
+import soundfile as sf  # type: ignore[import-untyped]
 from here.application import (
     ApplicationState,
     EventKind,
@@ -62,7 +62,7 @@ def test_capture_mode_controls_when_transcription_runs_and_publishes_local_audio
     request = StartRequest(output_dir=sessions, source_mode=SourceMode.MICROPHONE)
     if mode != "live":
         request = StartRequest(output_dir=sessions, source_mode=SourceMode.MICROPHONE, mode=mode)
-    attempts = []
+    attempts: list[object] = []
     calls = []
     ready, stopped = Event(), Event()
 
@@ -166,6 +166,7 @@ def test_capture_mode_controls_when_transcription_runs_and_publishes_local_audio
         for item in detail.audio_assets
     )
     if mode == "audio_only":
+        assert all(item.provider == "none" for item in detail.revisions)
         assert not detail.segments and not any(item.raw_text for item in detail.revisions)
         assert not (directory / "transcript.txt").exists()
         assert not RecoveryService(sessions, memory_service=reopened).discover()

@@ -488,6 +488,7 @@ def start_windows_recording(
     microphone_device_id: int | None = None,
     system_device_id: int | None = None,
     sessions_root: Path | None = None,
+    offline_mode: str | None = None,
 ) -> WindowsRecordingHandle:
     """Start capture and return once the requested Windows streams are ready."""
 
@@ -497,6 +498,7 @@ def start_windows_recording(
         microphone_device_id=microphone_device_id,
         system_device_id=system_device_id,
         sessions_root=sessions_root,
+        offline_mode=offline_mode,
     )
 
 
@@ -504,9 +506,15 @@ def _record_windows_until_enter(
     mode: str,
     *,
     block_sink: Callable[[str, np.ndarray, int, int], None] | None = None,
-    **device_ids: int,
+    microphone_device_id: int | None = None,
+    system_device_id: int | None = None,
 ) -> RecordingSession:
-    handle = start_windows_recording(mode, block_sink=block_sink, **device_ids)
+    handle = start_windows_recording(
+        mode,
+        block_sink=block_sink,
+        microphone_device_id=microphone_device_id,
+        system_device_id=system_device_id,
+    )
     try:
         logger.info("Recording {mode}... Press Enter to stop.", mode=mode)
         input()

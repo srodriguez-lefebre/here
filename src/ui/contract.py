@@ -35,6 +35,7 @@ from here.application.migration import (
     MigrationResult,
     delete_relocated_meeting,
 )
+from here.application.processing import offline_recovery
 from here.application.recovery import RecoveryService
 from here.config.preferences import PreferencesService
 from here.config.settings import require_provider_key, settings_operation
@@ -202,6 +203,7 @@ class ApplicationUiAdapter:
     ) -> None:
         self._controller = controller
         self._output_dir = output_dir
+        self.capture_options: Callable[[], dict] = dict
         self._active_root = active_root
         self._launch_lock = Lock()
         self._diagnostics = diagnostics_service or AudioDiagnosticsService()
@@ -438,7 +440,14 @@ class ApplicationUiAdapter:
         return self._controller.subscribe(listener)
 
     def start_recording(self, source_mode: SourceMode = SourceMode.BOTH) -> None:
-        request = StartRequest(output_dir=self._output_dir, source_mode=source_mode)
+        options = self.capture_options()
+        request = StartRequest(
+            output_dir=self._output_dir,
+            source_mode=source_mode,
+            mode=options.get("mode", "live"),
+            interval_seconds=options.get("interval_seconds", 300),
+            glossary=options.get("glossary", ""),
+        )
         self._launch(lambda: self._controller.start(request), ApplicationState.PREPARING)
 
     def stop_and_process(self) -> None:
@@ -475,6 +484,10 @@ class ApplicationUiAdapter:
             raise RuntimeError("Espere a que termine la sesión actual.")
         if not candidate.can_retry:
             raise RuntimeError("Esta sesión no contiene audio recuperable.")
+        if isinstance(self._recovery, RecoveryService) and self._recovery.stays_offline(candidate):
+            with offline_recovery():
+                self._controller.retry(self._recovery.materialize(candidate))
+            return
         require_provider_key()
         self._controller.retry(self._recovery.materialize(candidate))
 

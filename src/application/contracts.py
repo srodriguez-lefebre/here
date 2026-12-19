@@ -4,10 +4,28 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
+import numpy as np
 from here.application.models import ApplicationEvent, ApplicationSnapshot, StartRequest
+from here.output.metadata import ChunkMetadata
+from here.transcription.client import TranscriptionResult
 
 EventListener = Callable[[ApplicationEvent], None]
 Unsubscribe = Callable[[], None]
+
+
+class LivePipeline(Protocol):
+    """Common capture/teardown contract for interval and realtime transcribers."""
+
+    def submit_block(
+        self, label: str, data: np.ndarray, sample_rate: int, channels: int, /
+    ) -> None: ...
+    def complete(self) -> TranscriptionResult: ...
+    def chunk_metadata(self) -> list[ChunkMetadata]: ...
+    def request_abort(self) -> None: ...
+    def abort(self) -> None: ...
+    def cleanup(self) -> None: ...
+    def invalidate(self, error: Exception, /) -> None: ...
+    def wait_closed(self) -> None: ...
 
 
 class ApplicationController(Protocol):

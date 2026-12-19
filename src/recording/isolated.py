@@ -27,6 +27,7 @@ class WindowsRecordingHandle:
         microphone_device_id=None,
         system_device_id=None,
         sessions_root=None,
+        offline_mode=None,
         helper_factory=OwnedHelper,
         timeout=10.0,
     ):
@@ -40,7 +41,9 @@ class WindowsRecordingHandle:
         self._done = threading.Event()
         self._scoped_owner = retain_for_job(self.close_ownership)
         self._journal = CaptureJournal.create(
-            sessions_root or get_settings().TRANSCRIPTIONS_DIR, owned=True
+            sessions_root or get_settings().TRANSCRIPTIONS_DIR,
+            owned=True,
+            offline_mode=offline_mode,
         )
         helper = None
         try:

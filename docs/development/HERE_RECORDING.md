@@ -27,7 +27,10 @@ If the live or Realtime pipeline fails, the processor can send the **entire**
 normalized recording to OpenAI after stop, including audio already submitted.
 This fallback and retries can incur additional charges. Chunk requests for
 prompt-compatible models include up to 600 characters of whitespace-normalized
-`glossary` (default empty). Diarization and Realtime requests omit it.
+`glossary` (default empty). Diarization requests omit it. Realtime sends
+the glossary as [optional keywords](https://developers.openai.com/api/docs/guides/realtime-transcription#add-transcription-context).
+Long intervals may require multiple bounded uploads. Cancelling stops new
+requests but cannot withdraw bytes a provider has already received.
 Optional cloud cleanup sends transcript text to OpenAI.
 
 Both offline modes preserve their policy in the capture journal through
@@ -63,7 +66,7 @@ without guaranteeing survival of power loss.
 ## Windows evidence
 
 Level 2 synthetic runs on this branch included 178 passing tests in 51.64 s,
-covering provider-free journal recovery. Separate focused runs passed 21/21
-Realtime tests in 2.96 s and 19/19 local engine tests in 2.41 s.
+covering provider-free journal recovery. Separate focused runs passed 26/26
+Realtime tests and 19/19 local engine tests.
 These runs used synthetic audio, a simulated WebSocket and a fake
 executable. Real hardware, provider and whisper.cpp validation remain pending.

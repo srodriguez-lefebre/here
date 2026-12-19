@@ -29,6 +29,7 @@ class EventKind(StrEnum):
 
     STATE_CHANGED = "state_changed"
     AUDIO_LEVEL = "audio_level"
+    TRANSCRIPT_UPDATED = "transcript_updated"
     ERROR_RECORDED = "error_recorded"
     SESSION_PERSISTED = "session_persisted"
     MEMORY_INGESTED = "memory_ingested"
@@ -48,6 +49,17 @@ class StartRequest:
     use_alt_transcription_model: bool = False
     microphone_device_id: int | None = None
     system_device_id: int | None = None
+    mode: str = "live"
+    interval_seconds: int = 300
+    glossary: str = field(default="", repr=False)
+
+    def __post_init__(self) -> None:
+        if self.mode not in {"audio_only", "live", "deferred", "realtime", "local"}:
+            raise ValueError("Invalid recording mode")
+        if type(self.interval_seconds) is not int or not 15 <= self.interval_seconds <= 900:
+            raise ValueError("Transcription interval must be between 15 and 900 seconds")
+        if not isinstance(self.glossary, str):
+            raise ValueError("Invalid glossary")
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +126,9 @@ class ApplicationEvent:
     error: ApplicationError | None = None
     session_dir: Path | None = None
     details: Mapping[str, str | int | float | bool | None] = field(default_factory=dict)
+    # Volatile, never included in the session event log or diagnostics.
+    transcript_text: str = field(default="", repr=False)
+    transcript_final: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "details", MappingProxyType(dict(self.details)))
