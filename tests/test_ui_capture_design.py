@@ -149,6 +149,28 @@ def test_preview_keeps_capture_synthetic_and_finishes(
     for method in ("devices", "test_signal"):
         monkeypatch.setattr(AudioDiagnosticsService, method, forbidden(method))
     monkeypatch.setattr(preview, "HereDesktop", desktop_for_preview)
-    monkeypatch.setattr(qapp, "exec", drive)
+    monkeypatch.setattr(type(qapp), "exec", lambda _app: drive())
     assert preview.main() == 0
     assert not attempts
+
+
+def test_compact_recording_restores_by_keyboard_and_pause_freezes_elapsed(recorder, qtbot):
+    core, desktop = recorder
+    window = desktop.main_window
+    window.findChild(QAbstractButton, "startButton").click()
+    qtbot.waitUntil(desktop.overlay.isVisible)
+    compact = window.findChild(QAbstractButton, "compactButton")
+    assert compact is not None and compact.isVisible()
+    qtbot.mouseClick(compact, Qt.MouseButton.LeftButton)
+    assert not window.isVisible() and desktop.overlay.isVisible()
+    assert core.snapshot.state is ApplicationState.RECORDING
+    qtbot.keyClick(desktop.overlay, Qt.Key.Key_Return)
+    qtbot.waitUntil(window.isVisible)
+    assert core.command_log == ["start"]
+
+    window.findChild(QAbstractButton, "pauseButton").click()
+    qtbot.waitUntil(lambda: window.snapshot.state is ApplicationState.PAUSED)
+    elapsed = window.findChild(QLabel, "elapsed")
+    paused = elapsed.text()
+    qtbot.wait(1100)
+    assert paused and elapsed.text() == paused
