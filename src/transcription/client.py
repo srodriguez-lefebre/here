@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Event
 
+import openai
 from here.config.settings import get_settings, require_provider_key
 from here.output.metadata import ChunkMetadata
 from here.transcription.segments import TranscriptSegment, parse_transcript_segments
@@ -225,7 +226,7 @@ def transcribe_audio_file(
 
     with audio_path.open("rb") as audio_file:
         request["file"] = audio_file
-        if _active_cancellation.get() is not None and isinstance(client, OpenAI):
+        if _active_cancellation.get() is not None and isinstance(client, openai.OpenAI):
             # SessionProcessor owns cancellable retries, including the whole-file fallback.
             client = client.with_options(max_retries=0)
         _check_upload()
@@ -258,7 +259,7 @@ def transcribe_audio_file(
 def cleanup_transcript(client: OpenAI, raw_text: str, model: str) -> str:
     logger.info("Cleaning transcript with model {model}", model=model)
 
-    if isinstance(client, OpenAI):
+    if isinstance(client, openai.OpenAI):
         client = client.with_options(max_retries=0)
     completion = client.chat.completions.create(
         model=model,
