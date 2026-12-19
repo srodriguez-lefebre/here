@@ -509,12 +509,15 @@ def _record_windows_until_enter(
     microphone_device_id: int | None = None,
     system_device_id: int | None = None,
 ) -> RecordingSession:
-    handle = start_windows_recording(
-        mode,
-        block_sink=block_sink,
-        microphone_device_id=microphone_device_id,
-        system_device_id=system_device_id,
-    )
+    if microphone_device_id is None and system_device_id is None:
+        handle = start_windows_recording(mode, block_sink=block_sink)
+    else:
+        handle = start_windows_recording(
+            mode,
+            block_sink=block_sink,
+            microphone_device_id=microphone_device_id,
+            system_device_id=system_device_id,
+        )
     try:
         logger.info("Recording {mode}... Press Enter to stop.", mode=mode)
         input()
