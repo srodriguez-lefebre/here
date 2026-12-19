@@ -2,8 +2,10 @@
 
 import pytest
 from here.application import ApplicationSnapshot, ApplicationState, SourceMode
+from here.application.diagnostics import AudioDiagnosticsService
 from here.application.models import OpenedSource
-from here.application.recovery import RecoveryCandidate
+from here.application.recovery import RecoveryCandidate, RecoveryService
+from here.ui import preview
 from here.ui.app import HereDesktop
 from here.ui.contract import ApplicationUiAdapter
 from here.ui.fake_controller import FakeApplicationController
@@ -100,3 +102,53 @@ def test_live_indicator_announces_each_active_phase(recorder):
 def test_main_window_supplies_the_tray_brand_icon(recorder):
     _, desktop = recorder
     assert not desktop.main_window.windowIcon().isNull()
+
+
+@pytest.mark.parametrize("scenario", ["diagnostics", "recording"])
+def test_preview_keeps_capture_synthetic_and_finishes(
+    scenario, owned_desktops, qapp, qtbot, tmp_path, monkeypatch
+):
+    desktops = []
+    attempts = []
+
+    def desktop_for_preview(application, controller):
+        settings = QSettings(str(tmp_path / "preview.ini"), QSettings.Format.IniFormat)
+        desktop = HereDesktop(application, controller, settings=settings)
+        desktops.append(desktop)
+        return desktop
+
+    def drive():
+        (desktop,) = desktops
+        window = desktop.main_window
+        qtbot.waitUntil(lambda: not desktop.jobs.busy)
+        if scenario == "diagnostics":
+            for name in ("devicesButton", "testMicrophoneButton", "testSystemButton"):
+                button = window.findChild(QAbstractButton, name)
+                assert button.isEnabled()
+                button.click()
+                qtbot.waitUntil(lambda: not desktop.jobs.busy)
+        else:
+            window.findChild(QAbstractButton, "startButton").click()
+            qtbot.waitUntil(lambda: window.snapshot.state is ApplicationState.RECORDING)
+            window.findChild(QAbstractButton, "stopButton").click()
+            qtbot.waitUntil(
+                lambda: window.snapshot.state is ApplicationState.COMPLETED, timeout=4000
+            )
+            qtbot.waitUntil(lambda: not desktop.jobs.busy)
+        return 0
+
+    def forbidden(method):
+        def spy(*args, **kwargs):
+            attempts.append(method)
+            raise AssertionError(f"Preview reached production {method}")
+
+        return spy
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(RecoveryService, "discover", forbidden("discover"))
+    for method in ("devices", "test_signal"):
+        monkeypatch.setattr(AudioDiagnosticsService, method, forbidden(method))
+    monkeypatch.setattr(preview, "HereDesktop", desktop_for_preview)
+    monkeypatch.setattr(qapp, "exec", drive)
+    assert preview.main() == 0
+    assert not attempts
