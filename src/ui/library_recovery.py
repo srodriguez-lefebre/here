@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import datetime
 from html import escape
+from math import isfinite
 
 from here.application.recovery import RecoveryCandidate
 from here.ui.identity import icon
@@ -27,9 +28,13 @@ def _session_label(item: RecoveryCandidate) -> str:
         "cancelled": "Cancelada",
         "completed": "Completada",
     }
-    minutes, seconds = divmod(int(item.recorded_duration_seconds), 60)
+    duration = "Duración desconocida"
+    value = item.recorded_duration_seconds
+    if isfinite(value) and value >= 0:
+        minutes, seconds = divmod(int(value), 60)
+        duration = f"{minutes:02d}:{seconds:02d}"
     state = states.get(item.status, item.status)
-    text = f"{name}   ·   {minutes:02d}:{seconds:02d}   ·   {state}"
+    text = f"{name}   ·   {duration}   ·   {state}"
     if item.error_summary:
         text += f"   ·   {item.error_summary}"
     return text

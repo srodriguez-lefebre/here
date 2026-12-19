@@ -83,13 +83,16 @@ def test_recovery_controls_live_only_in_library_and_preserve_the_selected_retry(
     retry = library.findChild(QAbstractButton, "recoverButton")
     label = library.findChild(QLabel, "recoveryLabel")
     assert selector is not None and retry is not None and label is not None
-    unavailable = RecoveryCandidate(tmp_path / "empty", "Empty", 0, "failed", None, False)
+    unavailable = RecoveryCandidate(
+        tmp_path / "empty", "Empty", float("nan"), "failed", None, False
+    )
     candidate = RecoveryCandidate(tmp_path, "20261219_103242", 1045, "failed", None, True)
     window.set_recovery([unavailable, candidate])
     assert not any(widget.isVisible() for widget in (selector, retry, label))
     window.tabs.setCurrentWidget(library)
     qtbot.waitUntil(lambda: not desktop.jobs.busy)
     selector.setCurrentIndex(0)
+    assert "Duración desconocida" in selector.currentText()
     assert not retry.isEnabled()
     selector.setCurrentIndex(1)
     assert selector.isVisible() and selector.currentData() == candidate

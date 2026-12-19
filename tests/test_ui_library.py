@@ -842,12 +842,15 @@ def test_copy_uses_only_the_visible_revision_and_never_rewrites_the_original(
     selector.setCurrentIndex(0)
     assert copy.text() == "Copiar"
     assert previous.raw_text in _text(view)
+    markdown = _named(view, QPushButton, "Exportar Markdown")
+    assert not markdown.isEnabled() and copy.isEnabled()
     assert "Transcripción parcial" not in _text(view)
     assert detail.segments[0].text not in _text(view)
     assert clipboard.content == detail.segments[0].text
     copy.click()
     assert clipboard.content == previous.raw_text
     selector.setCurrentIndex(1)
+    assert markdown.isEnabled()
     assert previous.raw_text not in _text(view)
     assert "Revisión histórica" not in _text(view)
     assert clipboard.content == previous.raw_text

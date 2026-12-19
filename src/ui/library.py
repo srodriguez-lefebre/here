@@ -217,6 +217,7 @@ class LibraryView(QWidget):
         self._query = MeetingQuery()
         self._items: list[MeetingSummary | SearchHit] = []
         self._detail: MeetingDetail | None = None
+        self._historical = False
         self._detail_notice = ""
         self._speaker_names: dict[tuple[str, str], str] = {}
         self._loading = False
@@ -936,7 +937,7 @@ class LibraryView(QWidget):
                     item.title,
                     _date(item.started_at) + "   ·   " + timing,
                     "",
-                    "Texto parcial" if item.partial else "Coincidencia",
+                    "Texto parcial" if item.partial else "",
                     "search",
                     item.snippet,
                 )
@@ -1006,7 +1007,9 @@ class LibraryView(QWidget):
         selected = self._selected_meeting_ids()
         count = len(selected)
         browsing = self._detail_panel.isHidden()
-        self._ask.setEnabled(browsing or self._detail is not None)
+        current = self._detail is not None and not self._historical
+        self._ask.setEnabled(browsing or current)
+        self._extract.setEnabled(current)
         self._export.setEnabled(enabled and bool(selected))
         self._export.setText(f"Exportar ({count})" if count else "Exportar")
         self._open.setVisible(browsing and len(self._results.selectionModel().selectedRows()) == 1)
@@ -1015,7 +1018,7 @@ class LibraryView(QWidget):
             f"{count} reuniones seleccionadas" if browsing and count > 1 else ""
         )
         self._import.setEnabled(enabled)
-        self._export_markdown.setEnabled(enabled and self._detail is not None)
+        self._export_markdown.setEnabled(enabled and current)
 
     def _choose_export(self):
         ids = self._selected_meeting_ids()
@@ -1055,7 +1058,7 @@ class LibraryView(QWidget):
             )
 
     def _choose_markdown_export(self):
-        if self._detail is None or not self._can_transfer():
+        if self._detail is None or self._historical or not self._can_transfer():
             return
         meeting_id = self._detail.meeting.id
         generation = self._detail_generation
@@ -1216,7 +1219,7 @@ class LibraryView(QWidget):
         return item.meeting_id if isinstance(item, SearchHit) else item.meeting.id
 
     def _ask_selected(self) -> None:
-        if self._closed or self._deletion_jobs:
+        if self._closed or self._deletion_jobs or self._historical:
             return
         ids = (
             (self._detail.meeting.id,) if self._detail is not None else self._selected_meeting_ids()
@@ -1224,7 +1227,12 @@ class LibraryView(QWidget):
         self.ask_requested.emit(ids)
 
     def _extract_detail(self) -> None:
-        if not self._closed and not self._deletion_jobs and self._detail is not None:
+        if (
+            not self._closed
+            and not self._deletion_jobs
+            and self._detail is not None
+            and not self._historical
+        ):
             self.extraction_requested.emit(self._detail.meeting.id)
 
     def _open_row(self, row, _column=0):
@@ -1274,7 +1282,6 @@ class LibraryView(QWidget):
 
     def _render_detail(self, detail):
         self._detail = detail
-        self._update_portable_actions()
         self._title.setText(detail.meeting.title)
         self._title.setCursorPosition(0)
         self._metadata.setText(
@@ -1282,7 +1289,6 @@ class LibraryView(QWidget):
         )
         self._title.setEnabled(True)
         self._save.setEnabled(True)
-        self._extract.setEnabled(True)
         messages = [self._detail_notice] if self._detail_notice else []
         messages.extend(str(warning) for warning in detail.warnings)
         self._detail_message.setText("\n".join(messages))
@@ -1314,6 +1320,17 @@ class LibraryView(QWidget):
         self._reset_target()
         self._show_revision()
 
+    def _set_historical(self, historical: bool) -> None:
+        self._historical = historical
+        active = self._detail is not None and self._detail.meeting.active_revision_id is not None
+        self._current_revision.setVisible(historical and active)
+        if historical:
+            note = "Revisión histórica. Las acciones de reunión requieren la versión actual."
+            self._revision_badge.setText(note)
+        else:
+            self._revision_badge.clear()
+        self._update_portable_actions()
+
     def _show_revision(self) -> None:
         detail = self._detail
         if detail is None:
@@ -1325,10 +1342,9 @@ class LibraryView(QWidget):
         partial = revision is not None and revision.status == "partial"
         heading = "Transcripción parcial" if partial else "Transcripción"
         self._transcript_heading.setText(heading)
-        self._revision_badge.clear()
-        if revision and revision_id != detail.meeting.active_revision_id:
-            self._revision_badge.setText("Revisión histórica")
-            self._current_revision.setVisible(detail.meeting.active_revision_id is not None)
+        self._set_historical(
+            revision is not None and revision_id != detail.meeting.active_revision_id
+        )
         for segment in detail.segments:
             if revision_id and segment.revision_id != revision_id:
                 continue
@@ -1417,9 +1433,7 @@ class LibraryView(QWidget):
             and selected is not None
             and target.revision_id != active_revision
         ):
-            self._revision_badge.setText("Revisión histórica")
-            self._revision_badge.show()
-            self._current_revision.setVisible(active_revision is not None)
+            self._set_historical(True)
         if selected is not None:
             self._transcript.setCurrentItem(selected)
             self._transcript.scrollToItem(selected, QAbstractItemView.ScrollHint.PositionAtCenter)
@@ -1482,7 +1496,7 @@ class LibraryView(QWidget):
             self._requests.pop(kind, None)
         self._reset_target(release_playback=release_playback)
         self._detail = None
-        self._extract.setEnabled(False)
+        self._set_historical(False)
         self._detail_notice = ""
         self._speaker_names.clear()
         self._participants.clear()
@@ -1504,8 +1518,6 @@ class LibraryView(QWidget):
         if release_playback:
             self._playback.clear()
         self._playback.hide()
-        self._revision_badge.clear()
-        self._current_revision.hide()
 
     def invalidate_catalog(self):
         """Refresh accepted catalog changes; no deletion authority is inferred here."""
