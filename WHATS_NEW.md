@@ -1,5 +1,14 @@
 # What's new
 
+## Integrated Windows Preview · `codex/here-preview`
+
+Keep meetings together in a project and use **Destacar** to return to a
+moment in **Biblioteca**. Start with **Solo grabar** or choose when to
+transcribe. For calculations and reminders alongside Halo, enable
+**Asistencia** with **Tiempo real** or **Por intervalos**. See the
+[Preview guide](README.md#integrated-windows-preview) for local setup,
+optional online requests and the catalog upgrade before trying this branch.
+
 ## Desktop redesign (in development)
 
 Choose your sources in **Captura** and select **Iniciar**. Select

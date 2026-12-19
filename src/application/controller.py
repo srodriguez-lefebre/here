@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 from here.application.capture_lock import CaptureLock
-from here.application.contracts import EventListener, Unsubscribe
+from here.application.contracts import EventListener, LivePipeline, Unsubscribe
 from here.application.models import (
     ApplicationError,
     ApplicationEvent,
@@ -29,6 +29,7 @@ from here.application.processing import (
     current_retry_selection,
     error_metadata,
 )
+from here.audio.models import ChunkingConfig
 from here.config.paths import get_data_dir
 from here.config.settings import (
     ProviderConfigurationError,
@@ -42,6 +43,7 @@ from here.output.metadata import SessionEventMetadata
 from here.output.ownership import LeaseBusy, owned_job, retain_for_job
 from here.output.session_writer import SessionArtifactPaths, read_session_metadata
 from here.recording.control import ControllableRecording
+from here.recording.journal import CaptureJournal
 from here.recording.models import CaptureFailed
 from here.recording.reservation import audio_reservation
 from here.recording.service import start_recording
@@ -50,7 +52,7 @@ from openai import APIError
 
 BlockSink = Callable[[str, np.ndarray, int, int], None]
 CaptureFactory = Callable[[StartRequest, BlockSink], ControllableRecording]
-LiveFactory = Callable[[int, bool], LiveTranscriptionController]
+LiveFactory = Callable[[int, bool], LivePipeline]
 
 
 class InvalidApplicationCommand(RuntimeError):
@@ -78,16 +80,7 @@ def _default_capture_factory(request: StartRequest, block_sink: BlockSink) -> Co
         microphone_device_id=request.microphone_device_id,
         system_device_id=request.system_device_id,
         sessions_root=request.output_dir,
-    )
-
-
-def _default_live_factory(
-    source_count: int,
-    use_alt_transcription_model: bool,
-) -> LiveTranscriptionController:
-    return LiveTranscriptionController(
-        expected_source_count=source_count,
-        use_alt_transcription_model=use_alt_transcription_model,
+        offline_mode=request.mode if request.mode in {"audio_only", "local"} else None,
     )
 
 
@@ -105,7 +98,7 @@ class HereApplicationController:
         self,
         *,
         capture_factory: CaptureFactory = _default_capture_factory,
-        live_factory: LiveFactory = _default_live_factory,
+        live_factory: LiveFactory | None = None,
         processor: SessionProcessor | None = None,
         memory_service: MemoryService | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now().astimezone(),
@@ -123,7 +116,7 @@ class HereApplicationController:
         self._listeners: list[EventListener] = []
         self._snapshot = ApplicationSnapshot()
         self._capture: ControllableRecording | None = None
-        self._live: LiveTranscriptionController | None = None
+        self._live: LivePipeline | None = None
         self._request: StartRequest | None = None
         self._worker: threading.Thread | None = None
         self._completion: threading.Thread | None = None
@@ -247,6 +240,8 @@ class HereApplicationController:
     def _block_sink(self, label: str, data: np.ndarray, sample_rate: int, channels: int) -> None:
         del channels
         with self._lock:
+            if self._cancel_recording or self._processing_cancel.is_set():
+                return
             live = self._live
             # The sink receives blocks already committed to the disk timeline.
             # A simultaneous pause/stop must not drop those from live processing.
@@ -291,6 +286,59 @@ class HereApplicationController:
             )
         )
 
+    def _publish_text(self, text: str, final: bool) -> None:
+        """Called on the transcription worker, never on the capture or GUI thread."""
+        with self._lock:
+            if self._cancel_recording or self._processing_cancel.is_set():
+                return
+            identity, request, state = self._meeting_id, self._request, self._snapshot.state
+        saved = False
+        if final and text.strip() and request is not None and identity:
+            try:
+                CaptureJournal.load(request.output_dir, identity).save_transcript(text)
+                saved = True
+            except (OSError, ValueError):
+                # A busy scratch file must not abort audio or duplicate provider work.
+                # The next confirmed update retries with the complete text.
+                pass
+        self._emit(
+            ApplicationEvent(
+                kind=EventKind.TRANSCRIPT_UPDATED,
+                state=state,
+                transcript_text=text,
+                transcript_final=final,
+                details={"checkpoint_saved": saved},
+            )
+        )
+
+    def _start_pipeline(self, request: StartRequest, count: int) -> LivePipeline | None:
+        if request.mode in {"audio_only", "local"}:
+            return None
+        if self._capture_factory is _default_capture_factory or self._live_factory is None:
+            require_provider_key()
+        if request.mode == "deferred":
+            return None
+        if self._live_factory is not None:
+            return self._live_factory(count, request.use_alt_transcription_model)
+        if request.mode == "realtime":
+            from here.transcription.realtime import RealtimeTranscriber
+
+            return RealtimeTranscriber(
+                expected_source_count=count, on_text=self._publish_text, glossary=request.glossary
+            )
+        seconds = request.interval_seconds
+        return LiveTranscriptionController(
+            expected_source_count=count,
+            use_alt_transcription_model=request.use_alt_transcription_model,
+            chunking_config=ChunkingConfig(
+                live_chunk_seconds=seconds,
+                overlap_seconds=min(5, seconds // 10),
+                silence_search_seconds=min(10, seconds / 10),
+            ),
+            glossary=request.glossary,
+            on_text=self._publish_text,
+        )
+
     @settings_operation
     @owned_job()
     def _run_recording(self) -> None:
@@ -314,14 +362,11 @@ class HereApplicationController:
             lease = CaptureLock(self._memory.data_dir).acquire()
             retain_for_job(lease.release)
             retain_for_job(finish_capture)
-            if (
-                self._capture_factory is _default_capture_factory
-                or self._live_factory is _default_live_factory
-            ):
-                require_provider_key()
-            live = self._live_factory(source_count, request.use_alt_transcription_model)
+            live = self._start_pipeline(request, source_count)
             with self._lock:
                 self._live = live
+                if self._cancel_recording or self._processing_cancel.is_set():
+                    self._abort_pipeline()
             capture = self._capture_factory(request, self._block_sink)
             self._reserve_capture(getattr(capture, "meeting_id", None))
             with self._lock:
@@ -340,12 +385,13 @@ class HereApplicationController:
                     self._append_session_event("recording", details={"source_count": source_count})
 
             session = capture.wait()
-            if getattr(capture, "live_error", None) is not None:
+            if live is not None and getattr(capture, "live_error", None) is not None:
                 live.invalidate(capture.live_error)
             if not self._begin_processing():
+                if live is not None:
+                    live.abort()
+                    live.cleanup()
                 session.cleanup()
-                live.abort()
-                live.cleanup()
                 self._transition(ApplicationState.CANCELLED, details={"recoverable": False})
                 return
 
@@ -354,6 +400,8 @@ class HereApplicationController:
                 request.output_dir,
                 use_alt_transcription_model=request.use_alt_transcription_model,
                 live_controller=live,
+                mode=request.mode,
+                glossary=request.glossary,
                 cancel_event=self._processing_cancel,
                 events=self._events,
                 started_at=self._snapshot.started_at,
@@ -735,6 +783,12 @@ class HereApplicationController:
                 self._capture.stop()
             self._transition(ApplicationState.STOPPING)
 
+    def _abort_pipeline(self) -> None:
+        # Nonblocking intent only. Joining the worker is reserved for teardown.
+        request_abort = getattr(self._live, "request_abort", None)
+        if request_abort is not None:
+            request_abort()
+
     def cancel(self) -> None:
         with self._lock:
             state = self._snapshot.state
@@ -746,6 +800,7 @@ class HereApplicationController:
                 if state is ApplicationState.PAUSED:
                     self._finish_pause()
                 self._cancel_recording = True
+                self._abort_pipeline()
                 self._append_session_event("recording_cancelled", details={"recoverable": False})
                 if self._capture is not None:
                     self._capture.cancel()
@@ -753,11 +808,7 @@ class HereApplicationController:
             if state in {ApplicationState.STOPPING, ApplicationState.PROCESSING}:
                 self._processing_cancel.set()
                 self._append_session_event("processing_cancelled", details={"recoverable": True})
-                live = self._live
-                if live is not None:
-                    request_abort = getattr(live, "request_abort", None)
-                    if request_abort is not None:
-                        request_abort()
+                self._abort_pipeline()
                 return
             raise InvalidApplicationCommand(f"Cannot cancel while application is {state.value}")
 

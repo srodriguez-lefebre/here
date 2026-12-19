@@ -12,6 +12,8 @@ from here.config.preferences import PreferencesService
 from here.memory.database import LibraryError
 from here.memory.service import MemoryService
 from here.output.ownership import LeaseBusy
+from here.ui.assistant_halo import HaloAssistant
+from here.ui.assistant_session import AssistantSession
 from here.ui.bridge import ApplicationEventBridge, BackgroundJobs, _DeleteAcknowledgement
 from here.ui.contract import ApplicationState, ApplicationUiAdapter, EventKind, VisualController
 from here.ui.first_run import FirstRunDialog
@@ -41,7 +43,9 @@ class HereDesktop:
         self._exit_intent = False
         self._on_exit_started: Callable[[], None] | None = None
         self._exit_started = False
+        self._defer_job_close = False
         self._quit_sent = False
+        self._capture_events_pending = False
         self._requests = {}
         self._epoch = 0
         self._was_active = controller.snapshot.has_active_work
@@ -54,6 +58,30 @@ class HereDesktop:
         self.bridge = ApplicationEventBridge(controller)
         self.main_window = MainWindow(controller, self.preferences, self.jobs)
         self.overlay = LiveLogoOverlay(controller, self.preferences)
+        self.assistant: HaloAssistant | None = None
+        self._assistance: AssistantSession | None = None
+        self.bridge.transcriptChanged.connect(self.main_window.show_transcript)
+        self.overlay.highlightRequested.connect(self.main_window.mark_moment)
+        if isinstance(controller, ApplicationUiAdapter):
+            controller.capture_options = self.main_window.start_options
+            if controller.projects is not None:
+                self.assistant = HaloAssistant(
+                    self.main_window, self.overlay, controller.projects.root
+                )
+                session = AssistantSession(
+                    self.main_window,
+                    controller,
+                    self.jobs,
+                    self.assistant,
+                    self.restore_main_window,
+                )
+                self._assistance = session
+                self.main_window.assistantRequested.connect(session.configure)
+                self.overlay.assistantRequested.connect(session.configure)
+                self.bridge.transcriptChanged.connect(session.transcript)
+                self.application.aboutToQuit.connect(session.shutdown)
+        if self._assistance is None:
+            self.main_window.capture.assistant_button.hide()
 
         self.bridge.snapshotChanged.connect(self.main_window.set_snapshot)
         self.bridge.snapshotChanged.connect(self.overlay.set_snapshot)
@@ -315,8 +343,33 @@ class HereDesktop:
         self._check_exit()
 
     def _application_event(self, event):
+        # A queued callback can see a terminal snapshot before the ingestion event.
+        # Preserve event order so project assignment outlives a quick exit.
+        if event.kind is EventKind.STATE_CHANGED:
+            if event.state is ApplicationState.PREPARING:
+                self._capture_events_pending = True
+            elif event.state in {
+                ApplicationState.CANCELLED,
+                ApplicationState.COMPLETED,
+                ApplicationState.FAILED,
+            }:
+                # Ingestion precedes the ordered terminal event. A failed
+                # thread launch has no worker to publish WORKER_COMPLETED.
+                self._capture_events_pending = False
+                self.main_window.clear_capture()
+            elif event.details.get("retry"):
+                self.main_window.clear_capture()
+        if event.kind is EventKind.WORKER_COMPLETED:
+            self._capture_events_pending = False
+            self.main_window.clear_capture()
+        if event.kind is EventKind.MEMORY_INGESTED:
+            meeting_id = event.details.get("meeting_id")
+            if isinstance(meeting_id, str) and event.details.get("status") != "rejected":
+                self.main_window.memory_ingested(meeting_id)
         if self._exit_intent:
             return
+        if self._assistance and event.kind == EventKind.STATE_CHANGED:
+            self._assistance.state_changed(event.state)
         if event.kind is EventKind.MEMORY_INGESTED:
             self.main_window.library.invalidate_catalog()
             self.main_window.refresh_intelligence()
@@ -346,7 +399,14 @@ class HereDesktop:
         self._epoch += 1
         self.main_window.shutdown_intelligence()
         self.main_window.library.shutdown()
-        self.jobs.close()
+        if self._assistance:
+            self._assistance.shutdown()
+        # Let the final catalog event enqueue its project assignment before closing jobs.
+        self._defer_job_close = (
+            self._capture_events_pending or self.controller.snapshot.has_active_work
+        )
+        if not self._defer_job_close:
+            self.jobs.close()
         stoppable = {
             ApplicationState.PREPARING,
             ApplicationState.RECORDING,
@@ -368,12 +428,15 @@ class HereDesktop:
             return
         snapshot = self.controller.snapshot
         if (
-            not snapshot.has_active_work
+            not self._capture_events_pending
+            and not snapshot.has_active_work
             and snapshot.worker_complete
             and not self.jobs.busy
             and self.main_window.library.playback_settled
         ):
             self._quit_sent = True
+            if self._defer_job_close:
+                self.jobs.close()
             self.bridge.close()
             self.application.quit()
 

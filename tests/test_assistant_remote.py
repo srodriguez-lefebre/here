@@ -1,0 +1,166 @@
+"""Synthetic Responses transport, including malformed and ungrounded replies."""
+
+import json
+from dataclasses import replace
+
+import httpx
+import pytest
+from here.intelligence import assistant_remote as remote
+from here.intelligence.assistant_types import Card, Preferences
+
+URL = "https://weather.example.com/today"
+CARD = Card("weather", "Tiempo", "PRIVATE", quote="PRIVATE", query="clima Rosario")
+PREFS = Preferences(enabled=True, web=True, city="Rosario")
+
+
+@pytest.fixture
+def wire(monkeypatch):
+    calls = []
+    reply = {
+        "status": "completed",
+        "output": [
+            {
+                "type": "web_search_call",
+                "status": "completed",
+                "action": {"type": "search", "sources": [{"type": "url", "url": URL}]},
+            },
+            {
+                "type": "message",
+                "role": "assistant",
+                "status": "completed",
+                "content": [
+                    {
+                        "type": "output_text",
+                        "text": "Soleado. [Fuente](" + URL + ")",
+                        "annotations": [
+                            {
+                                "type": "url_citation",
+                                "url": URL,
+                                "start_index": 9,
+                                "end_index": 19 + len(URL),
+                            }
+                        ],
+                    }
+                ],
+            },
+        ],
+    }
+
+    def handle(request):
+        calls.append(request)
+        if not reply:
+            raise httpx.ReadTimeout("synthetic")
+        return httpx.Response(200, json=reply)
+
+    monkeypatch.setattr(remote, "require_provider_key", lambda: "synthetic-test-key")
+    monkeypatch.setattr(
+        remote, "_client", lambda: httpx.Client(transport=httpx.MockTransport(handle))
+    )
+    return calls, reply
+
+
+def test_no_implicit_consent_or_sensitive_query(wire, monkeypatch):
+    monkeypatch.setattr(remote, "require_provider_key", lambda: pytest.fail("read settings"))
+    for prefs in [
+        replace(PREFS, enabled=False),
+        replace(PREFS, city=""),
+        replace(PREFS, categories=()),
+        replace(PREFS, web=False, ai=True),
+    ]:
+        assert remote.lookup(CARD, prefs) is None
+    for query in ["", "clima a@b.org", "token: secret", "https://internal", "a" * 221, "sk-test"]:
+        assert remote.lookup(replace(CARD, query=query), PREFS) is None
+    assert remote.lookup(replace(CARD, category="questions"), PREFS) is None
+    assert not wire[0]
+
+
+def test_minimal_search(wire):
+    result = remote.lookup(CARD, PREFS)
+    assert result and result.body == "Soleado." and result.url == URL
+    (request,) = wire[0]
+    assert str(request.url) == "https://api.openai.com/v1/responses"
+    assert b"PRIVATE" not in request.content
+    data = json.loads(request.content)
+    assert data["input"] == CARD.query and data["store"] is False
+    assert data["tools"] == [{"type": "web_search"}]
+    assert data["max_tool_calls"] == 1
+
+
+def test_context_no_web(wire):
+    calls, reply = wire
+    reply["output"].pop(0)
+    reply["output"][0]["content"] = [
+        {"type": "output_text", "text": "Revisá el plazo.", "annotations": []}
+    ]
+    result = remote.lookup(
+        replace(CARD, category="questions", query="¿Qué falta?"), replace(PREFS, web=False, ai=True)
+    )
+    assert result and not result.url and result.body == "Revisá el plazo."
+    assert not json.loads(calls[0].content).get("tools")
+
+
+def test_missing_source_and_timeout(wire):
+    calls, reply = wire
+    reply["output"][0]["action"]["sources"] = []
+    assert remote.lookup(CARD, PREFS) is None
+    reply["output"][1]["content"][0]["annotations"] = []
+    assert remote.lookup(CARD, PREFS) is None
+    reply.clear()
+    assert remote.lookup(CARD, PREFS) is None
+    assert len(calls) == 3
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "javascript:alert(1)",
+        "http://public.org",
+        "https://localhost",
+        "https://127.0.0.1",
+        "https://[::1]",
+        "https://name:pwd@site.org",
+        "https://test.local",
+        "https://site.org:8099",
+        "https://site.org\\@example.org",
+        "https://site.org\n",
+        "https://2130706433",
+        "https://0x7f.0x01",
+    ],
+)
+def test_unsafe_urls(url):
+    assert not remote.valid_url(url)
+
+
+def test_stop_before_dispatch(wire):
+    from threading import Event
+
+    cancelled = Event()
+    cancelled.set()
+    assert remote.lookup(CARD, PREFS, cancelled) is None
+    assert not wire[0]
+
+
+def test_web_to_halo_and_suppress(wire, qtbot, tmp_path):
+    from here.ui.assistant_halo import HaloAssistant
+    from PySide6.QtWidgets import QWidget
+
+    host, overlay = QWidget(), QWidget()
+    qtbot.addWidget(host)
+    qtbot.addWidget(overlay)
+    a = HaloAssistant(host, overlay, tmp_path)
+    try:
+        a.set_project("demo")
+        a.prefs = PREFS
+        a.begin()
+        a.feed("Qué lindo día, voy a salir.")
+        qtbot.waitUntil(lambda: bool(a.current))
+        assert a.current is not None
+        assert a.current.body == "Soleado." and a.current.url == URL
+        a._action("skip")
+        a.end()
+        a.begin()
+        a.feed("Qué lindo día, voy a salir.")
+        qtbot.waitUntil(lambda: not a.work and not a.pending)
+        assert not a.current and len(wire[0]) == 1
+    finally:
+        a.shutdown()

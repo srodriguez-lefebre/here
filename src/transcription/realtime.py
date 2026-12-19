@@ -1,0 +1,532 @@
+"""Optional, client-committed Realtime transcription of already captured audio."""
+
+from __future__ import annotations
+
+import base64
+import json
+import logging
+import math
+import queue
+import re
+import socket
+import threading
+import time
+from collections import deque
+from collections.abc import Callable, Iterator
+from contextlib import suppress
+from dataclasses import dataclass
+from datetime import datetime
+
+import numpy as np
+from here.audio.mix import downmix_to_mono, resample_mono_audio
+from here.config.settings import require_provider_key
+from here.output.metadata import ChunkMetadata
+from here.transcription.client import TranscriptionResult
+from here.transcription.segments import TranscriptSegment
+from websockets.sync.client import ClientConnection, connect
+
+MODEL = "gpt-live-transcribe"
+_URL = "wss://api.openai.com/v1/realtime?intent=transcription"
+_RATE = 24000
+_PACKET = _RATE // 10
+_TURN_FRAMES = 8 * _RATE
+_PAUSE_SECONDS = 0.45
+_RESPONSE_TIMEOUT = 15.0
+_ROTATE_SECONDS = 45 * 60
+_TRANSCRIPTION = "conversation.item.input_audio_transcription."
+_BLOCK_LIMIT = 256
+_MAX_QUEUED_BYTES = 16 * 1024 * 1024
+_PENDING_LIMIT = 8
+_Block = tuple[str, np.ndarray, int, int]
+
+
+def _now() -> datetime:
+    return datetime.now().astimezone()
+
+
+def _keywords(glossary: str) -> list[str]:
+    """Keep whole, single-line literal terms within the existing glossary budget."""
+    terms: list[str] = []
+    remaining = 600
+    for entry in re.split(r"[,;\r\n]", glossary):
+        term = " ".join(entry.split())
+        if not term or "<" in term or ">" in term or term in terms:
+            continue
+        if len(term) > remaining:
+            break
+        terms.append(term)
+        remaining -= len(term) + 1
+    return terms
+
+
+class _Mixer:
+    """Align by source frame count, never by device callback arrival order."""
+
+    def __init__(self, expected: int):
+        self.expected = expected
+        self.formats: dict[str, tuple[int, int]] = {}
+        self.buffers: dict[str, np.ndarray] = {}
+        self.tick = 0
+
+    def append(self, block: _Block) -> None:
+        label, data, rate, channels = block
+        if (
+            not label
+            or not 8000 <= rate <= 384000
+            or data.ndim not in (1, 2)
+            or channels != (data.shape[1] if data.ndim == 2 else 1)
+            or channels <= 0
+            or not data.size
+            or self.formats.setdefault(label, (rate, channels)) != (rate, channels)
+            or len(self.formats) > self.expected
+        ):
+            raise ValueError("Invalid live source")
+        mono = downmix_to_mono(data)
+        if data.dtype.kind == "i":
+            mono /= float(-np.iinfo(data.dtype).min)
+        elif data.dtype.kind != "f" or not np.isfinite(mono).all():
+            raise ValueError("Invalid live samples")
+        if label in self.buffers:
+            mono = np.concatenate((self.buffers[label], mono))
+        if self.expected > 1 and len(mono) > 10 * rate:
+            raise ValueError("Live sources out of sync")
+        self.buffers[label] = mono
+
+    def packets(self, *, idle: bool = False, final: bool = False) -> Iterator[np.ndarray]:
+        if len(self.buffers) != self.expected:
+            if final and self.buffers:
+                raise ValueError("Missing live source")
+            return
+        # Fractional source frames carry into the next 100 ms window. Independent
+        # resampling of each callback would slowly drift at 44.1 kHz.
+        while any(len(data) for data in self.buffers.values()):
+            counts = {
+                label: ((self.tick + 1) * rate // 10) - (self.tick * rate // 10)
+                for label, (rate, _) in self.formats.items()
+            }
+            full = all(len(self.buffers[k]) >= count for k, count in counts.items())
+            length = _PACKET
+            if not full and not final:
+                if not idle:
+                    return
+                # An idle input may resume. Consume only complete, equal durations
+                # representable at every sample rate, retaining the unmatched tail.
+                units = math.gcd(_RATE, *(rate for rate, _ in self.formats.values()))
+                steps = {k: rate // units for k, (rate, _) in self.formats.items()}
+                common = min(len(self.buffers[k]) // step for k, step in steps.items())
+                if not common:
+                    return
+                counts = {k: common * step for k, step in steps.items()}
+                length = common * (_RATE // units)
+            packet = np.zeros(length, dtype=np.float32)
+            end = 0
+            for label, count in counts.items():
+                data = self.buffers[label]
+                if not len(data):
+                    continue
+                rate, _ = self.formats[label]
+                samples = resample_mono_audio(data[:count], rate, _RATE)
+                size = length if len(data) >= count else min(len(samples), length)
+                if size > len(samples):
+                    samples = np.pad(samples, (0, size - len(samples)), mode="edge")
+                packet[:size] += samples[:size]
+                end = max(end, size)
+                self.buffers[label] = data[count:]
+            if length == _PACKET:
+                self.tick += 1
+            yield packet[:end] / self.expected
+
+
+@dataclass
+class _Turn:
+    start: int
+    end: int
+    started_at: datetime
+    deadline: float
+    item: str | None = None
+
+
+class _Stream:
+    """Single network owner. Only contiguous acknowledged turns become evidence."""
+
+    def __init__(self, owner: RealtimeTranscriber, key: str):
+        self.owner = owner
+        self.key = key
+        self.frames = 0
+        self.turn_start = 0
+        self.started_at = _now()
+        self.quiet = 0
+        self.voiced = False
+        self.has_signal = False
+        self.opened = 0.0
+        self.pending: deque[_Turn] = deque()
+        self.acknowledged: set[str] = set()
+        self.previous: str | None = None
+        self.deltas: dict[str, str] = {}
+        self.displayed: tuple[str, str] | None = None
+        self.finals: dict[str, str] = {}
+        self.segments: list[TranscriptSegment] = []
+        self.confirmed = ""
+
+    def _send(self, kind: str, **fields: object) -> None:
+        self.owner._check_active()
+        connection = self.owner._connection
+        assert connection is not None
+        connection.send(json.dumps({"type": kind, **fields}))
+
+    def _receive(self, timeout: float) -> dict | None:
+        self.owner._check_active()
+        connection = self.owner._connection
+        assert connection is not None
+        try:
+            message = connection.recv(timeout=timeout)
+        except TimeoutError:
+            return None
+        self.owner._check_active()
+        event: dict = json.loads(message)
+        if event["type"] in {"error", _TRANSCRIPTION + "failed"}:
+            raise RuntimeError("Realtime request failed")
+        return event
+
+    def _expect(self, kind: str) -> dict:
+        deadline = time.monotonic() + _RESPONSE_TIMEOUT
+        while time.monotonic() < deadline:
+            event = self._receive(0.05)
+            if event is not None and event["type"] == kind:
+                return event
+        raise TimeoutError("Realtime setup timed out")
+
+    def _open(self) -> None:
+        self.owner._check_active()
+        # Library wire-level debug logs may contain credentials, PCM and text.
+        logger = logging.Logger("here.realtime")
+        logger.disabled = True
+        self.owner._connection = connect(
+            _URL,
+            additional_headers={"Authorization": f"Bearer {self.key}"},
+            compression=None,
+            open_timeout=6,
+            close_timeout=1,
+            max_size=1024 * 1024,
+            max_queue=16,
+            logger=logger,
+        )
+        self.opened = time.monotonic()
+        self._expect("session.created")
+        transcription: dict[str, object] = {"model": MODEL}
+        if self.owner._keywords:
+            transcription["keywords"] = self.owner._keywords
+        settings = {
+            "format": {"type": "audio/pcm", "rate": _RATE},
+            "transcription": transcription,
+            "turn_detection": None,
+        }
+        self._send(
+            "session.update", session={"type": "transcription", "audio": {"input": settings}}
+        )
+        session = self._expect("session.updated")["session"]
+        accepted = session["audio"]["input"]
+        if (
+            session["type"] != "transcription"
+            or accepted["format"]["type"] != "audio/pcm"
+            or accepted["format"]["rate"] != _RATE
+            or accepted["transcription"]["model"] != MODEL
+            or accepted.get("turn_detection") is not None
+        ):
+            raise RuntimeError("Unexpected Realtime session")
+
+    def append(self, samples: np.ndarray) -> None:
+        if self.owner._connection is None:
+            self._open()
+        if self.frames == self.turn_start:
+            self.started_at = _now()
+        pcm = np.clip(np.rint(samples * 32768), -32768, 32767).astype("<i2")
+        self._send("input_audio_buffer.append", audio=base64.b64encode(pcm).decode("ascii"))
+        self.frames += len(samples)
+        if np.max(np.abs(samples)) < 0.005:
+            self.quiet += len(samples)
+        else:
+            self.voiced = True
+            self.has_signal = True
+            self.quiet = 0
+        length = self.frames - self.turn_start
+        if length >= _TURN_FRAMES or (self.voiced and length >= _RATE and self.quiet >= _RATE // 2):
+            self.commit()
+        self.poll()
+
+    def commit(self) -> None:
+        length = self.frames - self.turn_start
+        if not length:
+            return
+        if len(self.pending) >= _PENDING_LIMIT:
+            raise RuntimeError("Too many unconfirmed Realtime turns")
+        # Only the wire gets minimum-duration padding, never the capture or its metadata.
+        if length < _PACKET:
+            silence = bytes(2 * (_PACKET - length))
+            self._send("input_audio_buffer.append", audio=base64.b64encode(silence).decode("ascii"))
+        self._send("input_audio_buffer.commit")
+        self.pending.append(
+            _Turn(
+                self.turn_start,
+                self.frames,
+                self.started_at,
+                time.monotonic() + _RESPONSE_TIMEOUT,
+            )
+        )
+        self.turn_start = self.frames
+        self.voiced = False
+        self.quiet = 0
+
+    def _handle(self, event: dict) -> None:
+        kind = event["type"]
+        if kind not in {
+            "input_audio_buffer.committed",
+            _TRANSCRIPTION + "delta",
+            _TRANSCRIPTION + "completed",
+        }:
+            return
+        item = event["item_id"]
+        if not isinstance(item, str) or not item or len(item) > 256:
+            raise ValueError("Invalid Realtime item")
+        if kind == "input_audio_buffer.committed":
+            turn = next((turn for turn in self.pending if turn.item is None), None)
+            if turn is None or item in self.acknowledged:
+                raise ValueError("Unexpected Realtime commit")
+            if event.get("previous_item_id", self.previous) != self.previous:
+                raise ValueError("Realtime item order changed")
+            turn.item = item
+            self.previous = item
+            self.acknowledged.add(item)
+        else:
+            if event["content_index"] != 0:
+                raise ValueError("Unexpected transcription part")
+            if item in self.acknowledged and not any(t.item == item for t in self.pending):
+                return  # A late delta never changes already published evidence.
+            final = kind == _TRANSCRIPTION + "completed"
+            text = event["transcript" if final else "delta"]
+            if not isinstance(text, str) or len(text) > 65536:
+                raise ValueError("Invalid Realtime text")
+            if final:
+                self.finals[item] = text.strip()
+            elif item not in self.finals:
+                partial = self.deltas.get(item, "") + text
+                if len(partial) > 65536:
+                    raise ValueError("Oversized Realtime draft")
+                self.deltas[item] = partial
+            if len(self.finals.keys() | self.deltas.keys()) > _PENDING_LIMIT + 1:
+                raise ValueError("Too many Realtime items")
+        while self.pending and (item := self.pending[0].item) and item in self.finals:
+            self.deltas.pop(item, None)
+            self._publish(self.pending.popleft(), self.finals.pop(item))
+        # Deltas can precede their commit or an earlier turn's final. Release
+        # only the next draft, including when a final just made it displayable.
+        if self.pending:
+            current = self.pending[0].item
+        elif self.frames > self.turn_start and len(self.deltas) == 1:
+            current = next(iter(self.deltas))
+        else:
+            current = None
+        if current and (draft := self.deltas.get(current)) and self.displayed != (current, draft):
+            self.owner._notify(self._joined(draft), False)
+            self.displayed = (current, draft)
+
+    def _joined(self, text: str) -> str:
+        return f"{self.confirmed}\n{text}" if self.confirmed else text
+
+    def _publish(self, turn: _Turn, text: str) -> None:
+        chunks = self.owner._chunks
+        index = len(chunks) + 1
+        chunks.append(
+            ChunkMetadata(
+                index=index,
+                mode="live",
+                start_seconds=turn.start / _RATE,
+                end_seconds=turn.end / _RATE,
+                duration_seconds=(turn.end - turn.start) / _RATE,
+                source_count=self.owner.expected_source_count,
+                transcription_started_at=turn.started_at,
+                transcription_finished_at=_now(),
+                status="completed",
+            )
+        )
+        if text:
+            self.segments.append(TranscriptSegment(text, chunk_index=index))
+            self.confirmed = self._joined(text)
+        if text or self.displayed:
+            self.owner._notify(self.confirmed, True)
+        self.displayed = None
+
+    def poll(self, *, drain: bool = False) -> None:
+        if self.owner._connection is None:
+            return
+        for _ in range(32):
+            if self.pending and time.monotonic() >= self.pending[0].deadline:
+                raise TimeoutError("Realtime transcription timed out")
+            event = self._receive(0.05 if drain else 0)
+            if event is None:
+                break
+            self._handle(event)
+            if drain and not self.pending:
+                break
+
+    def finish_session(self) -> None:
+        self.commit()
+        while self.pending:
+            self.poll(drain=True)
+        if self.finals or self.deltas:
+            raise ValueError("Unmatched Realtime transcript")
+        self.close()
+        self.acknowledged.clear()
+        self.previous = None
+
+    def close(self) -> None:
+        connection = self.owner._connection
+        if connection is not None:
+            with suppress(Exception):
+                connection.close()
+            self.owner._connection = None
+
+
+class RealtimeTranscriber:
+    """Bounded, lossy-on-failure side channel. The primary WAV remains authoritative."""
+
+    def __init__(
+        self, expected_source_count: int, on_text: Callable[[str, bool], None], glossary: str = ""
+    ):
+        if expected_source_count not in (1, 2):
+            raise ValueError("Expected one or two sources")
+        key = require_provider_key()
+        self.expected_source_count = expected_source_count
+        self._on_text = on_text
+        self._keywords = _keywords(glossary)
+        self._blocks: queue.Queue[_Block] = queue.Queue(maxsize=_BLOCK_LIMIT)
+        self._queued_bytes = 0
+        self._input_lock = threading.Lock()
+        self._finished = threading.Event()
+        self._cancel = threading.Event()
+        self._connection: ClientConnection | None = None
+        self._chunks: list[ChunkMetadata] = []
+        self._result: TranscriptionResult | None = None
+        self._worker = threading.Thread(
+            target=self._run, args=(key,), name="here-realtime", daemon=True
+        )
+        self._worker.start()
+
+    def submit_block(self, label: str, data: np.ndarray, sample_rate: int, channels: int) -> None:
+        with self._input_lock:
+            if self._finished.is_set() or self._cancel.is_set():
+                return
+            if (
+                data.nbytes > 2 * 1024 * 1024
+                or self._queued_bytes + data.nbytes > _MAX_QUEUED_BYTES
+            ):
+                self.request_abort()
+                return
+            try:
+                self._blocks.put_nowait((label, data.copy(), sample_rate, channels))
+                self._queued_bytes += data.nbytes
+            except queue.Full:
+                self.request_abort()
+
+    def _notify(self, text: str, confirmed: bool) -> None:
+        self._check_active()
+        # A detached observer must not turn a successful transcription into
+        # a second, billable request. The final result is independent of UI.
+        with suppress(Exception):
+            self._on_text(text, confirmed)
+
+    def _check_active(self) -> None:
+        if self._cancel.is_set():
+            raise InterruptedError("Live transcription cancelled")
+
+    def _run(self, key: str) -> None:
+        stream = _Stream(self, key)
+        mixer = _Mixer(self.expected_source_count)
+        last_block = None
+        try:
+            while True:
+                self._check_active()
+                try:
+                    block = self._blocks.get(timeout=0.025)
+                except queue.Empty:
+                    closing = self._finished.is_set() and self._blocks.empty()
+                    idle = (
+                        last_block is not None and time.monotonic() - last_block >= _PAUSE_SECONDS
+                    )
+                    if closing or idle:
+                        for packet in mixer.packets(idle=idle, final=closing):
+                            stream.append(packet)
+                        stream.commit()
+                        last_block = None
+                    if closing:
+                        break
+                    stream.poll()
+                else:
+                    with self._input_lock:
+                        self._queued_bytes -= block[1].nbytes
+                    mixer.append(block)
+                    for packet in mixer.packets():
+                        stream.append(packet)
+                    last_block = time.monotonic()
+                    stream.poll()
+                if self._connection and time.monotonic() - stream.opened >= _ROTATE_SECONDS:
+                    stream.finish_session()
+            stream.finish_session()
+            if not stream.frames or (stream.has_signal and not stream.confirmed):
+                raise ValueError("No audio or empty transcript for non-silent audio")
+            self._result = TranscriptionResult(
+                stream.confirmed, stream.confirmed, self.chunk_metadata(), stream.segments
+            )
+        except Exception:
+            # Provider errors may contain request headers or transcript fragments.
+            # Never copy them into errors.json, logs, or a public exception chain.
+            self.request_abort()
+        finally:
+            stream.close()
+            self.cleanup()
+
+    def complete(self) -> TranscriptionResult:
+        with self._input_lock:
+            self._finished.set()
+        deadline = time.monotonic() + 6 + 3 * _RESPONSE_TIMEOUT
+        while self._worker.is_alive() and not self._cancel.is_set() and time.monotonic() < deadline:
+            self._worker.join(timeout=0.05)
+        if self._worker.is_alive():
+            self.abort()
+        if self._cancel.is_set() or self._result is None:
+            raise RuntimeError("Live transcription failed")
+        return self._result
+
+    def chunk_metadata(self) -> list[ChunkMetadata]:
+        return list(self._chunks)
+
+    def request_abort(self) -> None:
+        self._cancel.set()
+
+    def invalidate(self, error: Exception) -> None:
+        self.request_abort()
+
+    def abort(self) -> None:
+        self.request_abort()
+        if self._worker is not threading.current_thread():
+            self._worker.join(timeout=0.1)
+            connection = self._connection
+            if self._worker.is_alive() and connection is not None:
+                # A stalled sendall cannot poll the cooperative cancellation flag.
+                with suppress(OSError, AttributeError):
+                    connection.socket.shutdown(socket.SHUT_RDWR)
+            self._worker.join(timeout=1)
+
+    def wait_closed(self) -> None:
+        if self._worker is not threading.current_thread():
+            self._worker.join()
+
+    def cleanup(self) -> None:
+        if self._cancel.is_set():
+            with self._input_lock:
+                while True:
+                    try:
+                        stale = self._blocks.get_nowait()
+                    except queue.Empty:
+                        break
+                    self._queued_bytes -= stale[1].nbytes

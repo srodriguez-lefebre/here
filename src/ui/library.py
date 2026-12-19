@@ -16,11 +16,13 @@ from here.memory.models import (
     Citation,
     CitationTarget,
     MeetingDetail,
+    MeetingPage,
     MeetingPatch,
     MeetingQuery,
     MeetingStatus,
     MeetingSummary,
     SearchHit,
+    SearchPage,
     SearchQuery,
 )
 from here.memory.portability import (
@@ -32,9 +34,11 @@ from here.memory.portability import (
     InvalidPackage,
     MarkdownExportResult,
 )
+from here.memory.projects import is_private
 from here.memory.search import normalize_query_text
 from here.memory.service import Conflict, InvalidInput, NotFound
 from here.ui.bridge import BackgroundJobs
+from here.ui.clips import ClipPanel
 from here.ui.contract import ApplicationState, ApplicationUiAdapter, VisualController
 from here.ui.identity import icon
 from here.ui.library_recovery import RecoveryBar
@@ -48,6 +52,8 @@ from here.ui.library_rows import (
     PassageList,
 )
 from here.ui.playback_widget import PlaybackWidget
+from here.ui.project_memory import MemoryDialog
+from here.ui.projects import edit_meetings, populate
 from here.ui.theme import ChoiceBox, desktop_theme, draw_chevron
 from PySide6.QtCore import QDate, QItemSelectionModel, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
@@ -184,6 +190,8 @@ class _PortableProgress:
 class LibraryView(QWidget):
     """Render canonical pages; stale requests cannot mutate the current view."""
 
+    projectChanged = Signal(str)
+    assistantContextRevoked = Signal()
     meeting_selected = Signal(str)
     segment_selected = Signal(object)
     recording_requested = Signal()
@@ -202,6 +210,10 @@ class LibraryView(QWidget):
     ):
         super().__init__(parent)
         self._controller = controller
+        self._projects = getattr(controller, "projects", None)
+        self._project_id = "general"
+        self._group = None
+        self._attributes: dict[str, dict] = {}
         self._jobs = jobs
         self._closed = False
         self._started = False
@@ -523,6 +535,40 @@ class LibraryView(QWidget):
         ):
             top.addWidget(control)
         layout.addLayout(top)
+        self._workspace = QWidget()
+        tools = QHBoxLayout(self._workspace)
+        tools.setContentsMargins(0, 0, 0, 0)
+        self.project_selector = ChoiceBox()
+        self.project_selector.setAccessibleName("Proyecto de biblioteca")
+        self.project_selector.setMinimumWidth(150)
+        self.project_selector.setMaximumWidth(200)
+        self.project_selector.currentIndexChanged.connect(
+            lambda: self.projectChanged.emit(self.project_selector.currentData())
+        )
+        tools.addWidget(self.project_selector)
+        self._favorites = QCheckBox("Favoritas")
+        self._favorites.toggled.connect(self.refresh)
+        tools.addWidget(self._favorites)
+        tools.addStretch()
+        self._group_button = QPushButton("Ver grupo")
+        self._organize = QPushButton("Organizar")
+        self._audio_import = QPushButton("Importar audio")
+        memory = QPushButton("Memoria")
+        for control, action in [
+            (self._group_button, self._toggle_group),
+            (self._organize, self._edit_meetings),
+            (self._audio_import, self._choose_audio),
+            (memory, self._memory),
+        ]:
+            control.setProperty("role", "quiet")
+            control.clicked.connect(
+                lambda checked=False, action=action: self._project_action(action)
+            )
+            tools.addWidget(control)
+        self._group_button.hide()
+        self._workspace.setVisible(self._projects is not None)
+        self.setAcceptDrops(self._projects is not None)
+        layout.addWidget(self._workspace)
         self._query_panel = QWidget()
         query = QVBoxLayout(self._query_panel)
         query.setContentsMargins(0, 0, 0, 0)
@@ -585,6 +631,18 @@ class LibraryView(QWidget):
         for control in (self._metadata, self._participants, self._detail_message):
             control.setContentsMargins(19, 0, 18, 0)
             detail.addWidget(control)
+        self._clips = None
+        if self._projects:
+            self._clips = ClipPanel(
+                self._detail_panel, controller=self._controller, jobs=self._jobs
+            )
+            self._clips.hide()
+            self._clips.source_released.connect(self.playback_released)
+            self._clips.imported.connect(self._audio_imported)
+            self._clips.refreshed.connect(self._clip_refresh)
+            self._clips.segment_changed.connect(self._sync_segment)
+            self._clips.highlightsChanged.connect(self.assistantContextRevoked)
+            detail.addWidget(self._clips)
         reader = QHBoxLayout()
         reader.setContentsMargins(19, 2, 12, 0)
         self._transcript_heading = _label("Transcripción")
@@ -605,6 +663,90 @@ class LibraryView(QWidget):
         for control in (self._citation_message, self._playback):
             control.setContentsMargins(14, 0, 14, 0)
             detail.addWidget(control)
+
+    def select_project(self, rows, identity):
+        self._project_id = identity
+        populate(self.project_selector, rows, identity)
+        self._group = None
+        self._attributes.clear()
+        if self._started:
+            self.refresh()
+
+    def _project_action(self, action):
+        try:
+            action()
+        except (ValueError, RuntimeError, OSError) as error:
+            self._project_notice(str(error))
+
+    def _project_notice(self, text):
+        (self._detail_message if self._detail else self._message).setText(text)
+
+    def _memory(self):
+        dialog = MemoryDialog(self._projects, self._project_id, self)
+        dialog.openRequested.connect(
+            lambda mid: (
+                self.open_target(dialog.citation) if dialog.citation else self._open_detail(mid)
+            )
+        )
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _current_ids(self):
+        return (self._detail.meeting.id,) if self._detail else self._selected_meeting_ids()
+
+    def _edit_meetings(self):
+        ids = self._current_ids()
+        if edit_meetings(self, self._projects, self._controller, ids):
+            self.assistantContextRevoked.emit()
+            self.invalidate_catalog()
+
+    def _toggle_group(self):
+        self._group = None if self._group else self._attributes[self._current_ids()[0]]["group"]
+        self.refresh()
+
+    def _choose_audio(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Importar audio", "", "Audio (*.wav *.flac *.ogg *.mp3)"
+        )
+        if path:
+            self._import_audio(Path(path))
+
+    def dragEnterEvent(self, event):  # noqa: N802
+        urls = event.mimeData().urls()
+        if self._projects and len(urls) == 1 and urls[0].isLocalFile() and self._can_transfer():
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):  # noqa: N802
+        urls = event.mimeData().urls()
+        if self._projects and len(urls) == 1 and urls[0].isLocalFile():
+            self._import_audio(Path(urls[0].toLocalFile()))
+            event.acceptProposedAction()
+
+    def _import_audio(self, path):
+        if self._projects and self._clips and self._can_transfer() and self._clips.source_settled:
+            self._clips.import_file(self._projects.root, path, self._project_id)
+
+    def _audio_imported(self, identity):
+        self.refresh()
+        self._project_action(lambda: self._open_import(identity))
+
+    def _open_import(self, identity):
+        if self._projects and self._projects.get(identity)["project_id"] == self._project_id:
+            self._open_detail(identity)
+
+    def _clip_refresh(self, identity):
+        self.assistantContextRevoked.emit()
+        store, controller = self._projects, self._controller
+        assert store is not None
+        self._jobs.submit("project-finish", lambda: store.finish(controller, identity))
+
+    def _sync_segment(self, identity):
+        for pos in range(self._transcript.count()):
+            segment = self._transcript.item(pos).data(Qt.ItemDataRole.UserRole)
+            if segment and segment.id == identity:
+                self._transcript.setCurrentRow(pos)
+                return
+        self._transcript.setCurrentRow(-1)
 
     def _layout_reader(self) -> None:
         reading = not self._detail_panel.isHidden()
@@ -822,6 +964,7 @@ class LibraryView(QWidget):
         )
         self._query = self._make_query()
         self._cursor = None
+        self._attributes.clear()
         self._items.clear()
         self._results.setRowCount(0)
         self._request_page(self._query)
@@ -842,7 +985,43 @@ class LibraryView(QWidget):
             if isinstance(query, SearchQuery)
             else (self._controller.list_meetings)
         )
-        self._submit("library-page", lambda: operation(query), self._generation)
+        store = self._projects
+        project, group, favorites = self._project_id, self._group, self._favorites.isChecked()
+
+        def read():
+            if store is None:
+                return operation(query)
+            members = store.members(project)
+            allowed = {
+                mid: data
+                for mid, data in members.items()
+                if (not favorites or data.get("favorite"))
+                and (not group or data.get("group") == group)
+            }
+            current = query
+            filtered: MeetingPage | SearchPage
+            while True:
+                page = operation(current)
+                if isinstance(page, MeetingPage):
+                    filtered = replace(
+                        page, items=tuple(m for m in page.items if m.meeting.id in allowed)
+                    )
+                else:
+                    filtered = replace(
+                        page, items=tuple(m for m in page.items if m.meeting_id in allowed)
+                    )
+                if filtered.items or not page.next_cursor:
+                    attributes = {
+                        mid: allowed[mid]
+                        for mid in map(LibraryView._meeting_id, filtered.items)
+                        if len(allowed[mid]) > 1
+                    }
+                    if not attributes and len(filtered.items) == len(page.items):
+                        return page
+                    return filtered, attributes
+                current = replace(current, cursor=page.next_cursor)
+
+        self._submit("library-page", read, self._generation)
 
     def _finished(self, request, kind, value, error):
         if kind in {"portable-export", "portable-import", "portable-markdown"}:
@@ -889,6 +1068,9 @@ class LibraryView(QWidget):
                 self._retry.show()
                 self._more.setEnabled(True)
                 return
+            if self._projects and isinstance(value, tuple):
+                value, attributes = value
+                self._attributes.update(attributes)
             self._render_page(value)
         elif kind == "library-detail":
             if error is not None:
@@ -905,6 +1087,13 @@ class LibraryView(QWidget):
                 self._citation_message.show()
             else:
                 self._render_target(value)
+            if (
+                self._detail
+                and self._clips
+                and self._clips.isHidden()
+                and self._playback.isHidden()
+            ):
+                self._open_player(self._detail)
         elif kind == "library-title":
             self._save.setEnabled(True)
             if isinstance(error, Conflict):
@@ -947,7 +1136,9 @@ class LibraryView(QWidget):
                 formats = []
                 if item.audio_available:
                     formats.append("Audio")
-                if meeting.active_revision_id is not None:
+                if meeting.active_revision_id is not None and not self._attributes.get(
+                    meeting.id, {}
+                ).get("audio_only"):
                     formats.append("Texto parcial" if item.partial else "Texto")
                 summary = MeetingRow(
                     meeting.title,
@@ -957,6 +1148,12 @@ class LibraryView(QWidget):
                     "wave" if item.audio_available else "document",
                 )
                 text = meeting.title
+            attrs = self._attributes.get(self._meeting_id(item), {})
+            if attrs:
+                prefix = ("★ " if attrs.get("favorite") else "") + (
+                    "↔ " if attrs.get("group") else ""
+                )
+                summary = replace(summary, title=prefix + summary.title)
             cell = QTableWidgetItem(text)
             cell.setData(ROW_ROLE, summary)
             description = " · ".join(
@@ -1006,6 +1203,13 @@ class LibraryView(QWidget):
         enabled = self._can_transfer()
         selected = self._selected_meeting_ids()
         count = len(selected)
+        ids = self._current_ids()
+        self._organize.setEnabled(enabled and bool(ids))
+        self._group_button.setVisible(
+            bool(self._group or (ids and self._attributes.get(ids[0], {}).get("group")))
+        )
+        self._group_button.setText("Salir del grupo" if self._group else "Ver grupo")
+        self._audio_import.setEnabled(enabled)
         browsing = self._detail_panel.isHidden()
         current = self._detail is not None and not self._historical
         self._ask.setEnabled(browsing or current)
@@ -1224,6 +1428,15 @@ class LibraryView(QWidget):
         ids = (
             (self._detail.meeting.id,) if self._detail is not None else self._selected_meeting_ids()
         )
+        if self._projects and not ids:
+            try:
+                ids = self._projects.ids(self._project_id)
+            except (OSError, ValueError, RuntimeError) as error:
+                self._project_notice(str(error))
+                return
+            if not ids:
+                self._project_notice("El proyecto no tiene reuniones.")
+                return
         self.ask_requested.emit(ids)
 
     def _extract_detail(self) -> None:
@@ -1247,6 +1460,8 @@ class LibraryView(QWidget):
 
     def set_application_state(self, state: ApplicationState) -> None:
         self._playback.set_application_state(state)
+        if self._clips:
+            self._clips.set_application_state(state)
 
     def open_target(self, target: CitationTarget | Citation) -> None:
         """Open evidence by identity and resolve its authoritative metadata on a worker."""
@@ -1293,6 +1508,9 @@ class LibraryView(QWidget):
         messages.extend(str(warning) for warning in detail.warnings)
         self._detail_message.setText("\n".join(messages))
         names = {participant.id: participant.display_name for participant in detail.participants}
+        if self._projects:
+            aliases = self._attributes.get(detail.meeting.id, {}).get("aliases", {})
+            names = {key: aliases.get(key, name) for key, name in names.items()}
         self._participants.setText("  ·  ".join(names.values()))
         self._participants.setVisible(bool(names))
         self._speaker_names = {
@@ -1301,6 +1519,13 @@ class LibraryView(QWidget):
             if assignment.meeting_id == detail.meeting.id and assignment.participant_id in names
         }
         self._render_transcript(detail)
+        # Avoid competing with the pending citation's zero-timeout root handoff.
+        if "library-citation" not in self._pending_reads:
+            self._open_player(detail)
+
+    def _open_player(self, detail):
+        if self._projects and self._clips and detail.audio_assets and not self._historical:
+            self._clips.open_meeting(self._projects.root, detail.meeting.id, self._projects)
 
     def _render_transcript(self, detail: MeetingDetail) -> None:
         self._revision.blockSignals(True)
@@ -1319,6 +1544,11 @@ class LibraryView(QWidget):
     def _revision_changed(self) -> None:
         self._reset_target()
         self._show_revision()
+        if self._clips and self._detail:
+            if self._historical:
+                self._clips.clear()
+            else:
+                self._open_player(self._detail)
 
     def _set_historical(self, historical: bool) -> None:
         self._historical = historical
@@ -1376,6 +1606,14 @@ class LibraryView(QWidget):
     def _copy_transcript(self) -> None:
         if not self._detail or not self._transcript.count():
             return
+        if self._projects:
+            try:
+                if is_private(self._projects.get(self._detail.meeting.id)):
+                    self._project_notice("Hay fragmentos privados. Copiá un recorte público.")
+                    return
+            except (OSError, ValueError, RuntimeError) as error:
+                self._project_notice(str(error))
+                return
         lines = []
         for index in range(self._transcript.count()):
             row = self._transcript.item(index).data(ROW_ROLE)
@@ -1437,6 +1675,31 @@ class LibraryView(QWidget):
         if selected is not None:
             self._transcript.setCurrentItem(selected)
             self._transcript.scrollToItem(selected, QAbstractItemView.ScrollHint.PositionAtCenter)
+        if self._clips:
+            if (
+                target.status == "current"
+                and target.revision_id == active_revision
+                and target.audio_path is not None
+                and detail.audio_assets
+            ):
+                if (
+                    target.timing_source == "absent"
+                    or target.start_ms is None
+                    or target.start_ms < 0
+                ):
+                    # A new manual player opens after the citation's root lease closes.
+                    self._clips.clear_cue()
+                    self._citation_message.setText(
+                        "Sin marca de tiempo. Podés recorrer el audio manualmente."
+                    )
+                    self._citation_message.show()
+                    return
+                if self._clips.isHidden():
+                    self._open_player(detail)
+                self._clips.cue_citation(target, scope)
+                return
+            # Never expose the active revision's WAV alongside historical evidence.
+            self._clips.clear()
         self._playback.show()
         self._playback.load(target, revision_available=revision_available, source_scope=scope)
 
@@ -1479,10 +1742,17 @@ class LibraryView(QWidget):
             return
         meeting = self._detail.meeting
         patch = MeetingPatch(title=self._title.text())
+
+        def save():
+            updated = self._controller.update_meeting(meeting.id, patch, meeting.row_version)
+            if self._projects:
+                self._projects.update(meeting.id, manual_title=True)
+            return updated
+
         self._save.setEnabled(False)
         self._submit(
             "library-title",
-            lambda: self._controller.update_meeting(meeting.id, patch, meeting.row_version),
+            save,
             self._detail_generation,
         )
 
@@ -1494,6 +1764,8 @@ class LibraryView(QWidget):
         for kind in _DETAIL_READS:
             self._pending_reads.pop(kind, None)
             self._requests.pop(kind, None)
+        if self._clips and release_playback:
+            self._clips.clear()
         self._reset_target(release_playback=release_playback)
         self._detail = None
         self._set_historical(False)
@@ -1526,6 +1798,7 @@ class LibraryView(QWidget):
             self.refresh()
 
     def _pause_for_delete(self, request: int, meeting_id: str) -> None:
+        self.assistantContextRevoked.emit()
         if self._closed:
             raise RuntimeError("Library view is closed")
         self._deletion_jobs.add(request)
@@ -1536,6 +1809,8 @@ class LibraryView(QWidget):
         self._pending_reads.clear()
         self._requests.clear()
         media_meeting = self._playback.meeting_id
+        if media_meeting is None and self._clips:
+            media_meeting = self._clips.player.meeting_id
         if media_meeting is not None and media_meeting != meeting_id:
             if self._detail is None or self._detail.meeting.id != media_meeting:
                 self._clear_detail(release_playback=False)
@@ -1545,6 +1820,7 @@ class LibraryView(QWidget):
         else:
             self.close_detail()
         self._cursor = None
+        self._attributes.clear()
         self._items.clear()
         self._results.setRowCount(0)
         self._loading = False
@@ -1559,7 +1835,7 @@ class LibraryView(QWidget):
 
     @property
     def playback_settled(self) -> bool:
-        return self._playback.source_settled
+        return self._playback.source_settled and (not self._clips or self._clips.source_settled)
 
     def shutdown(self):
         if self._closed:
@@ -1574,4 +1850,6 @@ class LibraryView(QWidget):
         self._generation += 1
         self._debounce.stop()
         self._clear_detail(release_playback=False)
+        if self._clips:
+            self._clips.shutdown()
         self._playback.shutdown()

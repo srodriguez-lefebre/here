@@ -21,6 +21,7 @@ class ApplicationEventBridge(QObject):
 
     snapshotChanged = Signal(object)
     audioLevelChanged = Signal(float)
+    transcriptChanged = Signal(str, bool)
     applicationEvent = Signal(object)
     _incomingEvent = Signal(object)
 
@@ -38,6 +39,9 @@ class ApplicationEventBridge(QObject):
     @Slot(object)
     def _deliver_event(self, event: ApplicationEvent) -> None:
         if self._closed:
+            return
+        if event.kind is EventKind.TRANSCRIPT_UPDATED:
+            self.transcriptChanged.emit(event.transcript_text, event.transcript_final)
             return
         self.applicationEvent.emit(event)
         if event.kind is EventKind.AUDIO_LEVEL and event.audio_level is not None:

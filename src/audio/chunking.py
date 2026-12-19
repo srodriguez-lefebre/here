@@ -1,12 +1,15 @@
 from pathlib import Path
 
 import soundfile as sf
-
 from here.audio.mix import get_total_target_frames, mix_audio_blocks, read_source_block
-from here.audio.models import ChunkWindow, ChunkingConfig
+from here.audio.models import ChunkingConfig, ChunkWindow
 from here.audio.text_merge import (
     TextMergeConfig,
+)
+from here.audio.text_merge import (
     dedupe_overlap as dedupe_text_overlap,
+)
+from here.audio.text_merge import (
     merge_transcript_parts as merge_text_parts,
 )
 from here.recording.models import RecordingSession
@@ -23,7 +26,9 @@ def _overlap_frames_from_config(config: ChunkingConfig) -> int:
     return max(0, int(config.overlap_seconds * config.target_sample_rate))
 
 
-def plan_chunk_windows(session: RecordingSession, config: ChunkingConfig | None = None) -> list[ChunkWindow]:
+def plan_chunk_windows(
+    session: RecordingSession, config: ChunkingConfig | None = None
+) -> list[ChunkWindow]:
     resolved_config = config or ChunkingConfig()
     total_frames = get_total_target_frames(session, resolved_config)
     if total_frames <= 0:
@@ -57,7 +62,9 @@ def render_chunk_window(
     working_dir.mkdir(parents=True, exist_ok=True)
 
     chunk_path = working_dir / f"chunk_{window.index:04d}.wav"
-    block_frames = max(1, resolved_config.process_block_seconds * resolved_config.target_sample_rate)
+    block_frames = max(
+        1, resolved_config.process_block_seconds * resolved_config.target_sample_rate
+    )
 
     source_files = [sf.SoundFile(source.path) for source in session.sources]
     try:
@@ -92,11 +99,15 @@ def render_chunk_window(
 
 def build_chunk_prompt(text: str, max_words: int) -> str | None:
     words = text.split()
-    if not words:
-        return None
-    if len(words) <= max_words:
-        return text.strip()
-    return " ".join(words[-max_words:]).strip()
+    tail = text.strip() if len(words) <= max_words else " ".join(words[-max_words:]).strip()
+    return tail or None
+
+
+def with_glossary(tail: str | None, glossary: str) -> str | None:
+    terms = " ".join(glossary.split())[:600].strip()
+    if terms:
+        return f"{terms}\n{tail or ''}".strip()
+    return tail
 
 
 def _text_merge_config(config: ChunkingConfig | None) -> TextMergeConfig:

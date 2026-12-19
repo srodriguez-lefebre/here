@@ -1,0 +1,134 @@
+"""Recording-local action items and conservative decision comparisons."""
+
+import re
+
+from here.intelligence.assistant_types import Card
+
+_TASK = re.compile(r"^(?:pendientes?|hay que|tenemos que|tengo que|falta|queda pendiente)[: ,]+")
+_DECISION = re.compile(r"^(?:decision|decidimos|acordamos|resolvimos|quedamos en)[: ,]+")
+_RECALL = re.compile(
+    r"^(?:(?:que|cuanto) (?:nos )?(?:falta(?: cerrar| hacer| resolver)?"
+    r"|queda(?: pendiente| por hacer| por cerrar)?)"
+    r"|(?:que|cuales son los) pendientes(?: nos quedan| tenemos)?)"
+    r"(?: (?:en |de |para )?(?:esta|la) (?:reunion|charla)| hoy)?$"
+)
+
+
+def normalized(text: str) -> str:
+    return text.lower().translate(str.maketrans("áéíóúü", "aeiouu"))
+
+
+def decision_key(item: str) -> tuple[str, str] | None:
+    """Only compare explicit assignments with a common subject and action."""
+    item = normalized(item).strip(". ")
+    if m := re.fullmatch(r"(usar|elegir|comprar|contratar|poner) (.{1,50}) para (.{2,65})", item):
+        return (m[1] + " para " + m[3], m[2])
+    if m := re.fullmatch(
+        r"(?:que )?(.{2,65}?) (?:va a ser|sera|queda|es|va a quedar) (.{1,50})", item
+    ):
+        return (m[1], m[2])
+    if m := re.fullmatch(
+        r"(.{2,65}) (el (?:lunes|martes|miercoles|jueves|viernes|sabado|domingo)"
+        r"|a las \d{1,2}(?::\d{2})?)",
+        item,
+    ):
+        return (m[1], m[2])
+    return None
+
+
+def _done_forms(task: str) -> set[str]:
+    verb, _, obj = normalized(task).partition(" ")
+    stem = verb[:-2]
+    if not verb.endswith(("ar", "er", "ir")):
+        return set()
+    forms = {
+        stem + s
+        for s in (("e", "amos", "o", "ado") if verb.endswith("ar") else ("i", "imos", "io", "ido"))
+    }
+    forms.update(
+        {
+            "hacer": ("hice", "hicimos", "hecho"),
+            "pedir": ("pedi", "pedimos", "pidio"),
+            "cerrar": ("cerre", "cerramos"),
+            "escribir": ("escrito",),
+            "pagar": ("pague",),
+            "reservar": ("reserve",),
+        }.get(verb, ())
+    )
+    return {f"{form} {obj}".strip() for form in forms}
+
+
+class Notes:
+    def __init__(self) -> None:
+        self.tasks: list[str] = []
+        self.completed = 0
+        self.decisions: dict[str, str] = {}
+        self.previous: dict[str, tuple[str, str, str, str]] = {}
+
+    def index(self, sentence: str, meeting: str, title: str) -> None:
+        if m := _DECISION.match(normalized(sentence)):
+            if pair := decision_key(sentence[m.end() :]):
+                self.previous[pair[0]] = (pair[1], sentence, meeting, title)
+                if len(self.previous) > 500:
+                    del self.previous[next(iter(self.previous))]
+
+    def _pending(self) -> Card:
+        title = f"Pendientes · {len(self.tasks)}"
+        if self.completed:
+            title += f"   /   {self.completed} resuelto" + ("s" if self.completed != 1 else "")
+        body = "\n".join(f"• {item}" for item in self.tasks)
+        return Card(
+            "tasks", title, body or "No tengo pendientes abiertos en esta reunión.", group="tasks"
+        )
+
+    def process(self, raw: str, sentence: str, project: "Notes") -> Card | None:
+        text = normalized(raw)
+        if _RECALL.fullmatch(text):
+            return self._pending()
+        if "?" in sentence or "¿" in sentence:
+            return None
+        if m := re.match(
+            r"^(?:marca(?:me)? como (?:hecho|listo|completado)[: ,]+|"
+            r"ya |listo[, :]+|hecho[: ,]+|completado[: ,]+|termine de "
+            r"|terminamos de )(.+)$",
+            text,
+        ):
+            done = m[1]
+            matched = [
+                item
+                for item in self.tasks
+                if done in _done_forms(item)
+                or (not text.startswith("ya ") and done == normalized(item))
+            ]
+            if len(matched) == 1:
+                self.tasks.remove(matched[0])
+                self.completed += 1
+                return self._pending()
+        if m := _TASK.match(text):
+            for item in re.split(r", |\s+y\s+(?=[a-z]+(?:ar|er|ir)\b)", raw[m.end() :]):
+                item = item.strip()[:250]
+                if item and normalized(item) not in map(normalized, self.tasks):
+                    self.tasks.append(item)
+            del self.tasks[:-40]
+            return self._pending()
+        if m := _DECISION.match(text):
+            item = raw[m.end() :][:250]
+            pair = decision_key(item)
+            key = pair[0] if pair else normalized(item)
+            previous = self.previous.get(key, project.previous.get(key))
+            self.decisions[key] = item
+            if len(self.decisions) > 40:
+                del self.decisions[next(iter(self.decisions))]
+            quote = meeting = ""
+            title = f"Decisiones · {len(self.decisions)}"
+            body = "\n".join(f"• {value}" for value in self.decisions.values())
+            if pair:
+                self.index(sentence, "", "esta charla")
+                if previous and previous[0] != pair[1]:
+                    _, quote, meeting, source = previous
+                    title = "¿Cambió la decisión?"
+                    body += f"\nEn {source}: «{quote}»"
+            return Card(
+                "decisions", title, body, group="decisions", quote=quote, meeting_id=meeting
+            )
+        return None

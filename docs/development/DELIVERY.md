@@ -1464,6 +1464,17 @@ la revisión visible. Markdown, Extraer y Preguntar requieren la versión actual
 **Cost if wrong:** ajustar la navegación y repetir las pruebas de selección,
 recuperación e historial.
 
+**Preview de Here · 2026-12-19**
+
+**Ruling** · Por pedido del usuario, implementar las funciones en frentes
+separados con chats de producto, reunirlas en `codex/here-preview` para
+instalar y probar en Windows y dejar los PR #45, #46 y #47 abiertos contra
+`main`, sin mergear. Esta instrucción reemplaza el merge autónomo del
+ruling 16 para estos PR.
+
+**Cost if wrong** · Si cambia un frente, habrá que reconciliar la integración
+y volver a probar el instalador y la migración del catálogo.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4221,3 +4232,29 @@ passed after the test corrections.
 is the permanent record for the verified final SHA, Windows CI for that
 revision and the GitHub merge commit once merged. The reviewed head is
 the second parent. Copilot review is omitted under R64.
+
+## Here Preview
+
+2026-12-19 · The Windows trial on `codex/here-preview` starts from
+`main` at `1dfd2dd`. The integration uses the following product revisions.
+
+| Product | Open PR against `main` | Revision |
+| --- | --- | --- |
+| [Halo assistant](HERE_ASSISTANT.md) | [#45](https://github.com/srodriguez-lefebre/here/pull/45) | `7212e31` |
+| [Projects and library tools](HERE_PROJECTS.md) | [#46](https://github.com/srodriguez-lefebre/here/pull/46) | `485c388` |
+| [Recording and transcription](HERE_RECORDING.md) | [#47](https://github.com/srodriguez-lefebre/here/pull/47) | `32a3db4` |
+
+`d10bb34` combined recording and assistance. `a7a5160` added projects.
+The PRs remain open at the user's request. [Integrated acceptance](ACCEPTANCE.md#here-preview)
+tracks the trial separately from PR #40 and M5 C.
+
+**Ruling:** la suite de Windows en la preview conserva todos los tests y
+dispone de 30 minutos. El PR #46 usó más de 19 minutos y la primera
+corrida del #45 agotó los 20 al 98 %. **Cost if wrong:** hasta diez minutos
+adicionales de runner en caso de bloqueo.
+
+**Ruling:** al cerrar, la aplicación conserva el evento de asignación de
+proyecto antes de liberar la cola de trabajo. Los cambios de consentimiento
+descartan la ayuda pendiente y una marca privada retira toda la reunión de
+la consulta de contexto. **Cost if wrong:** una salida podría tardar más y
+la ayuda podría omitir un antecedente útil.

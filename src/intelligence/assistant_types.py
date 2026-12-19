@@ -1,0 +1,47 @@
+"""Contracts shared by local detectors, optional lookup and presentation."""
+
+from dataclasses import dataclass
+
+CATEGORIES = (
+    "calculation",
+    "dates",
+    "conversion",
+    "tasks",
+    "decisions",
+    "questions",
+    "suggestions",
+    "prices",
+    "weather",
+    "places",
+    "concepts",
+    "exchange",
+    "search",
+)
+
+
+@dataclass(frozen=True)
+class Preferences:
+    enabled: bool = False
+    wake: str = "Here"
+    city: str = ""
+    web: bool = False
+    ai: bool = False
+    categories: tuple[str, ...] = CATEGORIES
+    intensity: int = 1
+    hourly: int = 24
+    requests: int = 4
+
+
+@dataclass(frozen=True)
+class Card:
+    category: str
+    title: str
+    body: str
+    group: str = ""
+    quote: str = ""
+    meeting_id: str = ""
+    url: str = ""
+    query: str = ""
+    urgent: bool = False
+    feedback: int = 0
+    origin: str = ""

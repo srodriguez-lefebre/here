@@ -1,12 +1,14 @@
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 
 from here.audio.chunking import (
     build_chunk_prompt,
     merge_transcript_parts,
     plan_chunk_windows,
     render_chunk_window,
+    with_glossary,
 )
 from here.audio.mix import materialize_normalized_session
 from here.audio.models import ChunkingConfig
@@ -16,6 +18,7 @@ from here.transcription.client import (
     AudioTranscription,
     TranscriptionResult,
     build_client,
+    cancellable_upload,
     coerce_audio_transcription,
     finalize_transcription,
     format_transcript_segments,
@@ -129,8 +132,16 @@ def transcribe_recording_session(
     skip_cleanup: bool = False,
     use_alt_transcription_model: bool = False,
     chunking_config: ChunkingConfig | None = None,
+    glossary: str = "",
+    cancel_event: Event | None = None,
 ) -> TranscriptionResult:
     """Transcribe a recorded session, chunking audio as needed for long recordings."""
+
+    def check_cancelled() -> None:
+        if cancel_event is not None and cancel_event.is_set():
+            raise InterruptedError("Processing cancelled")
+
+    check_cancelled()
     resolved_config = chunking_config or ChunkingConfig()
 
     client = build_client()
@@ -164,27 +175,32 @@ def transcribe_recording_session(
             )
 
             for index, window in enumerate(windows, start=1):
+                check_cancelled()
                 logger.info("Rendering chunk {index}/{total}...", index=index, total=len(windows))
                 chunk_path = render_chunk_window(
                     normalized_session, window, working_dir, resolved_config
                 )
                 prompt = None
                 if model_supports_prompt(resolved_transcription_model):
-                    prompt = build_chunk_prompt(merged_raw_text, resolved_config.prompt_tail_words)
+                    prompt = with_glossary(
+                        build_chunk_prompt(merged_raw_text, resolved_config.prompt_tail_words),
+                        glossary,
+                    )
 
                 logger.info(
                     "Transcribing chunk {index}/{total}...", index=index, total=len(windows)
                 )
                 transcription_started_at = datetime.now().astimezone()
                 try:
-                    chunk_transcription = coerce_audio_transcription(
-                        transcribe_audio_file(
-                            client,
-                            chunk_path,
-                            resolved_transcription_model,
-                            prompt=prompt,
+                    with cancellable_upload(cancel_event):
+                        chunk_transcription = coerce_audio_transcription(
+                            transcribe_audio_file(
+                                client,
+                                chunk_path,
+                                resolved_transcription_model,
+                                prompt=prompt,
+                            )
                         )
-                    )
                     transcription_finished_at = datetime.now().astimezone()
                     chunks.append(
                         ChunkMetadata(
@@ -235,10 +251,13 @@ def transcribe_recording_session(
                     offset_seconds=window.start_frame / resolved_config.target_sample_rate,
                     config=resolved_config,
                 )
+        except InterruptedError:
+            raise
         except Exception as exc:
             logger.error("Chunked transcription failed: {exc}", exc=exc)
             raise TranscriptionPipelineError("Transcription failed", chunks=chunks) from exc
 
+    check_cancelled()
     return finalize_transcription(
         client=client,
         raw_text=merged_raw_text,

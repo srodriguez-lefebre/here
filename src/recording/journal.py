@@ -40,6 +40,7 @@ class JournalDocument(BaseModel):
     started_at: datetime
     updated_at: datetime
     state: Literal["capturing", "interrupted", "closed"] = "capturing"
+    offline_mode: Literal["audio_only", "local"] | None = None
     sources: list[JournalSource] = Field(default_factory=list)
     events: list[dict] = Field(default_factory=list)
 
@@ -87,13 +88,20 @@ class CaptureJournal:
             SessionEventMetadata.model_validate(event)
 
     @classmethod
-    def create(cls, root: Path, *, owned: bool = False) -> CaptureJournal:
+    def create(
+        cls,
+        root: Path,
+        *,
+        owned: bool = False,
+        offline_mode: Literal["audio_only", "local"] | None = None,
+    ) -> CaptureJournal:
         now = datetime.now().astimezone()
         identity = str(uuid4())
         journal = cls(
             root,
             JournalDocument(
                 capture_id=identity,
+                offline_mode=offline_mode,
                 destination=f"{now:%Y%m%d_%H%M%S}_{identity}",
                 started_at=now,
                 updated_at=now,
@@ -234,6 +242,12 @@ class CaptureJournal:
             )
         return RecordingSession(sources, journal=current, meeting_id=current.document.capture_id)
 
+    def save_transcript(self, cumulative_text: str) -> None:
+        """Atomically replace the last confirmed draft in this capture's private directory."""
+        write_artifact_text(
+            session_artifact_path(self.directory, "transcript.partial.txt"), cumulative_text
+        )
+
     def discard(self) -> None:
         if not self.directory.exists():
             return
@@ -244,6 +258,7 @@ class CaptureJournal:
             session_artifact_path(current.directory, source.audio_file)
             for source in current.document.sources
         ]
+        files.append(session_artifact_path(current.directory, "transcript.partial.txt"))
         files.append(session_artifact_path(current.directory, "journal.json"))
         for path in files:
             path.unlink(missing_ok=True)

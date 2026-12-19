@@ -7,8 +7,10 @@ from html import escape
 
 from here.intelligence.store import ProductCancellation
 from here.memory.models import Citation
+from here.memory.project_memory import auto_title
 from here.ui.bridge import BackgroundJobs
 from here.ui.capture import SOURCE_LABELS, CaptureMonitor, SourceChoice
+from here.ui.capture_options import CaptureOptions
 from here.ui.contract import (
     ApplicationSnapshot,
     ApplicationState,
@@ -21,8 +23,9 @@ from here.ui.indicator_dialog import IndicatorDialog
 from here.ui.intelligence import ExtractionView, IntelligenceView
 from here.ui.library import LibraryView
 from here.ui.preferences import VisualPreferences
+from here.ui.projects import ProjectBar, edit_project, populate
 from here.ui.theme import desktop_theme, stylesheet
-from PySide6.QtCore import QSize, Qt, Signal, Slot
+from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal, Slot
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -60,6 +63,8 @@ class MainWindow(QMainWindow):
     idleCloseRequested = Signal()
     exitRequested = Signal()
     compactRequested = Signal()
+    assistantRequested = Signal()
+    projectSelected = Signal(str)
     diagnosticsRequested = Signal(str)
     recoveryRequested = Signal(object)
 
@@ -94,6 +99,17 @@ class MainWindow(QMainWindow):
         self.tabs.setDocumentMode(False)
         self.tabs.setIconSize(QSize(18, 18))
         self._build_navigation()
+        self._project: dict = {"id": "general", "name": "General"}
+        self._capturing: dict = {}
+        self._live_text = ""
+        self._projects = None
+        self._project_error = ""
+        if isinstance(controller, ApplicationUiAdapter):
+            try:
+                self._projects = controller.open_projects()
+            except (OSError, ValueError, RuntimeError):
+                self._project_error = "No se pudo abrir Proyectos. La captura sigue disponible."
+        self._jobs.finished.connect(self._project_finished)
         central = self._capture_page()
         self.tabs.addTab(central, icon("wave", self._theme.accent), "Captura")
         self.library = LibraryView(
@@ -109,6 +125,13 @@ class MainWindow(QMainWindow):
         self.library.extraction_requested.connect(self._open_extraction)
         self.tabs.addTab(self.library, icon("library", self._theme.secondary), "Biblioteca")
         self.setCentralWidget(self.tabs)
+        self.library.projectChanged.connect(self._switch_project)
+        self.library.assistantContextRevoked.connect(self.shutdown_intelligence)
+        if self._projects:
+            self._invoke(lambda: self._load_project("general"))
+        if self._project_error:
+            self._diagnostics_label.setText(self._project_error)
+            self._diagnostics_label.show()
         for label in central.findChildren(QLabel):
             label.setTextFormat(Qt.TextFormat.PlainText)
 
@@ -183,8 +206,25 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
 
+        self.project_bar = ProjectBar(self)
+        self.project_bar.setVisible(self._projects is not None)
+        self.project_bar.selector.currentIndexChanged.connect(
+            lambda: self._switch_project(self.project_bar.selector.currentData())
+        )
+        self.project_bar.new.clicked.connect(lambda: self._edit_project(None))
+        self.project_bar.edit.clicked.connect(lambda: self._edit_project(self._project["id"]))
+        layout.addWidget(self.project_bar)
         self._monitor = CaptureMonitor()
         layout.addWidget(self._monitor, 4)
+        self.capture = CaptureOptions(
+            output_dir=getattr(self._controller, "output_dir", None), jobs=self._jobs
+        )
+        layout.addWidget(self.capture)
+        self.capture.changed.connect(self._save_options)
+        self.capture.assistantRequested.connect(self.assistantRequested)
+        self.capture.startRequested.connect(self.start_new_recording)
+        self.capture.stopRequested.connect(self._controller.stop_and_process)
+        self.capture.pauseRequested.connect(self._toggle_pause)
         self._detail_label = QLabel()
         self._detail_label.setObjectName("detailLabel")
         self._detail_label.setWordWrap(True)
@@ -245,6 +285,7 @@ class MainWindow(QMainWindow):
             choice.setChecked(mode is SourceMode.BOTH)
             cards.addWidget(choice, 1)
         self._sources.buttonClicked.connect(self._show_sources)
+        self._sources.buttonClicked.connect(self._save_options)
         options.addLayout(cards)
         checks.addStretch()
         self._color_button = self._button("Personalizar Halo", "accentButton")
@@ -272,6 +313,11 @@ class MainWindow(QMainWindow):
         self._live_help = QLabel()
         self._live_help.setWordWrap(True)
         details.addWidget(self._live_help)
+        self._confirmed = QLabel()
+        self._confirmed.setTextFormat(Qt.TextFormat.PlainText)
+        self._confirmed.setWordWrap(True)
+        self._confirmed.hide()
+        details.addWidget(self._confirmed)
         self._devices = QLabel()
         self._devices.setWordWrap(True)
         self._devices.setProperty("role", "note")
@@ -323,6 +369,7 @@ class MainWindow(QMainWindow):
         self._notice.setProperty("role", "note")
         self._notice.setWordWrap(True)
         self._notice.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self._notice.setText(self.capture.notice())
         destination.addWidget(self._notice)
         footer.addLayout(destination, 1)
         self._cancel_button = self._button("Cancelar", "cancelButton", role="danger")
@@ -348,7 +395,134 @@ class MainWindow(QMainWindow):
         QWidget.setTabOrder(self._sources.buttons()[-1], self._start_button)
         return root
 
+    def _edit_project(self, identity):
+        def edit():
+            if project := edit_project(self, self._projects, identity):
+                self._load_project(project)
+
+        self._invoke(edit)
+
+    def _switch_project(self, identity):
+        if identity and identity != self._project["id"] and not self._snapshot.has_active_work:
+
+            def restore():
+                for box in (self.project_bar.selector, self.library.project_selector):
+                    with QSignalBlocker(box):
+                        box.setCurrentIndex(box.findData(self._project["id"]))
+                self.library._project_notice("No se pudo cambiar de proyecto.")
+
+            self._invoke(lambda: self._load_project(identity), on_error=restore)
+
+    def _load_project(self, identity):
+        assert self._projects is not None
+        if identity != self._project["id"]:
+            self._projects.configure(identity)
+        rows = self._projects.projects()
+        target = next(row for row in rows if row["id"] == identity)
+        if target.get("source") not in {mode.value for mode in SourceMode}:
+            target["source"] = "both"
+        self._project = target
+        populate(self.project_bar.selector, rows, identity)
+        self.capture.load(self._project.get("capture", {}))
+        self._notice.setText(self.capture.notice())
+        for button in self._sources.buttons():
+            assert isinstance(button, SourceChoice)
+            button.setChecked(button.mode.value == self._project.get("source", "both"))
+        self._show_sources()
+        self.shutdown_intelligence()
+        if isinstance(self._controller, ApplicationUiAdapter):
+            self._controller.project_scope = identity if len(rows) > 1 else None
+        self.library.select_project(rows, identity)
+        self.projectSelected.emit(identity)
+
+    @property
+    def current_project_id(self) -> str:
+        return str(self._project["id"])
+
+    def _save_options(self):
+        self._notice.setText(self.capture.notice())
+        if self._projects:
+            self._invoke(
+                lambda: self._projects.configure(
+                    self._project["id"], capture=self.capture.options(), source=self._mode.value
+                )
+            )
+
+    def capture_options(self) -> dict:
+        data = self.capture.options()
+        project = self._project
+        remaining = None
+        if self._projects and data["mode"] not in ("audio_only", "local"):
+            rate, used, limit = self._projects.budget(project["id"])
+            if limit and rate:
+                remaining = max(0, int((limit - used) * 60 / rate))
+        return dict(
+            data,
+            project_id=project["id"],
+            glossary=project.get("glossary", ""),
+            remaining_seconds=remaining,
+            goal=project.get("goal", "Trabajo"),
+        )
+
+    def start_options(self) -> dict:
+        return self._capturing or self.capture_options()
+
+    def project_meeting_ids(self) -> tuple[str, ...]:
+        return self._projects.ids(self._project["id"]) if self._projects else ()
+
+    @Slot()
+    def mark_moment(self):
+        self.capture.mark()
+
+    @Slot(str)
+    def accept_live_text(self, text: str):
+        self._live_text = text
+        title = auto_title(text)
+        tail = text[-320:]
+        prefix = title + "\n" if title and not tail.startswith(title) else ""
+        self._confirmed.setText(prefix + tail)
+        self._confirmed.setVisible(bool(text.strip()))
+
+    @Slot(str, bool)
+    def show_transcript(self, text: str, final: bool) -> None:
+        if final:
+            self.accept_live_text(text)
+        else:
+            self._confirmed.setText("Escuchando…\n" + text[-320:])
+            self._confirmed.setVisible(bool(text.strip()))
+
+    def clear_capture(self) -> None:
+        self._capturing = {}
+        self._live_text = ""
+        self._confirmed.clear()
+        self._confirmed.hide()
+        self.capture.clear_highlights()
+
+    @Slot(str)
+    def memory_ingested(self, meeting_id: str):
+        if not self._projects or not meeting_id:
+            return
+        options, self._capturing = self._capturing, {}
+        folder = self._snapshot.session_dir
+        fields = dict(
+            project=options.get("project_id"),
+            marks=self.capture.highlights() if options else [],
+            live=self._live_text if options else "",
+            folder=folder.name if folder else "",
+            bill=options.get("mode") in ("live", "realtime", "deferred"),
+        )
+        store, controller = self._projects, self._controller
+        self._jobs.submit("project-finish", lambda: store.finish(controller, meeting_id, **fields))
+
+    def _project_finished(self, request, kind, value, error):
+        if kind == "project-finish":
+            if error:
+                self._diagnostics_label.setText("No se pudo completar el proyecto. " + str(error))
+                self._diagnostics_label.show()
+            self.library.invalidate_catalog()
+
     def set_preview(self) -> None:
+        self.capture.set_preview()
         self._preferences.use_temporary_indicator()
         self._notice.setText("Simulación sin micrófono, archivos de audio ni conexión a OpenAI.")
 
@@ -373,6 +547,7 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def _show_sources(self) -> None:
+        self.capture.set_source_mode(self._mode)
         if self._monitor.saved_audio:
             self._monitor.source.setText("Audio guardado")
             self._monitor.source.setToolTip("")
@@ -399,6 +574,8 @@ class MainWindow(QMainWindow):
                 preferences=self._preferences,
                 cancellation_factory=ProductCancellation,
             )
+            if self._controller.project_scope:
+                self._questions._whole_library.hide()
             self._add_intelligence_tab(self._questions, "Preguntar")
         else:
             self._questions.set_meetings(meeting_ids)
@@ -480,6 +657,9 @@ class MainWindow(QMainWindow):
         self._snapshot = snapshot
         state = snapshot.state
         self.library.set_application_state(state)
+        self.capture.apply_snapshot(snapshot)
+        self.project_bar.setEnabled(not snapshot.has_active_work)
+        self.library.project_selector.setEnabled(not snapshot.has_active_work)
         self._monitor.set_state(state)
         self._show_sources()
         self._options.setVisible(not snapshot.has_active_work)
@@ -561,7 +741,25 @@ class MainWindow(QMainWindow):
         ):
             return
         self.tabs.setCurrentIndex(0)
-        self._invoke(lambda: self._controller.start_recording(self._mode), on_error=on_error)
+
+        def start():
+            options = self.capture_options()
+            if options["mode"] == "live" and not self.capture.valid_interval():
+                raise ValueError("Elegí un intervalo de 15 a 900 segundos.")
+            if options["remaining_seconds"] == 0:
+                raise ValueError(
+                    "Se alcanzó el tope del proyecto. Elegí Solo grabar o ajustá el tope."
+                )
+            self.accept_live_text("")
+            self.capture.set_budget(options["remaining_seconds"])
+            self._capturing = options
+            try:
+                self._controller.start_recording(self._mode)
+            except Exception:
+                self._capturing = {}
+                raise
+
+        self._invoke(start, on_error=on_error)
 
     def set_background_busy(self, busy, *, exiting=False):
         self._background_busy = busy
@@ -615,6 +813,7 @@ class MainWindow(QMainWindow):
     def set_audio_level(self, level: float) -> None:
         if self._snapshot.state is ApplicationState.RECORDING:
             self._monitor.set_level(level)
+            self.capture.set_level(level)
 
     @Slot()
     def _toggle_pause(self) -> None:
