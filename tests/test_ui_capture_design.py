@@ -122,16 +122,20 @@ def test_preview_keeps_capture_synthetic_and_finishes(
         (desktop,) = desktops
         window = desktop.main_window
         qtbot.waitUntil(lambda: not desktop.jobs.busy)
+
+        def click(name: str) -> None:
+            button = window.findChild(QAbstractButton, name)
+            assert button is not None and button.isEnabled()
+            button.click()
+
         if scenario == "diagnostics":
             for name in ("devicesButton", "testMicrophoneButton", "testSystemButton"):
-                button = window.findChild(QAbstractButton, name)
-                assert button.isEnabled()
-                button.click()
+                click(name)
                 qtbot.waitUntil(lambda: not desktop.jobs.busy)
         else:
-            window.findChild(QAbstractButton, "startButton").click()
+            click("startButton")
             qtbot.waitUntil(lambda: window.snapshot.state is ApplicationState.RECORDING)
-            window.findChild(QAbstractButton, "stopButton").click()
+            click("stopButton")
             qtbot.waitUntil(
                 lambda: window.snapshot.state is ApplicationState.COMPLETED, timeout=4000
             )
