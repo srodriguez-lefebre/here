@@ -10,6 +10,7 @@ from here.ui.preferences import VisualPreferences
 from PySide6.QtCore import QElapsedTimer, QPoint, QPointF, QRectF, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import (
     QAction,
+    QCloseEvent,
     QColor,
     QContextMenuEvent,
     QKeyEvent,
@@ -314,6 +315,14 @@ class LiveLogoOverlay(QWidget):
                 p.drawLine(-7, 7, 7, -7)
             else:
                 p.drawLine(-9, 0, 9, 0)
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+        # Alt+F4 on a focused Halo must leave the user a way to stop recording.
+        if _is_active_overlay_state(self._snapshot.state):
+            event.ignore()
+            self.restoreRequested.emit()
+            return
+        super().closeEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):

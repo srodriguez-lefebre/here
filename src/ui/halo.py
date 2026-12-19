@@ -43,6 +43,14 @@ def _pen(color: QColor, width: float) -> QPen:
     )
 
 
+def _outline(color: QColor) -> QColor:
+    """Keep the silhouette visible even over a desktop of the chosen color."""
+    brightness = 0.21 * color.redF() + 0.72 * color.greenF() + 0.07 * color.blueF()
+    if brightness < 0.26:
+        return QColor(235, 241, 255, 168)
+    return QColor(16, 15, 54, 156 if brightness > 0.7 else 76)
+
+
 def _glow(p: QPainter, color: QColor, radius: float) -> None:
     outer = radius + 29
     bloom = QRadialGradient(_ORIGIN, outer)
@@ -102,7 +110,7 @@ def _wave(p: QPainter, color: QColor, phase: float, energy: float) -> None:
     else:
         rim.addEllipse(_ORIGIN, radius, radius)
 
-    p.strokePath(rim, _pen(QColor(16, 15, 54, 70), 10))
+    p.strokePath(rim, _pen(_outline(color), 11))
     p.strokePath(rim, _pen(color, 7))
     p.strokePath(rim, _pen(_tint(color, 0.62), 2))
 
@@ -111,14 +119,16 @@ def _spiral(p: QPainter, color: QColor, phase: float) -> None:
     """Activity without a completion percentage."""
     _glow(p, color, 83)
     p.rotate(phase * 165)
-    previous = QPointF(47, 0)
-    for i in range(1, 73):
-        u = i / 72
-        angle, r = u * tau * 1.28, 47 + 39 * u
-        point = QPointF(cos(angle) * r, sin(angle) * r)
-        p.setPen(_pen(_tint(color, opacity=0.08 + 0.92 * u), 3 + 6 * u))
-        p.drawLine(previous, point)
-        previous = point
+    for ink, extra in ((_outline(color), 4), (color, 0)):
+        previous = QPointF(47, 0)
+        for i in range(1, 73):
+            u = i / 72
+            angle, r = u * tau * 1.28, 47 + 39 * u
+            point = QPointF(cos(angle) * r, sin(angle) * r)
+            alpha = ink.alphaF() * (0.08 + 0.92 * u)
+            p.setPen(_pen(_tint(ink, opacity=alpha), 3 + 6 * u + extra))
+            p.drawLine(previous, point)
+            previous = point
     p.setPen(_pen(_tint(color, 0.68), 9))
     p.drawPoint(previous)
 
@@ -135,11 +145,12 @@ def halo_frame(state: ApplicationState, color: QColor, phase: float, level: floa
             _wave(p, color, phase, level)
         elif state is ApplicationState.PAUSED:
             _glow(p, color, 84)
-            p.setPen(_pen(color, 7))
-            p.drawEllipse(_ORIGIN, 84, 84)
-            p.setPen(_pen(color, 14))
-            for x in (-16, 16):
-                p.drawLine(x, -25, x, 25)
+            for ink, extra in ((_outline(color), 4), (color, 0)):
+                p.setPen(_pen(ink, 7 + extra))
+                p.drawEllipse(_ORIGIN, 84, 84)
+                p.setPen(_pen(ink, 14 + extra))
+                for x in (-16, 16):
+                    p.drawLine(x, -25, x, 25)
         elif state in BUSY_STATES:
             _spiral(p, color, phase)
     return image

@@ -135,6 +135,9 @@ class IndicatorDialog(QDialog):
         layout.addLayout(value_row)
         slider = QSlider(Qt.Orientation.Horizontal)
         slider.setObjectName("indicatorTransparency")
+        slider.setStyleSheet(
+            "QSlider::handle:horizontal:focus { border: 2px solid palette(window-text); }"
+        )
         slider.setAccessibleName("Transparencia del indicador en porcentaje")
         slider.setRange(0, MAX_INDICATOR_TRANSPARENCY)
         slider.setValue(preferences.transparency)

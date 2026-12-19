@@ -7,10 +7,11 @@ from here.config.preferences import Preferences, PreferencesService
 from here.ui.app import HereDesktop
 from here.ui.contract import ApplicationUiAdapter
 from here.ui.fake_controller import FakeApplicationController
+from here.ui.halo import HALO_SIZE, draw_halo, halo_frame
 from here.ui.overlay import LiveLogoOverlay
 from here.ui.preferences import VisualPreferences
-from PySide6.QtCore import QSettings, QSize, Qt
-from PySide6.QtGui import QColor
+from PySide6.QtCore import QRectF, QSettings, QSize, Qt
+from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtTest import QSignalSpy
 from PySide6.QtWidgets import QAbstractButton, QColorDialog, QDialog, QSlider
 
@@ -201,3 +202,58 @@ def test_preview_keeps_indicator_changes_in_memory(owned_desktops, qapp, qtbot, 
     assert (preferences.accent.name(), preferences.transparency) == ("#41ca79", 63)
     assert not legacy.allKeys()
     assert not get_preferences_path().exists()
+
+
+@pytest.mark.parametrize("accent", ["#ffffff", "#000000"])
+@pytest.mark.parametrize(
+    "state", [ApplicationState.RECORDING, ApplicationState.PAUSED, ApplicationState.PROCESSING]
+)
+def test_halo_stays_legible_against_a_matching_background(accent, state):
+    color = QColor(accent)
+    surface = QImage(HALO_SIZE, HALO_SIZE, QImage.Format.Format_RGB32)
+    surface.fill(color)
+    frame = halo_frame(state, color, phase=0.3, level=0.0)
+    with QPainter(surface) as painter:
+        draw_halo(painter, QRectF(surface.rect()), frame, transparency=0)
+
+    # Require a visible stroke at display size, not just a bright tip or rounding noise.
+    center = HALO_SIZE // 2
+    visible = {
+        (x - center, y - center)
+        for x in range(HALO_SIZE)
+        for y in range(HALO_SIZE)
+        if abs(surface.pixelColor(x, y).lightness() - color.lightness()) >= 45
+    }
+    assert len(visible) >= 32
+    if state is ApplicationState.PAUSED:
+        # Check the two pause bars independently of the surrounding ring.
+        for side in (-1, 1):
+            rows = {y for x, y in visible if 0 < x * side <= 10 and abs(y) <= 8}
+            assert len(rows) >= 6
+
+
+def test_closing_compact_halo_restores_window_without_interrupting_recording(
+    owned_desktops, qapp, qtbot, tmp_path, legacy
+):
+    core = FakeApplicationController()
+    desktop = HereDesktop(qapp, ApplicationUiAdapter(core, tmp_path), settings=legacy)
+    desktop.show()
+    qtbot.waitUntil(lambda: not desktop.jobs.busy)
+    core.set_state(ApplicationState.RECORDING)
+    qtbot.waitUntil(desktop.overlay.isVisible)
+    window = desktop.main_window
+    compact = window.findChild(QAbstractButton, "compactButton")
+    assert compact is not None and compact.isVisible()
+    compact.click()
+    qtbot.waitUntil(desktop.overlay.hasFocus)
+    assert not window.isVisible()
+
+    desktop.overlay.close()  # Window-manager close request, as with Alt+F4.
+
+    assert desktop.overlay.isVisible()
+    qtbot.waitUntil(window.isVisible)
+    assert core.command_log == [] and core.snapshot.state is ApplicationState.RECORDING
+    core.complete()
+    qtbot.waitUntil(desktop.overlay.terminal_timer.isActive)
+    desktop.overlay.terminal_timer.timeout.emit()
+    assert window.isVisible() and not desktop.overlay.isVisible()
