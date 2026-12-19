@@ -26,6 +26,7 @@ from here.memory.models import Citation, CitationTarget
 from here.memory.service import InvalidInput
 from here.ui.bridge import BackgroundJobs
 from here.ui.preferences import VisualPreferences
+from here.ui.theme import ChoiceBox
 from pydantic import ValidationError
 from PySide6.QtCore import Qt, QTimer, Slot
 from PySide6.QtWidgets import (
@@ -179,11 +180,19 @@ class _GroundedView(QWidget):
         self._view_generation = 0
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(26, 20, 26, 22)
+        layout.setSpacing(12)
+        title = _label(
+            "Preguntar a tus reuniones" if action == "Preguntar" else "Extraer información"
+        )
+        title.setProperty("role", "title")
+        layout.addWidget(title)
         self._form = QVBoxLayout()
+        self._form.setSpacing(9)
         layout.addLayout(self._form)
         actions = QHBoxLayout()
         layout.addLayout(actions)
-        self._mode = QComboBox()
+        self._mode = ChoiceBox()
         self._mode.addItems(("Local", "Proveedor"))
         if _initial_mode(preferences) == "provider":
             self._mode.setCurrentIndex(1)
@@ -191,6 +200,7 @@ class _GroundedView(QWidget):
         actions.addWidget(_label("Modo"))
         actions.addWidget(self._mode)
         self._submit = QPushButton(action)
+        self._submit.setProperty("role", "primary")
         self._submit.clicked.connect(self._submit_form)
         actions.addWidget(self._submit)
         self._cancel = QPushButton("Cancelar")
@@ -213,7 +223,10 @@ class _GroundedView(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         cards = QWidget()
+        cards.setObjectName("answers")
         self._cards = QVBoxLayout(cards)
+        self._cards.setContentsMargins(0, 0, 0, 0)
+        self._cards.setSpacing(12)
         self._cards.addStretch()
         scroll.setWidget(cards)
         layout.addWidget(scroll, 1)
@@ -479,9 +492,12 @@ class _GroundedView(QWidget):
             if isinstance(item, Extraction) and answer.mode == "local":
                 title += " · Candidato detectado"
             card = QFrame()
-            card.setFrameShape(QFrame.Shape.StyledPanel)
+            card.setProperty("role", "panel")
             layout = QVBoxLayout(card)
-            layout.addWidget(_label(title))
+            layout.setContentsMargins(16, 14, 16, 14)
+            heading = _label(title)
+            heading.setProperty("role", "heading")
+            layout.addWidget(heading)
             layout.addWidget(_label(item.text))
             if isinstance(item, Claim) and item.uncertainty and item.kind != "uncertainty":
                 layout.addWidget(_label("Con incertidumbre"))
@@ -565,10 +581,12 @@ class IntelligenceView(_GroundedView):
         )
         self._meeting_ids = meeting_ids
         self._selection = _label()
-        self._form.addWidget(self._selection)
+        scope = QHBoxLayout()
+        scope.addWidget(self._selection, 1)
+        self._form.addLayout(scope)
         self._whole_library = QCheckBox("Toda la biblioteca")
         self._whole_library.toggled.connect(self._scope_changed)
-        self._form.addWidget(self._whole_library)
+        scope.addWidget(self._whole_library)
         self._question = QLineEdit()
         self._question.setAccessibleName("Pregunta")
         self._question.setPlaceholderText("Escribí una pregunta")
@@ -594,7 +612,7 @@ class IntelligenceView(_GroundedView):
         refresh = QPushButton("Actualizar historial")
         refresh.clicked.connect(self._refresh_history)
         row.addWidget(refresh)
-        self._history_choices = QComboBox()
+        self._history_choices = ChoiceBox()
         self._history_choices.setAccessibleName("Respuestas históricas")
         self._history_choices.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon

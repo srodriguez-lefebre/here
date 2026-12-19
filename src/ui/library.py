@@ -35,7 +35,9 @@ from here.memory.search import normalize_query_text
 from here.memory.service import Conflict, InvalidInput, NotFound
 from here.ui.bridge import BackgroundJobs
 from here.ui.contract import ApplicationState, ApplicationUiAdapter, VisualController
+from here.ui.identity import icon
 from here.ui.playback_widget import PlaybackWidget
+from here.ui.theme import ChoiceBox, desktop_theme, draw_chevron
 from PySide6.QtCore import QDate, QItemSelectionModel, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -46,11 +48,14 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
     QPushButton,
+    QScrollArea,
+    QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -97,6 +102,23 @@ def _label(text=""):
     return label
 
 
+class _Notice(QLabel):
+    """Reserve space only for messages that have something to show."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setWordWrap(True)
+        self.hide()
+
+    def setText(self, text: str) -> None:  # noqa: N802
+        super().setText(text)
+        self.setVisible(bool(text))
+
+    def clear(self) -> None:
+        self.setText("")
+
+
 def _duration(value):
     if value is None:
         return "Duración desconocida"
@@ -119,6 +141,10 @@ def _timing(segment):
 
 
 class _DateFilter(QDateEdit):
+    def paintEvent(self, event) -> None:  # noqa: N802
+        super().paintEvent(event)
+        draw_chevron(self)
+
     def focusNextPrevChild(self, forward):  # noqa: N802
         # Date sections are not separate stops in the library's control order.
         # The unset special value has no section to advance to.
@@ -185,16 +211,23 @@ class LibraryView(QWidget):
         self._portable_job: tuple[int, _PortableProgress] | None = None
 
         self._search = QLineEdit()
+        self._search.setClearButtonEnabled(True)
+        self._search.addAction(
+            icon("search", desktop_theme().secondary), QLineEdit.ActionPosition.LeadingPosition
+        )
         self._search.setAccessibleName("Buscar en la biblioteca")
         self._search.setPlaceholderText("Buscar reuniones y transcripciones")
         self._from = self._date_control("Desde: fecha de inicio")
         self._to = self._date_control("Hasta: fecha de fin exclusiva")
-        self._status = QComboBox()
+        self._status = ChoiceBox()
         self._status.setAccessibleName("Filtrar por estado")
         self._status.addItem("Todos los estados", None)
         for status, title in _STATUS_LABELS.items():
             self._status.addItem(title, status)
-        self._participant = QComboBox()
+        self._participant = ChoiceBox()
+        self._participant.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
         self._participant.setAccessibleName("Filtrar por participante")
         self._participant.addItem("Todos los participantes", None)
         self._partial = QCheckBox("Incluir transcripciones parciales")
@@ -202,15 +235,17 @@ class LibraryView(QWidget):
         filters = QHBoxLayout()
         for title, control in (("Desde", self._from), ("Hasta (exclusiva)", self._to)):
             label = _label(title)
+            label.setProperty("role", "note")
+            label.setWordWrap(False)
             label.setBuddy(control)
             filters.addWidget(label)
             filters.addWidget(control)
         filters.addWidget(self._status)
-        filters.addWidget(self._participant)
+        filters.addWidget(self._participant, 2)
 
-        self._message = _label()
-        self._warning = _label()
-        self._participant_warning = _label()
+        self._message = _Notice()
+        self._warning = _Notice()
+        self._participant_warning = _Notice()
         self._participant_retry = QPushButton("Reintentar participantes")
         self._participant_retry.setAccessibleName("Reintentar carga de participantes")
         self._participant_retry.clicked.connect(self._load_participants)
@@ -234,12 +269,21 @@ class LibraryView(QWidget):
         self._results.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self._results.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._results.setTabKeyNavigation(False)
-        self._results.horizontalHeader().setStretchLastSection(True)
+        self._results.setShowGrid(False)
+        self._results.verticalHeader().hide()
+        self._results.verticalHeader().setMinimumSectionSize(46)
+        columns = self._results.horizontalHeader()
+        columns.setMinimumSectionSize(92)
+        columns.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for col, width in enumerate((146, 108, 107, 154, 118), start=1):
+            self._results.setColumnWidth(col, width)
         self._results.cellActivated.connect(self._open_row)
         self._more = QPushButton("Cargar más")
         self._more.setAccessibleName("Cargar más resultados")
         self._more.clicked.connect(self._continue)
         self._ask = QPushButton("Preguntar")
+        self._ask.setAccessibleName("Preguntar")
+        self._ask.setProperty("role", "primary")
         self._ask.clicked.connect(self._ask_selected)
         self._ask.setVisible(intelligence_available)
 
@@ -253,7 +297,7 @@ class LibraryView(QWidget):
         self._portable_cancel.setAccessibleName("Cancelar transferencia")
         self._portable_cancel.clicked.connect(self._cancel_portable_job)
         self._portable_cancel.hide()
-        self._portable_progress = _label()
+        self._portable_progress = _Notice()
         self._portable_report = QListWidget()
         self._portable_report.setAccessibleName("Resultado por reunión")
         self._portable_report.setMaximumHeight(120)
@@ -264,11 +308,13 @@ class LibraryView(QWidget):
 
         self._detail_panel = QWidget()
         detail_layout = QVBoxLayout(self._detail_panel)
-        self._detail_message = _label()
+        self._detail_message = _Notice()
         self._citation_message = _label()
         self._citation_message.hide()
         self._participants = _label()
         self._transcript = QListWidget()
+        self._transcript.setWordWrap(True)
+        self._transcript.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self._transcript.setAccessibleName("Transcripción original por segmentos")
         self._transcript.itemActivated.connect(self._select_segment)
         self._revision_badge = _label()
@@ -290,11 +336,14 @@ class LibraryView(QWidget):
         self._close = QPushButton("Cerrar detalle")
         self._close.setAccessibleName("Cerrar detalle de reunión")
         self._close.clicked.connect(self.close_detail)
+        detail_layout.setContentsMargins(0, 4, 0, 0)
         detail_layout.addWidget(self._detail_message)
         detail_layout.addWidget(self._participants)
-        detail_layout.addWidget(self._transcript)
-        detail_layout.addWidget(self._title)
-        detail_layout.addWidget(self._save)
+        detail_layout.addWidget(self._transcript, 1)
+        title_actions = QHBoxLayout()
+        title_actions.addWidget(self._title, 1)
+        title_actions.addWidget(self._save)
+        detail_layout.addLayout(title_actions)
         detail_layout.addWidget(self._citation_message)
         detail_layout.addWidget(self._revision_badge)
         detail_layout.addWidget(self._current_revision)
@@ -303,32 +352,58 @@ class LibraryView(QWidget):
         self._extract.clicked.connect(self._extract_detail)
         self._extract.setVisible(intelligence_available)
         self._extract.setEnabled(False)
-        detail_layout.addWidget(self._extract)
-        detail_layout.addWidget(self._export_markdown)
-        detail_layout.addWidget(self._close)
+        self._extract.setAccessibleName("Extraer")
+        self._participants.setProperty("role", "note")
+        detail_actions = QHBoxLayout()
+        detail_actions.addWidget(self._extract)
+        detail_actions.addWidget(self._export_markdown)
+        detail_actions.addStretch()
+        detail_actions.addWidget(self._close)
+        detail_layout.addLayout(detail_actions)
         self._detail_panel.hide()
         self._results.itemSelectionChanged.connect(self._update_portable_actions)
         self._update_portable_actions()
 
-        layout = QVBoxLayout(self)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        scroll.setWidgetResizable(True)
+        page = QWidget()
+        page.setObjectName("libraryPage")
+        scroll.setWidget(page)
+        root.addWidget(scroll)
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(26, 18, 26, 20)
+        layout.setSpacing(10)
+        top = QHBoxLayout()
+        title = _label("Reuniones")
+        title.setProperty("role", "title")
+        top.addWidget(title)
+        top.addStretch()
+        top.addWidget(self._ask)
+        layout.addLayout(top)
         layout.addWidget(self._search)
         layout.addLayout(filters)
         layout.addWidget(self._partial)
         layout.addWidget(self._warning)
         layout.addWidget(self._participant_warning)
         layout.addWidget(self._participant_retry)
-        layout.addWidget(self._message)
+        messages = QHBoxLayout()
+        messages.addWidget(self._message, 1)
         for control in (self._record, self._clear, self._retry):
-            layout.addWidget(control)
+            messages.addWidget(control)
             control.hide()
-        layout.addWidget(self._results)
-        layout.addWidget(self._ask)
-        layout.addWidget(self._more)
-        layout.addWidget(self._detail_panel)
+        layout.addLayout(messages)
+        self._results.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
+        self._results.setMinimumHeight(97)
+        layout.addWidget(self._results, 2)
+        layout.addWidget(self._detail_panel, 3)
         transfer_actions = QHBoxLayout()
+        transfer_actions.addWidget(self._more)
+        transfer_actions.addStretch()
         for button in (self._export, self._import, self._portable_cancel):
             transfer_actions.addWidget(button)
-        transfer_actions.addStretch()
         layout.addLayout(transfer_actions)
         layout.addWidget(self._portable_progress)
         layout.addWidget(self._portable_report)
