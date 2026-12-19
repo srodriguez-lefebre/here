@@ -84,7 +84,7 @@ def test_recovery_controls_live_only_in_library_and_preserve_the_selected_retry(
     label = library.findChild(QLabel, "recoveryLabel")
     assert selector is not None and retry is not None and label is not None
     unavailable = RecoveryCandidate(tmp_path / "empty", "Empty", 0, "failed", None, False)
-    candidate = RecoveryCandidate(tmp_path, "Demo", 4, "failed", None, True)
+    candidate = RecoveryCandidate(tmp_path, "20261219_103242", 1045, "failed", None, True)
     window.set_recovery([unavailable, candidate])
     assert not any(widget.isVisible() for widget in (selector, retry, label))
     window.tabs.setCurrentWidget(library)
@@ -93,6 +93,8 @@ def test_recovery_controls_live_only_in_library_and_preserve_the_selected_retry(
     assert not retry.isEnabled()
     selector.setCurrentIndex(1)
     assert selector.isVisible() and selector.currentData() == candidate
+    assert "19/12/2026 10:32:42" in selector.currentText()
+    assert "17:25" in selector.currentText()
     assert retry.isVisible() and retry.isEnabled()
     window.set_recovery_error(RuntimeError("Synthetic retry failure"))
     assert label.isVisible() and "Synthetic retry failure" in label.text()

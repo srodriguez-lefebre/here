@@ -145,4 +145,25 @@ def stylesheet(t: Theme) -> str:
     QLineEdit:focus, QTableWidget:focus, QListWidget:focus, QCheckBox:focus,
     QPushButton[role="quiet"]:focus {{ border: 2px solid {t.accent}; }}
     QPushButton[role="primary"]:focus {{ border: 2px solid {t.ink}; }}
+    QLabel#libraryCount {{ background: {t.soft}; color: {t.accent}; border-radius: 10px;
+        padding: 2px 8px; font-size: 13px; font-weight: 600; }}
+    QPushButton#libraryFilters:checked {{ color: {t.accent}; background: {t.soft};
+        border-color: {t.accent}; }}
+    QLineEdit#readerTitle {{
+        background: {t.surface}; font-size: 21px; font-weight: 700;
+        border: 1px solid transparent; padding: 2px 6px;
+    }}
+    QLineEdit#readerTitle:hover {{ border-color: {t.edge}; }}
+    QLineEdit#readerTitle:focus {{ border-color: {t.accent}; }}
+    QTableWidget#meetingList {{ border-radius: 14px; padding: 2px 0; }}
+    QTableWidget#meetingList::item, QListWidget#passages::item {{ padding: 0; }}
+    QWidget#libraryPage QPushButton[role="quiet"]:enabled {{ background: {t.canvas}; }}
+    QFrame#readingPanel QLabel, QFrame#readingPanel QPushButton[role="quiet"]:enabled {{
+        background: {t.surface};
+    }}
+    QWidget#libraryPage QPushButton[role="quiet"]:enabled:hover,
+    QFrame#readingPanel QPushButton[role="quiet"]:enabled:hover {{ background: {t.soft}; }}
+    QListWidget#passages {{ border: 1px solid transparent; border-top-color: {t.edge};
+        border-radius: 0; padding: 0; }}
+    QListWidget#passages:focus {{ border: 1px solid {t.accent}; }}
     """

@@ -21,12 +21,11 @@ from here.ui.indicator_dialog import IndicatorDialog
 from here.ui.intelligence import ExtractionView, IntelligenceView
 from here.ui.library import LibraryView
 from here.ui.preferences import VisualPreferences
-from here.ui.theme import ChoiceBox, desktop_theme, stylesheet
+from here.ui.theme import desktop_theme, stylesheet
 from PySide6.QtCore import QSize, Qt, Signal, Slot
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
-    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -105,6 +104,7 @@ class MainWindow(QMainWindow):
             ),
         )
         self.library.recording_requested.connect(self.start_new_recording)
+        self.library.recovery.requested.connect(self.recoveryRequested)
         self.library.ask_requested.connect(self._open_questions)
         self.library.extraction_requested.connect(self._open_extraction)
         self.tabs.addTab(self.library, icon("library", self._theme.secondary), "Biblioteca")
@@ -283,31 +283,6 @@ class MainWindow(QMainWindow):
         self._diagnostics_label.setWordWrap(True)
         self._diagnostics_label.hide()
         layout.addWidget(self._diagnostics_label)
-
-        self._recovery_label = QLabel()
-        self._recovery_label.setObjectName("recoveryLabel")
-        self._recovery_label.setWordWrap(True)
-        self._recovery_label.hide()
-        self._recovery_selector = ChoiceBox()
-        self._recovery_selector.setObjectName("recoverySelector")
-        self._recovery_selector.setAccessibleName("Sesión para recuperar")
-        self._recovery_selector.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
-        self._recover_button = self._button(
-            "Recuperar y reintentar", "recoverButton", role="normal"
-        )
-        self._recover_button.clicked.connect(
-            lambda: self.recoveryRequested.emit(self._recovery_selector.currentData())
-        )
-        self._recovery_selector.currentIndexChanged.connect(self._update_enabled)
-        self._recovery_selector.hide()
-        self._recover_button.hide()
-        recovery = QHBoxLayout()
-        recovery.addWidget(self._recovery_label)
-        recovery.addWidget(self._recovery_selector, 1)
-        recovery.addWidget(self._recover_button)
-        layout.addLayout(recovery)
 
         layout.addStretch()
         bottom = QWidget()
@@ -607,9 +582,7 @@ class MainWindow(QMainWindow):
             *self._sources.buttons(),
         ]:
             button.setEnabled(idle)
-        self._recovery_selector.setEnabled(idle)
-        candidate = self._recovery_selector.currentData()
-        self._recover_button.setEnabled(idle and candidate is not None and candidate.can_retry)
+        self.library.recovery.set_idle(idle)
         if self._exiting:
             self._cancel_button.setEnabled(False)
             self._pause_button.setEnabled(False)
@@ -632,24 +605,10 @@ class MainWindow(QMainWindow):
 
     def set_recovery_error(self, error):
         """A failed explicit retry leaves the current selection available to try again."""
-        self._recovery_label.setText(_display_error(error))
-        self._recovery_label.show()
+        self.library.recovery.show_error(_display_error(error))
 
     def set_recovery(self, candidates, error=None):
-        self._recovery_selector.clear()
-        for item in candidates or []:
-            status = {"interrupted": "Interrumpida", "failed": "Fallida", "cancelled": "Cancelada"}
-            state = status.get(item.status, item.status)
-            text = f"{item.display_id} · {state} · {item.recorded_duration_seconds:.1f} s"
-            if item.error_summary:
-                text += f" · {item.error_summary}"
-            self._recovery_selector.addItem(text, item)
-        self._recovery_label.setText(
-            _display_error(error) if error is not None else "Sesiones recuperables"
-        )
-        self._recovery_label.setVisible(error is not None or bool(candidates))
-        self._recovery_selector.setVisible(bool(candidates))
-        self._recover_button.setVisible(bool(candidates))
+        self.library.recovery.populate(candidates or [], _display_error(error) if error else "")
         self._update_enabled()
 
     @Slot(float)

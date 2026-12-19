@@ -418,15 +418,20 @@ def test_opening_another_meeting_clears_the_previous_source(
     _, controller, view = navigation_library
     detail, target, _ = evidence
     _, players, actions = fake_media
+    other = replace(detail.meeting, id=OTHER_MEETING_ID, title="Other synthetic meeting")
+    _load_listing(controller, view, qtbot, other)
     view.open_target(_passive(target))
     qtbot.waitUntil(lambda: bool(players))
     player = _player_for(players, target)
     source = player.source().toLocalFile()
 
-    other = replace(detail.meeting, id=OTHER_MEETING_ID, title="Other synthetic meeting")
+    # Switch in place. Changing the search would close the reader and release audio early.
     controller.detail_handler = lambda meeting_id: replace(detail, meeting=other, segments=())
-    _load_listing(controller, view, qtbot, other)
-    _select_first_meeting(view, qtbot)
+    results = library_tests._results(view)
+    point = results.visualRect(results.model().index(0, 0)).center()
+    assert ("source", None) not in actions
+    qtbot.mouseClick(results.viewport(), Qt.MouseButton.LeftButton, pos=point)
+    qtbot.waitUntil(lambda: _named(view, QLineEdit, "Editar título").text() == other.title)
     qtbot.waitUntil(lambda: ("source", None) in actions)
     assert actions.index(("stop", source)) < actions.index(("source", None))
     assert not any(action[0] == "play" for action in actions)

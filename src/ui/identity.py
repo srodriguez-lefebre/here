@@ -89,6 +89,55 @@ def _draw(p: QPainter, name: str, color: QColor) -> None:
     elif name == "search":
         circle(10.5, 10.5, 7.3)
         line(16, 16, 21, 21)
+    elif name in ("import", "export"):
+        line(4, 16, 4, 20)
+        line(4, 20, 20, 20)
+        line(20, 20, 20, 16)
+        tip, base = (15, 10) if name == "import" else (3, 8)
+        line(12, 3, 12, 15)
+        line(7, base, 12, tip)
+        line(17, base, 12, tip)
+    elif name == "document":
+        p.drawRoundedRect(QRectF(5, 2, 14, 20), 2, 2)
+        for y, end in ((8, 16), (12, 16), (16, 13)):
+            line(8, y, end, y)
+    elif name == "chat":
+        p.drawRoundedRect(QRectF(2, 3, 20, 15), 5, 5)
+        line(7, 18, 5, 22)
+        line(5, 22, 12, 18)
+        for x in (7, 12, 17):
+            p.drawPoint(QPointF(x, 10.5))
+    elif name == "copy":
+        p.drawRoundedRect(QRectF(8, 8, 13, 13), 2, 2)
+        line(4, 15, 3, 15)
+        line(3, 15, 3, 3)
+        line(3, 3, 15, 3)
+        line(15, 3, 15, 5)
+    elif name == "back":
+        line(4, 12, 21, 12)
+        line(11, 5, 4, 12)
+        line(4, 12, 11, 19)
+    elif name == "split":
+        p.drawRoundedRect(QRectF(2, 4, 20, 16), 2, 2)
+        line(9, 4, 9, 20)
+    elif name == "pencil":
+        line(4, 15, 16, 3)
+        line(16, 3, 21, 8)
+        line(21, 8, 9, 20)
+        line(9, 20, 3, 21)
+        line(3, 21, 4, 15)
+        line(13, 6, 18, 11)
+    elif name == "history":
+        p.drawArc(QRectF(3, 3, 18, 18), 155 * 16, -310 * 16)
+        line(3, 3, 3, 9)
+        line(3, 9, 9, 9)
+        line(12, 7, 12, 12)
+        line(12, 12, 15, 14)
+    elif name == "extract":
+        for y in (5, 12, 19):
+            line(3, y, 5, y + 2)
+            line(5, y + 2, 9, y - 2)
+            line(13, y, 21, y)
     else:
         raise ValueError(name)
 

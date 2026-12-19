@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QAbstractButton,
     QAbstractItemView,
     QAbstractSpinBox,
+    QApplication,
     QCheckBox,
     QComboBox,
     QLabel,
@@ -785,11 +786,80 @@ def test_open_meeting_preserves_filtered_selection_across_reader_sizes(library, 
     assert controller.core.command_log == []
 
 
+def test_arrow_opens_once_and_focus_mode_keeps_the_meeting(library, qtbot):
+    desktop, controller, view = library
+    desktop.main_window.resize(900, 650)
+    detail = _detail()
+    controller.detail_handler = lambda identity: detail
+    _load_listing(controller, view, qtbot, detail.meeting)
+    results = _results(view)
+    rect = results.visualRect(results.model().index(0, 0))
+    point = rect.center()
+    point.setX(rect.right() - 20)
+    qtbot.mouseClick(results.viewport(), Qt.MouseButton.LeftButton, pos=point)
+    qtbot.waitUntil(lambda: detail.segments[0].text in _text(view))
+    transcript = _transcript(view)
+    before = transcript.width()
+    _named(view, QPushButton, "Ocultar lista").click()
+    qtbot.waitUntil(lambda: transcript.width() > before)
+    assert not results.isVisible()
+    _named(view, QPushButton, "Mostrar lista").click()
+    qtbot.waitUntil(results.isVisible)
+    assert detail.segments[0].text in _text(view)
+    assert [kind for kind, *_ in controller.calls].count("detail") == 1
+
+
+def test_copy_uses_only_the_visible_revision_and_never_rewrites_the_original(
+    library, qtbot, monkeypatch
+):
+    class Clipboard:
+        content = ""
+
+        def setText(self, text):
+            self.content = text
+
+    clipboard = Clipboard()
+    monkeypatch.setattr(QApplication, "clipboard", lambda: clipboard)
+    current = _detail(text="Literal <b>uno</b> & dos")
+    active = replace(current.revisions[0], revision_number=2, status="partial")
+    previous = replace(
+        active,
+        id="previous",
+        revision_number=1,
+        status="complete",
+        raw_text="Original sin segmentos.\n\nSegunda línea.",
+    )
+    detail = replace(current, revisions=(previous, active))
+    view = _open_detail(library, qtbot, detail)
+    assert "Transcripción parcial" in _text(view)
+    assert previous.raw_text not in _text(view)
+    selector = _named(view, QComboBox, "Elegir revisión")
+    assert selector.currentData() == active.id
+    copy = _named(view, QPushButton, "Copiar")
+    assert clipboard.content == ""
+    copy.click()
+    assert clipboard.content == detail.segments[0].text
+    selector.setCurrentIndex(0)
+    assert copy.text() == "Copiar"
+    assert previous.raw_text in _text(view)
+    assert "Transcripción parcial" not in _text(view)
+    assert detail.segments[0].text not in _text(view)
+    assert clipboard.content == detail.segments[0].text
+    copy.click()
+    assert clipboard.content == previous.raw_text
+    selector.setCurrentIndex(1)
+    assert previous.raw_text not in _text(view)
+    assert "Revisión histórica" not in _text(view)
+    assert clipboard.content == previous.raw_text
+
+
 def test_long_transcript_segment_wraps_in_the_reader_and_remains_literal(library, qtbot):
     desktop, _, _ = library
     desktop.main_window.resize(650, 600)
     text = "<b>Original & literal</b> " + "Un texto largo para leer en varias líneas. " * 20
     detail = _detail(text=text.rstrip())
+    following = replace(detail.segments[0], id="second", ordinal=1, text="Otro párrafo")
+    detail = replace(detail, segments=(*detail.segments, following))
     view = _open_detail(library, qtbot, detail)
     transcript = _transcript(view)
     index = transcript.model().index(0, 0)
@@ -798,6 +868,16 @@ def test_long_transcript_segment_wraps_in_the_reader_and_remains_literal(library
     assert rect.height() >= 4 * transcript.fontMetrics().height()
     assert rect.width() <= transcript.viewport().width()
     assert not transcript.horizontalScrollBar().isVisible()
+
+    second = transcript.model().index(1, 0)
+    desktop.main_window.resize(1200, 600)
+    _named(view, QPushButton, "Ocultar lista").click()
+    qtbot.waitUntil(lambda: transcript.visualRect(index).height() < rect.height())
+    qtbot.waitUntil(
+        lambda: transcript.visualRect(second).top() == transcript.visualRect(index).bottom() + 1
+    )
+    desktop.main_window.resize(650, 600)
+    qtbot.waitUntil(lambda: transcript.visualRect(second).top() == rect.bottom() + 1)
 
 
 @pytest.mark.parametrize("measured", [True, False], ids=["measured-zero", "absent"])
