@@ -1681,10 +1681,19 @@ class LibraryView(QWidget):
                 and target.revision_id == active_revision
                 and target.audio_path is not None
                 and detail.audio_assets
-                and target.timing_source != "absent"
-                and target.start_ms is not None
-                and target.start_ms >= 0
             ):
+                if (
+                    target.timing_source == "absent"
+                    or target.start_ms is None
+                    or target.start_ms < 0
+                ):
+                    # A new manual player opens after the citation's root lease closes.
+                    self._clips.clear_cue()
+                    self._citation_message.setText(
+                        "Sin marca de tiempo. Podés recorrer el audio manualmente."
+                    )
+                    self._citation_message.show()
+                    return
                 if self._clips.isHidden():
                     self._open_player(detail)
                 self._clips.cue_citation(target, scope)

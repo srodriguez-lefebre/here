@@ -132,7 +132,7 @@ class ClipPanel(QWidget):
         self.player.position_changed.connect(self._position)
         self.player.state_changed.connect(self._state)
         self._jobs = jobs if jobs is not None else BackgroundJobs()
-        self._requests: dict[int, tuple[int | None, Callable]] = {}
+        self._requests: dict[int, tuple[int | None, Callable, str | None]] = {}
         self._jobs.finished.connect(self._finish)
         self._generation = 0
         self._stop: float | None = None
@@ -288,7 +288,14 @@ class ClipPanel(QWidget):
             scope.enter_context(self.controller._root_work(gate_timeout=0))
         return scope
 
-    def _run(self, task: Callable, done: Callable, *, importing: bool = False) -> None:
+    def _run(
+        self,
+        task: Callable,
+        done: Callable,
+        *,
+        importing: bool = False,
+        revised_meeting: str | None = None,
+    ) -> None:
         generation = None if importing else self._generation
 
         def work() -> Any:
@@ -297,12 +304,15 @@ class ClipPanel(QWidget):
 
         request = self._jobs.submit("library-clip", work)
         if request is not None:
-            self._requests[request] = generation, done
+            self._requests[request] = generation, done, revised_meeting
 
     def _finish(self, request: int, kind: str, result: Any, error: object) -> None:
         if request not in self._requests:
             return
-        generation, done = self._requests.pop(request)
+        generation, done, revised_meeting = self._requests.pop(request)
+        # A committed revision outlives its view. Only repaint the original panel.
+        if revised_meeting is not None and error is None and result is not None:
+            self.refreshed.emit(revised_meeting)
         if generation is not None and generation != self._generation:
             return
         if result is None:
@@ -364,6 +374,11 @@ class ClipPanel(QWidget):
         self.show()
         self.status.setText("Verificando audio…")
         self._run(lambda: (load_audio(root, meeting_id), store.get(meeting_id)), self._loaded)
+
+    def clear_cue(self) -> None:
+        """Untimed text leaves the manual playhead and current selection intact."""
+        self._cue = None
+        self._state(self.player.state)
 
     def cue_citation(self, target: CitationTarget, scope: ExitStack) -> None:
         """Retain the resolved WAV's root lease and defer seeking until explicit play."""
@@ -520,8 +535,7 @@ class ClipPanel(QWidget):
 
     def _seek(self, seconds: float) -> None:
         if self.wave.source and not self.player.disabled_reason:
-            self._cue = None
-            self._state(self.player.state)
+            self.clear_cue()
             self._stop = None
             ms = round(1000 * max(0, min(seconds, self.wave.source.duration)))
             self.player.seek_ms(ms)
@@ -679,9 +693,8 @@ class ClipPanel(QWidget):
                 self.status.setText("Recorte WAV guardado.")
             elif full:
                 self.status.setText("Transcripción guardada.")
-                self.refreshed.emit(mid)
             else:
                 self._populate(fields)
                 self.status.setText("Transcripción y resumen del recorte.")
 
-        self._run(work, finish)
+        self._run(work, finish, revised_meeting=mid if full and not export else None)

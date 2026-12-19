@@ -1,15 +1,18 @@
 """The project reader must own one real playback controller per selected source."""
 
+from threading import Event
+
 import pytest
 import test_ui_playback_root_admission as admission
 from here.application import ApplicationState
 from here.application.composition import RootAdmission
 from here.memory.models import Citation
 from here.output.ownership import LeaseBusy
+from here.transcription.client import TranscriptionResult
 from here.ui.playback import PlaybackDetachPending
 from memory_fixtures import make_session
 from PySide6.QtCore import QCoreApplication, QEvent
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 from test_ui_playback import _ready
 
 fake_media = admission.fake_media
@@ -133,3 +136,76 @@ def test_new_full_transcript_revokes_old_assistant_context(playback_desktop, qtb
     with qtbot.waitSignal(view.assistantContextRevoked):
         view._clips.refreshed.emit(first.meeting_id)
     qtbot.waitUntil(lambda: not desktop.jobs.busy)
+
+
+@pytest.mark.parametrize("route", ["search", "segment"])
+def test_untimed_current_citation_keeps_manual_audio_and_clips(playback_desktop, qtbot, route):
+    desktop, view, first, url, _, _, _, players, actions = playback_desktop
+    memory = desktop.controller._memory_backend()
+    revised = make_session(
+        desktop.controller.output_dir / "untimed",
+        meeting_id=first.meeting_id,
+        transcript_text="Untimed words.",
+        segments=[{"text": "Untimed words."}],
+    )
+    result = memory.ingest_session(revised.directory, revision_of=first.revision_id)
+    assert result.status == "revised"
+    detail = memory.get_meeting(first.meeting_id)
+    current = detail.meeting.active_revision_id
+    segment = next(s for s in detail.segments if s.revision_id == current)
+    assert segment.start_ms is None
+    panel = view._clips
+    if route == "search":
+        view.open_target(Citation(first.meeting_id, current, segment.id))
+    else:
+        view._open_detail(first.meeting_id)
+        qtbot.waitUntil(lambda: panel.wave.source is not None and not desktop.jobs.busy)
+        panel.wave.seek.emit(0.75)
+        view._transcript.itemClicked.emit(view._transcript.item(0))
+    qtbot.waitUntil(lambda: not desktop.jobs.busy)
+    assert panel.isVisible() and panel.toggle.isVisible() and panel.play.isEnabled()
+    assert view._playback.isHidden() and view._citation_message.isVisible()
+    assert "Sin marca de tiempo" in view._citation_message.text()
+    assert not any(a[0] in {"seek", "play"} for a in actions)
+    assert panel.wave.position == (0.75 if route == "segment" else 0)
+    panel.play.click()
+    (player,) = players
+    _ready(player)
+    assert player.source() == url and player.playbackState() == player.PlaybackState.PlayingState
+    assert player.position() == (750 if route == "segment" else 0)
+
+
+def test_full_transcript_after_close_revokes_without_repainting(
+    playback_desktop, qtbot, monkeypatch
+):
+    desktop, view, first, *_ = playback_desktop
+    entered, release = Event(), Event()
+    updates: list[str] = []
+    revoked: list[bool] = []
+
+    def transcribe(*args, **kwargs):
+        entered.set()
+        assert release.wait(10)
+        return TranscriptionResult("Synthetic revision.", "Synthetic revision.")
+
+    monkeypatch.setattr("here.memory.clips.transcribe_recording_session", transcribe)
+    monkeypatch.setattr(
+        "here.memory.clips.resolve_transcription_models", lambda **kwargs: ("fake", "", False)
+    )
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
+    view._open_detail(first.meeting_id)
+    panel = view._clips
+    qtbot.waitUntil(lambda: panel.wave.source is not None and not desktop.jobs.busy)
+    panel.refreshed.connect(updates.append)
+    view.assistantContextRevoked.connect(lambda: revoked.append(True))
+    panel._process(False)
+    try:
+        qtbot.waitUntil(entered.is_set)
+        view.close_detail()
+    finally:
+        release.set()
+    qtbot.waitUntil(lambda: not desktop.jobs.busy, timeout=10000)
+    detail = desktop.controller.get_meeting(first.meeting_id)
+    assert detail.meeting.active_revision_id != first.revision_id
+    assert updates == [first.meeting_id] and revoked == [True]
+    assert panel.isHidden() and panel.wave.source is None and not panel.status.text()
