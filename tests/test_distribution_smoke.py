@@ -472,6 +472,7 @@ def test_frozen_acceptance_requires_version_and_real_probe_flags(
             },
         }
         if changed_binary == binary:
+            assert isinstance(report["checks"], dict)
             if change == "version":
                 report["version"] = "0.5.0"
             elif change == "fts5_available":

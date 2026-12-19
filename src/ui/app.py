@@ -180,10 +180,15 @@ class HereDesktop:
         )
         dialog.finished.connect(self._settings_closed)
         dialog.closeToTraySaved.connect(self._set_close_to_tray)
-        dialog.libraryDeletionFinished.connect(self.main_window.library.invalidate_catalog)
+        dialog.libraryDeletionFinished.connect(self._library_erased)
         self._settings_dialog = dialog
         self._sync_tray_recording_action()
         dialog.open()
+
+    def _library_erased(self) -> None:
+        if self._assistance:
+            self._assistance.reset_library()
+        self.main_window.reset_library()
 
     def _prepare_library_move(self) -> bool:
         snapshot = self.controller.snapshot
@@ -328,8 +333,19 @@ class HereDesktop:
             self._submit("retry", lambda: self.controller.retry_candidate(candidate))
 
     def _job_finished(self, request, kind, value, error):
+        if self._exit_intent:
+            return
+        if (
+            kind in {"library-delete", "settings-delete", "settings-erase-library"}
+            and error is None
+            and getattr(value, "status", None) in {"completed", "pending"}
+        ):
+            # Wait for the deletion barrier and catalog refresh before scanning the disk.
+            self.main_window.invalidate_recovery()
+            self._refresh_pending = True
+            return
         expected = self._requests.get(kind)
-        if self._exit_intent or expected != (request, self._epoch):
+        if expected != (request, self._epoch):
             return
         if kind == "diagnostics":
             if not self.controller.snapshot.has_active_work:

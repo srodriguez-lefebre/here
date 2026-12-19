@@ -404,8 +404,8 @@ class LibraryView(QWidget):
         self._save.setAccessibleName("Guardar título de reunión")
         self._save.clicked.connect(self._save_title)
         self._save.hide()
-        self._delete_request = None
-        self._delete_dialog = None
+        self._delete_request: int | None = None
+        self._delete_dialog: QDialog | None = None
         self._delete_notice = _Notice()
         self._delete = QPushButton(icon("trash", self._theme.danger), "Eliminar")
         self._delete.setObjectName("deleteRecordingButton")
@@ -1268,7 +1268,10 @@ class LibraryView(QWidget):
         self._delete.setEnabled(self._can_delete_recording())
 
     def _prepare_delete(self):
-        if not self._can_delete_recording():
+        if (
+            not isinstance(self._controller, ApplicationUiAdapter)
+            or not self._can_delete_recording()
+        ):
             return
         self._delete_notice.clear()
         self._start_job(
@@ -1284,9 +1287,11 @@ class LibraryView(QWidget):
         if not self._can_delete_recording() or not self.isVisible():
             return
         detail = self._detail
+        controller = self._controller
+        if detail is None or not isinstance(controller, ApplicationUiAdapter):
+            return
         meeting = detail.meeting
         generation = self._detail_generation
-        controller = self._controller
         date = _date(meeting.started_at or meeting.created_at)
         dialog = confirm_recording(
             self,

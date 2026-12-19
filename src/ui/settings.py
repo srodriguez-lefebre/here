@@ -506,7 +506,8 @@ class SettingsDialog(QDialog):
         layout = QVBoxLayout(dialog)
         label = QLabel(
             "Se borrarán los datos administrados de la biblioteca activa y de todas sus "
-            "copias administradas cuya pertenencia se pueda verificar. Se conservan "
+            "copias administradas cuya pertenencia se pueda verificar. Esto incluye todas las "
+            "grabaciones, transcripciones, proyectos y preferencias de asistencia. Se conservan "
             "las credenciales, los archivos ajenos y externos y los originales importados.",
             dialog,
         )
@@ -518,6 +519,7 @@ class SettingsDialog(QDialog):
         cancel.clicked.connect(dialog.reject)
         layout.addWidget(cancel)
         confirm = QPushButton("Borrar", dialog)
+        confirm.setProperty("role", "danger")
         confirm.setAutoDefault(False)
         confirm.clicked.connect(dialog.accept)
         layout.addWidget(confirm)

@@ -4,6 +4,7 @@ from datetime import datetime
 
 import pytest
 import test_ui_library_settings_actions as settings
+from here.memory.models import MeetingSummary
 from here.memory.service import MemoryService
 from here.ui.contract import ApplicationUiAdapter
 from here.ui.gui import create_production_desktop
@@ -32,15 +33,17 @@ def test_delete_open_recording_cancel_then_confirm_by_id(library_roots, qtbot, m
     view = desktop.main_window.library
     desktop.main_window.tabs.setCurrentWidget(view)
     qtbot.waitUntil(lambda: not desktop.jobs.busy and view._results.rowCount() == 2)
-    other, selected = (item.meeting for item in view._items)
+    other, selected = (item.meeting for item in view._items if isinstance(item, MeetingSummary))
     assert other.title == selected.title and other.started_at != selected.started_at
     removed = settings._published_files(root, selected.id)
     kept = settings._published_files(root, other.id)
 
     view._results.selectRow(1)
-    view.findChild(QPushButton, "openMeeting").click()
+    open_button = view.findChild(QPushButton, "openMeeting")
+    assert open_button is not None
+    open_button.click()
     qtbot.waitUntil(lambda: view._detail is not None and not desktop.jobs.busy)
-    assert view._detail.meeting.id == selected.id
+    assert view._detail is not None and view._detail.meeting.id == selected.id
     action = view.findChild(QPushButton, "deleteRecordingButton") or view.findChild(
         QToolButton, "deleteRecordingButton"
     )
@@ -54,6 +57,7 @@ def test_delete_open_recording_cancel_then_confirm_by_id(library_roots, qtbot, m
         assert isinstance(dialog, QDialog)
         assert dialog.windowTitle() == "Confirmar eliminación"
         text = settings._confirmation_text(dialog)
+        assert selected.started_at
         date = datetime.fromisoformat(selected.started_at).astimezone()
         assert selected.title in text and other.id not in text
         assert any(
@@ -77,7 +81,7 @@ def test_delete_open_recording_cancel_then_confirm_by_id(library_roots, qtbot, m
     qtbot.waitUntil(lambda: not desktop.jobs.busy and view._results.rowCount() == 1, timeout=10000)
     assert calls == [selected.id]
     assert view._detail is None and view._results.isVisible()
-    assert view._items[0].meeting.id == other.id
+    assert isinstance(view._items[0], MeetingSummary) and view._items[0].meeting.id == other.id
     assert memory.show(selected.id) is None and memory.show(other.id) is not None
     assert all(not path.exists() for path in removed)
     assert all(path.read_bytes() == data for path, data in kept.items())
@@ -117,6 +121,7 @@ def test_audio_only_confirmation_rejects_stale_target_and_keeps_import_source(
     assert memory.show(mid) and memory.show(settings.OTHER_MEETING_ID)
     choose_audio()
     dialog = view._delete_dialog
+    assert isinstance(dialog, QDialog)
     next(b for b in dialog.findChildren(QPushButton) if b.text() == "Eliminar").click()
     qtbot.waitUntil(lambda: not desktop.jobs.busy and view._results.rowCount() == 2)
     assert memory.show(mid) is None and memory.show(settings.OTHER_MEETING_ID)

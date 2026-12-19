@@ -44,8 +44,8 @@ def test_audio_helper_omits_provider_credentials(tmp_path, monkeypatch, action, 
     result = helper.result(5)
 
     assert helper.process.poll() == 0
-    assert not helper.reader.is_alive()
-    assert not helper.writer.is_alive()
+    assert helper.reader is not None and not helper.reader.is_alive()
+    assert helper.writer is not None and not helper.writer.is_alive()
     assert os.environ[api_key] == "synthetic-audio-test-api-key"
     assert os.environ[smoke_key] == "synthetic-audio-test-smoke-key"
     assert os.environ["HERE_AUDIO_TEST_CONTROL"] == "synthetic-nonsecret-control"

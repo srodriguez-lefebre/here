@@ -57,7 +57,12 @@ def test_production_about_shows_bundled_build_and_manual_channel(
     )
     monkeypatch.delenv("OPENAI_API_KEY")
     opened_urls = []
-    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened_urls.append(url) or False)
+
+    def track_open(url):
+        opened_urls.append(url)
+        return False
+
+    monkeypatch.setattr(QDesktopServices, "openUrl", track_open)
     PreferencesService().complete_first_run("#0000ff")
     desktop = create_production_desktop()
     desktop.show()

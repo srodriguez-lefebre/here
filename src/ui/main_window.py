@@ -79,6 +79,7 @@ class MainWindow(QMainWindow):
         self._controller = controller
         self._preferences = preferences
         self._snapshot = controller.snapshot
+        self._retry_invalidated = False
         self._background_busy = False
         self._close_to_tray = False
         self._exiting = False
@@ -164,7 +165,7 @@ class MainWindow(QMainWindow):
         about = QToolButton()
         about.setObjectName("aboutButton")
         about.setAccessibleName("Acerca de Here")
-        action = QAction(icon("here"), "Acerca de", about)
+        action = QAction(icon("info", self._theme.secondary), "Acerca de", about)
         action.setToolTip("Acerca de Here y actualizaciones")
         action.triggered.connect(self._open_about)
         about.setDefaultAction(action)
@@ -426,6 +427,13 @@ class MainWindow(QMainWindow):
 
             self._invoke(lambda: self._load_project(identity), on_error=restore)
 
+    def reset_library(self):
+        self.clear_capture()
+        if self._projects is not None:
+            self._project = {"id": "general", "name": "General"}
+            self._invoke(lambda: self._load_project("general"))
+        self.library.invalidate_catalog()
+
     def _load_project(self, identity):
         assert self._projects is not None
         if identity != self._project["id"]:
@@ -667,6 +675,12 @@ class MainWindow(QMainWindow):
 
     @Slot(object)
     def set_snapshot(self, snapshot: ApplicationSnapshot) -> None:
+        if (
+            snapshot.has_active_work
+            or snapshot.session_id != self._snapshot.session_id
+            or snapshot.session_dir != self._snapshot.session_dir
+        ):
+            self._retry_invalidated = False
         self._snapshot = snapshot
         state = snapshot.state
         self.library.set_application_state(state)
@@ -697,7 +711,7 @@ class MainWindow(QMainWindow):
         }:
             detail = "El audio está guardado y la sesión se puede reintentar."
         self._detail_label.setText(detail)
-        self._detail_label.setVisible(bool(detail))
+        self._detail_label.setVisible(bool(detail) and not self._retry_invalidated)
 
         recording = state in {ApplicationState.RECORDING, ApplicationState.PAUSED}
         self._start_button.setVisible(
@@ -731,7 +745,9 @@ class MainWindow(QMainWindow):
             }
         )
         self._retry_button.setVisible(
-            snapshot.recoverable and state in {ApplicationState.FAILED, ApplicationState.CANCELLED}
+            snapshot.recoverable
+            and not self._retry_invalidated
+            and state in {ApplicationState.FAILED, ApplicationState.CANCELLED}
         )
         self._update_enabled()
 
@@ -818,8 +834,25 @@ class MainWindow(QMainWindow):
         """A failed explicit retry leaves the current selection available to try again."""
         self.library.recovery.show_error(_display_error(error))
 
+    def invalidate_recovery(self) -> None:
+        self.library.recovery.populate([], "")
+        if self._snapshot.recoverable:
+            self._retry_invalidated = True
+            self._retry_button.hide()
+            self._detail_label.hide()
+
     def set_recovery(self, candidates, error=None):
         self.library.recovery.populate(candidates or [], _display_error(error) if error else "")
+        if (
+            self._retry_invalidated
+            and not error
+            and any(
+                candidate.can_retry and candidate.session_dir == self._snapshot.session_dir
+                for candidate in candidates or ()
+            )
+        ):
+            self._retry_invalidated = False
+            self.set_snapshot(self._snapshot)
         self._update_enabled()
 
     @Slot(float)

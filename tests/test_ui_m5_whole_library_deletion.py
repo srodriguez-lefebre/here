@@ -160,14 +160,17 @@ def test_settings_pending_library_deletion_receipt_survives_refresh_failure(tmp_
             raise OSError("synthetic post-deletion refresh failure")
         return MeetingPage()
 
+    def unused(*args):
+        raise AssertionError("Unexpected unrelated settings operation")
+
     jobs = BackgroundJobs()
     actions = LibrarySettingsActions(
         prepare_move=lambda: False,
-        move=lambda *_args: None,
-        usage=lambda: None,
+        move=unused,
+        usage=unused,
         list_meetings=list_meetings,
         deletion_state=lambda: ({}, ()),
-        delete=lambda _meeting: None,
+        delete=unused,
         restart=lambda: None,
         prepare_delete_library=lambda: True,
         delete_library=delete_library,
