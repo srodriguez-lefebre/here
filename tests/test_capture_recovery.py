@@ -542,7 +542,10 @@ from here.transcription.client import TranscriptionResult
 root=Path(sys.argv[1]); phase=sys.argv[2]
 j=CaptureJournal.create(root)
 def block():
-    (root/'ready').write_text(j.document.capture_id)
+    # The parent kills us as soon as 'ready' exists. Publish only a complete ID.
+    marker=root/'ready.tmp'
+    marker.write_text(j.document.capture_id)
+    marker.replace(root/'ready')
     while True: time.sleep(1)
 if phase=='reservation': block()
 w=j.open_writer(label='synthetic',sample_rate=8000,channels=1)

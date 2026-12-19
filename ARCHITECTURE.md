@@ -109,9 +109,10 @@ the overlay keeps the process reachable. Closing while idle requests full proces
 exit. If work ends while the window is hidden, the process exits after the
 terminal indicator finishes.
 
-Failed or recoverably cancelled sessions expose the application controller's
-`retry` command from the main window. Starting a new recording remains available
-from terminal states without conflating it with retrying the preserved session.
+**Captura** keeps the immediate retry for the current recoverable session.
+`LibraryView` owns the `RecoveryBar` for discovered sessions and recovery
+errors. It retains the selected candidate on a failed retry and only emits
+an explicit request for an eligible session while idle.
 
 ## Output Layer
 
@@ -516,6 +517,12 @@ detail generations prevent older callbacks from changing the current view.
 Closing the detail invalidates its outstanding reads. A corpus-change error on
 continuation restarts the search at page one. Title edits send the displayed row version
 to the memory service, which updates the catalog and indexed title together.
+
+The reader keeps the selected rows and filters while switching between
+split and full-width layouts. Qt delegates wrap literal segment text using
+only available speaker and timing metadata. When a revision has no segments,
+the reader uses its raw text. Copy reads the displayed revision. Historical
+views disable Markdown export, questions and extraction for the meeting.
 
 The desktop registers a deletion acknowledgement on the composed memory service.
 A tracked worker sends a queued Qt ticket and waits for the view to invalidate

@@ -73,20 +73,49 @@ def test_source_choice_is_explicit_exclusive_and_used_for_start(
     assert device.device_name in source.text()
 
 
-def test_recovery_controls_follow_available_sessions_and_errors(recorder, tmp_path):
-    _, desktop = recorder
+def test_recovery_controls_live_only_in_library_and_preserve_the_selected_retry(
+    recorder, qtbot, tmp_path
+):
+    core, desktop = recorder
     window = desktop.main_window
-    selector = window.findChild(QComboBox, "recoverySelector")
-    retry = window.findChild(QAbstractButton, "recoverButton")
-    window.set_recovery([])
-    assert not selector.isVisible() and not retry.isVisible()
-    candidate = RecoveryCandidate(tmp_path, "Demo", 4, "failed", None, True)
-    window.set_recovery([candidate])
+    library = window.library
+    selector = library.findChild(QComboBox, "recoverySelector")
+    retry = library.findChild(QAbstractButton, "recoverButton")
+    label = library.findChild(QLabel, "recoveryLabel")
+    assert selector is not None and retry is not None and label is not None
+    unavailable = RecoveryCandidate(
+        tmp_path / "empty", "Empty", float("nan"), "failed", None, False
+    )
+    candidate = RecoveryCandidate(tmp_path, "20261219_103242", 1045, "failed", None, True)
+    window.set_recovery([unavailable, candidate])
+    assert not any(widget.isVisible() for widget in (selector, retry, label))
+    window.tabs.setCurrentWidget(library)
+    qtbot.waitUntil(lambda: not desktop.jobs.busy)
+    selector.setCurrentIndex(0)
+    assert "Duración desconocida" in selector.currentText()
+    assert not retry.isEnabled()
+    selector.setCurrentIndex(1)
     assert selector.isVisible() and selector.currentData() == candidate
+    assert "19/12/2026 10:32:42" in selector.currentText()
+    assert "17:25" in selector.currentText()
     assert retry.isVisible() and retry.isEnabled()
+    window.set_recovery_error(RuntimeError("Synthetic retry failure"))
+    assert label.isVisible() and "Synthetic retry failure" in label.text()
+    assert selector.currentData() == candidate and retry.isEnabled()
+    window.set_background_busy(True)
+    assert not selector.isEnabled() and not retry.isEnabled()
+    window.set_background_busy(False)
     window.set_recovery([], RuntimeError("Synthetic recovery error"))
-    label = window.findChild(QLabel, "recoveryLabel")
     assert label.isVisible() and "Synthetic recovery error" in label.text()
+    assert not selector.isVisible() and not retry.isVisible()
+    window.set_recovery([])
+    assert not any(widget.isVisible() for widget in (selector, retry, label))
+
+    window.tabs.setCurrentIndex(0)
+    window.set_snapshot(ApplicationSnapshot(state=ApplicationState.FAILED, recoverable=True))
+    last_retry = window.findChild(QAbstractButton, "retryButton")
+    assert last_retry is not None and last_retry.isVisible()
+    assert core.command_log == []
 
 
 def test_live_indicator_announces_each_active_phase(recorder):

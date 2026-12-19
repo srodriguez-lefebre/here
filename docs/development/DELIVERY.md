@@ -1455,6 +1455,15 @@ que los lectores anteriores puedan abrir los ajustes.
 **Cost if wrong:** revisar la legibilidad y la compatibilidad de los
 ajustes al volver a una versión anterior.
 
+**GUI-3 · 2026-12-19 · Biblioteca**
+
+**Ruling:** el usuario pidió mover las sesiones recuperables a Biblioteca
+y reorganizar la lista, las acciones y la lectura sin cambiar el estilo.
+Captura conserva el reintento inmediato de la sesión actual. Copiar usa
+la revisión visible. Markdown, Extraer y Preguntar requieren la versión actual.
+**Cost if wrong:** ajustar la navegación y repetir las pruebas de selección,
+recuperación e historial.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4199,3 +4208,16 @@ The [update PR](https://github.com/srodriguez-lefebre/here/pulls?q=is%3Apr+head%
 is the permanent record for the verified final SHA, Windows evidence for
 that revision and the GitHub merge commit once merged. The reviewed head
 is the second parent. Copilot review is omitted under R64.
+
+## GUI-3 · Library
+
+Independent review gave code GO at `bfa8c76515a6c9883e84b739e6543b9c10d7d520`
+after fixes for historical actions and invalid recovery durations.
+Product code remained unchanged through the independent GO at
+`555f727ef9ddb0f8d5eca94d0e140c450f076fc2`. All 225 [focused Windows checks](ACCEPTANCE.md#gui-3--library)
+passed after the test corrections.
+
+[PR #44](https://github.com/srodriguez-lefebre/here/pull/44)
+is the permanent record for the verified final SHA, Windows CI for that
+revision and the GitHub merge commit once merged. The reviewed head is
+the second parent. Copilot review is omitted under R64.

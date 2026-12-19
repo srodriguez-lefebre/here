@@ -64,8 +64,11 @@ controls without recording audio, opening your library or calling OpenAI.
    Click it to reopen the window, or press Enter or Space when it has focus.
 
 Confirming **Cancelar grabación** discards the recording.
-**Cancelar procesamiento** keeps the audio. To retry a recoverable session,
-select it in **Captura** and choose **Recuperar y reintentar**.
+**Cancelar procesamiento** keeps the audio. In **Captura**, choose
+**Reintentar procesamiento** to retry the current recoverable session.
+For an earlier session, open **Biblioteca**, select it under
+**Sesiones recuperables** and choose **Reintentar**. If the retry fails, the error
+appears there and the session stays selected.
 
 ### Customize Halo
 
@@ -316,18 +319,25 @@ meeting. Named runs and their scope are in
 
 ### Library tab
 
-Open **Biblioteca** alongside the capture tab in
-`here-gui`. With the search box empty, it lists saved meetings. Enter words to
-search titles and transcripts, or narrow the results by start date, status or
-participant. Use **Incluir transcripciones parciales** to include active partial
-transcripts and **Cargar más** to continue through the results.
+Open **Biblioteca** in `here-gui` to browse saved meetings or search titles
+and transcripts. Expand **Filtros** to narrow results by date, status or
+participant, or check **Incluir transcripciones parciales**. Collapsing
+the filters keeps them active. Use **Limpiar** to reset the search and
+filters or **Cargar más** to see more results. Search runs locally without
+a provider key. If FTS5 is unavailable, a notice explains the literal search.
 
-Open a meeting to read its original transcript segments, see participant
-assignments and edit its title. A conflicting title edit reloads the current
-version for review. The library runs locally without a provider key. If FTS5 is
-unavailable, the library shows a notice and uses literal search.
+Select a meeting and press Enter or choose **Abrir**. You can also click
+the row arrow when visible. In wide windows, **Ocultar lista** gives the
+transcript more room. Narrow windows do this automatically. **Reuniones**
+returns to the list with your filters and selection intact.
 
-Select a search hit to open its original transcript segment with the surrounding
+The reader shows the original segments with available speaker names and
+times. You can edit the title. A conflicting edit reloads the current
+version for review. **Copiar** copies the displayed revision, including
+speaker labels when available. When reading an older revision, choose
+**Abrir revisión actual** to enable **Markdown**, **Extraer** and **Preguntar**.
+
+Open a search hit to read its original transcript segment with the surrounding
 context. For a timed segment with available audio, **Reproducir desde mm:ss**
 seeks to that point. Press Play to start listening. An untimed segment shows
 **Sin marca de tiempo**. The player stops when you switch meetings and its
@@ -353,9 +363,9 @@ search and playback work without a provider key.
 ### Portable meetings in the development branch
 
 In **Biblioteca**, select the meetings you want to move and click
-**Exportar selección**. **Incluir audio** starts checked. Clear it to export
+**Exportar**. **Incluir audio** starts checked. Clear it to export
 without WAV files. Save the `.here.zip` file outside the managed library. On the
-destination machine, open **Biblioteca** and choose **Importar paquete**. The library
+destination machine, open **Biblioteca** and choose **Importar**. The library
 shows transfer progress and the import outcome for each meeting. Use
 **Cancelar transferencia** to stop the remaining work. Meetings already
 committed on import remain in the library.
@@ -401,7 +411,7 @@ ratio per entry, an 8 MiB manifest and 32 MiB of JSON in total, including the
 manifest. Export can fail if available disk space is insufficient or the
 selection changes before publication.
 
-For a readable document, open one meeting and click **Exportar Markdown**.
+For a readable document, open one meeting's current revision and click **Markdown**.
 Save the `.md` file outside the managed library. It contains the meeting title,
 metadata, notes and the active revision's raw transcript, which can be partial.
 Use a `.here.zip` file for import.

@@ -2647,3 +2647,33 @@ passed 160 tests in 7.90 s. The host lacked permission to create symlinks,
 so one test was skipped. This level 2 check (`build/halo-update/focus-final.log`)
 covers journal contention and session writes. See the [integration record](DELIVERY.md#halo-windows-update)
 for final build evidence.
+
+## GUI-3 · Library
+
+Focused Windows checks with synthetic data, level 2, 2026-12-19.
+Local receipts in `build/library-ui/` cover the source changes.
+
+| Revision | Receipt | Result |
+|---|---|---|
+| `4fc9480` | `red.log` | 11 expected failures, 37 passed |
+| `aa56d44` | `review-red.log` | 2 failures reproduced during review |
+| `bfa8c76` | `reviewed.log`, `reviewed.xml` | 152 passed in 48.01 s |
+| `555f727` | `complete-focus.log`, `complete-focus.xml` | 225 passed in 90.16 s |
+
+Qt previews covered 900 × 650 and 650 × 480 windows in light and dark
+themes, plus light mode at 150% scale. Ruff and formatting passed on all
+11 changed Python files. Mypy reported nine existing findings, down from ten.
+
+The first local suite started at `aa56d44` and reported 2,363 passes,
+124 skips and three failures (`windows.log`). In `final_before`, the test
+parent killed the child before it finished writing the capture UUID.
+All six publication boundary cases passed separately in 10.85 s
+(`publication.log`, `publication.xml`). Two navigation tests assumed the
+save button was always visible and both revisions appeared together.
+
+The rerun at `f5f3597` also exposed an outdated expectation for the expanded
+historical revision label (`navigation-before.log`). `3f498ea` exercises a
+title edit, switches between revisions and checks the label with its new
+explanation. `555f727` publishes the test marker atomically. The full rerun
+and Windows CI were in progress at this checkpoint. See [PR #44](https://github.com/srodriguez-lefebre/here/pull/44)
+for the final results.
