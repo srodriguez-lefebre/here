@@ -1,6 +1,7 @@
 import threading
 import time
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -492,13 +493,19 @@ def start_windows_recording(
 ) -> WindowsRecordingHandle:
     """Start capture and return once the requested Windows streams are ready."""
 
-    return WindowsRecordingHandle(
+    # Only offline captures require an extra journal policy. The in-process
+    # capture adapter also implements the original default constructor.
+    factory = (
+        WindowsRecordingHandle
+        if offline_mode is None
+        else partial(WindowsRecordingHandle, offline_mode=offline_mode)
+    )
+    return factory(
         mode,
         block_sink=block_sink,
         microphone_device_id=microphone_device_id,
         system_device_id=system_device_id,
         sessions_root=sessions_root,
-        offline_mode=offline_mode,
     )
 
 
