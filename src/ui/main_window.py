@@ -126,6 +126,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.library, icon("library", self._theme.secondary), "Biblioteca")
         self.setCentralWidget(self.tabs)
         self.library.projectChanged.connect(self._switch_project)
+        self.library.assistantContextRevoked.connect(self.shutdown_intelligence)
         if self._projects:
             self._invoke(lambda: self._load_project("general"))
         if self._project_error:
@@ -477,7 +478,9 @@ class MainWindow(QMainWindow):
     def accept_live_text(self, text: str):
         self._live_text = text
         title = auto_title(text)
-        self._confirmed.setText((title + "\n" if title else "") + text[-320:])
+        tail = text[-320:]
+        prefix = title + "\n" if title and not tail.startswith(title) else ""
+        self._confirmed.setText(prefix + tail)
         self._confirmed.setVisible(bool(text.strip()))
 
     @Slot(str, bool)
@@ -488,6 +491,13 @@ class MainWindow(QMainWindow):
             self._confirmed.setText("Escuchando…\n" + text[-320:])
             self._confirmed.setVisible(bool(text.strip()))
 
+    def clear_capture(self) -> None:
+        self._capturing = {}
+        self._live_text = ""
+        self._confirmed.clear()
+        self._confirmed.hide()
+        self.capture.clear_highlights()
+
     @Slot(str)
     def memory_ingested(self, meeting_id: str):
         if not self._projects or not meeting_id:
@@ -496,7 +506,7 @@ class MainWindow(QMainWindow):
         folder = self._snapshot.session_dir
         fields = dict(
             project=options.get("project_id"),
-            marks=self.capture.highlights(),
+            marks=self.capture.highlights() if options else [],
             live=self._live_text if options else "",
             folder=folder.name if folder else "",
             bill=options.get("mode") in ("live", "realtime", "deferred"),

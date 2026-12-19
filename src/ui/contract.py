@@ -337,11 +337,15 @@ class ApplicationUiAdapter:
 
     def present_intelligence(self, result: ProductResult) -> ProductPresentation | None:
         with self._root_work():
+            self._check_scope(result.source_meeting_ids)
             return self._intelligence_backend().present(result)
 
     def get_answer(self, answer_id: str) -> ProductResult | None:
         with self._root_work():
-            return self._intelligence_backend().get_answer(answer_id)
+            answer = self._intelligence_backend().get_answer(answer_id)
+            if answer is not None:
+                self._check_scope(answer.source_meeting_ids)
+            return answer
 
     def history(self) -> tuple[ProductResult, ...]:
         with self._root_work():

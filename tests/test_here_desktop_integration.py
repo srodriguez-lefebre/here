@@ -18,7 +18,7 @@ from here.ui.assistant_preferences import project_file, save
 from here.ui.contract import ApplicationUiAdapter
 from here.ui.fake_controller import FakeApplicationController
 from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QAbstractButton
+from PySide6.QtWidgets import QAbstractButton, QApplication
 
 
 @pytest.fixture
@@ -30,7 +30,7 @@ def workspace(tmp_path, qapp, qtbot, owned_desktops, monkeypatch):
         "Órbita", source="microphone", glossary="Aster", capture={"mode": "deferred"}
     )
     assert save(project_file(root, project), Preferences(enabled=True))
-    monkeypatch.setattr(qapp, "quit", lambda: None)
+    monkeypatch.setattr(QApplication, "quit", staticmethod(lambda: None))
     monkeypatch.delenv("HERE_WHISPER_CLI", raising=False)
     monkeypatch.delenv("HERE_WHISPER_MODEL", raising=False)
 
@@ -51,6 +51,7 @@ def workspace(tmp_path, qapp, qtbot, owned_desktops, monkeypatch):
         home.capture.mode.setCurrentIndex(home.capture.mode.findData(mode))
         assert home.capture_options()["mode"] == mode
         start = home.findChild(QAbstractButton, "startButton")
+        assert start is not None
         qtbot.waitUntil(lambda: start.isEnabled() and not desktop.jobs.busy, timeout=10000)
         return desktop, start
 
@@ -114,6 +115,7 @@ def test_home_audio_only_saves_halo_highlight_in_selected_project(workspace, qtb
         timeout=10000,
     )
     (mid,) = [e.details["meeting_id"] for e in events if e.kind is EventKind.MEMORY_INGESTED]
+    assert isinstance(mid, str)
     detail = memory.get_meeting(mid)
     assert detail.audio_assets and not detail.segments and not provider_calls
     store = ProjectStore(memory.data_dir)
@@ -177,3 +179,93 @@ def test_realtime_halo_uses_only_new_confirmed_speech_and_closes(workspace, qtbo
     qtbot.waitUntil(lambda: not assistant.active and not assistant.bubble.isVisible())
     desktop.request_exit()
     assert assistant.closed
+
+
+def test_cancelled_capture_drops_context_before_any_retry(workspace, qtbot):
+    _, _, show = workspace
+    core = FakeApplicationController()
+    desktop, start = show(core, "realtime")
+    start.click()
+    home = desktop.main_window
+    home.accept_live_text("No uses esta frase para otra reunión")
+    home.mark_moment()
+    qtbot.waitUntil(lambda: len(home.capture.highlights()) == 1)
+    core.cancel()
+    assert not home._capturing
+    assert not home._live_text and not home._confirmed.text()
+    assert not home.capture.highlights()
+    assert not desktop._assistance.confirmed
+    assert not desktop.assistant.history
+    qtbot.waitUntil(lambda: not desktop.jobs.busy)
+
+
+def test_queued_transcript_cannot_inherit_later_network_consent(workspace, qtbot, monkeypatch):
+    from dataclasses import replace
+
+    _, _, show = workspace
+    core = FakeApplicationController()
+    desktop, start = show(core, "realtime")
+    start.click()
+    session, assistant = desktop._assistance, desktop.assistant
+    qtbot.waitUntil(lambda: not desktop.jobs.busy)
+    session.loading = 812
+    session.transcript("Here, buscá título de ejemplo", True)
+    assert session.pending
+
+    def consent():
+        assistant.prefs = replace(assistant.prefs, web=True)
+
+    monkeypatch.setattr(assistant, "configure", consent)
+    session.configure()
+    assert not session.pending
+    session._finished(812, "assistant-context", [], None)
+    assert not assistant.buffer
+    core.cancel()
+
+
+def test_exit_waits_for_the_queued_assignment_even_after_fast_completion(
+    workspace, qtbot, monkeypatch
+):
+    from here.application.models import ApplicationSnapshot
+
+    memory, project, show = workspace
+    core = HereApplicationController(memory_service=memory)
+    desktop, _ = show(core, "audio_only")
+    quitting = []
+    monkeypatch.setattr(QApplication, "quit", staticmethod(lambda: quitting.append(True)))
+    desktop.main_window._capturing = {"project_id": project, "mode": "audio_only"}
+    desktop._application_event(
+        ApplicationEvent(EventKind.STATE_CHANGED, ApplicationState.PREPARING)
+    )
+    core._snapshot = ApplicationSnapshot(state=ApplicationState.COMPLETED, worker_complete=True)
+    desktop.request_exit()
+    assert not quitting
+    desktop._application_event(
+        ApplicationEvent(EventKind.WORKER_COMPLETED, ApplicationState.COMPLETED)
+    )
+    desktop._check_exit()
+    assert quitting == [True]
+
+
+def test_exit_after_capture_thread_fails_to_start(workspace, monkeypatch):
+    from threading import Thread
+
+    memory, _, show = workspace
+    core = HereApplicationController(memory_service=memory)
+    desktop, _ = show(core, "audio_only")
+    quitting = []
+    monkeypatch.setattr(QApplication, "quit", staticmethod(lambda: quitting.append(True)))
+    start_worker = Thread.start
+
+    def start(thread):
+        if thread.name == "here-application-job":
+            raise RuntimeError("cannot launch")
+        return start_worker(thread)
+
+    monkeypatch.setattr(Thread, "start", start)
+    with pytest.raises(RuntimeError, match="cannot launch"):
+        desktop.controller.start_recording()
+    assert core.snapshot.worker_complete
+    assert core.snapshot.state is ApplicationState.FAILED
+    desktop.request_exit()
+    assert quitting == [True]

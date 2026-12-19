@@ -43,7 +43,9 @@ class HereDesktop:
         self._exit_intent = False
         self._on_exit_started: Callable[[], None] | None = None
         self._exit_started = False
+        self._defer_job_close = False
         self._quit_sent = False
+        self._capture_events_pending = False
         self._requests = {}
         self._epoch = 0
         self._was_active = controller.snapshot.has_active_work
@@ -341,6 +343,25 @@ class HereDesktop:
         self._check_exit()
 
     def _application_event(self, event):
+        # A queued callback can see a terminal snapshot before the ingestion event.
+        # Preserve event order so project assignment outlives a quick exit.
+        if event.kind is EventKind.STATE_CHANGED:
+            if event.state is ApplicationState.PREPARING:
+                self._capture_events_pending = True
+            elif event.state in {
+                ApplicationState.CANCELLED,
+                ApplicationState.COMPLETED,
+                ApplicationState.FAILED,
+            }:
+                # Ingestion precedes the ordered terminal event. A failed
+                # thread launch has no worker to publish WORKER_COMPLETED.
+                self._capture_events_pending = False
+                self.main_window.clear_capture()
+            elif event.details.get("retry"):
+                self.main_window.clear_capture()
+        if event.kind is EventKind.WORKER_COMPLETED:
+            self._capture_events_pending = False
+            self.main_window.clear_capture()
         if event.kind is EventKind.MEMORY_INGESTED:
             meeting_id = event.details.get("meeting_id")
             if isinstance(meeting_id, str) and event.details.get("status") != "rejected":
@@ -381,7 +402,10 @@ class HereDesktop:
         if self._assistance:
             self._assistance.shutdown()
         # Let the final catalog event enqueue its project assignment before closing jobs.
-        if not self.controller.snapshot.has_active_work:
+        self._defer_job_close = (
+            self._capture_events_pending or self.controller.snapshot.has_active_work
+        )
+        if not self._defer_job_close:
             self.jobs.close()
         stoppable = {
             ApplicationState.PREPARING,
@@ -404,13 +428,15 @@ class HereDesktop:
             return
         snapshot = self.controller.snapshot
         if (
-            not snapshot.has_active_work
+            not self._capture_events_pending
+            and not snapshot.has_active_work
             and snapshot.worker_complete
             and not self.jobs.busy
             and self.main_window.library.playback_settled
         ):
             self._quit_sent = True
-            self.jobs.close()
+            if self._defer_job_close:
+                self.jobs.close()
             self.bridge.close()
             self.application.quit()
 

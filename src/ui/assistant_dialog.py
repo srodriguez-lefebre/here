@@ -6,7 +6,10 @@ from dataclasses import replace
 from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
 from here.ui.assistant_card import label
 from here.ui.theme import ChoiceBox, desktop_theme, stylesheet
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QPainter, QPen
 from PySide6.QtWidgets import (
+    QAbstractSpinBox,
     QCheckBox,
     QDialog,
     QDialogButtonBox,
@@ -19,6 +22,8 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSpinBox,
+    QStyle,
+    QStyleOptionButton,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -51,6 +56,23 @@ def detail(card: Card) -> str:
     return "\n\n".join(parts)
 
 
+class _Checkbox(QCheckBox):
+    def paintEvent(self, event) -> None:  # noqa: N802
+        super().paintEvent(event)
+        if not self.isChecked():
+            return
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        rect = self.style().subElementRect(QStyle.SubElement.SE_CheckBoxIndicator, option, self)
+        with QPainter(self) as painter:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.translate(QPointF(rect.center()) + QPointF(0.5, 0.5))
+            pen = QPen(Qt.GlobalColor.white, 1.9)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            painter.setPen(pen)
+            painter.drawPolyline([QPointF(-4, 0), QPointF(-1, 3), QPointF(4, -3)])
+
+
 class AssistantDialog(QDialog):
     def __init__(
         self,
@@ -62,11 +84,24 @@ class AssistantDialog(QDialog):
     ):
         super().__init__(parent)
         self.setWindowTitle("Here · Asistente del proyecto")
-        self.resize(550, min(790, self.screen().availableGeometry().height() - 65))
+        self.resize(576, min(800, self.screen().availableGeometry().height() - 65))
         theme = desktop_theme()
         self.setStyleSheet(
             stylesheet(theme)
             + f"""
+            QTabBar::tab {{ height: 46px; }}
+            QWidget#assistantPreferences {{ background:{theme.canvas}; }}
+            QCheckBox::indicator {{
+                width:14px; height:14px; border-radius:4px;
+                background:{theme.surface}; border:1px solid {theme.secondary};
+            }}
+            QCheckBox::indicator:checked {{
+                background:#654be9; border:1px solid #654be9;
+            }}
+            QCheckBox::indicator:hover {{ border:1px solid {theme.accent}; }}
+            QCheckBox#assistantActive {{
+                background:{theme.soft}; border-radius:9px; padding:10px; font-weight:600;
+            }}
             QSpinBox, QPlainTextEdit, QListWidget {{
                 color:{theme.ink}; background:{theme.surface}; border:1px solid {theme.edge};
                 border-radius:7px; padding:5px;
@@ -80,11 +115,14 @@ class AssistantDialog(QDialog):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         page = QWidget()
+        page.setObjectName("assistantPreferences")
         scroll.setWidget(page)
         tabs.addTab(scroll, "Preferencias")
         stack = QVBoxLayout(page)
-        stack.setSpacing(12)
-        self.active = QCheckBox("Mostrar ayuda junto al Halo durante la grabación")
+        stack.setSpacing(10)
+        stack.setContentsMargins(14, 14, 14, 14)
+        self.active = _Checkbox("Mostrar ayuda junto al Halo durante la grabación")
+        self.active.setObjectName("assistantActive")
         self.active.setChecked(p.enabled)
         stack.addWidget(self.active)
         form = QFormLayout()
@@ -104,13 +142,13 @@ class AssistantDialog(QDialog):
         self.hourly = QSpinBox()
         self.hourly.setRange(1, 120)
         self.hourly.setValue(p.hourly)
-        form.addRow("Tarjetas por hora", self.hourly)
+        form.addRow("Tarjetas por hora", self._stepper(self.hourly, "tarjetas"))
         stack.addWidget(label("Temas", "heading"))
         grid = QGridLayout()
         stack.addLayout(grid)
         self.boxes = {}
         for i, (key, name) in enumerate(zip(CATEGORIES, NAMES, strict=True)):
-            box = QCheckBox(name)
+            box = _Checkbox(name)
             box.setChecked(key in p.categories)
             self.boxes[key] = box
             grid.addWidget(box, i // 3, i % 3)
@@ -124,9 +162,9 @@ class AssistantDialog(QDialog):
                 "note",
             )
         )
-        self.ai = QCheckBox("OpenAI para preguntas y sugerencias")
+        self.ai = _Checkbox("OpenAI para preguntas y sugerencias")
         self.ai.setChecked(p.ai)
-        self.web = QCheckBox("Buscar en la web con OpenAI")
+        self.web = _Checkbox("Buscar en la web con OpenAI")
         self.web.setChecked(p.web)
         stack.addWidget(self.ai)
         stack.addWidget(self.web)
@@ -134,7 +172,9 @@ class AssistantDialog(QDialog):
         self.requests.setRange(0, 30)
         self.requests.setValue(p.requests)
         budget = QFormLayout()
-        budget.addRow("Consultas por hora (0 bloquea la red)", self.requests)
+        budget.addRow(
+            "Consultas por hora (0 bloquea la red)", self._stepper(self.requests, "consultas")
+        )
         stack.addLayout(budget)
         stack.addStretch()
         past = QWidget()
@@ -195,6 +235,25 @@ class AssistantDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+    @staticmethod
+    def _stepper(field: QSpinBox, name: str) -> QHBoxLayout:
+        field.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+        field.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        field.setAccessibleName(name.capitalize() + " por hora")
+        row = QHBoxLayout()
+        for text, method, action in (
+            ("−", field.stepDown, "Reducir"),
+            ("+", field.stepUp, "Aumentar"),
+        ):
+            button = QPushButton(text)
+            button.setAccessibleName(action + " " + name + " por hora")
+            button.setFixedWidth(38)
+            button.setAutoDefault(False)
+            button.clicked.connect(method)
+            row.addWidget(button)
+        row.insertWidget(1, field, 1)
+        return row
 
     def preferences(self) -> Preferences:
         return Preferences(

@@ -199,6 +199,7 @@ def test_empty_context_clears_history_votes_and_open_dialog(assistant, qtbot):
 
     def erase():
         dialog = QApplication.activeModalWidget()
+        assert isinstance(dialog, AssistantDialog)
         a.set_context([])
         dismissed.append(not dialog.isVisible())
         dialog.reject()

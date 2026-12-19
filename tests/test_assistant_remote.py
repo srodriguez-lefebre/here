@@ -154,6 +154,7 @@ def test_web_to_halo_and_suppress(wire, qtbot, tmp_path):
         a.begin()
         a.feed("Qué lindo día, voy a salir.")
         qtbot.waitUntil(lambda: bool(a.current))
+        assert a.current is not None
         assert a.current.body == "Soleado." and a.current.url == URL
         a._action("skip")
         a.end()

@@ -80,6 +80,7 @@ def test_private_marks_block_full_exports_and_remote_requests(tmp_path, catalog)
         FakeApplicationController(), tmp_path, memory_service=MemoryService(tmp_path)
     )
     store = adapter.open_projects()
+    assert store is not None
     store.update(catalog, highlights=[dict(private=True, start=0, end=2)])
     assert store.ids("general") == (catalog,)
     assert store.shareable_ids("general") == ()

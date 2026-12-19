@@ -2,7 +2,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-import soundfile as sf
+import soundfile as sf  # type: ignore[import-untyped]
 from here.memory.clips import import_audio, load_audio, public_frames, write_clip
 from here.memory.service import MemoryService
 
@@ -44,7 +44,8 @@ def test_ranges_merge_and_subtract_conservatively():
         (22, 40),
         (70, 100),
     ]
-    for blocked in [[(0, 12)], [(2, 1)], [(0, float("nan"))]]:
+    invalid: list[list[tuple[float, float]]] = [[(0, 12)], [(2, 1)], [(0, float("nan"))]]
+    for blocked in invalid:
         with pytest.raises(ValueError):
             public_frames(10, 100, [(1, 6)], blocked)
 

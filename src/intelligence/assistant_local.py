@@ -182,11 +182,16 @@ class Engine:
                 if len(self._live) > 500:
                     del self._live[next(iter(self._live))]
                 if previous:
-                    _, quote, meeting, title = previous
+                    before, quote, meeting, _ = previous
+                    product, unit, context = key
+                    if unit != "pesos":
+                        unit = unit.upper()
+                    old = str(before).replace(".", ",")
+                    new = str(amount).replace(".", ",")
                     yield Card(
                         "prices",
-                        "¿Cambió el precio?",
-                        f"{sentence}\nEn {title}: «{quote}»",
+                        f"{product[:1].upper()}{product[1:]} · ¿Cambió el precio?",
+                        f"Antes {old} {unit}  →  Ahora {new} {unit}{context}",
                         quote=quote,
                         meeting_id=meeting,
                     )

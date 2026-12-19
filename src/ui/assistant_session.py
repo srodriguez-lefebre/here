@@ -137,7 +137,11 @@ class AssistantSession(QObject):
             return
         self.select(self.window.current_project_id)
         enabled = self.assistant.enabled
+        previous = self.assistant.prefs
         self.assistant.configure()
+        if previous != self.assistant.prefs:
+            # Never process old speech under newly expanded permissions.
+            self.pending.clear()
         self._update_button()
         if self.closed or not self.active:
             return
@@ -165,6 +169,14 @@ class AssistantSession(QObject):
     def state_changed(self, state: ApplicationState) -> None:
         if self.closed:
             return
+        if state in {
+            ApplicationState.CANCELLED,
+            ApplicationState.COMPLETED,
+            ApplicationState.FAILED,
+        }:
+            self.confirmed = ""
+            if state == ApplicationState.CANCELLED:
+                self.revoke()
         if state == ApplicationState.PREPARING or (
             state == ApplicationState.RECORDING and not self.active
         ):

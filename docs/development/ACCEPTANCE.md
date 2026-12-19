@@ -2690,3 +2690,12 @@ Check migration from a synthetic v3 catalog with its automatic backup,
 project isolation including private marks, audio-only recovery, confirmed
 text delivery to Halo and independent network switches. Keep real devices,
 OpenAI, whisper.cpp and clean-machine acceptance distinct from simulated runs.
+
+The combined desktop passed 62 Windows checks covering startup failure,
+quick exit, project assignment, consent changes, playback teardown, tray
+and settings. This includes the synthetic record, search, ask, export and
+delete canary. A separate 92-test run on the recording branch exercised
+the in-process Windows backend, client construction and streaming modes.
+The independent review cleared the preview for trial after checking
+untimed citations, completed revisions and capture teardown. The preview
+PR tracks the full Windows run and the installer receipt for its exact head.

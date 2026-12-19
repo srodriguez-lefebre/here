@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-import soundfile as sf
+import soundfile as sf  # type: ignore[import-untyped]
 from here.memory.service import MemoryService
 from here.ui.contract import ApplicationUiAdapter
 from here.ui.fake_controller import FakeApplicationController

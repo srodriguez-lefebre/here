@@ -96,6 +96,7 @@ def test_dialog_citation_and_history(qtbot, tmp_path):
     with qtbot.waitSignal(dialog.openRequested) as emitted:
         dialog.open_button.click()
     assert emitted.args == ["one"]
+    assert dialog.citation is not None
     assert dialog.citation.segment_id == "a"
 
 
@@ -123,7 +124,7 @@ def test_history_is_local_and_clearable(qtbot, tmp_path):
 
 def test_real_catalog_only_yields_visible_active_project(tmp_path, monkeypatch):
     import numpy as np
-    import soundfile as sf
+    import soundfile as sf  # type: ignore[import-untyped]
     from here.memory import clips
     from here.memory.projects import ProjectStore
     from here.transcription.client import TranscriptionResult

@@ -4242,8 +4242,19 @@ the second parent. Copilot review is omitted under R64.
 | --- | --- | --- |
 | [Halo assistant](HERE_ASSISTANT.md) | [#45](https://github.com/srodriguez-lefebre/here/pull/45) | `7212e31` |
 | [Projects and library tools](HERE_PROJECTS.md) | [#46](https://github.com/srodriguez-lefebre/here/pull/46) | `485c388` |
-| [Recording and transcription](HERE_RECORDING.md) | [#47](https://github.com/srodriguez-lefebre/here/pull/47) | `18a979c` |
+| [Recording and transcription](HERE_RECORDING.md) | [#47](https://github.com/srodriguez-lefebre/here/pull/47) | `32a3db4` |
 
 `d10bb34` combined recording and assistance. `a7a5160` added projects.
 The PRs remain open at the user's request. [Integrated acceptance](ACCEPTANCE.md#here-preview)
 tracks the trial separately from PR #40 and M5 C.
+
+**Ruling:** la suite de Windows en la preview conserva todos los tests y
+dispone de 30 minutos. El PR #46 usó más de 19 minutos y la primera
+corrida del #45 agotó los 20 al 98 %. **Cost if wrong:** hasta diez minutos
+adicionales de runner en caso de bloqueo.
+
+**Ruling:** al cerrar, la aplicación conserva el evento de asignación de
+proyecto antes de liberar la cola de trabajo. Los cambios de consentimiento
+descartan la ayuda pendiente y una marca privada retira toda la reunión de
+la consulta de contexto. **Cost if wrong:** una salida podría tardar más y
+la ayuda podría omitir un antecedente útil.

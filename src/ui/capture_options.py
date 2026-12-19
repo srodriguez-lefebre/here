@@ -273,6 +273,9 @@ class CaptureOptions(QWidget):
         QToolTip.showText(self.cursor().pos(), f"{name} · {elapsed:.1f} s")
         self._tick()
 
+    def clear_highlights(self) -> None:
+        self._marks.clear()
+
     def highlights(self) -> list[dict]:
         end = self._elapsed()
         return [
