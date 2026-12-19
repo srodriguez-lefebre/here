@@ -2570,3 +2570,15 @@ El merge de B fija la base del relevo documental R14 para C. El 1.0.0
 exacto, su instalación limpia, el primer inicio y la actualización real
 desde 0.2.0 siguen pendientes en C. La prueba de dos horas permanece
 **omitida por ruling 5**.
+
+## GUI-1 · Desktop redesign
+
+Focused local Windows checks with synthetic data, level 2, 2026-12-19.
+
+| Run | Coverage | Result |
+|---|---|---|
+| `gui-all` | UI before compact mode | 252 passed, 1 opt-in benchmark skipped in 83.74 s |
+| `gui-compact` | Compact mode and lifecycle code included in `ca04e8f` | 59 passed in 12.49 s |
+
+Both runs predate the source review at `7f5d2d1`. Full-suite, hosted CI,
+installed build and physical device checks for GUI-1 remain open.

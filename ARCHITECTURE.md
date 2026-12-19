@@ -72,28 +72,28 @@ event loop and distributes immutable snapshots and the reduced combined audio
 level. Widgets never open an audio device, parse logs, inspect session files,
 or invoke the CLI.
 
-`ApplicationUiAdapter` is the narrow integration seam. It translates UI intent
-into the stable application commands, including a combined-source `StartRequest`.
-The main window and overlay depend on that seam, so controller implementation
-changes do not leak into painting or interaction code. A fake implementation of
-the real contract supports deterministic preview and headless tests.
+`ApplicationUiAdapter.start_recording` forwards the selected source mode in
+`StartRequest`. The window owns that choice, initially `SourceMode.BOTH`,
+across starts from capture, library and tray. The preview drives the same
+event bridge with a synthetic controller, devices and in-memory library.
 
-The overlay is a transparent, frameless, always-on-top Qt tool window. Each new
-active session positions it in the lower-right of the current screen's available
-area with a 24-pixel margin; dragging changes only that instance and is never
-saved. Its 104-pixel surface redraws at roughly 30 frames per second, independently
-from capture callbacks. Audio updates are reduced to one normalized level and are
-ignored outside the recording state.
+`CaptureMonitor` draws up to 68 recent normalized levels. Its elapsed clock
+counts time the UI observes in the recording state, excluding pauses.
+Retries hide the clock and replace device names with **Audio guardado**.
+The monitor stops its redraw timer while hidden.
 
-Visual state decisions are intentionally explicit:
+The window, tray and overlay share the five-bar mark in `identity.py`.
+The overlay is a frameless, always-on-top 166 × 54 Qt tool window. Each
+session starts 24 pixels from the lower-right of the available screen.
+**Solo indicador** explicitly moves focus to the indicator for keyboard
+restore. Regular state changes show it without requesting focus.
 
-- recording uses a reactive perimeter in the configured accent color;
-- pause is a static ring with a pause mark;
-- preparation, stopping, and processing use an indeterminate spiral in that color;
-- success and failure use fixed green-check and red-cross marks for three seconds;
-- recoverable processing cancellation uses a neutral gray minus mark for 1.8
-  seconds, never a success or error symbol; destructive recording cancellation
-  disappears immediately because it leaves no session.
+- Recording shows the smoothed level in the accent color beside a red dot.
+- Pause stops animation and shows a pause mark.
+- Preparation, stopping and processing pair a label with a rotating arc.
+- Success and failure show a green check or red cross for three seconds.
+- Recoverable processing cancellation shows a neutral minus for 1.8 seconds.
+  Destructive recording cancellation hides the indicator immediately.
 
 The 0.5.0 release stores the accent preference in `QSettings`.
 Development builds migrate it to the fixed preferences file during first run.

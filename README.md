@@ -1,8 +1,7 @@
 # here
 
-`here` is a Python CLI for recording microphone and system audio, transcribing
-the recording with OpenAI, and saving the result as a set of recoverable session
-artifacts.
+`here` is a Windows desktop app and Python CLI. Record your microphone,
+system audio or both, transcribe with OpenAI and keep recoverable sessions.
 
 The project currently focuses on reliable transcription of long recordings.
 Audio can be processed in chunks while recording continues, with an automatic
@@ -50,8 +49,23 @@ visual layer can also be exercised without audio hardware or provider calls with
 here-gui-preview
 ```
 
-The preview uses synthetic state and level events and is deliberately separate
-from the production entry point.
+The preview simulates devices, audio levels and processing. You can try the
+controls without recording audio, opening your library or calling OpenAI.
+
+### Record from the desktop in the development branch
+
+1. In **Captura**, choose **Micrófono y sistema** (default), **Solo micrófono**
+   or **Solo sistema**. Recordings started from **Biblioteca** or the tray
+   use that choice until you change it or restart the app.
+2. Check the destination and select **Iniciar grabación**. The bars show
+   the incoming level. The clock stops during pauses.
+3. Choose **Solo indicador** to hide the window. Drag the indicator to move
+   it or right-click to pause, resume or select **Detener y guardar**.
+   Click it to reopen the window, or press Enter or Space when it has focus.
+
+Confirming **Cancelar grabación** discards the recording.
+**Cancelar procesamiento** keeps the audio. To retry a recoverable session,
+select it in **Captura** and choose **Recuperar y reintentar**.
 
 ## Configuration
 
@@ -77,9 +91,10 @@ The development branch opens without an OpenAI key. On first run, **Continuar**
 dismisses the page that shows the effective library and sessions folders and
 whether a credential is available. The page explains which actions use the
 network. Starting a recording can send audio to OpenAI during capture. Manual
-transcription and retries also send audio. Questions and extractions send text
-only in provider mode. Library browsing, recovery inspection and local
-intelligence work without a credential.
+transcription and retries also send audio. Optional transcript cleanup sends
+the transcript to OpenAI even when local intelligence is selected. Questions
+and extractions send text only in provider mode. Library browsing, recovery
+inspection and local intelligence work without a credential.
 
 The development build stores non-secret preferences in the fixed per-user file
 `%LOCALAPPDATA%\here\settings.json`. It imports the existing accent preference

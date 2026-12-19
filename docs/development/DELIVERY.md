@@ -1437,6 +1437,14 @@ Los rulings nuevos se escriben en español por el ruling 6.
      **Cost if wrong:** ajustar la activación del fixture y repetir el
      foco ordenado a ambas escalas y el CI de Windows.
 
+**GUI-1 · 2026-12-19 · Rediseño de escritorio**
+
+**Ruling:** el usuario pidió rehacer la interfaz de selección, la marca
+y los estados de carga y grabación. Esto reemplaza la restricción visual
+de R8. Se conservan la semántica de cancelación y el alcance de M5 C.
+**Cost if wrong:** revisar la presentación y repetir las pruebas de
+selección, accesibilidad y estados del indicador.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4116,3 +4124,11 @@ The B merge is the base for the R14 documentation handoff to C.
 The exact 1.0.0 package and level 3 clean installation, installed first
 run and upgrade from the real 0.2.0 remain with C. The two-hour test
 remains **omitida por ruling 5**.
+
+## GUI-1 · Desktop redesign · 2026-12-19
+
+`codex/m5-recorder-redesign` branches from `ca318d4`. Independent reviewer
+`independent_ui_review` gave source GO at `7f5d2d1` after three corrections
+covering the cleanup disclosure, saved-audio retry display and keyboard
+focus in compact mode. [Focused Windows runs](ACCEPTANCE.md#gui-1--desktop-redesign)
+cover earlier revisions. M5 C and PR #40 remain separate and pending.
