@@ -91,8 +91,10 @@ def wire(monkeypatch):
 def create(wire):
     workers = []
 
-    def start(count=1, callback=lambda text, confirmed: None):
-        live = realtime.RealtimeTranscriber(expected_source_count=count, on_text=callback)
+    def start(count=1, callback=lambda text, confirmed: None, **options):
+        live = realtime.RealtimeTranscriber(
+            expected_source_count=count, on_text=callback, **options
+        )
         workers.append(live)
         return live
 
@@ -155,7 +157,7 @@ def test_manual_commit_pcm_and_authoritative_text_replace_provisional_deltas(wir
     assert update["type"] == "session.update" and update["session"]["type"] == "transcription"
     settings = update["session"]["audio"]["input"]
     assert settings["format"] == {"type": "audio/pcm", "rate": 24000}
-    assert settings["transcription"]["model"] == "gpt-live-transcribe"
+    assert settings["transcription"] == {"model": "gpt-live-transcribe"}
     assert settings["turn_detection"] is None
     assert wire.commits == [9600]
     assert updates[-1] == ("Literal <a>.", True)
@@ -166,6 +168,28 @@ def test_manual_commit_pcm_and_authoritative_text_replace_provisional_deltas(wir
     assert worker.chunk_metadata() == result.chunks
     assert len(result.chunks) == 1 and result.chunks[0].duration_seconds == 0.2
     assert worker.complete() == result and len(wire.commits) == 1
+
+
+@pytest.mark.parametrize(
+    ("glossary", "terms"),
+    [
+        ("Runaris, AC-42; Nueva   York\r\n<invalid>\nAC-42", ["Runaris", "AC-42", "Nueva York"]),
+        ("\n\r, ;<invalid> ;bad>", []),
+        ("Primero, " + "x" * 601 + ", último", ["Primero"]),
+    ],
+)
+def test_glossary_is_optional_and_supplies_only_safe_literal_keywords(
+    glossary, terms, wire, create
+):
+    worker = create(glossary=glossary)
+    _feed(worker)
+    result = worker.complete()
+    settings = wire.sent[0]["session"]["audio"]["input"]["transcription"]
+    expected = {"model": "gpt-live-transcribe"}
+    if terms:
+        expected["keywords"] = terms
+    assert settings == expected
+    assert result.final_text == "Confirmado" and "Runaris" not in repr(result.chunks)
 
 
 def test_session_must_accept_manual_transcription_before_any_audio_leaves(wire, create):
@@ -228,6 +252,34 @@ def test_stereo_and_mono_are_aligned_at_24khz_across_irregular_blocks(wire, crea
         for event in wire.sent
         if event["type"] == _APPEND
     )
+
+
+@pytest.mark.parametrize(("mic", "system"), [(24000, 24000), (44100, 48000)])
+def test_pause_preserves_unpaired_samples_and_resumed_audio_stays_aligned(
+    mic, system, wire, create, monkeypatch
+):
+    monkeypatch.setattr(realtime, "_PAUSE_SECONDS", 0.1)
+    paused = threading.Event()
+    worker = create(2, lambda text, done: paused.set() if done else None)
+
+    def submit(label, rate, blocks, level):
+        worker.submit_block(label, np.full(rate * blocks // 20, level, np.int16), rate, 1)
+
+    submit("microphone", mic, 2, 1000)
+    submit("system", system, 1, 3000)
+    assert paused.wait(2)
+    submit("microphone", mic, 1, 5000)
+    submit("system", system, 2, 7000)
+    result = worker.complete()
+
+    assert [c.start_seconds for c in result.chunks] == [0, 0.05]
+    assert [c.end_seconds for c in result.chunks] == [0.05, 0.15]
+    pcm = np.frombuffer(wire.audio, dtype="<i2")
+    assert len(pcm) == 4800  # The first 50 ms turn has 50 ms of wire-only minimum padding.
+    np.testing.assert_array_equal(pcm[:1200], 2000)
+    np.testing.assert_array_equal(pcm[1200:2400], 0)
+    np.testing.assert_array_equal(pcm[2400:3600], 4000)
+    np.testing.assert_array_equal(pcm[3600:], 6000)
 
 
 def test_reversed_completions_publish_only_contiguous_confirmed_turns(wire, create, monkeypatch):

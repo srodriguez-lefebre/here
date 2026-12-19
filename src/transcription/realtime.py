@@ -5,7 +5,9 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import math
 import queue
+import re
 import socket
 import threading
 import time
@@ -42,6 +44,21 @@ def _now() -> datetime:
     return datetime.now().astimezone()
 
 
+def _keywords(glossary: str) -> list[str]:
+    """Keep whole, single-line literal terms within the existing glossary budget."""
+    terms: list[str] = []
+    remaining = 600
+    for entry in re.split(r"[,;\r\n]", glossary):
+        term = " ".join(entry.split())
+        if not term or "<" in term or ">" in term or term in terms:
+            continue
+        if len(term) > remaining:
+            break
+        terms.append(term)
+        remaining -= len(term) + 1
+    return terms
+
+
 class _Mixer:
     """Align by source frame count, never by device callback arrival order."""
 
@@ -75,9 +92,9 @@ class _Mixer:
             raise ValueError("Live sources out of sync")
         self.buffers[label] = mono
 
-    def packets(self, *, flush: bool = False) -> Iterator[np.ndarray]:
+    def packets(self, *, idle: bool = False, final: bool = False) -> Iterator[np.ndarray]:
         if len(self.buffers) != self.expected:
-            if flush and self.buffers:
+            if final and self.buffers:
                 raise ValueError("Missing live source")
             return
         # Fractional source frames carry into the next 100 ms window. Independent
@@ -88,9 +105,20 @@ class _Mixer:
                 for label, (rate, _) in self.formats.items()
             }
             full = all(len(self.buffers[k]) >= count for k, count in counts.items())
-            if not full and not flush:
-                return
-            packet = np.zeros(_PACKET, dtype=np.float32)
+            length = _PACKET
+            if not full and not final:
+                if not idle:
+                    return
+                # An idle input may resume. Consume only complete, equal durations
+                # representable at every sample rate, retaining the unmatched tail.
+                units = math.gcd(_RATE, *(rate for rate, _ in self.formats.values()))
+                steps = {k: rate // units for k, (rate, _) in self.formats.items()}
+                common = min(len(self.buffers[k]) // step for k, step in steps.items())
+                if not common:
+                    return
+                counts = {k: common * step for k, step in steps.items()}
+                length = common * (_RATE // units)
+            packet = np.zeros(length, dtype=np.float32)
             end = 0
             for label, count in counts.items():
                 data = self.buffers[label]
@@ -98,13 +126,14 @@ class _Mixer:
                     continue
                 rate, _ = self.formats[label]
                 samples = resample_mono_audio(data[:count], rate, _RATE)
-                length = _PACKET if len(data) >= count else min(len(samples), _PACKET)
-                if length > len(samples):
-                    samples = np.pad(samples, (0, length - len(samples)), mode="edge")
-                packet[:length] += samples[:length]
-                end = max(end, length)
+                size = length if len(data) >= count else min(len(samples), length)
+                if size > len(samples):
+                    samples = np.pad(samples, (0, size - len(samples)), mode="edge")
+                packet[:size] += samples[:size]
+                end = max(end, size)
                 self.buffers[label] = data[count:]
-            self.tick += 1
+            if length == _PACKET:
+                self.tick += 1
             yield packet[:end] / self.expected
 
 
@@ -184,9 +213,12 @@ class _Stream:
         )
         self.opened = time.monotonic()
         self._expect("session.created")
+        transcription: dict[str, object] = {"model": MODEL}
+        if self.owner._keywords:
+            transcription["keywords"] = self.owner._keywords
         settings = {
             "format": {"type": "audio/pcm", "rate": _RATE},
-            "transcription": {"model": MODEL},
+            "transcription": transcription,
             "turn_detection": None,
         }
         self._send(
@@ -358,12 +390,15 @@ class _Stream:
 class RealtimeTranscriber:
     """Bounded, lossy-on-failure side channel. The primary WAV remains authoritative."""
 
-    def __init__(self, expected_source_count: int, on_text: Callable[[str, bool], None]):
+    def __init__(
+        self, expected_source_count: int, on_text: Callable[[str, bool], None], glossary: str = ""
+    ):
         if expected_source_count not in (1, 2):
             raise ValueError("Expected one or two sources")
         key = require_provider_key()
         self.expected_source_count = expected_source_count
         self._on_text = on_text
+        self._keywords = _keywords(glossary)
         self._blocks: queue.Queue[_Block] = queue.Queue(maxsize=_BLOCK_LIMIT)
         self._queued_bytes = 0
         self._input_lock = threading.Lock()
@@ -419,7 +454,7 @@ class RealtimeTranscriber:
                         last_block is not None and time.monotonic() - last_block >= _PAUSE_SECONDS
                     )
                     if closing or idle:
-                        for packet in mixer.packets(flush=True):
+                        for packet in mixer.packets(idle=idle, final=closing):
                             stream.append(packet)
                         stream.commit()
                         last_block = None
