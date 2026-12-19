@@ -135,7 +135,7 @@ class VisualController(Protocol):
 
     def subscribe(self, listener: EventListener) -> Unsubscribe: ...
 
-    def start_recording(self) -> None: ...
+    def start_recording(self, source_mode: SourceMode = SourceMode.BOTH) -> None: ...
 
     def stop_and_process(self) -> None: ...
 
@@ -437,8 +437,8 @@ class ApplicationUiAdapter:
     def subscribe(self, listener: EventListener) -> Unsubscribe:
         return self._controller.subscribe(listener)
 
-    def start_recording(self) -> None:
-        request = StartRequest(output_dir=self._output_dir, source_mode=SourceMode.BOTH)
+    def start_recording(self, source_mode: SourceMode = SourceMode.BOTH) -> None:
+        request = StartRequest(output_dir=self._output_dir, source_mode=source_mode)
         self._launch(lambda: self._controller.start(request), ApplicationState.PREPARING)
 
     def stop_and_process(self) -> None:
@@ -494,5 +494,6 @@ __all__ = [
     "ApplicationUiAdapter",
     "AudioLevel",
     "EventKind",
+    "SourceMode",
     "VisualController",
 ]

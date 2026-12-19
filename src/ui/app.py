@@ -98,14 +98,13 @@ class HereDesktop:
     def configure_startup(
         self, paths: ConfigurationPaths, sessions_dir: Path, *, credential_available: bool
     ) -> None:
-        settings_action = self.main_window.menuBar().addAction("Ajustes")
-        settings_action.triggered.connect(lambda: self._show_settings(paths.data_dir))
+        self.main_window.add_settings_action(lambda: self._show_settings(paths.data_dir))
         self.preferences.configure_persistence(
             paths.preferences, readable=paths.preferences_error is None
         )
-        self.preferences.saveFailed.connect(self.main_window.statusBar().showMessage)
+        self.preferences.saveFailed.connect(self._settings_error)
         if paths.preferences_error:
-            self.main_window.statusBar().showMessage(paths.preferences_error)
+            self._settings_error(paths.preferences_error)
         elif "schema_version" not in paths.preferences.model_fields_set:
             dialog = FirstRunDialog(
                 paths.data_dir,
@@ -119,6 +118,9 @@ class HereDesktop:
             self._first_run = dialog
         if paths.preferences_error is None:
             self._set_close_to_tray(paths.preferences.close_to_tray)
+
+    def _settings_error(self, text: str) -> None:
+        self.main_window.statusBar().showMessage(text)
 
     def _show_settings(self, data_dir: Path) -> None:
         if self._exit_intent or self._settings_dialog is not None:

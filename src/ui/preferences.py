@@ -20,6 +20,7 @@ class VisualPreferences(QObject):
         stored = str(self._settings.value("visual/accent", DEFAULT_ACCENT, type=str))
         self._accent = self._valid_color(stored)
         self._production = False
+        self._temporary = False
         self._store: PreferencesService | None = None
         self._provider_notice_accepted = False
 
@@ -44,9 +45,17 @@ class VisualPreferences(QObject):
     def accept_provider_notice(self) -> None:
         self._provider_notice_accepted = True
 
+    def use_temporary_accent(self) -> None:
+        """Keep preview experiments out of the desktop's saved preferences."""
+        self._temporary = True
+        self._apply_accent(QColor(DEFAULT_ACCENT))
+
     def set_accent(self, color: QColor | str) -> None:
         candidate = self._valid_color(color)
         if candidate == self._accent:
+            return
+        if self._temporary:
+            self._apply_accent(candidate)
             return
         if self._store is not None:
             try:
