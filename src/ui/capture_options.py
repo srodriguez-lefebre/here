@@ -40,7 +40,10 @@ MODES = {
     "audio_only": ("Solo grabar", "Solo audio. No se envía a OpenAI para transcribir."),
     "deferred": ("Al finalizar", "Al detener, se envía el audio a OpenAI para transcribirlo."),
     "live": ("Por intervalos", "Se envían fragmentos de audio a OpenAI mientras grabás."),
-    "realtime": ("Tiempo real", "Se transmite audio a OpenAI en tiempo real."),
+    "realtime": (
+        "Tiempo real",
+        "Se transmite audio a OpenAI. Si falla, Here puede reenviarlo completo al detener.",
+    ),
     "local": ("Local", "Al detener, se transcribe en esta PC con whisper.cpp."),
 }
 
@@ -119,6 +122,8 @@ class CaptureOptions(QWidget):
             self.mode.addItem(title, key)
         row.addWidget(self.mode)
         self.interval = _seconds("Intervalo en segundos", (30, 60, 120, 300, 600))
+        self.interval.setValidator(QIntValidator(15, 900, self.interval))
+        self.interval.setToolTip("Entre 15 y 900 segundos")
         self.unit = QLabel("s")
         row.addWidget(self.interval)
         row.addWidget(self.unit)
@@ -130,9 +135,9 @@ class CaptureOptions(QWidget):
         self.flag.clicked.connect(self.mark)
         row.addWidget(self.flag)
         row.addStretch()
-        assistant = QPushButton("Asistencia")
-        assistant.clicked.connect(self.assistantRequested)
-        row.addWidget(assistant)
+        self.assistant_button = QPushButton("Asistencia")
+        self.assistant_button.clicked.connect(self.assistantRequested)
+        row.addWidget(self.assistant_button)
         self.status = QLabel()
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setProperty("role", "note")
@@ -171,14 +176,15 @@ class CaptureOptions(QWidget):
     def notice(self) -> str:
         return MODES[self.mode.currentData()][1]
 
+    def valid_interval(self) -> bool:
+        return _valid_seconds(self.interval) and 15 <= int(self.interval.currentText()) <= 900
+
     def options(self) -> dict:
         return {
             **self._values,
             "shortcuts": dict(self._values["shortcuts"]),
             "mode": self.mode.currentData(),
-            "interval_seconds": int(self.interval.currentText())
-            if _valid_seconds(self.interval)
-            else 300,
+            "interval_seconds": int(self.interval.currentText()) if self.valid_interval() else 300,
         }
 
     def load(self, settings: dict) -> None:
@@ -186,7 +192,7 @@ class CaptureOptions(QWidget):
         mode = settings.get("mode")
         idx = self.mode.findData(mode) if isinstance(mode, str) else -1
         self.mode.setCurrentIndex(max(0, idx))
-        self.interval.setEditText(str(_number(settings.get("interval_seconds"), 300)))
+        self.interval.setEditText(str(_number(settings.get("interval_seconds"), 300, 15, 900)))
         keys = settings.get("shortcuts")
         shortcuts = {
             key: keys[key]

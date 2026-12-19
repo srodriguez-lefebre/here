@@ -191,6 +191,7 @@ class LibraryView(QWidget):
     """Render canonical pages; stale requests cannot mutate the current view."""
 
     projectChanged = Signal(str)
+    assistantContextRevoked = Signal()
     meeting_selected = Signal(str)
     segment_selected = Signal(object)
     recording_requested = Signal()
@@ -640,6 +641,7 @@ class LibraryView(QWidget):
             self._clips.imported.connect(self._audio_imported)
             self._clips.refreshed.connect(self._clip_refresh)
             self._clips.segment_changed.connect(self._sync_segment)
+            self._clips.highlightsChanged.connect(self.assistantContextRevoked)
             detail.addWidget(self._clips)
         reader = QHBoxLayout()
         reader.setContentsMargins(19, 2, 12, 0)
@@ -695,6 +697,7 @@ class LibraryView(QWidget):
     def _edit_meetings(self):
         ids = self._current_ids()
         if edit_meetings(self, self._projects, self._controller, ids):
+            self.assistantContextRevoked.emit()
             self.invalidate_catalog()
 
     def _toggle_group(self):
@@ -1760,6 +1763,7 @@ class LibraryView(QWidget):
             self.refresh()
 
     def _pause_for_delete(self, request: int, meeting_id: str) -> None:
+        self.assistantContextRevoked.emit()
         if self._closed:
             raise RuntimeError("Library view is closed")
         self._deletion_jobs.add(request)

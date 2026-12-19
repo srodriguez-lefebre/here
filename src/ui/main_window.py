@@ -64,6 +64,7 @@ class MainWindow(QMainWindow):
     exitRequested = Signal()
     compactRequested = Signal()
     assistantRequested = Signal()
+    projectSelected = Signal(str)
     diagnosticsRequested = Signal(str)
     recoveryRequested = Signal(object)
 
@@ -431,6 +432,11 @@ class MainWindow(QMainWindow):
         if isinstance(self._controller, ApplicationUiAdapter):
             self._controller.project_scope = identity if len(rows) > 1 else None
         self.library.select_project(rows, identity)
+        self.projectSelected.emit(identity)
+
+    @property
+    def current_project_id(self) -> str:
+        return str(self._project["id"])
 
     def _save_options(self):
         self._notice.setText(self.capture.notice())
@@ -457,6 +463,9 @@ class MainWindow(QMainWindow):
             goal=project.get("goal", "Trabajo"),
         )
 
+    def start_options(self) -> dict:
+        return self._capturing or self.capture_options()
+
     def project_meeting_ids(self) -> tuple[str, ...]:
         return self._projects.ids(self._project["id"]) if self._projects else ()
 
@@ -470,6 +479,14 @@ class MainWindow(QMainWindow):
         title = auto_title(text)
         self._confirmed.setText((title + "\n" if title else "") + text[-320:])
         self._confirmed.setVisible(bool(text.strip()))
+
+    @Slot(str, bool)
+    def show_transcript(self, text: str, final: bool) -> None:
+        if final:
+            self.accept_live_text(text)
+        else:
+            self._confirmed.setText("Escuchando…\n" + text[-320:])
+            self._confirmed.setVisible(bool(text.strip()))
 
     @Slot(str)
     def memory_ingested(self, meeting_id: str):
@@ -717,14 +734,20 @@ class MainWindow(QMainWindow):
 
         def start():
             options = self.capture_options()
+            if options["mode"] == "live" and not self.capture.valid_interval():
+                raise ValueError("Elegí un intervalo de 15 a 900 segundos.")
             if options["remaining_seconds"] == 0:
                 raise ValueError(
                     "Se alcanzó el tope del proyecto. Elegí Solo grabar o ajustá el tope."
                 )
             self.accept_live_text("")
             self.capture.set_budget(options["remaining_seconds"])
-            self._controller.start_recording(self._mode)
             self._capturing = options
+            try:
+                self._controller.start_recording(self._mode)
+            except Exception:
+                self._capturing = {}
+                raise
 
         self._invoke(start, on_error=on_error)
 

@@ -111,6 +111,7 @@ class Wave(QWidget):
 class ClipPanel(QWidget):
     imported = Signal(str)
     refreshed = Signal(str)
+    highlightsChanged = Signal()
     segment_changed = Signal(str)
     source_released = Signal()
 
@@ -395,6 +396,7 @@ class ClipPanel(QWidget):
                 index = len(marks)
         try:
             self.store.update(self.mid, highlights=marks, clip_result=None)
+            self.highlightsChanged.emit()
             self._populate(self.store.get(self.mid))
             self.marks.setCurrentIndex(0 if remove else index)
             self.status.setText(
