@@ -22,9 +22,10 @@ from here.memory.models import CitationTarget
 from here.memory.projects import ProjectStore
 from here.ui.bridge import BackgroundJobs
 from here.ui.contract import ApplicationUiAdapter
-from here.ui.playback import PlaybackController
+from here.ui.identity import icon
+from here.ui.playback import PLAYBACK_RATES, PlaybackController, PlaybackDetachPending
 from here.ui.theme import ChoiceBox, desktop_theme
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -36,6 +37,8 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QSizePolicy,
+    QSlider,
     QVBoxLayout,
     QWidget,
 )
@@ -133,6 +136,7 @@ class ClipPanel(QWidget):
         self._jobs.finished.connect(self._finish)
         self._generation = 0
         self._stop: float | None = None
+        self._cue: CitationTarget | None = None
         self._segment = ""
         self.root: Path
         self.mid: str
@@ -141,7 +145,7 @@ class ClipPanel(QWidget):
         self.wave.seek.connect(self._seek)
         self.wave.select.connect(self._select)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(14, 4, 14, 0)
         self.controls = QWidget()
         controls = QVBoxLayout(self.controls)
         controls.setContentsMargins(0, 0, 0, 0)
@@ -165,25 +169,56 @@ class ClipPanel(QWidget):
             control.clicked.connect(action)
             return control
 
-        self.play = button("Reproducir", self._play)
+        self.play = button("", self._play)
+        self.play.setProperty("role", "primary")
+        self.play.setIconSize(QSize(20, 20))
+        self.play.setFixedWidth(56)
+        back = button("−", lambda: self._jump(-1))
+        forward = button("+", lambda: self._jump(1))
+        for control, label in ((back, "Retroceder"), (forward, "Avanzar")):
+            control.setAccessibleName(label)
+            control.setToolTip(label)
+            control.setFixedWidth(36)
         self.jump = ChoiceBox()
         self.jump.addItems(["5 s", "10 s", "15 s"])
         self.jump.setCurrentIndex(1)
         self.jump.setAccessibleName("Duración del salto")
         self.clock = QLabel()
+        self.clock.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        volume_label = QLabel("Vol.")
+        volume_label.setProperty("role", "note")
+        volume_label.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.volume = QSlider(Qt.Orientation.Horizontal)
+        self.volume.setRange(0, 100)
+        self.volume.setValue(100)
+        self.volume.setAccessibleName("Volumen")
+        self.volume.setToolTip("Volumen")
+        self.volume.setMaximumWidth(92)
+        self.volume.valueChanged.connect(lambda value: self.player.set_volume(value / 100))
+        self.speed = ChoiceBox()
+        self.speed.setAccessibleName("Velocidad de reproducción")
+        self.speed.setToolTip("Velocidad de reproducción")
+        for rate in PLAYBACK_RATES:
+            self.speed.addItem(f"{rate:g}×", rate)
+        self.speed.setCurrentIndex(self.speed.findData(1.0))
+        self.speed.currentIndexChanged.connect(
+            lambda: self.player.set_rate(self.speed.currentData())
+        )
+        self._state(self.player.state)
         self.toggle = QPushButton("Recortes")
         self.toggle.setCheckable(True)
         row(
             controls,
             self.play,
-            button("−", lambda: self._jump(-1)),
+            back,
             self.jump,
-            button("+", lambda: self._jump(1)),
+            forward,
             self.clock,
-            self.toggle,
+            volume_label,
+            self.volume,
+            self.speed,
         )
         self.editor = QWidget()
-        controls.addWidget(self.editor)
         self.editor.hide()
         self.toggle.toggled.connect(self.editor.setVisible)
         editor = QVBoxLayout(self.editor)
@@ -233,11 +268,13 @@ class ClipPanel(QWidget):
         )
         row(
             controls,
+            self.toggle,
             self.scope,
             self.local,
             button("Exportar WAV", lambda: self._process(True)),
             button("Transcribir ahora", lambda: self._process(False)),
         )
+        controls.addWidget(self.editor)
         self.result = QPlainTextEdit()
         self.result.setReadOnly(True)
         self.result.setMaximumHeight(128)
@@ -302,7 +339,7 @@ class ClipPanel(QWidget):
 
     def clear(self) -> None:
         self._generation += 1
-        self.player.stop_and_unload()
+        self._cue = None
         self.wave.source = None
         self.wave.marks = []
         self._stop = None
@@ -312,6 +349,14 @@ class ClipPanel(QWidget):
         self.result.clear()
         self.status.clear()
         self.hide()
+        self.player.stop_and_unload()
+
+    def shutdown(self) -> None:
+        try:
+            self.clear()
+        except PlaybackDetachPending:
+            # Exit waits for source_released. Ordinary clears must still refuse deletion.
+            pass
 
     def open_meeting(self, root: Path, meeting_id: str, store: ProjectStore) -> None:
         self.clear()
@@ -319,6 +364,15 @@ class ClipPanel(QWidget):
         self.show()
         self.status.setText("Verificando audio…")
         self._run(lambda: (load_audio(root, meeting_id), store.get(meeting_id)), self._loaded)
+
+    def cue_citation(self, target: CitationTarget, scope: ExitStack) -> None:
+        """Retain the resolved WAV's root lease and defer seeking until explicit play."""
+        self._stop = None
+        self._cue = target
+        self.player.load(target, source_scope=scope)
+        self._state(self.player.state)
+        if self.wave.source:
+            self._position(0)
 
     def _loaded(self, data: tuple[Source, dict]) -> None:
         source, fields = data
@@ -406,8 +460,15 @@ class ClipPanel(QWidget):
             self.status.setText("No se pudo guardar la marca.")
 
     def _state(self, state: str) -> None:
-        self.play.setText("Pausar" if state == "playing" else "Reproducir")
+        label = "Pausar" if state == "playing" else "Reproducir"
+        if self._cue and self._cue.start_ms is not None:
+            label = f"Reproducir desde {clock(self._cue.start_ms / 1000)}"
+        self.play.setAccessibleName(label)
+        self.play.setToolTip(label)
+        self.play.setIcon(icon("pause" if state == "playing" else "play", "white"))
         self.play.setEnabled(state not in ("loading", "blocked"))
+        self.volume.setEnabled(state != "blocked")
+        self.speed.setEnabled(state != "blocked")
 
     def _play(self) -> None:
         if self.player.state == "playing":
@@ -421,6 +482,7 @@ class ClipPanel(QWidget):
             return
         if selection and self.wave.end <= self.wave.start:
             return
+        self._cue = None
         self._stop = self.wave.end if selection else None
         position = self.wave.start if selection else self.wave.position
         if position >= source.duration:
@@ -457,7 +519,9 @@ class ClipPanel(QWidget):
         self._seek(self.wave.position + direction * (5, 10, 15)[self.jump.currentIndex()])
 
     def _seek(self, seconds: float) -> None:
-        if self.wave.source:
+        if self.wave.source and not self.player.disabled_reason:
+            self._cue = None
+            self._state(self.player.state)
             self._stop = None
             ms = round(1000 * max(0, min(seconds, self.wave.source.duration)))
             self.player.seek_ms(ms)
@@ -467,19 +531,38 @@ class ClipPanel(QWidget):
         source = self.wave.source
         if not source:
             return
+        if self._cue is not None:
+            cue = self._cue
+            if (
+                source.path != cue.audio_path
+                or source.meeting.active_revision_id != cue.revision_id
+                or cue.start_ms is None
+                or cue.start_ms >= source.duration * 1000
+            ):
+                self.clear()
+                self.status.setText("Volvé a abrir la reunión para verificar el audio de la cita.")
+                self.show()
+                return
+            ms = cue.start_ms
         self.wave.position = ms / 1000
         if self._stop is not None and self.wave.position >= self._stop:
             self._stop = None
             self.player.pause()
         self.clock.setText(f"{clock(self.wave.position)} / {clock(source.duration)}")
         self.wave.update()
-        segment = next(
-            (
-                s.id
-                for s in source.segments
-                if s.start_ms is not None and s.end_ms is not None and s.start_ms <= ms < s.end_ms
-            ),
-            "",
+        segment = (
+            self._cue.segment_id
+            if self._cue
+            else next(
+                (
+                    s.id
+                    for s in source.segments
+                    if s.start_ms is not None
+                    and s.end_ms is not None
+                    and s.start_ms <= ms < s.end_ms
+                ),
+                "",
+            )
         )
         if segment != self._segment:
             self._segment = segment

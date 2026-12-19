@@ -735,6 +735,7 @@ class LibraryView(QWidget):
             self._open_detail(identity)
 
     def _clip_refresh(self, identity):
+        self.assistantContextRevoked.emit()
         store, controller = self._projects, self._controller
         assert store is not None
         self._jobs.submit("project-finish", lambda: store.finish(controller, identity))
@@ -1086,7 +1087,12 @@ class LibraryView(QWidget):
                 self._citation_message.show()
             else:
                 self._render_target(value)
-            if self._detail and self._clips and self._clips.isHidden():
+            if (
+                self._detail
+                and self._clips
+                and self._clips.isHidden()
+                and self._playback.isHidden()
+            ):
                 self._open_player(self._detail)
         elif kind == "library-title":
             self._save.setEnabled(True)
@@ -1518,7 +1524,7 @@ class LibraryView(QWidget):
             self._open_player(detail)
 
     def _open_player(self, detail):
-        if self._projects and self._clips and detail.audio_assets:
+        if self._projects and self._clips and detail.audio_assets and not self._historical:
             self._clips.open_meeting(self._projects.root, detail.meeting.id, self._projects)
 
     def _render_transcript(self, detail: MeetingDetail) -> None:
@@ -1538,6 +1544,11 @@ class LibraryView(QWidget):
     def _revision_changed(self) -> None:
         self._reset_target()
         self._show_revision()
+        if self._clips and self._detail:
+            if self._historical:
+                self._clips.clear()
+            else:
+                self._open_player(self._detail)
 
     def _set_historical(self, historical: bool) -> None:
         self._historical = historical
@@ -1664,6 +1675,22 @@ class LibraryView(QWidget):
         if selected is not None:
             self._transcript.setCurrentItem(selected)
             self._transcript.scrollToItem(selected, QAbstractItemView.ScrollHint.PositionAtCenter)
+        if self._clips:
+            if (
+                target.status == "current"
+                and target.revision_id == active_revision
+                and target.audio_path is not None
+                and detail.audio_assets
+                and target.timing_source != "absent"
+                and target.start_ms is not None
+                and target.start_ms >= 0
+            ):
+                if self._clips.isHidden():
+                    self._open_player(detail)
+                self._clips.cue_citation(target, scope)
+                return
+            # Never expose the active revision's WAV alongside historical evidence.
+            self._clips.clear()
         self._playback.show()
         self._playback.load(target, revision_available=revision_available, source_scope=scope)
 
@@ -1728,9 +1755,8 @@ class LibraryView(QWidget):
         for kind in _DETAIL_READS:
             self._pending_reads.pop(kind, None)
             self._requests.pop(kind, None)
-        if self._clips:
+        if self._clips and release_playback:
             self._clips.clear()
-            self._clips.hide()
         self._reset_target(release_playback=release_playback)
         self._detail = None
         self._set_historical(False)
@@ -1774,6 +1800,8 @@ class LibraryView(QWidget):
         self._pending_reads.clear()
         self._requests.clear()
         media_meeting = self._playback.meeting_id
+        if media_meeting is None and self._clips:
+            media_meeting = self._clips.player.meeting_id
         if media_meeting is not None and media_meeting != meeting_id:
             if self._detail is None or self._detail.meeting.id != media_meeting:
                 self._clear_detail(release_playback=False)
@@ -1813,4 +1841,6 @@ class LibraryView(QWidget):
         self._generation += 1
         self._debounce.stop()
         self._clear_detail(release_playback=False)
+        if self._clips:
+            self._clips.shutdown()
         self._playback.shutdown()
