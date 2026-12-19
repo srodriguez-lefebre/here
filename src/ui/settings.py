@@ -21,6 +21,7 @@ from here.memory.models import DeletionResult, MeetingPage, MeetingQuery
 from here.ui.bridge import BackgroundJobs
 from here.ui.first_run import FocusRingButton
 from here.ui.preferences_editor import PreferencesEditor
+from here.ui.recording_delete import confirm_recording
 from here.ui.theme import ChoiceBox
 from PySide6.QtCore import Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QCloseEvent
@@ -463,30 +464,12 @@ class SettingsDialog(QDialog):
         meeting_id = self._meetings.currentData()
         if actions is None or meeting_id is None or self._jobs.busy:
             return
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Confirmar eliminación")
-        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        layout = QVBoxLayout(dialog)
-        label = QLabel(dialog)
-        label.setTextFormat(Qt.TextFormat.PlainText)
-        label.setWordWrap(True)
-        copies = self._retained_counts.get(meeting_id, 0)
-        details = self._meetings.currentData(Qt.ItemDataRole.ToolTipRole) or meeting_id
-        label.setText(
-            f"¿Eliminar «{self._meetings.currentText()}»?\n{details}\n\n"
-            f"Se eliminará de la biblioteca activa y de las {copies} copias administradas "
-            "registradas cuya pertenencia se pueda verificar. Esto incluye los originales "
-            "de audio y transcripción de las grabaciones de Here verificadas. Los datos "
-            "ajenos a esta reunión y las rutas externas se conservan."
+        dialog = confirm_recording(
+            self,
+            self._meetings.currentText(),
+            self._meetings.currentData(Qt.ItemDataRole.ToolTipRole) or meeting_id,
+            self._retained_counts.get(meeting_id, 0),
         )
-        layout.addWidget(label)
-        cancel = QPushButton("Cancelar", dialog)
-        cancel.setDefault(True)
-        cancel.clicked.connect(dialog.reject)
-        layout.addWidget(cancel)
-        confirm = QPushButton("Eliminar", dialog)
-        confirm.clicked.connect(dialog.accept)
-        layout.addWidget(confirm)
         self._preparing_choice = True
         self._update_actions()
 
