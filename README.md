@@ -1,16 +1,16 @@
 # here
 
 `here` is a Windows desktop app and Python CLI. Record your microphone,
-system audio or both, transcribe with OpenAI and keep recoverable sessions.
+system audio or both, keep recoverable sessions and search past transcripts.
 
-The project currently focuses on reliable transcription of long recordings.
-Audio can be processed in chunks while recording continues, with an automatic
-offline fallback if the live transcription pipeline fails.
+If cloud transcription fails during recording, Here can automatically send
+the entire saved recording to OpenAI after you stop. This can incur additional
+charges even for audio already sent.
 
 ## Requirements
 
 - Windows for combined microphone and system-audio capture and diagnostics
-- An OpenAI API key for transcription or provider-mode intelligence. The desktop,
+- An OpenAI API key for cloud transcription or online assistance. The desktop,
   library and local recovery open without a key.
 - Python 3.12.6 or later for source/wheel development; the Windows installer
   includes its own Python runtime
@@ -52,11 +52,47 @@ here-gui-preview
 The preview simulates devices, audio levels and processing. You can try the
 controls without recording audio, opening your library or calling OpenAI.
 
+### Integrated Windows Preview
+
+These features are on `codex/here-preview`, separate from `main`. Use the
+branch's `here-gui` or Windows build. `here-gui-preview` remains a simulator.
+Before upgrading an existing catalog to schema v4, Here automatically saves
+a verified SQLite copy in `<data_dir>\backups`. It covers the catalog only.
+Older builds may refuse to open v4. Keep your original audio separately.
+
+1. In **Captura**, start in **General** or choose **+ Proyecto**. The project
+   keeps its source and mode. **Solo grabar** is the initial choice. For
+   **Local**, set the Windows environment variables `HERE_WHISPER_CLI` and
+   `HERE_WHISPER_MODEL` to absolute local paths to a trusted whisper.cpp
+   executable and compatible model before launch. Here downloads neither.
+2. **Al finalizar**, **Por intervalos** and **Tiempo real** send audio to
+   OpenAI and may include project glossary terms. Set **Por intervalos**
+   to 15–900 seconds. **Tiempo real** requires access to `gpt-live-transcribe`,
+   which supplies no speaker labels or word timestamps. Project spending
+   limits use estimates and exclude retries and assistant queries.
+3. To try Halo cards, select **Tiempo real** or **Por intervalos** and
+   enable **Asistencia** from **Captura** or Halo's right-click menu.
+   It starts disabled per project. Try “Che, Here, calculá 19 + 23” or
+   “¿Cuánto es 19 + 23?” during recording. Start with **Here** alone or
+   after **Che**, **Hola**, **Hey** or **Ey**. Clearing the name disables
+   direct invocation. Other cues in confirmed text can still trigger cards.
+   OpenAI suggestions and web searches are separate opt-ins. Once enabled,
+   they can automatically send detected questions or topics and incur charges.
+   Web searches can include your configured city or region.
+4. Use **Destacar** during capture. Open **Biblioteca** for **Recortes**
+   and **Memoria**. Saved private ranges are excluded from clip export and
+   transcription in the player. They leave the original and prior sends intact.
+   Halo skips the entire marked meeting when looking up project context.
+
+See [recording modes](docs/development/HERE_RECORDING.md),
+[projects](docs/development/HERE_PROJECTS.md) and
+[assistant controls](docs/development/HERE_ASSISTANT.md) for details.
+
 ### Record from the desktop in the development branch
 
 1. In **Captura**, choose **Micrófono y sistema** (default), **Solo micrófono**
    or **Solo sistema**. Recordings started from **Biblioteca** or the tray
-   use that choice until you change it or restart the app.
+   use the selected source.
 2. Check the destination and select **Iniciar**. The bars show
    the incoming level. The clock stops during pauses.
 3. Choose **Solo indicador** to leave just Halo on screen. Drag the ring to move
@@ -87,7 +123,7 @@ extra setting that older builds with strict settings validation reject.
 For an installed application, place configuration in
 `%LOCALAPPDATA%\here\.env`, or select one file explicitly with `HERE_ENV_FILE`.
 For source development, `.env.example` may be copied to a repository `.env`.
-An API key is required for transcription and for questions or extraction in provider mode.
+An API key is required for cloud transcription and for questions or extraction in provider mode.
 
 ```env
 OPENAI_API_KEY=sk-...
@@ -105,8 +141,8 @@ portable/test launches; ordinary launches retain the existing per-user preferenc
 The development branch opens without an OpenAI key. On first run, **Continuar**
 dismisses the page that shows the effective library and sessions folders and
 whether a credential is available. The page explains which actions use the
-network. Starting a recording can send audio to OpenAI during capture. Manual
-transcription and retries also send audio. Optional transcript cleanup sends
+network. Starting a cloud recording can send audio to OpenAI during capture.
+Cloud transcription and retries also send audio. Optional cloud cleanup sends
 the transcript to OpenAI even when local intelligence is selected. Questions
 and extractions send text only in provider mode. Library browsing, recovery
 inspection and local intelligence work without a credential.
@@ -212,8 +248,8 @@ Keeping both lets you inspect the source text when cleanup changes the wording.
 An unexpected Windows capture failure also preserves finalized audio and a failed
 session for retry. If mixing fails, source WAV copies remain in that session.
 Explicit recording cancellation deletes captured audio and creates no session.
-Live handoff queues hold at most 256 audio blocks and eight transcription jobs;
-exceeding either budget triggers offline transcription of the saved audio.
+Live handoff queues hold at most 256 audio blocks and eight transcription jobs.
+Exceeding either budget can trigger cloud transcription of the saved audio.
 
 `segments.json` stores versioned provider evidence: original segment text,
 nullable timing/speaker values, and request scope for chunk-local speaker labels.
@@ -423,7 +459,8 @@ your question and click **Preguntar** in the new tab. To search across meetings
 without a selection, explicitly enable **Toda la biblioteca**. That option
 starts off, and reopening **Preguntar** from selected rows resets it to
 the selected meetings. For decisions, tasks and blockers from one meeting,
-open its detail and choose **Extraer**.
+open its detail and choose **Extraer**. In the integrated Preview with
+multiple projects, **Preguntar** stays within the selected project.
 
 In 0.5.0, both views start in **Local**. In the M5 development branch, they
 start in the effective configured mode, which defaults to **Local**. Local

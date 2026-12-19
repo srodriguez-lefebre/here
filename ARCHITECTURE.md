@@ -5,7 +5,7 @@
 `here` records audio, transcribes it, and writes a structured session artifact
 folder.
 
-The main flow is:
+The interval transcription flow follows these steps.
 
 1. An interface creates the application controller and starts a recording.
 2. Recording backend captures microphone, system audio, or both.
@@ -14,9 +14,27 @@ The main flow is:
    transcribes chunks in the background.
 5. Once recording ends, output creates a recoverable session folder and
    materializes normalized/mixed `audio.wav`.
-6. If live processing fails or exceeds its queue budget, the application layer falls back to offline session
-   transcription using the recoverable audio.
+6. If live processing fails or exceeds its queue budget, the application layer
+   can send the recoverable audio to OpenAI for full-session transcription.
 7. Output writing creates completed or failed artifacts.
+
+## Integrated Windows Preview
+
+On `codex/here-preview`, the desktop passes project settings to `StartRequest`.
+The initial desktop choice is `audio_only`. Both `audio_only` and `local` keep
+their network-free policy through journal recovery. Local transcription runs
+the user-configured whisper.cpp child after stop. `deferred` sends the saved
+audio after stop. `live` and `realtime` implement the same `LivePipeline`
+contract. Realtime commits 24 kHz mono PCM turns and matches finals by item ID.
+Only confirmed text replaces the capture journal's transcript checkpoint.
+
+The [assistant](docs/development/HERE_ASSISTANT.md) receives new text from
+`AssistantSession`, which removes the previously confirmed prefix. Only
+confirmed text can trigger cards. Project evidence stays local and excludes
+meetings with any private mark. Optional online lookups use a detected query. The
+[project store](docs/development/HERE_PROJECTS.md) adds membership in catalog
+migration 4 after the managed backup of an existing catalog. Unassigned
+meetings appear in General. Highlights reference the original audio timeline.
 
 ## Main Modules
 

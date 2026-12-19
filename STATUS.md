@@ -5,6 +5,21 @@ docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
+## Preview integrada · 2026-12-19
+
+El frente actual es `codex/here-preview`. Reúne Asistencia en Halo,
+Proyectos y los modos de grabación para probarlos juntos en Windows.
+Los [tres PR de producto](docs/development/DELIVERY.md#here-preview)
+quedan abiertos contra `main` por pedido del usuario. No mergear.
+La verificación conjunta y la instalación se registran por separado en
+[ACCEPTANCE](docs/development/ACCEPTANCE.md#here-preview). El PR #40 y
+la aceptación de 1.0.0 siguen pendientes.
+
+Para retomar, leé los contratos de [Asistencia](docs/development/HERE_ASSISTANT.md),
+[Proyectos](docs/development/HERE_PROJECTS.md) y [Grabación](docs/development/HERE_RECORDING.md).
+La [guía de prueba](README.md#integrated-windows-preview) describe las
+opciones de red y la copia automática del catálogo antes de migrar a v4.
+
 ## Biblioteca · GUI-3
 
 **Biblioteca** reúne las sesiones recuperables y los errores de recuperación.

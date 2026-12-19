@@ -6,6 +6,13 @@ del contrato de ajustes en el PR #35. El diseño acordado se detalla
 en las secciones 7, 8 y 9 de
 [`PRODUCT_DESIGN.md`](development/PRODUCT_DESIGN.md) (ruling 3).
 
+### Preview paralela · 2026-12-19
+
+La [integración de prueba](development/DELIVERY.md#here-preview) reúne
+Asistencia, Proyectos y Grabación en `codex/here-preview`. Se mantiene
+separada de `main` y del candidato 1.0.0. Los criterios y las verificaciones
+pendientes de M5 C conservan su alcance.
+
 ## Propósito
 
 Que `here` pueda usarse todos los días sin fricción ni sorpresas: abrir sin credencial,

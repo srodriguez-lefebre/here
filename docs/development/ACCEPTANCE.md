@@ -2677,3 +2677,16 @@ title edit, switches between revisions and checks the label with its new
 explanation. `555f727` publishes the test marker atomically. The full rerun
 and Windows CI were in progress at this checkpoint. See [PR #44](https://github.com/srodriguez-lefebre/here/pull/44)
 for the final results.
+
+## Here Preview
+
+2026-12-19 · `codex/here-preview`. The [three product branches](DELIVERY.md#here-preview)
+report synthetic checks for [Halo assistance](HERE_ASSISTANT.md),
+[projects and library tools](HERE_PROJECTS.md) and [recording modes](HERE_RECORDING.md).
+Their results cover the individual branches. Integrated Windows checks and
+installation need separate evidence for the combined revision.
+
+Check migration from a synthetic v3 catalog with its automatic backup,
+project isolation including private marks, audio-only recovery, confirmed
+text delivery to Halo and independent network switches. Keep real devices,
+OpenAI, whisper.cpp and clean-machine acceptance distinct from simulated runs.
