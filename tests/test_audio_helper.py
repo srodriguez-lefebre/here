@@ -210,7 +210,10 @@ def test_windows_helper_dies_when_owner_is_killed(tmp_path):
         "import sys,time\nfrom pathlib import Path\n"
         "from here.audio_helper import OwnedHelper\n"
         "h=OwnedHelper('devices', {}, command=[sys.executable, sys.argv[1]])\n"
-        "Path(sys.argv[2]).write_text(str(h.process.pid))\n"
+        "marker = Path(sys.argv[2])\n"
+        "pending = marker.with_suffix('.pending')\n"
+        "pending.write_text(str(h.process.pid))\n"
+        "pending.replace(marker)\n"
         "time.sleep(60)\n"
     )
     marker = tmp_path / "pid.txt"
