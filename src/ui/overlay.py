@@ -7,7 +7,17 @@ from math import isfinite, sqrt
 from here.ui.contract import ApplicationSnapshot, ApplicationState, VisualController
 from here.ui.halo import HALO_SIZE, draw_halo, halo_frame
 from here.ui.preferences import VisualPreferences
-from PySide6.QtCore import QElapsedTimer, QPoint, QPointF, QRectF, Qt, QTimer, Signal, Slot
+from PySide6.QtCore import (
+    QElapsedTimer,
+    QMetaMethod,
+    QPoint,
+    QPointF,
+    QRectF,
+    Qt,
+    QTimer,
+    Signal,
+    Slot,
+)
 from PySide6.QtGui import (
     QAction,
     QCloseEvent,
@@ -40,6 +50,8 @@ class LiveLogoOverlay(QWidget):
     """One visual object that reflects capture, processing, and outcomes."""
 
     restoreRequested = Signal()
+    highlightRequested = Signal()
+    assistantRequested = Signal()
     terminalDisplayFinished = Signal()
 
     def __init__(
@@ -226,6 +238,17 @@ class LiveLogoOverlay(QWidget):
             cancel_action.setObjectName("cancelRecordingAction")
             cancel_action.triggered.connect(self._confirm_cancel_recording)
             menu.addAction(cancel_action)
+            for title, signal, icon in (
+                (
+                    "Destacar momento",
+                    self.highlightRequested,
+                    QStyle.StandardPixmap.SP_DialogApplyButton,
+                ),
+                ("Asistencia", self.assistantRequested, QStyle.StandardPixmap.SP_DialogHelpButton),
+            ):
+                if self.isSignalConnected(QMetaMethod.fromSignal(signal)):
+                    action = menu.addAction(style.standardIcon(icon), title)
+                    action.triggered.connect(signal)
         elif state in {ApplicationState.STOPPING, ApplicationState.PROCESSING}:
             cancel_action = QAction(
                 style.standardIcon(QStyle.StandardPixmap.SP_DialogCancelButton),
@@ -241,6 +264,7 @@ class LiveLogoOverlay(QWidget):
         menu = self.build_context_menu()
         if menu.actions():
             menu.exec(event.globalPos())
+        menu.deleteLater()
         event.accept()
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802

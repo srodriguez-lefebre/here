@@ -61,6 +61,7 @@ from here.memory.portability import (
     MarkdownExportResult,
     PortabilityService,
 )
+from here.memory.projects import ProjectStore, is_private
 from here.memory.search import SearchService
 from here.memory.service import MemoryService
 
@@ -205,6 +206,8 @@ class ApplicationUiAdapter:
         self._output_dir = output_dir
         self.capture_options: Callable[[], dict] = dict
         self._active_root = active_root
+        self.projects: ProjectStore | None = None
+        self.project_scope: str | None = None
         self._launch_lock = Lock()
         self._diagnostics = diagnostics_service or AudioDiagnosticsService()
         if recovery_service is None:
@@ -280,6 +283,25 @@ class ApplicationUiAdapter:
             raise LibraryError("La biblioteca aún no está disponible. Reintentá más tarde.")
         return self._product
 
+    def open_projects(self) -> ProjectStore | None:
+        if self._product is not None and self.projects is None:
+            self.projects = ProjectStore(self._managed_memory().data_dir, self._root_work)
+        return self.projects
+
+    def _check_scope(self, ids: tuple[str, ...]):
+        if self.project_scope and self.projects:
+            if not ids or not set(ids) <= set(self.projects.ids(self.project_scope)):
+                raise LibraryError("Volvé a elegir reuniones del proyecto actual.")
+
+    def _check_sharing(self, ids: tuple[str, ...] | None) -> None:
+        store = self.open_projects()
+        if store is not None:
+            data = store.members()
+            if any(is_private(data[mid]) for mid in (data if ids is None else ids) if mid in data):
+                raise LibraryError(
+                    "Hay fragmentos privados. Exportá un recorte desde el reproductor."
+                )
+
     def ask(
         self,
         request: QuestionRequest,
@@ -288,6 +310,9 @@ class ApplicationUiAdapter:
         progress: Callable[[Coverage], None] | None = None,
     ) -> ProductResult:
         with self._root_work():
+            self._check_scope(request.meeting_ids)
+            if request.mode == "provider":
+                self._check_sharing(None if request.whole_library else request.meeting_ids)
             return self._intelligence_backend().ask(request, cancellation, progress=progress)
 
     def extract(
@@ -298,6 +323,9 @@ class ApplicationUiAdapter:
         progress: Callable[[Coverage], None] | None = None,
     ) -> ProductResult:
         with self._root_work():
+            self._check_scope((request.meeting_id,))
+            if request.mode == "provider":
+                self._check_sharing((request.meeting_id,))
             return self._intelligence_backend().extract(request, cancellation, progress=progress)
 
     @staticmethod
@@ -317,7 +345,13 @@ class ApplicationUiAdapter:
 
     def history(self) -> tuple[ProductResult, ...]:
         with self._root_work():
-            return self._intelligence_backend().history()
+            rows = self._intelligence_backend().history()
+            if self.projects and self.project_scope:
+                members = set(self.projects.ids(self.project_scope))
+                return tuple(
+                    r for r in rows if r.source_meeting_ids and set(r.source_meeting_ids) <= members
+                )
+            return rows
 
     def _query_backend(self) -> _QueryBackend:
         if self._search is not None:
@@ -406,6 +440,7 @@ class ApplicationUiAdapter:
         cancellation: Callable[[], bool],
     ) -> ExportResult:
         with self._root_work():
+            self._check_sharing(ids)
             return self._portability_backend().export(
                 ids, destination, include_audio, progress, cancellation
             )
@@ -414,6 +449,7 @@ class ApplicationUiAdapter:
         self, meeting_id: str, destination: Path, cancellation: Callable[[], bool]
     ) -> MarkdownExportResult:
         with self._root_work():
+            self._check_sharing((meeting_id,))
             return self._portability_backend().export_markdown(
                 meeting_id, destination, cancellation=cancellation
             )
