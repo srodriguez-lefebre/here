@@ -17,15 +17,15 @@ from here.ui.contract import (
     VisualController,
 )
 from here.ui.identity import icon
+from here.ui.indicator_dialog import IndicatorDialog
 from here.ui.intelligence import ExtractionView, IntelligenceView
 from here.ui.library import LibraryView
 from here.ui.preferences import VisualPreferences
 from here.ui.theme import ChoiceBox, desktop_theme, stylesheet
 from PySide6.QtCore import QSize, Qt, Signal, Slot
-from PySide6.QtGui import QCloseEvent, QColor
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
-    QColorDialog,
     QComboBox,
     QFrame,
     QHBoxLayout,
@@ -112,8 +112,8 @@ class MainWindow(QMainWindow):
         for label in central.findChildren(QLabel):
             label.setTextFormat(Qt.TextFormat.PlainText)
 
-        self._preferences.accentChanged.connect(self._update_accent_button)
-        self._update_accent_button(self._preferences.accent)
+        self._preferences.indicatorChanged.connect(self._update_accent_button)
+        self._update_accent_button()
         self.set_snapshot(self._snapshot)
 
     def _build_navigation(self) -> None:
@@ -247,7 +247,7 @@ class MainWindow(QMainWindow):
         self._sources.buttonClicked.connect(self._show_sources)
         options.addLayout(cards)
         checks.addStretch()
-        self._color_button = self._button("Color del indicador", "accentButton")
+        self._color_button = self._button("Personalizar Halo", "accentButton")
         self._color_button.clicked.connect(self._choose_accent)
         checks.addWidget(self._color_button)
         options.addLayout(checks)
@@ -261,7 +261,7 @@ class MainWindow(QMainWindow):
         live_title.setProperty("role", "heading")
         live_header.addWidget(live_title)
         live_header.addStretch()
-        self._live_color = self._button("Color del indicador", "liveAccent")
+        self._live_color = self._button("Personalizar Halo", "liveAccent")
         self._live_color.clicked.connect(self._choose_accent)
         live_header.addWidget(self._live_color)
         compact = self._button("Solo indicador", "compactButton", "wave", "normal")
@@ -358,7 +358,8 @@ class MainWindow(QMainWindow):
         self._stop_button.clicked.connect(self._controller.stop_and_process)
         self._retry_button = self._button("Reintentar procesamiento", "retryButton", role="normal")
         self._retry_button.clicked.connect(lambda: self._invoke(self._controller.retry_processing))
-        self._start_button = self._button("Iniciar grabación", "startButton", "record", "primary")
+        self._start_button = self._button("Iniciar", "startButton", "record", "primary")
+        self._start_button.setAccessibleDescription("Iniciar grabación con la fuente elegida")
         self._start_button.clicked.connect(self.start_new_recording)
         for button in (
             self._cancel_button,
@@ -373,7 +374,7 @@ class MainWindow(QMainWindow):
         return root
 
     def set_preview(self) -> None:
-        self._preferences.use_temporary_accent()
+        self._preferences.use_temporary_indicator()
         self._notice.setText("Simulación sin micrófono, archivos de audio ni conexión a OpenAI.")
 
     @Slot()
@@ -540,9 +541,6 @@ class MainWindow(QMainWindow):
                 ApplicationState.CANCELLED,
             }
         )
-        self._start_button.setText(
-            "Iniciar grabación" if state is ApplicationState.IDLE else "Nueva grabación"
-        )
         self._pause_button.setVisible(recording)
         self._cancel_button.setText(
             "Cancelar procesamiento"
@@ -695,19 +693,16 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def _choose_accent(self) -> None:
-        selected = QColorDialog.getColor(
-            self._preferences.accent,
-            self,
-            "Color del indicador",
-        )
-        if selected.isValid():
-            self._preferences.set_accent(selected)
+        IndicatorDialog(self._preferences, self).open()
 
-    @Slot(QColor)
-    def _update_accent_button(self, color: QColor) -> None:
+    @Slot()
+    def _update_accent_button(self) -> None:
+        color = self._preferences.accent.name()
+        description = f"Color {color} · Transparencia {self._preferences.transparency} %"
         for button in (self._color_button, self._live_color):
-            button.setIcon(icon("swatch", color.name()))
-            button.setAccessibleDescription(f"Color actual {color.name()}")
+            button.setIcon(icon("swatch", color))
+            button.setAccessibleDescription(description)
+            button.setToolTip(description)
 
     def set_close_to_tray(self, enabled: bool) -> None:
         self._close_to_tray = enabled

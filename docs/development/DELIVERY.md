@@ -1445,6 +1445,16 @@ de R8. Se conservan la semántica de cancelación y el alcance de M5 C.
 **Cost if wrong:** revisar la presentación y repetir las pruebas de
 selección, accesibilidad y estados del indicador.
 
+**GUI-2 · 2026-12-19 · Halo**
+
+**Ruling:** el usuario eligió el prototipo Halo para el indicador de
+GUI-1 y pidió reacción al audio, color, transparencia e «Iniciar» en lugar
+de «Nueva grabación». Se limita la transparencia al 85 % para mantener
+visible el indicador. Con el 12 % inicial se omite el campo nuevo para
+que los lectores anteriores puedan abrir los ajustes.
+**Cost if wrong:** revisar la legibilidad y la compatibilidad de los
+ajustes al volver a una versión anterior.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4132,3 +4142,20 @@ remains **omitida por ruling 5**.
 covering the cleanup disclosure, saved-audio retry display and keyboard
 focus in compact mode. [Focused Windows runs](ACCEPTANCE.md#gui-1--desktop-redesign)
 cover earlier revisions. M5 C and PR #40 remain separate and pending.
+
+### GUI-1 · Merge record
+
+[PR #41](https://github.com/srodriguez-lefebre/here/pull/41) merged at
+`2026-12-19T14:59:46Z` as `4afc50ce43e1a33fcfd283b1faf6d051428d056c`.
+The parents are `ca318d4` and `8bdf04e92fa4351e76c8a3ebac1f496cc56f1479`.
+`independent_ui_review` gave GO on the second parent. Its tree matches
+the merge. Copilot review was omitted under R64. [Windows CI and packaging](ACCEPTANCE.md#gui-1--desktop-redesign)
+passed at level 2. Local records in `build/visual/` include `pr41-before.json`,
+`pr41-after.json` and `pr-verified.md`.
+
+## GUI-2 · Halo · 2026-12-19
+
+Independent review gave code GO at `061c2e7b539c2ad02f0d6b56f56e1962e7d56a30`
+after fixes for contrast and restoring the window when closing Halo.
+[Focused Windows checks](ACCEPTANCE.md#gui-2--halo) cover the source build.
+The separate 1.0.0 candidate in PR #40 still requires integration and revalidation.

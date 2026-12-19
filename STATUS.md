@@ -5,16 +5,24 @@ docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
-## Rediseño de escritorio · GUI-1
+## Halo · GUI-2
 
-La rama `codex/m5-recorder-redesign` parte de `ca318d4`. Renueva la
-selección de fuentes, el monitor de captura, la marca y el indicador
-flotante. Para recorrer la interfaz con audio simulado, usá `here-gui-preview`.
+En `codex/m5-halo`, **Iniciar** empieza a grabar y **Personalizar Halo**
+permite ajustar el color y la transparencia del indicador. La revisión
+independiente dio GO al código de `061c2e7`. Pasaron las 88 pruebas locales
+seleccionadas. Siguen pendientes la suite completa y el CI de Windows.
 
-`independent_ui_review` dio GO al código de `7f5d2d1`. Las pruebas
-locales registradas para GUI-1 corresponden a versiones previas.
-La entrega 1.0.0 de M5 C sigue pendiente y se gestiona por separado
-en el [PR #40](https://github.com/srodriguez-lefebre/here/pull/40).
+## Rediseño de escritorio integrado · GUI-1
+
+El [PR #41](https://github.com/srodriguez-lefebre/here/pull/41) se integró
+en `4afc50c`. **Nivel 2.** Pasaron la suite de Windows y la verificación
+del paquete 0.5.0. Para probar la selección de fuentes, el monitor y el
+indicador flotante con audio simulado, usá `here-gui-preview`.
+
+La entrega 1.0.0 de M5 C sigue pendiente en el
+[PR #40](https://github.com/srodriguez-lefebre/here/pull/40). Antes de
+publicar hay que reconciliar los cambios que se superponen con GUI-1 y Halo
+y volver a verificar el candidato integrado.
 
 ## M5 B integrado · Relevo de M5 C
 

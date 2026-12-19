@@ -2573,12 +2573,48 @@ desde 0.2.0 siguen pendientes en C. La prueba de dos horas permanece
 
 ## GUI-1 · Desktop redesign
 
-Focused local Windows checks with synthetic data, level 2, 2026-12-19.
+Windows checks with synthetic data, level 2, 2026-12-19. Local receipts
+are in `build/visual/`.
 
 | Run | Coverage | Result |
 |---|---|---|
 | `gui-all` | UI before compact mode | 252 passed, 1 opt-in benchmark skipped in 83.74 s |
 | `gui-compact` | Compact mode and lifecycle code included in `ca04e8f` | 59 passed in 12.49 s |
+| `gui-final.xml` | Final Qt selection | 256 passed, 1 opt-in benchmark skipped |
+| `windows-final.xml` | Full local suite at `8bdf04e` | 2,333 passed, 124 skipped |
+| `gui-distribution.xml` | CI wheel and bundle | 5 passed |
 
-Both runs predate the source review at `7f5d2d1`. Full-suite, hosted CI,
-installed build and physical device checks for GUI-1 remain open.
+**Hosted CI at `8bdf04e`.** [Attempt 1](https://github.com/srodriguez-lefebre/here/actions/runs/50496026819/job/155808891118)
+had seven isolated capture timeouts. [Attempt 2](https://github.com/srodriguez-lefebre/here/actions/runs/50496026819/job/155814992681)
+passed those cases and hit the 20-minute limit during an extraction test.
+The cause remains unconfirmed. [Attempt 3](https://github.com/srodriguez-lefebre/here/actions/runs/50496026819/job/155821575221)
+passed 2,351 tests with 106 skips in 1,012.76 s with unchanged tests and timeouts.
+
+**[Windows package](https://github.com/srodriguez-lefebre/here/actions/runs/50496026895/job/155808891582).**
+The [unsigned 0.5.0 artifact](https://github.com/srodriguez-lefebre/here/actions/runs/50496026895/artifacts/17313715143)
+matched SHA-256 `26ab03c373533addce65d810fbdd0a517da49109be075a5edb57442025eba09e`.
+`ci-8bdf04e/verified.json` records six digests, 776 inventory entries,
+110 native tests, Qt Multimedia, six startup checks and installer lifecycle
+results. The packaged GUI opened offscreen at 150% scale. The wheel passed
+synthetic capture through save, including compact mode, pause, resume and
+keyboard restore, at 125%, 150% and 200%. GUI-1 excludes physical devices,
+real provider calls and clean-machine certification.
+
+## GUI-2 · Halo
+
+Focused Windows checks with synthetic data, level 2, 2026-12-19. Local receipts
+in `build/halo/` cover the following stages.
+
+| Run | Scope | Result |
+|---|---|---|
+| `red.log` | Original indicator | 11 failed, 19 passed |
+| `focus-final.log` | Initial Halo implementation | 81 passed |
+| `review-red.log` | Contrast and compact window close before fixes | 6 failed, 1 passed |
+| `all-focus.log` | Final selection at `061c2e7` | 88 passed in 12.04 s |
+
+Light and dark renders were inspected. The synthetic Qt check at 150%
+covered the color picker, transparency, saving with **Aplicar** and closing
+Halo in compact mode. Ruff passed on all ten changed Python files. Mypy reported
+18 existing findings, down from 22. The full suite and hosted Windows CI
+remain pending. This evidence excludes installed builds, physical devices
+and real provider calls.

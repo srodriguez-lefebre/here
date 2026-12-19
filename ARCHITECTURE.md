@@ -82,21 +82,27 @@ counts time the UI observes in the recording state, excluding pauses.
 Retries hide the clock and replace device names with **Audio guardado**.
 The monitor stops its redraw timer while hidden.
 
-The window, tray and overlay share the five-bar mark in `identity.py`.
-The overlay is a frameless, always-on-top 166 × 54 Qt tool window. Each
+The window and tray share the five-bar mark in `identity.py`. Halo is
+a transparent, frameless, always-on-top 72 × 72 Qt tool window. Each
 session starts 24 pixels from the lower-right of the available screen.
-**Solo indicador** explicitly moves focus to the indicator for keyboard
-restore. Regular state changes show it without requesting focus.
+**Solo indicador** transfers focus for keyboard restore. Closing Halo
+during active work restores the main window without changing session state.
 
-- Recording shows the smoothed level in the accent color beside a red dot.
-- Pause stops animation and shows a pause mark.
-- Preparation, stopping and processing pair a label with a rotating arc.
+- The ring responds to one combined peak. After 220 ms without samples,
+  the level decays to zero and the animation timer stops.
+- Pause shows a static pause symbol inside the ring.
+- Preparation, stopping and processing use an indeterminate spiral.
 - Success and failure show a green check or red cross for three seconds.
 - Recoverable processing cancellation shows a neutral minus for 1.8 seconds.
   Destructive recording cancellation hides the indicator immediately.
 
-The 0.5.0 release stores the accent preference in `QSettings`.
-Development builds migrate it to the fixed preferences file during first run.
+The overlay and synthetic preview share `halo.py`. It composites each
+frame at twice the display size before applying transparency. Terminal
+symbols retain their fixed colors and opacity. `VisualPreferences` keeps
+the migrated accent and updates the live display after both settings save.
+The preferences file omits `indicator_transparency` at its 12% default
+for compatibility with older readers that reject unknown keys.
+
 Overlay position is ephemeral.
 Closing the main window while `snapshot.has_active_work` is true hides it while
 the overlay keeps the process reachable. Closing while idle requests full process
