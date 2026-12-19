@@ -5,7 +5,7 @@
 `here` records audio, transcribes it, and writes a structured session artifact
 folder.
 
-The main flow is:
+The interval transcription flow follows these steps.
 
 1. An interface creates the application controller and starts a recording.
 2. Recording backend captures microphone, system audio, or both.
@@ -14,9 +14,27 @@ The main flow is:
    transcribes chunks in the background.
 5. Once recording ends, output creates a recoverable session folder and
    materializes normalized/mixed `audio.wav`.
-6. If live processing fails or exceeds its queue budget, the application layer falls back to offline session
-   transcription using the recoverable audio.
+6. If live processing fails or exceeds its queue budget, the application layer
+   can send the recoverable audio to OpenAI for full-session transcription.
 7. Output writing creates completed or failed artifacts.
+
+## Integrated Windows Preview
+
+The desktop passes project settings to `StartRequest`.
+The initial desktop choice is `audio_only`. Both `audio_only` and `local` keep
+their network-free policy through journal recovery. Local transcription runs
+the user-configured whisper.cpp child after stop. `deferred` sends the saved
+audio after stop. `live` and `realtime` implement the same `LivePipeline`
+contract. Realtime commits 24 kHz mono PCM turns and matches finals by item ID.
+Only confirmed text replaces the capture journal's transcript checkpoint.
+
+The [assistant](docs/development/HERE_ASSISTANT.md) receives new text from
+`AssistantSession`, which removes the previously confirmed prefix. Only
+confirmed text can trigger cards. Project evidence stays local and excludes
+meetings with any private mark. Optional online lookups use a detected query. The
+[project store](docs/development/HERE_PROJECTS.md) adds membership in catalog
+migration 4 after the managed backup of an existing catalog. Unassigned
+meetings appear in General. Highlights reference the original audio timeline.
 
 ## Main Modules
 
@@ -75,28 +93,36 @@ event loop and distributes immutable snapshots and the reduced combined audio
 level. Widgets never open an audio device, parse logs, inspect session files,
 or invoke the CLI.
 
-`ApplicationUiAdapter` is the narrow integration seam. It translates UI intent
-into the stable application commands, including a combined-source `StartRequest`.
-The main window and overlay depend on that seam, so controller implementation
-changes do not leak into painting or interaction code. A fake implementation of
-the real contract supports deterministic preview and headless tests.
+`ApplicationUiAdapter.start_recording` forwards the selected source mode in
+`StartRequest`. The window owns that choice, initially `SourceMode.BOTH`,
+across starts from capture, library and tray. The preview drives the same
+event bridge with a synthetic controller, devices and in-memory library.
 
-The overlay is a transparent, frameless, always-on-top Qt tool window. Each new
-active session positions it in the lower-right of the current screen's available
-area with a 24-pixel margin; dragging changes only that instance and is never
-saved. Its 104-pixel surface redraws at roughly 30 frames per second, independently
-from capture callbacks. Audio updates are reduced to one normalized level and are
-ignored outside the recording state.
+`CaptureMonitor` draws up to 68 recent normalized levels. Its elapsed clock
+counts time the UI observes in the recording state, excluding pauses.
+Retries hide the clock and replace device names with **Audio guardado**.
+The monitor stops its redraw timer while hidden.
 
-Visual state decisions are intentionally explicit:
+The window and tray share the five-bar mark in `identity.py`. Halo is
+a transparent, frameless, always-on-top 72 × 72 Qt tool window. Each
+session starts 24 pixels from the lower-right of the available screen.
+**Solo indicador** transfers focus for keyboard restore. Closing Halo
+during active work restores the main window without changing session state.
 
-- recording uses a reactive perimeter in the configured accent color;
-- pause is a static ring with a pause mark;
-- preparation, stopping, and processing use an indeterminate spiral in that color;
-- success and failure use fixed green-check and red-cross marks for three seconds;
-- recoverable processing cancellation uses a neutral gray minus mark for 1.8
-  seconds, never a success or error symbol; destructive recording cancellation
-  disappears immediately because it leaves no session.
+- The ring responds to one combined peak. After 220 ms without samples,
+  the level decays to zero and the animation timer stops.
+- Pause shows a static pause symbol inside the ring.
+- Preparation, stopping and processing use an indeterminate spiral.
+- Success and failure show a green check or red cross for three seconds.
+- Recoverable processing cancellation shows a neutral minus for 1.8 seconds.
+  Destructive recording cancellation hides the indicator immediately.
+
+The overlay and synthetic preview share `halo.py`. It composites each
+frame at twice the display size before applying transparency. Terminal
+symbols retain their fixed colors and opacity. `VisualPreferences` keeps
+the migrated accent and updates the live display after both settings save.
+The preferences file omits `indicator_transparency` at its 12% default
+for compatibility with older readers that reject unknown keys.
 
 First run imports the legacy `QSettings` accent into the fixed preferences
 file. Overlay position is ephemeral.
@@ -105,9 +131,10 @@ the overlay keeps the process reachable. Closing while idle requests full proces
 exit. If work ends while the window is hidden, the process exits after the
 terminal indicator finishes.
 
-Failed or recoverably cancelled sessions expose the application controller's
-`retry` command from the main window. Starting a new recording remains available
-from terminal states without conflating it with retrying the preserved session.
+**Captura** keeps the immediate retry for the current recoverable session.
+`LibraryView` owns the `RecoveryBar` for discovered sessions and recovery
+errors. It retains the selected candidate on a failed retry and only emits
+an explicit request for an eligible session while idle.
 
 ## Output Layer
 
@@ -128,6 +155,13 @@ completed transcript. When normalization fails, local `source_*.wav` copies and
 their provenance remain available for retry; recovery validates each filename
 and resolved path within the session. Destructive recording cancellation takes
 precedence over recovery and leaves no session.
+
+Live checkpoints flush the WAV header before publishing the recovery
+journal. If Windows blocks replacement with error 5, 32 or 33,
+`LiveCheckpoint` defers publication without sleeping on the audio thread.
+The next checkpoint writes the latest state. A crash can lose unpublished
+events. Closing and saving use bounded retries for the file replacement
+alone and report persistent failures.
 
 Catch-up silence is offered to live processing in disk-write order so both paths
 share the recording timeline. Capture completion and failure recovery atomically
@@ -368,6 +402,12 @@ version and preserve immutable transcript revisions and their audio links.
 Reconcile uses the existing operation journal to repair committed catalog state
 and lifecycle event snapshots without repeating a transcription request.
 
+The **Eliminar** action in the open **Biblioteca** detail targets that one
+meeting, regardless of other rows selected in the list. The confirmation
+defaults to **Cancelar**. The same single-meeting cleanup policy applies
+from **Ajustes**, which also exposes pending retries. **Borrar mis datos…**
+has a separate confirmation and whole-library scope under R93.
+
 Deletion separates durable acceptance from cleanup. The service records a minimal
 suppression entry before destructive work. One bounded read view resolves the
 meeting UUID and exact origin aliases before rows are returned. Accepted deletion
@@ -515,6 +555,12 @@ detail generations prevent older callbacks from changing the current view.
 Closing the detail invalidates its outstanding reads. A corpus-change error on
 continuation restarts the search at page one. Title edits send the displayed row version
 to the memory service, which updates the catalog and indexed title together.
+
+The reader keeps the selected rows and filters while switching between
+split and full-width layouts. Qt delegates wrap literal segment text using
+only available speaker and timing metadata. When a revision has no segments,
+the reader uses its raw text. Copy reads the displayed revision. Historical
+views disable Markdown export, questions and extraction for the meeting.
 
 The desktop registers a deletion acknowledgement on the composed memory service.
 A tracked worker sends a queued Qt ticket and waits for the view to invalidate

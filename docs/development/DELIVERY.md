@@ -1497,6 +1497,62 @@ Los rulings nuevos se escriben en español por el ruling 6.
      **Cost if wrong:** corregir la construcción del entorno y repetir
      los focos de los tres modos y los smokes exactos de R19.
 
+**GUI-1 · 2026-12-19 · Rediseño de escritorio**
+
+**Ruling:** el usuario pidió rehacer la interfaz de selección, la marca
+y los estados de carga y grabación. Esto reemplaza la restricción visual
+de R8. Se conservan la semántica de cancelación y el alcance de M5 C.
+**Cost if wrong:** revisar la presentación y repetir las pruebas de
+selección, accesibilidad y estados del indicador.
+
+**GUI-2 · 2026-12-19 · Halo**
+
+**Ruling:** el usuario eligió el prototipo Halo para el indicador de
+GUI-1 y pidió reacción al audio, color, transparencia e «Iniciar» en lugar
+de «Nueva grabación». Se limita la transparencia al 85 % para mantener
+visible el indicador. Con el 12 % inicial se omite el campo nuevo para
+que los lectores anteriores puedan abrir los ajustes.
+**Cost if wrong:** revisar la legibilidad y la compatibilidad de los
+ajustes al volver a una versión anterior.
+
+**GUI-3 · 2026-12-19 · Biblioteca**
+
+**Ruling:** el usuario pidió mover las sesiones recuperables a Biblioteca
+y reorganizar la lista, las acciones y la lectura sin cambiar el estilo.
+Captura conserva el reintento inmediato de la sesión actual. Copiar usa
+la revisión visible. Markdown, Extraer y Preguntar requieren la versión actual.
+**Cost if wrong:** ajustar la navegación y repetir las pruebas de selección,
+recuperación e historial.
+
+**Preview de Here · 2026-12-19**
+
+**Ruling** · Por pedido del usuario, implementar las funciones en frentes
+separados con chats de producto, reunirlas en `codex/here-preview` para
+instalar y probar en Windows y dejar los PR #45, #46 y #47 abiertos contra
+`main`, sin mergear. Esta instrucción reemplaza el merge autónomo del
+ruling 16 para estos PR.
+
+**Cost if wrong** · Si cambia un frente, habrá que reconciliar la integración
+y volver a probar el instalador y la migración del catálogo.
+
+109. **2026-12-19 — Integración en main sin publicar 1.0.0.**
+     **Ruling** · El usuario pidió integrar todos los PR abiertos, incluido
+     el #40. Esta autorización reemplaza la pausa de merge de la Preview.
+     Mantener 0.5.0 para pruebas, sin etiqueta ni publicación. La evidencia
+     del candidato anterior queda ligada a su revisión. La publicación
+     requiere otro candidato y la aceptación en Windows limpio.
+     **Cost if wrong** · Repetir revisión, pruebas y empaquetado del
+     candidato si cambian los archivos de producto.
+
+110. **2026-12-19 — Eliminar desde Biblioteca.**
+     **Ruling** · Limitar **Eliminar** a la reunión abierta, con **Cancelar**
+     como opción predeterminada. Aplicar el borrado seleccionado de
+     R88/R91/R95 a los originales administrados verificados. Conservar
+     los externos y ofrecer reintento en Ajustes si la limpieza queda
+     pendiente. El borrado integral de R93 conserva su propia confirmación.
+     **Cost if wrong** · Revisar selección, confirmación y reintento y
+     repetir los controles de preservación y borrado.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4506,3 +4562,132 @@ its release has no assets. The installation route remains manual.
 Final documentation re-review, exact-head Windows CI and package,
 R19 provider runs and level-3 installed acceptance remain pending.
 The two-hour capture remains **omitida por ruling 5**.
+
+## GUI-1 · Desktop redesign · 2026-12-19
+
+`codex/m5-recorder-redesign` branches from `ca318d4`. Independent reviewer
+`independent_ui_review` gave source GO at `7f5d2d1` after three corrections
+covering the cleanup disclosure, saved-audio retry display and keyboard
+focus in compact mode. [Focused Windows runs](ACCEPTANCE.md#gui-1--desktop-redesign)
+cover earlier revisions. M5 C and PR #40 remain separate and pending.
+
+### GUI-1 · Merge record
+
+[PR #41](https://github.com/srodriguez-lefebre/here/pull/41) merged at
+`2026-12-19T14:59:46Z` as `4afc50ce43e1a33fcfd283b1faf6d051428d056c`.
+The parents are `ca318d4` and `8bdf04e92fa4351e76c8a3ebac1f496cc56f1479`.
+`independent_ui_review` gave GO on the second parent. Its tree matches
+the merge. Copilot review was omitted under R64. [Windows CI and packaging](ACCEPTANCE.md#gui-1--desktop-redesign)
+passed at level 2. Local records in `build/visual/` include `pr41-before.json`,
+`pr41-after.json` and `pr-verified.md`.
+
+## GUI-2 · Halo · 2026-12-19
+
+Independent review gave code GO at `061c2e7b539c2ad02f0d6b56f56e1962e7d56a30`
+after fixes for contrast and restoring the window when closing Halo.
+[Focused Windows checks](ACCEPTANCE.md#gui-2--halo) cover the source build.
+The separate 1.0.0 candidate in PR #40 still requires integration and revalidation.
+
+### GUI-2 · Merge record
+
+[PR #42](https://github.com/srodriguez-lefebre/here/pull/42) merged at
+`2026-12-19T18:21:52Z` as `79905dacc71c8565a7392d0d119737dff20433ff`.
+The first parent is `4afc50c`. Independent reviewer `independent_ui_review`
+gave GO on the second parent `8fbf4e1e0fca1bf07a64de9fc15a9abb3d13d5a6`.
+The merge tree matches the reviewed tree. Copilot was omitted under R64.
+[Windows tests and packaging](ACCEPTANCE.md#gui-2--halo) passed on the
+reviewed revision at level 2. Local receipts include `build/halo/pr42-before.json`,
+`build/halo/pr42-after.json` and `build/halo/pr-verified.md`.
+
+## 2026-12-15 — Windows capture contention on `codex/capture-win5`
+
+Ruling: Ante WinError 5, 32 o 33 al reemplazar el diario durante la captura,
+diferir su publicación sin esperar en el hilo de audio. Mantener la cabecera
+WAV actualizada y publicar el estado más reciente cuando se libere el archivo.
+En el cierre y al guardar la sesión, reintentar únicamente el reemplazo con
+esperas acotadas. Cost if wrong: habría que ajustar los límites y volver a
+validar la recuperación del WAV y los eventos de pausa tras una interrupción.
+
+**Local Windows regression tests.** On `ca318d4`, five of the first seven
+cases failed, then three additional cases failed. A native reader holding
+the staged file exposed a cleanup failure in the initial fix. With the
+cleanup correction, all 11 cases in `tests/test_capture_checkpoint_contention.py`
+passed in 3.35 s using synthetic audio. A persistent lock can still prevent
+final publication. Events awaiting publication can be lost if the process
+dies. This run covers neither physical capture nor a two-hour meeting.
+
+## Halo Windows update
+
+The installed build and Halo update both use unsigned version 0.5.0.
+`9eb154b` retained the journal contention fix from `895af31` unchanged
+and received independent GO. `f42ac36` refined only the regression tests.
+[Focused Windows results](ACCEPTANCE.md#halo-windows-update) cover the source.
+
+The [update PR](https://github.com/srodriguez-lefebre/here/pulls?q=is%3Apr+head%3Acodex%2Fm5-halo-update)
+is the permanent record for the verified final SHA, Windows evidence for
+that revision and the GitHub merge commit once merged. The reviewed head
+is the second parent. Copilot review is omitted under R64.
+
+## GUI-3 · Library
+
+Independent review gave code GO at `bfa8c76515a6c9883e84b739e6543b9c10d7d520`
+after fixes for historical actions and invalid recovery durations.
+Product code remained unchanged through the independent GO at
+`555f727ef9ddb0f8d5eca94d0e140c450f076fc2`. All 225 [focused Windows checks](ACCEPTANCE.md#gui-3--library)
+passed after the test corrections.
+
+[PR #44](https://github.com/srodriguez-lefebre/here/pull/44)
+is the permanent record for the verified final SHA, Windows CI for that
+revision and the GitHub merge commit once merged. The reviewed head is
+the second parent. Copilot review is omitted under R64.
+
+## Here Preview
+
+2026-12-19 · The Windows trial on `codex/here-preview` starts from
+`main` at `1dfd2dd`. The integration uses the following product revisions.
+
+| Product | Open PR against `main` | Revision |
+| --- | --- | --- |
+| [Halo assistant](HERE_ASSISTANT.md) | [#45](https://github.com/srodriguez-lefebre/here/pull/45) | `7212e31` |
+| [Projects and library tools](HERE_PROJECTS.md) | [#46](https://github.com/srodriguez-lefebre/here/pull/46) | `485c388` |
+| [Recording and transcription](HERE_RECORDING.md) | [#47](https://github.com/srodriguez-lefebre/here/pull/47) | `32a3db4` |
+
+`d10bb34` combined recording and assistance. `a7a5160` added projects.
+The PRs remain open at the user's request. [Integrated acceptance](ACCEPTANCE.md#here-preview)
+tracks the trial separately from PR #40 and M5 C.
+
+**Ruling:** la suite de Windows en la preview conserva todos los tests y
+dispone de 30 minutos. El PR #46 usó más de 19 minutos y la primera
+corrida del #45 agotó los 20 al 98 %. **Cost if wrong:** hasta diez minutos
+adicionales de runner en caso de bloqueo.
+
+**Ruling:** al cerrar, la aplicación conserva el evento de asignación de
+proyecto antes de liberar la cola de trabajo. Los cambios de consentimiento
+descartan la ayuda pendiente y una marca privada retira toda la reunión de
+la consulta de contexto. **Cost if wrong:** una salida podría tardar más y
+la ayuda podría omitir un antecedente útil.
+
+## Windows integration
+
+2026-12-19 · R109 supersedes the Preview merge hold. GitHub records the
+three component PRs as merged through [#48](https://github.com/srodriguez-lefebre/here/pull/48).
+Independent reviewer `ui_docs` gave GO on all four revisions. Windows CI
+and packaging passed on each. Copilot was omitted under R64.
+
+| PR | Reviewed head | Merge commit |
+| --- | --- | --- |
+| [#45](https://github.com/srodriguez-lefebre/here/pull/45) | `7212e31` | `d10bb340af19fa7ba3eaee88418f276b34454c40` |
+| [#46](https://github.com/srodriguez-lefebre/here/pull/46) | `485c388` | `a7a5160da5e7b7ab6bf9d0872f193f40f97f32c8` |
+| [#47](https://github.com/srodriguez-lefebre/here/pull/47) | `32a3db4` | `69dec1e90b126b674d42ee8ba23532568fce1e59` |
+| [#48](https://github.com/srodriguez-lefebre/here/pull/48) | `ba8b466` | `bd77232c94424d663968c125823266c108a06002` |
+
+The #48 merge and its second parent share tree
+`0128f0ce51894570ef7f934a104fc70e8ed5d149`. See the
+[Preview receipts](ACCEPTANCE.md#verified-preview-revision).
+
+The [previous #40 candidate](ACCEPTANCE.md#previous-pr-40-candidate)
+at `94b33a3` had independent GO from `m5_c_r14_independent_sol`, with
+Copilot omitted under R64. Combining it with `ba8b466` and the new
+single-meeting deletion entry point requires fresh review and checks.
+[Integration acceptance](ACCEPTANCE.md#windows-integration) keeps those
+checks separate from future 1.0.0 certification and publication.

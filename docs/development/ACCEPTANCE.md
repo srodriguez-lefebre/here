@@ -2573,6 +2573,10 @@ desde 0.2.0 siguen pendientes en C. La prueba de dos horas permanece
 
 ## M5 C · Matriz de evidencia para 1.0.0
 
+Esta matriz conserva el punto de partida del PR #40. Las verificaciones
+posteriores del [candidato anterior](#previous-pr-40-candidate) y de la
+[integración en 0.5.0](#windows-integration) se registran por separado.
+
 El PR documental #39 se mergeó en
 `ca318d48d06ba57a1b208e3e67ac01fc571892cf` a las 14:41:37 de Montevideo
 (17:41:37 UTC). El head revisado `c03d8c46daace145a153206400dbb36c61859804`
@@ -2618,3 +2622,176 @@ Los focos locales conservan su propio head y nivel.
 | 20 · Matriz y documentación de entrega | Plan, ledger y matriz de preparación con recibos A/B y relevo #39. | Incorporar las corridas reales a la matriz y cotejar README, ARCHITECTURE, plan de M5 y WHATS_NEW con la entrega observada. |
 
 **Prueba de grabación de dos horas con medición de recursos:** **omitida por ruling 5**.
+
+## GUI-1 · Desktop redesign
+
+Windows checks with synthetic data, level 2, 2026-12-19. Local receipts
+are in `build/visual/`.
+
+| Run | Coverage | Result |
+|---|---|---|
+| `gui-all` | UI before compact mode | 252 passed, 1 opt-in benchmark skipped in 83.74 s |
+| `gui-compact` | Compact mode and lifecycle code included in `ca04e8f` | 59 passed in 12.49 s |
+| `gui-final.xml` | Final Qt selection | 256 passed, 1 opt-in benchmark skipped |
+| `windows-final.xml` | Full local suite at `8bdf04e` | 2,333 passed, 124 skipped |
+| `gui-distribution.xml` | CI wheel and bundle | 5 passed |
+
+**Hosted CI at `8bdf04e`.** [Attempt 1](https://github.com/srodriguez-lefebre/here/actions/runs/50496026819/job/155808891118)
+had seven isolated capture timeouts. [Attempt 2](https://github.com/srodriguez-lefebre/here/actions/runs/50496026819/job/155814992681)
+passed those cases and hit the 20-minute limit during an extraction test.
+The cause remains unconfirmed. [Attempt 3](https://github.com/srodriguez-lefebre/here/actions/runs/50496026819/job/155821575221)
+passed 2,351 tests with 106 skips in 1,012.76 s with unchanged tests and timeouts.
+
+**[Windows package](https://github.com/srodriguez-lefebre/here/actions/runs/50496026895/job/155808891582).**
+The [unsigned 0.5.0 artifact](https://github.com/srodriguez-lefebre/here/actions/runs/50496026895/artifacts/17313715143)
+matched SHA-256 `26ab03c373533addce65d810fbdd0a517da49109be075a5edb57442025eba09e`.
+`ci-8bdf04e/verified.json` records six digests, 776 inventory entries,
+110 native tests, Qt Multimedia, six startup checks and installer lifecycle
+results. The packaged GUI opened offscreen at 150% scale. The wheel passed
+synthetic capture through save, including compact mode, pause, resume and
+keyboard restore, at 125%, 150% and 200%. GUI-1 excludes physical devices,
+real provider calls and clean-machine certification.
+
+## GUI-2 · Halo
+
+Focused Windows checks with synthetic data, level 2, 2026-12-19. Local receipts
+in `build/halo/` cover the following stages.
+
+| Run | Scope | Result |
+|---|---|---|
+| `red.log` | Original indicator | 11 failed, 19 passed |
+| `focus-final.log` | Initial Halo implementation | 81 passed |
+| `review-red.log` | Contrast and compact window close before fixes | 6 failed, 1 passed |
+| `all-focus.log` | Final selection at `061c2e7` | 88 passed in 12.04 s |
+
+Light and dark renders were inspected. The synthetic Qt check at 150%
+covered the color picker, transparency, saving with **Aplicar** and closing
+Halo in compact mode. Ruff passed on all ten changed Python files. Mypy reported
+18 existing findings, down from 22.
+
+**Windows verification at `8fbf4e1`.** The full local suite with the
+noneditable CI wheel, frozen bundle and shipped native extension passed
+2,452 tests and skipped 22 in 786.21 s (`windows-final.xml`). Synthetic
+PCM passed through the application controller, adapter and Qt bridge to
+Halo. Tests at 125%, 150% and 200% covered saving, retrying a failed
+write, restoring the 12% default and keyboard restore. The installed
+preview entry point also exercised compact drag, pause, resume, click
+restore and processing at 150% with temporary preferences.
+
+[Hosted attempt 1](https://github.com/srodriguez-lefebre/here/actions/runs/50519739864/job/155882191407)
+failed two isolated capture timing checks involving pause and a blocked
+catch-up write. Both passed locally in the full suite and three focused
+repeats. [Hosted attempt 2](https://github.com/srodriguez-lefebre/here/actions/runs/50519739864/job/155887689547)
+passed 2,368 and skipped 106 in 738.24 s with unchanged source and limits.
+
+The [Windows package job](https://github.com/srodriguez-lefebre/here/actions/runs/50519739860/job/155882190878)
+verified 110 native search cases, Qt Multimedia, six frozen launches and
+the installer lifecycle with synthetic data. The [unsigned 0.5.0 artifact](https://github.com/srodriguez-lefebre/here/actions/runs/50519739860/artifacts/17322159427)
+matched its archive digest, source revision, six checksums and 776 inventory
+entries. A local frozen GUI smoke at 150% also passed. Receipts are under
+`build/halo/ci-8fbf4e1/`. Level 2 excludes physical audio devices, live
+provider calls, clean-machine certification and the 1.0.0 release.
+
+## Halo Windows update
+
+On 2026-12-19, the focused Windows run on the source committed as `f42ac36`
+passed 160 tests in 7.90 s. The host lacked permission to create symlinks,
+so one test was skipped. This level 2 check (`build/halo-update/focus-final.log`)
+covers journal contention and session writes. See the [integration record](DELIVERY.md#halo-windows-update)
+for final build evidence.
+
+## GUI-3 · Library
+
+Focused Windows checks with synthetic data, level 2, 2026-12-19.
+Local receipts in `build/library-ui/` cover the source changes.
+
+| Revision | Receipt | Result |
+|---|---|---|
+| `4fc9480` | `red.log` | 11 expected failures, 37 passed |
+| `aa56d44` | `review-red.log` | 2 failures reproduced during review |
+| `bfa8c76` | `reviewed.log`, `reviewed.xml` | 152 passed in 48.01 s |
+| `555f727` | `complete-focus.log`, `complete-focus.xml` | 225 passed in 90.16 s |
+
+Qt previews covered 900 × 650 and 650 × 480 windows in light and dark
+themes, plus light mode at 150% scale. Ruff and formatting passed on all
+11 changed Python files. Mypy reported nine existing findings, down from ten.
+
+The first local suite started at `aa56d44` and reported 2,363 passes,
+124 skips and three failures (`windows.log`). In `final_before`, the test
+parent killed the child before it finished writing the capture UUID.
+All six publication boundary cases passed separately in 10.85 s
+(`publication.log`, `publication.xml`). Two navigation tests assumed the
+save button was always visible and both revisions appeared together.
+
+The rerun at `f5f3597` also exposed an outdated expectation for the expanded
+historical revision label (`navigation-before.log`). `3f498ea` exercises a
+title edit, switches between revisions and checks the label with its new
+explanation. `555f727` publishes the test marker atomically. The full rerun
+and Windows CI were in progress at this checkpoint. See [PR #44](https://github.com/srodriguez-lefebre/here/pull/44)
+for the final results.
+
+## Here Preview
+
+2026-12-19 · `codex/here-preview`. The [three product branches](DELIVERY.md#here-preview)
+report synthetic checks for [Halo assistance](HERE_ASSISTANT.md),
+[projects and library tools](HERE_PROJECTS.md) and [recording modes](HERE_RECORDING.md).
+Their results cover the individual branches. Integrated Windows checks and
+installation need separate evidence for the combined revision.
+
+Check migration from a synthetic v3 catalog with its automatic backup,
+project isolation including private marks, audio-only recovery, confirmed
+text delivery to Halo and independent network switches. Keep real devices,
+OpenAI, whisper.cpp and clean-machine acceptance distinct from simulated runs.
+
+The combined desktop passed 62 Windows checks covering startup failure,
+quick exit, project assignment, consent changes, playback teardown, tray
+and settings. This includes the synthetic record, search, ask, export and
+delete canary. A separate 92-test run on the recording branch exercised
+the in-process Windows backend, client construction and streaming modes.
+The independent review cleared the preview for trial after checking
+untimed citations, completed revisions and capture teardown. The preview
+PR tracks the full Windows run and the installer receipt for its exact head.
+
+### Verified Preview revision
+
+The [Windows CI run](https://github.com/srodriguez-lefebre/here/actions/runs/50546001573/job/155964198389)
+on `ba8b466` passed 2,597 tests and skipped 106. The local suite passed
+2,579 and skipped 124. The [package job](https://github.com/srodriguez-lefebre/here/actions/runs/50546001528/job/155964197743)
+passed. The [trial record](https://github.com/srodriguez-lefebre/here/pull/48)
+reports six checksums, 788 inventory entries, six frozen smokes and 121
+checks against the shipped wheel, Qt Multimedia and native search DLL.
+The synthetic v3-to-v4 migration verified the backup and eight unchanged
+session artifacts. Assistant checks used synthetic text and a fake provider.
+
+Updating the existing per-user installation from `7631888` returned 0.
+The inventory, Start shortcut and isolated 150% scale smoke passed for the
+unsigned 0.5.0 installer with SHA-256
+`b642ac8d2c312f60605013a16389a272350754ab08635ebd82f7a9ba852cd070`.
+These level 2 checks exclude physical capture, live web answers, a real
+whisper.cpp model and clean-machine certification.
+
+## Previous PR 40 candidate
+
+[PR #40](https://github.com/srodriguez-lefebre/here/pull/40) previously
+tested `94b33a315e169e80d18f7ab99277fd0352ef2e09` as a 1.0.0 candidate.
+[Windows CI](https://github.com/srodriguez-lefebre/here/actions/runs/46718382694/job/142896706178)
+passed 2,408 tests and skipped 106 in 920.59 s. The [Windows package](https://github.com/srodriguez-lefebre/here/actions/runs/46718382773/artifacts/15524952732)
+passed the seven manifest checks, 776 inventory entries, two wheel smokes,
+110 native search checks, six frozen probes and the stable-AppId lifecycle.
+The separate installer variant `variant-94b33a3-bc75be92aea4` also passed.
+The [historical package receipt](https://github.com/srodriguez-lefebre/here/blob/72cf6db/docs/development/M5_RELEASE_EVIDENCE.json)
+identifies that build. Its level 3 R19 result on 2026-12-01 covers only
+synthetic text sent to the provider, with 542 input and 60 output tokens.
+
+## Windows integration
+
+The combined PR #40 test build stays at 0.5.0. The two preceding sets of
+receipts apply only to their respective revisions. Check **Biblioteca** →
+**Eliminar** separately for a single open meeting, default **Cancelar**,
+verified managed originals, external preservation and pending cleanup in
+**Ajustes**. R93 whole-library erasure remains a separate operation.
+
+A future 1.0.0 publication still requires a newly pinned artifact and the
+[clean Windows 11 protocol](M5_RELEASE_PLAN.md#written-protocol-for-the-future-clean-machine-request),
+including upgrade from the original 0.2.0, installed use, uninstall and
+separate deletion checks. The two-hour recording remains omitted under R5.

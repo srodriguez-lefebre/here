@@ -196,6 +196,23 @@ CREATE TABLE claim_citations (
 CREATE INDEX claim_citations_meeting ON claim_citations(meeting_id);
 """,
     ),
+    Migration(
+        4,
+        "project_workspace",
+        """
+CREATE TABLE projects (
+    id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    settings TEXT NOT NULL DEFAULT '{}', recent INTEGER NOT NULL DEFAULT 0
+);
+INSERT INTO projects(id,name) VALUES ('general','General');
+CREATE TABLE project_meetings (
+    meeting_id TEXT PRIMARY KEY NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+    project_id TEXT NOT NULL REFERENCES projects(id),
+    metadata TEXT NOT NULL DEFAULT '{}', estimated_usd REAL NOT NULL DEFAULT 0
+);
+CREATE INDEX project_membership ON project_meetings(project_id);
+""",
+    ),
 )
 BUSY_TIMEOUT_MS = 250
 

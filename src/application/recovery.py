@@ -456,6 +456,24 @@ class RecoveryService:
                 continue
         return [item for key, item in candidates.items() if key not in completed]
 
+    def stays_offline(self, candidate: RecoveryCandidate) -> bool:
+        """Credential preflight only. The worker repeats the check under ownership."""
+        if candidate.session_dir.absolute().parent != self.root:
+            return False
+        metadata = read_session_metadata(candidate.session_dir)
+        if metadata is not None:
+            return metadata.status != "completed" and metadata.transcription_model in {
+                "none",
+                "whisper.cpp",
+            }
+        if not candidate.capture_id:
+            return False
+        journal = CaptureJournal.load(self.root, candidate.capture_id)
+        return (
+            journal.destination == candidate.session_dir.absolute()
+            and journal.document.offline_mode is not None
+        )
+
     def materialize(self, candidate: RecoveryCandidate) -> Path:
         if candidate.session_dir.absolute().parent != self.root:
             raise UnsafeSessionPath("Recovery destination is outside sessions root")
@@ -495,9 +513,12 @@ class RecoveryService:
             if metadata is not None:
                 if metadata.meeting_id != candidate.capture_id:
                     raise UnsafeSessionPath("Recovery identity changed")
+                if metadata.status == "completed" and (
+                    candidate.expected_meeting_id is not None
+                    or metadata.transcription_model in {"none", "whisper.cpp"}
+                ):
+                    raise Conflict("Recovery session has already completed")
                 if candidate.expected_meeting_id is not None:
-                    if metadata.status == "completed":
-                        raise Conflict("Recovery session has already completed")
                     try:
                         if not _retry_audio_available(directory, metadata):
                             raise LibraryError("Recovery material is no longer available for retry")

@@ -1,6 +1,7 @@
 import threading
 import time
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -45,7 +46,7 @@ def _capture_windows_stream_to_file(
                 break
             if pause_event is not None and pause_event.is_set():
                 if not was_paused and isinstance(writer, CaptureWriter):
-                    writer.checkpoint()
+                    writer.checkpoint(live=True)
                     writer.journal.event("paused", source=label, frames=written_frames[0])
                 was_paused = True
                 get_read_available = getattr(stream, "get_read_available", None)
@@ -94,7 +95,7 @@ def _capture_windows_stream_to_file(
                         progress_sink(label)
                     next_deadline += chunk_duration
                 if inserted and isinstance(writer, CaptureWriter):
-                    writer.checkpoint()
+                    writer.checkpoint(live=True)
                     writer.journal.event(
                         "scheduling_gap",
                         source=label,
@@ -488,10 +489,18 @@ def start_windows_recording(
     microphone_device_id: int | None = None,
     system_device_id: int | None = None,
     sessions_root: Path | None = None,
+    offline_mode: str | None = None,
 ) -> WindowsRecordingHandle:
     """Start capture and return once the requested Windows streams are ready."""
 
-    return WindowsRecordingHandle(
+    # Only offline captures require an extra journal policy. The in-process
+    # capture adapter also implements the original default constructor.
+    factory = (
+        WindowsRecordingHandle
+        if offline_mode is None
+        else partial(WindowsRecordingHandle, offline_mode=offline_mode)
+    )
+    return factory(
         mode,
         block_sink=block_sink,
         microphone_device_id=microphone_device_id,
@@ -504,9 +513,18 @@ def _record_windows_until_enter(
     mode: str,
     *,
     block_sink: Callable[[str, np.ndarray, int, int], None] | None = None,
-    **device_ids: int,
+    microphone_device_id: int | None = None,
+    system_device_id: int | None = None,
 ) -> RecordingSession:
-    handle = start_windows_recording(mode, block_sink=block_sink, **device_ids)
+    if microphone_device_id is None and system_device_id is None:
+        handle = start_windows_recording(mode, block_sink=block_sink)
+    else:
+        handle = start_windows_recording(
+            mode,
+            block_sink=block_sink,
+            microphone_device_id=microphone_device_id,
+            system_device_id=system_device_id,
+        )
     try:
         logger.info("Recording {mode}... Press Enter to stop.", mode=mode)
         input()

@@ -15,10 +15,10 @@ from typing import Concatenate, ParamSpec, cast
 from uuid import UUID, uuid4
 
 import soundfile as sf
+from here.application.contracts import LivePipeline
 from here.audio.mix import materialize_normalized_session
 from here.config.paths import get_data_dir
 from here.config.settings import get_settings, require_provider_key, settings_operation
-from here.live_processing import LiveTranscriptionController
 from here.memory.artifacts import (
     file_hash,
     publication_hashes,
@@ -81,6 +81,20 @@ class SessionProcessingFailed(RuntimeError):
         self.recoverable = recoverable
 
 
+_OFFLINE_MODELS = {"audio_only": "none", "local": "whisper.cpp"}
+
+
+def _confirmed_draft(session: RecordingSession) -> str | None:
+    journal = getattr(session, "journal", None)
+    if journal is None:
+        return None
+    path = session_artifact_path(journal.directory, "transcript.partial.txt")
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+
+
 class TranscriptionFailure(RuntimeError):
     def __init__(
         self,
@@ -99,7 +113,7 @@ class TranscriptionFailure(RuntimeError):
 
 @dataclass(slots=True)
 class TranscriptionOutcome:
-    result: TranscriptionResult
+    result: TranscriptionResult | None
     live_pipeline_attempted: bool
     live_pipeline_used: bool
     fallback_used: bool
@@ -299,6 +313,19 @@ def selected_retry(session_dir: Path, meeting_id: str, capture_id: str | None) -
         yield
     finally:
         _retry_selection.reset(token)
+
+
+_offline_recovery: ContextVar[bool] = ContextVar("here_offline_recovery", default=False)
+
+
+@contextmanager
+def offline_recovery() -> Iterator[None]:
+    """Carry the local-only choice across asynchronous GUI recovery."""
+    token = _offline_recovery.set(True)
+    try:
+        yield
+    finally:
+        _offline_recovery.reset(token)
 
 
 def current_retry_selection() -> _RetrySelection | None:
@@ -907,6 +934,7 @@ class SessionProcessor:
         use_alt_transcription_model: bool = False,
         capture_sources: list[CaptureSourceMetadata] | None = None,
         newly_owned_audio: bool = False,
+        offline_model: str | None = None,
     ) -> SessionMetadata:
         """Commit only the pending manifest, preserving all prior artifact bytes.
 
@@ -939,11 +967,14 @@ class SessionProcessor:
             session=session,
             session_id=previous.session_id if previous else session_id,
             completed_at=previous.completed_at if previous else completed_at,
-            transcription_model=settings.ALT_TRANSCRIPTION_MODEL
-            if use_alt_transcription_model
-            else settings.TRANSCRIPTION_MODEL,
+            transcription_model=offline_model
+            or (
+                settings.ALT_TRANSCRIPTION_MODEL
+                if use_alt_transcription_model
+                else settings.TRANSCRIPTION_MODEL
+            ),
             cleanup_model=settings.CLEANUP_MODEL,
-            cleanup_enabled=settings.CLEANUP_ENABLED,
+            cleanup_enabled=not offline_model and settings.CLEANUP_ENABLED,
             alt_model_used=use_alt_transcription_model,
             live_pipeline_attempted=previous.live_pipeline_attempted if previous else False,
             live_pipeline_used=previous.live_pipeline_used if previous else False,
@@ -1100,6 +1131,11 @@ class SessionProcessor:
         settings = get_settings()
         completed_at = self._clock()
         session = failure.session
+        offline_model = (
+            _OFFLINE_MODELS.get(session.journal.document.offline_mode or "")
+            if session.journal
+            else None
+        )
         session_id, session_dir = self._destination(
             session, target_dir, completed_at, recovery_owner=_recovery_owner
         )
@@ -1142,13 +1178,17 @@ class SessionProcessor:
         artifacts = write_session_artifacts(
             before_metadata_commit=self._seal_publication,
             session=normalized,
+            raw_transcript_text=_confirmed_draft(session),
             target_dir=target_dir,
             completed_at=completed_at,
-            transcription_model=settings.ALT_TRANSCRIPTION_MODEL
-            if use_alt_transcription_model
-            else settings.TRANSCRIPTION_MODEL,
+            transcription_model=offline_model
+            or (
+                settings.ALT_TRANSCRIPTION_MODEL
+                if use_alt_transcription_model
+                else settings.TRANSCRIPTION_MODEL
+            ),
             cleanup_model=settings.CLEANUP_MODEL,
-            cleanup_enabled=settings.CLEANUP_ENABLED,
+            cleanup_enabled=not offline_model and settings.CLEANUP_ENABLED,
             alt_model_used=use_alt_transcription_model,
             live_pipeline_attempted=False,
             live_pipeline_used=False,
@@ -1197,6 +1237,7 @@ class SessionProcessor:
         *,
         use_alt_transcription_model: bool,
         cancel_event: threading.Event,
+        glossary: str = "",
     ) -> TranscriptionResult:
         last_error: Exception | None = None
         attempts = len(self._retry_delays) + 1
@@ -1204,11 +1245,22 @@ class SessionProcessor:
             if cancel_event.is_set():
                 raise InterruptedError("Processing cancelled")
             try:
+                if self._transcribe is transcribe_recording_session:
+                    return transcribe_recording_session(
+                        session,
+                        use_alt_transcription_model=use_alt_transcription_model,
+                        glossary=glossary,
+                        cancel_event=cancel_event,
+                    )
                 return self._transcribe(
                     session,
                     use_alt_transcription_model=use_alt_transcription_model,
                 )
+            except InterruptedError:
+                raise
             except Exception as exc:
+                if cancel_event.is_set():
+                    raise InterruptedError("Processing cancelled") from exc
                 last_error = exc
                 if attempt < len(self._retry_delays):
                     self._sleeper(self._retry_delays[attempt])
@@ -1220,9 +1272,13 @@ class SessionProcessor:
         session: RecordingSession,
         *,
         use_alt_transcription_model: bool,
-        live_controller: LiveTranscriptionController | None,
+        live_controller: LivePipeline | None,
         cancel_event: threading.Event,
+        mode: str,
+        glossary: str,
     ) -> TranscriptionOutcome:
+        if mode == "audio_only":
+            return TranscriptionOutcome(None, False, False, False, [])
         live_chunks: list[ChunkMetadata] = []
         errors: list[ErrorMetadata] = []
         if live_controller is not None and not cancel_event.is_set():
@@ -1242,11 +1298,17 @@ class SessionProcessor:
             raise InterruptedError("Processing cancelled")
 
         try:
-            result = self._offline_with_retries(
-                session,
-                use_alt_transcription_model=use_alt_transcription_model,
-                cancel_event=cancel_event,
-            )
+            if mode == "local":
+                from here.transcription.local_engine import transcribe_local
+
+                result = transcribe_local(session.sources[0].path, cancel_event=cancel_event)
+            else:
+                result = self._offline_with_retries(
+                    session,
+                    use_alt_transcription_model=use_alt_transcription_model,
+                    cancel_event=cancel_event,
+                    glossary=glossary,
+                )
         except InterruptedError:
             raise
         except Exception as exc:
@@ -1276,13 +1338,18 @@ class SessionProcessor:
         target_dir: Path,
         *,
         use_alt_transcription_model: bool = False,
-        live_controller: LiveTranscriptionController | None = None,
+        live_controller: LivePipeline | None = None,
         cancel_event: threading.Event | None = None,
         events: list[SessionEventMetadata] | None = None,
         started_at: datetime | None = None,
         total_paused_seconds: float = 0.0,
+        mode: str = "live",
+        glossary: str = "",
     ) -> SessionArtifactPaths:
-        if self._transcribe is transcribe_recording_session:
+        cloud = mode not in {"audio_only", "local"}
+        if not cloud and live_controller is not None:
+            raise ValueError("Offline-only recording cannot use a live provider")
+        if cloud and self._transcribe is transcribe_recording_session:
             require_provider_key()
         cancellation = cancel_event or threading.Event()
         completed_at = self._clock()
@@ -1292,6 +1359,10 @@ class SessionProcessor:
             if use_alt_transcription_model
             else settings.TRANSCRIPTION_MODEL
         )
+        if not cloud:
+            transcription_model = _OFFLINE_MODELS[mode]
+            use_alt_transcription_model = False
+        cleanup_enabled = cloud and settings.CLEANUP_ENABLED
         session_id, session_dir = self._destination(session, target_dir, completed_at)
         events = self._capture_events(session, events)
         recoverable: RecordingSession | None = None
@@ -1313,7 +1384,7 @@ class SessionProcessor:
                 completed_at=completed_at,
                 transcription_model=transcription_model,
                 cleanup_model=settings.CLEANUP_MODEL,
-                cleanup_enabled=settings.CLEANUP_ENABLED,
+                cleanup_enabled=cleanup_enabled,
                 alt_model_used=use_alt_transcription_model,
                 live_pipeline_attempted=False,
                 live_pipeline_used=False,
@@ -1321,6 +1392,7 @@ class SessionProcessor:
                 errors=[error_metadata("recoverable_audio", exc)],
                 status="failed",
                 failure_stage="recoverable_audio",
+                raw_transcript_text=_confirmed_draft(session),
                 session_dir=session_dir,
                 session_id=session_id,
                 events=events,
@@ -1343,7 +1415,7 @@ class SessionProcessor:
             completed_at=completed_at,
             transcription_model=transcription_model,
             cleanup_model=settings.CLEANUP_MODEL,
-            cleanup_enabled=settings.CLEANUP_ENABLED,
+            cleanup_enabled=cleanup_enabled,
             alt_model_used=use_alt_transcription_model,
             live_pipeline_attempted=live_controller is not None,
             live_pipeline_used=False,
@@ -1379,6 +1451,8 @@ class SessionProcessor:
                 use_alt_transcription_model=use_alt_transcription_model,
                 live_controller=live_controller,
                 cancel_event=cancellation,
+                mode=mode,
+                glossary=glossary,
             )
         except InterruptedError:
             return self._persist_cancelled(
@@ -1400,11 +1474,12 @@ class SessionProcessor:
                 before_metadata_commit=self._seal_publication,
                 session=recoverable,
                 capture_sources=capture_metadata(session),
+                raw_transcript_text=_confirmed_draft(session),
                 target_dir=target_dir,
                 completed_at=completed_at,
                 transcription_model=transcription_model,
                 cleanup_model=settings.CLEANUP_MODEL,
-                cleanup_enabled=settings.CLEANUP_ENABLED,
+                cleanup_enabled=cleanup_enabled,
                 alt_model_used=use_alt_transcription_model,
                 live_pipeline_attempted=exc.live_pipeline_attempted,
                 live_pipeline_used=False,
@@ -1445,18 +1520,22 @@ class SessionProcessor:
                 total_paused_seconds=total_paused_seconds,
             )
 
+        if mode == "realtime" and outcome.live_pipeline_used:
+            transcription_model = "gpt-live-transcribe"
+            cleanup_enabled = False
+            use_alt_transcription_model = False
         artifacts = write_session_artifacts(
             before_metadata_commit=self._seal_publication,
             session=recoverable,
             capture_sources=capture_metadata(session),
             target_dir=target_dir,
-            transcript_text=outcome.result.final_text,
+            transcript_text=outcome.result.final_text if outcome.result is not None else None,
             raw_transcript_text=getattr(outcome.result, "raw_text", None),
             segments=getattr(outcome.result, "segments", None),
             completed_at=completed_at,
             transcription_model=transcription_model,
             cleanup_model=settings.CLEANUP_MODEL,
-            cleanup_enabled=settings.CLEANUP_ENABLED,
+            cleanup_enabled=cleanup_enabled,
             alt_model_used=use_alt_transcription_model,
             live_pipeline_attempted=outcome.live_pipeline_attempted,
             live_pipeline_used=outcome.live_pipeline_used,
@@ -1486,7 +1565,7 @@ class SessionProcessor:
         completed_at: datetime,
         transcription_model: str,
         use_alt_transcription_model: bool,
-        live_controller: LiveTranscriptionController | None,
+        live_controller: LivePipeline | None,
         events: list[SessionEventMetadata] | None,
         started_at: datetime | None,
         total_paused_seconds: float,
@@ -1499,11 +1578,13 @@ class SessionProcessor:
             before_metadata_commit=self._seal_publication,
             session=recoverable,
             capture_sources=capture_metadata(original),
+            raw_transcript_text=_confirmed_draft(original),
             target_dir=target_dir,
             completed_at=completed_at,
             transcription_model=transcription_model,
             cleanup_model=settings.CLEANUP_MODEL,
-            cleanup_enabled=settings.CLEANUP_ENABLED,
+            cleanup_enabled=transcription_model not in _OFFLINE_MODELS.values()
+            and settings.CLEANUP_ENABLED,
             alt_model_used=use_alt_transcription_model,
             live_pipeline_attempted=live_controller is not None,
             live_pipeline_used=False,
@@ -1527,14 +1608,13 @@ class SessionProcessor:
         session_dir: Path,
         *,
         cancel_event: threading.Event | None = None,
+        transcribe_completed_audio: bool = False,
     ) -> SessionArtifactPaths:
         selection = current_retry_selection()
         if selection is not None:
             # The producer retains the native lease until its final publication.
             metadata = self._verify_retry_selection(session_dir, selection)
         else:
-            if self._transcribe is transcribe_recording_session:
-                require_provider_key()
             validate_session_artifacts(session_dir)
             metadata = read_session_metadata(session_dir)
             _check_capture_owner(session_dir.parent, metadata.meeting_id if metadata else None)
@@ -1552,8 +1632,27 @@ class SessionProcessor:
                 raise LibraryError("The selected recovery audio cannot be verified") from exc
             if not audio_available:
                 raise Conflict("The selected recovery session no longer has usable audio")
-            if self._transcribe is transcribe_recording_session:
-                require_provider_key()
+        # Recovery preserves offline consent across both journal-only crashes and
+        # interrupted processing. Retrying an already completed audio-only recording
+        # is the separate, explicit "transcribe later" command.
+        offline_model = (
+            metadata.transcription_model
+            if metadata
+            and metadata.status != "completed"
+            and metadata.transcription_model in _OFFLINE_MODELS.values()
+            else None
+        )
+        if (
+            metadata
+            and metadata.status == "completed"
+            and metadata.transcription_model in _OFFLINE_MODELS.values()
+            and not transcribe_completed_audio
+        ):
+            raise Conflict("This offline recording has already completed.")
+        if _offline_recovery.get() and not offline_model:
+            raise Conflict("Offline recovery changed. Refresh the recovery list.")
+        if not offline_model and self._transcribe is transcribe_recording_session:
+            require_provider_key()
         audio_file = (
             metadata.recoverable_audio if metadata and metadata.recoverable_audio else AUDIO_FILE
         )
@@ -1675,6 +1774,7 @@ class SessionProcessor:
             recoverable_audio=audio_file,
             use_alt_transcription_model=metadata.alt_model_used if metadata else False,
             capture_sources=metadata.capture_sources if metadata else None,
+            offline_model=offline_model,
         )
         if metadata is None:
             self._write_publication_intent(
@@ -1684,12 +1784,24 @@ class SessionProcessor:
                 self._publication_id or str(uuid4()),
                 self._source_kind,
             )
+        model = offline_model or (
+            settings.ALT_TRANSCRIPTION_MODEL
+            if metadata and metadata.alt_model_used
+            else settings.TRANSCRIPTION_MODEL
+        )
         try:
-            result = self._offline_with_retries(
-                source,
-                use_alt_transcription_model=metadata.alt_model_used if metadata else False,
-                cancel_event=cancellation,
-            )
+            if offline_model == "none":
+                result = None
+            elif offline_model == "whisper.cpp":
+                from here.transcription.local_engine import transcribe_local
+
+                result = transcribe_local(recovered_source.path, cancel_event=cancellation)
+            else:
+                result = self._offline_with_retries(
+                    source,
+                    use_alt_transcription_model=metadata.alt_model_used if metadata else False,
+                    cancel_event=cancellation,
+                )
             if cancellation.is_set():
                 raise InterruptedError("Processing cancelled")
         except InterruptedError as exc:
@@ -1708,11 +1820,9 @@ class SessionProcessor:
                 capture_sources=metadata.capture_sources if metadata else None,
                 target_dir=session_dir.parent,
                 completed_at=metadata.completed_at if metadata else datetime.now().astimezone(),
-                transcription_model=settings.ALT_TRANSCRIPTION_MODEL
-                if metadata and metadata.alt_model_used
-                else settings.TRANSCRIPTION_MODEL,
+                transcription_model=model,
                 cleanup_model=settings.CLEANUP_MODEL,
-                cleanup_enabled=settings.CLEANUP_ENABLED,
+                cleanup_enabled=not offline_model and settings.CLEANUP_ENABLED,
                 alt_model_used=metadata.alt_model_used if metadata else False,
                 live_pipeline_attempted=metadata.live_pipeline_attempted if metadata else False,
                 live_pipeline_used=False,
@@ -1737,11 +1847,9 @@ class SessionProcessor:
                 capture_sources=metadata.capture_sources if metadata else None,
                 target_dir=session_dir.parent,
                 completed_at=metadata.completed_at if metadata else datetime.now().astimezone(),
-                transcription_model=settings.ALT_TRANSCRIPTION_MODEL
-                if metadata and metadata.alt_model_used
-                else settings.TRANSCRIPTION_MODEL,
+                transcription_model=model,
                 cleanup_model=settings.CLEANUP_MODEL,
-                cleanup_enabled=settings.CLEANUP_ENABLED,
+                cleanup_enabled=not offline_model and settings.CLEANUP_ENABLED,
                 alt_model_used=metadata.alt_model_used if metadata else False,
                 live_pipeline_attempted=metadata.live_pipeline_attempted if metadata else False,
                 live_pipeline_used=False,
@@ -1767,16 +1875,14 @@ class SessionProcessor:
             before_metadata_commit=self._seal_publication,
             session=source,
             target_dir=session_dir.parent,
-            transcript_text=result.final_text,
+            transcript_text=result.final_text if result is not None else None,
             raw_transcript_text=getattr(result, "raw_text", None),
             segments=getattr(result, "segments", None),
             capture_sources=metadata.capture_sources if metadata else None,
             completed_at=metadata.completed_at if metadata else datetime.now().astimezone(),
-            transcription_model=settings.ALT_TRANSCRIPTION_MODEL
-            if metadata and metadata.alt_model_used
-            else settings.TRANSCRIPTION_MODEL,
+            transcription_model=model,
             cleanup_model=settings.CLEANUP_MODEL,
-            cleanup_enabled=settings.CLEANUP_ENABLED,
+            cleanup_enabled=not offline_model and settings.CLEANUP_ENABLED,
             alt_model_used=metadata.alt_model_used if metadata else False,
             live_pipeline_attempted=metadata.live_pipeline_attempted if metadata else False,
             live_pipeline_used=False,

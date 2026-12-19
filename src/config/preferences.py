@@ -16,6 +16,8 @@ from here.output.paths import (
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 DEFAULT_INTELLIGENCE_MODEL = "gpt-6-luna"
+DEFAULT_INDICATOR_TRANSPARENCY = 12
+MAX_INDICATOR_TRANSPARENCY = 85
 LogLevel = Literal["TRACE", "DEBUG", "INFO", "SUCCESS", "WARNING", "ERROR", "CRITICAL"]
 LOG_LEVELS = frozenset(get_args(LogLevel))
 
@@ -104,6 +106,14 @@ class Preferences(BaseModel):
     retained_history: tuple[RetainedLibrary, ...] = ()
     pending_relocated_deletions: tuple[str, ...] = ()
     accent: str = Field(default="#6c63ff", pattern=r"^#[0-9a-fA-F]{6}$")
+    indicator_transparency: int = Field(
+        default=DEFAULT_INDICATOR_TRANSPARENCY,
+        ge=0,
+        le=MAX_INDICATOR_TRANSPARENCY,
+        strict=True,
+        # Keep the existing file readable by older builds at the default setting.
+        exclude_if=lambda value: value == DEFAULT_INDICATOR_TRANSPARENCY,
+    )
     close_to_tray: bool = False
     launch_at_login: bool = False
     intelligence_mode: Literal["local", "provider"] = "local"

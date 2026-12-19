@@ -6,6 +6,15 @@ del contrato de ajustes en el PR #35. El diseño acordado se detalla
 en las secciones 7, 8 y 9 de
 [`PRODUCT_DESIGN.md`](development/PRODUCT_DESIGN.md) (ruling 3).
 
+### Integración de prueba · 2026-12-19
+
+Asistencia, Proyectos y Grabación entraron en `main` por el PR #48.
+El [acuerdo de integración](development/DELIVERY.md#windows-integration)
+incluye el PR #40 con versión **0.5.0**, sin etiqueta ni publicación.
+La verificación del candidato anterior queda como antecedente. Para
+publicar 1.0.0 siguen pendientes un candidato nuevo y la aceptación en
+Windows 11 limpio, incluida la actualización desde el 0.2.0 original.
+
 ## Propósito
 
 Que `here` pueda usarse todos los días sin fricción ni sorpresas: abrir sin credencial,
@@ -99,7 +108,7 @@ Tres grupos, cada uno con su SPEC y PLAN en `development/`, revisables por separ
 |---|---|---|---|
 | A. Ajustes y runtime | 1 ajustes, rutas, primera ejecución, diagnóstico · 2 bandeja, instancia única, inicio opt-in, salida segura | `M5_SETTINGS_SPEC.md`, `M5_SETTINGS_PLAN.md` | [PR #36 mergeado](https://github.com/srodriguez-lefebre/here/pull/36) en `a417059`, revisión independiente y gates Windows aprobados en `4565d62` |
 | B. Portabilidad y privacidad | 3 exportación e importación validadas, con y sin audio | `M5_PORTABILITY_SPEC.md`, `M5_PORTABILITY_PLAN.md` | [PR #38 mergeado](https://github.com/srodriguez-lefebre/here/pull/38) en `b4f07a5`. Niveles 1 y 2 sobre `05ed02b` |
-| C. Distribución y aceptación | 4 build e instalador con actualización real · 5 pruebas Qt, inspección visual, accesibilidad y matriz Windows | `M5_RELEASE_SPEC.md`, `M5_RELEASE_PLAN.md` | Protocolo revisado estáticamente. Ejecución pendiente |
+| C. Distribución y aceptación | 4 build e instalador con actualización real · 5 pruebas Qt, inspección visual, accesibilidad y matriz Windows | `M5_RELEASE_SPEC.md`, `M5_RELEASE_PLAN.md` | [Candidato anterior](development/ACCEPTANCE.md#previous-pr-40-candidate) verificado en parte. Aceptación de publicación pendiente |
 
 M5 integra los grupos A, B y C en ese orden. El adelanto permitido de B tras
 M2 B cuenta con pruebas sintéticas parciales de portabilidad. La integración
@@ -277,7 +286,7 @@ El hito se considera terminado cuando se cumplen conjuntamente:
     ADS, nombres de dispositivo, duplicados normalizados, enlaces, manifiesto futuro,
     ratio de compresión excesivo, exceso de archivos) se rechaza sin escribir nada
     fuera de `.staging/` y sin ejecutar contenido.
-13. Borrar una reunión desde ajustes deja cero rastro de su transcript en DB, FTS,
+13. Borrar una reunión desde Ajustes o el detalle de Biblioteca deja cero rastro de su transcript en DB, FTS,
     respuestas de M4, caches, temporales de exportación y backups administrados,
     verificado buscando frases canario después de reiniciar.
 14. El bundle incluye los plugins multimedia de Qt y pasa la sonda de FTS5; el

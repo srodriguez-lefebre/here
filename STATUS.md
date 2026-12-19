@@ -1,11 +1,73 @@
 # Estado de here
 
-Actualizado el 2026-12-01. Para retomar, leé CLAUDE.md, este archivo,
+Actualizado el 2026-12-19. Para retomar, leé CLAUDE.md, este archivo,
 docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
-## M5 C en curso · Distribución 1.0.0 y aceptación Windows
+## Integración de Windows · 0.5.0 de prueba
+
+Por pedido del usuario, integrar todos los PR abiertos en `main` y mantener
+**0.5.0**. No crear etiqueta ni publicar 1.0.0. Los PR #45, #46 y #47
+entraron con el [PR #48](https://github.com/srodriguez-lefebre/here/pull/48)
+en `bd77232`. El [PR #40](https://github.com/srodriguez-lefebre/here/pull/40)
+reúne ese trabajo con distribución, accesibilidad y borrado. En **Biblioteca**,
+**Eliminar** actúa solo sobre la reunión abierta. El diálogo propone
+**Cancelar** y la limpieza pendiente se reintenta en **Ajustes**.
+
+El [SPEC](docs/development/M5_RELEASE_SPEC.md) y el
+[PLAN](docs/development/M5_RELEASE_PLAN.md) conservan los requisitos de
+publicación. La nueva integración necesita revisión y controles propios.
+Antes de publicar hay que fijar otro candidato y verificarlo en Windows 11
+limpio, incluida la actualización desde el 0.2.0 original. La prueba de dos
+horas sigue **omitida por ruling 5**.
+
+## Preview integrada en main · 2026-12-19
+
+La [entrega coordinada](docs/development/DELIVERY.md#windows-integration)
+y las [verificaciones de la Preview](docs/development/ACCEPTANCE.md#here-preview)
+corresponden a `ba8b466`. Para retomar, leé los contratos de
+[Asistencia](docs/development/HERE_ASSISTANT.md),
+[Proyectos](docs/development/HERE_PROJECTS.md) y [Grabación](docs/development/HERE_RECORDING.md).
+La [guía de prueba](README.md#integrated-windows-preview) describe las
+opciones de red y la copia automática del catálogo antes de migrar a v4.
+
+## Biblioteca · GUI-3
+
+**Biblioteca** reúne las sesiones recuperables y los errores de recuperación.
+**Captura** conserva el reintento de la sesión actual. El lector permite
+copiar la revisión visible y volver a la lista sin perder los filtros.
+Pasaron 152 pruebas locales con datos sintéticos, nivel 2. La
+[entrega de Biblioteca](docs/development/DELIVERY.md#gui-3--library)
+enlaza el PR y sus verificaciones.
+
+## Actualización de Windows con Halo
+
+La rama `codex/m5-halo-update` conserva la corrección de bloqueos del diario
+de recuperación de la compilación instalada `895af31`. Ambas compilaciones
+son 0.5.0 sin firma. El [registro de integración](docs/development/DELIVERY.md#halo-windows-update)
+enlaza el PR de esta actualización.
+
+## Halo integrado · GUI-2
+
+El [PR #42](https://github.com/srodriguez-lefebre/here/pull/42) se integró
+en `79905da` con el mismo árbol que la revisión aprobada `8fbf4e1`.
+**Iniciar** empieza a grabar y **Personalizar Halo** permite ajustar el
+color y la transparencia antes o durante la grabación.
+
+**Nivel 2.** Pasaron 2.452 pruebas locales con 22 omisiones. En GitHub
+pasaron 2.368 con 106 omisiones al repetir la suite sobre el mismo código.
+Se verificaron el paquete 0.5.0 sin firma y el flujo de Halo con audio
+sintético. El detalle figura en [ACCEPTANCE.md](docs/development/ACCEPTANCE.md#gui-2--halo).
+
+## Rediseño de escritorio integrado · GUI-1
+
+El [PR #41](https://github.com/srodriguez-lefebre/here/pull/41) se integró
+en `4afc50c`. **Nivel 2.** Pasaron la suite de Windows y la verificación
+del paquete 0.5.0. Para probar la selección de fuentes, el monitor y el
+indicador flotante con audio simulado, usá `here-gui-preview`.
+
+## Historial de M5 C · Preparación del candidato anterior
 
 El relevo R14 se mergeó en `ca318d48d06ba57a1b208e3e67ac01fc571892cf`
 a las 14:41:37 de Montevideo. Su árbol coincide con el head `c03d8c4`,
@@ -16,8 +78,8 @@ el nivel 1 del producto. El relevo y el paquete de 0.5.0 tienen nivel 2.
 · [CI 46702130550](https://github.com/srodriguez-lefebre/here/actions/runs/46702130550/job/142838246136)
 · [Paquete 46702130428](https://github.com/srodriguez-lefebre/here/actions/runs/46702130428/artifacts/15517179647).
 
-Los contratos activos son `docs/development/M5_RELEASE_SPEC.md` y
-`docs/development/M5_RELEASE_PLAN.md`. El trabajo de C parte de
+Los contratos de esa etapa fueron `docs/development/M5_RELEASE_SPEC.md` y
+`docs/development/M5_RELEASE_PLAN.md`. El trabajo de C partió de
 `ca318d4`, con GPT-6.2 Sol y worktrees independientes.
 
 | Frente | Responsable | Rama y worktree |
@@ -61,14 +123,15 @@ interfaz. El RED `m5-c-r19-helper-red-1de7487` reprodujo la herencia de
 los dos centinelas sintéticos en captura, dispositivos y diagnóstico
 de señal. El filtro, integrado en `cb9ccdd`, pasó las tres llamadas
 al proceso hijo real y el foco de 60 casos, con tres omisiones por
-prerrequisitos de wheel y bundle, **nivel 2**. La versión 1.0.0 está
+prerrequisitos de wheel y bundle, **nivel 2**. El cambio anterior a 1.0.0 quedó
 en `a5a6c77`. El lock conserva las dependencias y verificó con Python
 3.13.15. La revisión independiente de `d36426f` dio GO de código.
 
-Quedan la variante local de instalación, el PR con revisión del head
-exacto, CI y paquete Windows. El artefacto de ese PR se fija antes de
-activar el protocolo en Windows limpio. Las filas de nivel 3 y el
-control instalado de selección de dotenv siguen abiertos.
+En `94b33a3` se verificaron la variante de instalación, el CI de
+Windows, el paquete y una consulta de texto sintético al proveedor.
+La [evidencia de esa revisión](docs/development/ACCEPTANCE.md#previous-pr-40-candidate)
+queda como antecedente. La instalación limpia y el control de dotenv
+siguen pendientes para la entrega.
 
 Los recibos y arneses locales, incluido el control instalado R94/R96,
 quedan en `m5-release-p0-prep` y `m5-b-windows-foci-20261130`.
@@ -277,7 +340,7 @@ su corrida de nivel 3.
 | M4 B | M4_PRODUCT | [Merge #34](https://github.com/srodriguez-lefebre/here/pull/34), ad110cc, 0.5.0 |
 | M5 A | M5_SETTINGS | [Merge #36](https://github.com/srodriguez-lefebre/here/pull/36), a417059, niveles 1 y 2 |
 | M5 B | M5_PORTABILITY | [Merge #38](https://github.com/srodriguez-lefebre/here/pull/38), `b4f07a5`, niveles 1 y 2 |
-| M5 C | M5_RELEASE | En curso sobre el [merge R14 #39](https://github.com/srodriguez-lefebre/here/pull/39), `ca318d4` |
+| M5 C | M5_RELEASE | Integración del [PR #40](https://github.com/srodriguez-lefebre/here/pull/40) en 0.5.0. Publicación y certificación pendientes |
 
 ## Ramas, chats y reanudación
 

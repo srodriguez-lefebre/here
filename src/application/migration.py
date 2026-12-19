@@ -34,6 +34,7 @@ from here.config.preferences import (
     RetainedMeeting,
     SettingsUnreadable,
 )
+from here.intelligence.assistant_settings import project_file, read_preferences
 from here.memory.artifacts import (
     file_hash,
     managed_path,
@@ -861,6 +862,13 @@ def _source_inventory(
 
     for path in repo.library.managed_backup_paths():
         _record_file(source, files, path)
+
+    # Move only well-formed settings belonging to a registered project. Include
+    # their digests in the existing cutover inventory and revalidation.
+    for (project,) in repo.library.execute("SELECT id FROM projects"):
+        path = project_file(source, project)
+        if read_preferences(path) is not None:
+            _record_file(source, files, path)
 
     for sessions in sessions_roots:
         _check_pending_sessions(sessions)

@@ -1,23 +1,26 @@
 # here
 
-`here` is a Windows desktop app for recording microphone and system audio
-and turning meetings into a searchable local library. Search transcripts,
-seek to a matching passage, or ask a local question and follow its citations.
-The app saves recoverable recordings and transcribes through OpenAI. A CLI
-provides access to the same recording and library tools.
+Here is a Windows desktop app with a Python CLI. Record your microphone,
+system audio or both. Keep recoverable audio, search transcripts, play a
+matching passage or ask a local question and follow its citations.
+
+If cloud transcription fails during recording, Here can automatically send
+the entire saved recording to OpenAI after you stop. This can incur additional
+charges even for audio already sent.
 
 ## Requirements
 
 - Windows for combined microphone and system-audio capture and diagnostics
-- An OpenAI API key for transcription or provider-mode intelligence. The desktop,
+- An OpenAI API key for cloud transcription or online assistance. The desktop,
   library and local recovery open without a key.
 - Python 3.12.6 or later for source/wheel development; the Windows installer
   includes its own Python runtime
 
 ## Installation
 
-For the Windows 11 x64 packaged application, run the generated
-`here-1.0.0-windows-x64-setup.exe`. It installs for the current user under
+This integration uses **0.5.0 for testing**. Version 1.0.0 remains
+unpublished. For the Windows 11 x64 packaged app, run the generated
+`here-0.5.0-windows-x64-setup.exe`. It installs for the current user under
 `%LOCALAPPDATA%\Programs\here` and creates Start entries for here and its
 uninstaller. Exit through **Salir** before reinstalling or updating so the
 installer can replace the application. Uninstalling preserves `%LOCALAPPDATA%\here`
@@ -52,15 +55,81 @@ visual layer can also be exercised without audio hardware or provider calls with
 here-gui-preview
 ```
 
-The preview uses synthetic state and level events and is deliberately separate
-from the production entry point.
+The preview simulates devices, audio levels and processing. You can try the
+controls without recording audio, opening your library or calling OpenAI.
+
+### Integrated Windows Preview
+
+The Preview features are now in `main`. Use `here-gui` or the Windows
+build for recording. `here-gui-preview` remains a simulator.
+Before upgrading an existing catalog to schema v4, Here automatically saves
+a verified SQLite copy in `<data_dir>\backups`. It covers the catalog only.
+Older builds may refuse to open v4. Keep your original audio separately.
+
+1. In **Captura**, start in **General** or choose **+ Proyecto**. The project
+   keeps its source and mode. **Solo grabar** is the initial choice. For
+   **Local**, set the Windows environment variables `HERE_WHISPER_CLI` and
+   `HERE_WHISPER_MODEL` to absolute local paths to a trusted whisper.cpp
+   executable and compatible model before launch. Here downloads neither.
+2. **Al finalizar**, **Por intervalos** and **Tiempo real** send audio to
+   OpenAI and may include project glossary terms. Set **Por intervalos**
+   to 15–900 seconds. **Tiempo real** requires access to `gpt-live-transcribe`,
+   which supplies no speaker labels or word timestamps. Project spending
+   limits use estimates and exclude retries and assistant queries.
+3. To try Halo cards, select **Tiempo real** or **Por intervalos** and
+   enable **Asistencia** from **Captura** or Halo's right-click menu.
+   It starts disabled per project. Try “Che, Here, calculá 19 + 23” or
+   “¿Cuánto es 19 + 23?” during recording. Start with **Here** alone or
+   after **Che**, **Hola**, **Hey** or **Ey**. Clearing the name disables
+   direct invocation. Other cues in confirmed text can still trigger cards.
+   OpenAI suggestions and web searches are separate opt-ins. Once enabled,
+   they can automatically send detected questions or topics and incur charges.
+   Web searches can include your configured city or region.
+4. Use **Destacar** during capture. Open **Biblioteca** for **Recortes**
+   and **Memoria**. Saved private ranges are excluded from clip export and
+   transcription in the player. They leave the original and prior sends intact.
+   Halo skips the entire marked meeting when looking up project context.
+
+See [recording modes](docs/development/HERE_RECORDING.md),
+[projects](docs/development/HERE_PROJECTS.md) and
+[assistant controls](docs/development/HERE_ASSISTANT.md) for details.
+
+### Record from the desktop
+
+1. In **Captura**, choose **Micrófono y sistema** (default), **Solo micrófono**
+   or **Solo sistema**. Recordings started from **Biblioteca** or the tray
+   use the selected source.
+2. Check the destination and select **Iniciar**. The bars show
+   the incoming level. The clock stops during pauses.
+3. Choose **Solo indicador** to leave just Halo on screen. Drag the ring to move
+   it or right-click to pause, resume or select **Detener y guardar**.
+   Click it to reopen the window, or press Enter or Space when it has focus.
+
+Confirming **Cancelar grabación** discards the recording.
+**Cancelar procesamiento** keeps the audio. In **Captura**, choose
+**Reintentar procesamiento** to retry the current recoverable session.
+For an earlier session, open **Biblioteca**, select it under
+**Sesiones recuperables** and choose **Reintentar**. If the retry fails, the error
+appears there and the session stays selected.
+
+### Customize Halo
+
+In **Captura**, open **Personalizar Halo** before or during recording.
+Pick a swatch or select the color code to choose any color. Adjust
+**Transparencia** from 0% to 85% and check the simulated preview on
+light and dark backgrounds. **Aplicar** saves both settings together.
+Changes in `here-gui-preview` last only until you close the preview.
+
+Halo keeps your previous color. If you changed transparency, reset it
+to **12%** and select **Aplicar** before downgrading. This removes the
+extra setting that older builds with strict settings validation reject.
 
 ## Configuration
 
 For an installed application, place configuration in
 `%LOCALAPPDATA%\here\.env`, or select one file explicitly with `HERE_ENV_FILE`.
 For source development, `.env.example` may be copied to a repository `.env`.
-An API key is required for transcription and for questions or extraction in provider mode.
+An API key is required for cloud transcription and for questions or extraction in provider mode.
 
 ```env
 OPENAI_API_KEY=sk-...
@@ -78,10 +147,11 @@ portable/test launches; ordinary launches retain the existing per-user preferenc
 The desktop app opens without an OpenAI key. On first run, **Continuar**
 dismisses the page that shows the effective library and sessions folders and
 whether a credential is available. The page explains which actions use the
-network. Starting a recording can send audio to OpenAI during capture. Manual
-transcription and retries also send audio. Questions and extractions send text
-only in provider mode. Library browsing, recovery inspection and local
-intelligence work without a credential.
+network. Starting a cloud recording can send audio to OpenAI during capture.
+Cloud transcription and retries also send audio. Optional cloud cleanup sends
+the transcript to OpenAI even when local intelligence is selected. Questions
+and extractions send text only in provider mode. Library browsing, recovery
+inspection and local intelligence work without a credential.
 
 Here stores non-secret preferences in the fixed per-user file
 `%LOCALAPPDATA%\here\settings.json`. It imports the existing accent preference
@@ -120,14 +190,18 @@ on the new location. It retains the old copy. Explicit external session folders
 and import origins stay in place.
 
 **Uso de disco** reports the active catalog, managed audio and backup sizes.
-Retention is indefinite with manual deletion. To remove a meeting across a
-chain of library moves, select it under **Ajustes** and confirm **Eliminar
-reunión…**. Here removes the selected meeting from the active library and each
+Retention is indefinite with manual deletion. Open one meeting in
+**Biblioteca** and choose **Eliminar**. Only the open meeting is affected,
+even if other rows are selected. Check the title before confirming.
+**Cancelar** is the default. You can also select a meeting in **Ajustes**
+and use **Eliminar reunión…**.
+
+Here removes the selected meeting from the active library and each
 retained managed copy whose identity and ownership it can verify. This includes
 the original audio and transcript Here created in `sessions` when Here can
 verify that they belong to the meeting. If Here cannot verify a native copy
 or finish cleaning it up, the copy is reported as pending. The meeting stays
-hidden and the same Settings control can retry it. Imported originals,
+hidden. Retry in **Ajustes** under **Eliminar reunión…**. Imported originals,
 unrelated meetings and external data stay in place.
 
 To clear the library, confirm **Borrar mis datos…** in **Ajustes**. Here clears
@@ -189,8 +263,8 @@ Keeping both lets you inspect the source text when cleanup changes the wording.
 An unexpected Windows capture failure also preserves finalized audio and a failed
 session for retry. If mixing fails, source WAV copies remain in that session.
 Explicit recording cancellation deletes captured audio and creates no session.
-Live handoff queues hold at most 256 audio blocks and eight transcription jobs;
-exceeding either budget triggers offline transcription of the saved audio.
+Live handoff queues hold at most 256 audio blocks and eight transcription jobs.
+Exceeding either budget can trigger cloud transcription of the saved audio.
 
 `segments.json` stores versioned provider evidence: original segment text,
 nullable timing/speaker values, and request scope for chunk-local speaker labels.
@@ -293,18 +367,25 @@ meeting. Named runs and their scope are in
 
 ### Library tab
 
-Open **Biblioteca** alongside the capture tab in
-`here-gui`. With the search box empty, it lists saved meetings. Enter words to
-search titles and transcripts, or narrow the results by start date, status or
-participant. Use **Incluir transcripciones parciales** to include active partial
-transcripts and **Cargar más** to continue through the results.
+Open **Biblioteca** in `here-gui` to browse saved meetings or search titles
+and transcripts. Expand **Filtros** to narrow results by date, status or
+participant, or check **Incluir transcripciones parciales**. Collapsing
+the filters keeps them active. Use **Limpiar** to reset the search and
+filters or **Cargar más** to see more results. Search runs locally without
+a provider key. If FTS5 is unavailable, a notice explains the literal search.
 
-Open a meeting to read its original transcript segments, see participant
-assignments and edit its title. A conflicting title edit reloads the current
-version for review. The library runs locally without a provider key. If FTS5 is
-unavailable, the library shows a notice and uses literal search.
+Select a meeting and press Enter or choose **Abrir**. You can also click
+the row arrow when visible. In wide windows, **Ocultar lista** gives the
+transcript more room. Narrow windows do this automatically. **Reuniones**
+returns to the list with your filters and selection intact.
 
-Select a search hit to open its original transcript segment with the surrounding
+The reader shows the original segments with available speaker names and
+times. You can edit the title. A conflicting edit reloads the current
+version for review. **Copiar** copies the displayed revision, including
+speaker labels when available. When reading an older revision, choose
+**Abrir revisión actual** to enable **Markdown**, **Extraer** and **Preguntar**.
+
+Open a search hit to read its original transcript segment with the surrounding
 context. For a timed segment with available audio, **Reproducir desde mm:ss**
 seeks to that point. Press Play to start listening. An untimed segment shows
 **Sin marca de tiempo**. The player stops when you switch meetings and its
@@ -330,9 +411,9 @@ search and playback work without a provider key.
 ### Portable meetings
 
 In **Biblioteca**, select the meetings you want to move and click
-**Exportar selección**. **Incluir audio** starts checked. Clear it to export
+**Exportar**. **Incluir audio** starts checked. Clear it to export
 without WAV files. Save the `.here.zip` file outside the managed library. On the
-destination machine, open **Biblioteca** and choose **Importar paquete**. The library
+destination machine, open **Biblioteca** and choose **Importar**. The library
 shows transfer progress and the import outcome for each meeting. Use
 **Cancelar transferencia** to stop the remaining work. Meetings already
 committed on import remain in the library.
@@ -378,7 +459,7 @@ ratio per entry, an 8 MiB manifest and 32 MiB of JSON in total, including the
 manifest. Export can fail if available disk space is insufficient or the
 selection changes before publication.
 
-For a readable document, open one meeting and click **Exportar Markdown**.
+For a readable document, open one meeting's current revision and click **Markdown**.
 Save the `.md` file outside the managed library. It contains the meeting title,
 metadata, notes and the active revision's raw transcript, which can be partial.
 Use a `.here.zip` file for import.
@@ -390,7 +471,8 @@ your question and click **Preguntar** in the new tab. To search across meetings
 without a selection, explicitly enable **Toda la biblioteca**. That option
 starts off, and reopening **Preguntar** from selected rows resets it to
 the selected meetings. For decisions, tasks and blockers from one meeting,
-open its detail and choose **Extraer**.
+open its detail and choose **Extraer**. With
+multiple projects, **Preguntar** stays within the selected project.
 
 Both views use the configured starting mode, which defaults to **Local**.
 Local mode uses saved transcripts without a network request or API key.

@@ -1,6 +1,38 @@
 # What's new
 
-## 1.0.0 — Take your meeting library with you
+## Windows test build · 0.5.0
+
+Keep meetings together in a project and use **Destacar** to return to a
+moment in **Biblioteca**. Start with **Solo grabar** or choose when to
+transcribe. For calculations and reminders alongside Halo, enable
+**Asistencia** with **Tiempo real** or **Por intervalos**. See the
+[Preview guide](README.md#integrated-windows-preview) for local setup,
+optional online requests and the catalog upgrade.
+
+## Desktop redesign (in development)
+
+Choose your sources in **Captura** and select **Iniciar**. Select
+**Solo indicador** to keep just Halo on screen. The ring ripples with
+sound, shows two bars on pause and turns into a spiral during processing.
+Right-click it to pause, resume or save. Open **Personalizar Halo** to preview its
+color and transparency against light and dark backgrounds.
+
+Find **Sesiones recuperables** in **Biblioteca** alongside saved meetings.
+Open a meeting with Enter, hide the list for more reading space and use
+**Copiar** to copy the transcript revision on screen. **Reuniones** returns
+you to the same selection and filters.
+
+Use **Eliminar** in a meeting's detail to remove just that meeting. The
+confirmation defaults to **Cancelar**. Here removes verified originals it
+manages and preserves external originals. Retry pending cleanup in **Ajustes**.
+
+## Windows recording reliability
+
+When Windows temporarily blocks an update to the recovery journal, Here keeps
+writing audio and saves the latest progress once the lock clears. If the file
+stays locked through the final retries, Here reports the save failure.
+
+## M5 (in development) — Take your meeting library with you
 
 Export selected meetings to a verified `.here.zip` and import them into
 another library. The package preserves meeting and revision identities,

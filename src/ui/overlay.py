@@ -2,31 +2,56 @@
 
 from __future__ import annotations
 
-import math
+from math import isfinite, sqrt
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, Signal, Slot
+from here.ui.contract import ApplicationSnapshot, ApplicationState, VisualController
+from here.ui.halo import HALO_SIZE, draw_halo, halo_frame
+from here.ui.preferences import VisualPreferences
+from PySide6.QtCore import (
+    QElapsedTimer,
+    QMetaMethod,
+    QPoint,
+    QPointF,
+    QRectF,
+    Qt,
+    QTimer,
+    Signal,
+    Slot,
+)
 from PySide6.QtGui import (
     QAction,
+    QCloseEvent,
     QColor,
     QContextMenuEvent,
+    QKeyEvent,
     QMouseEvent,
     QPainter,
-    QPainterPath,
     QPen,
 )
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QStyle, QWidget
 
-from .contract import ApplicationSnapshot, ApplicationState, VisualController
-from .preferences import VisualPreferences
-
 TERMINAL_DURATION_MS = 3000
 CANCELLED_DURATION_MS = 1800
+
+_CAPTIONS = {
+    ApplicationState.IDLE: "En espera",
+    ApplicationState.PREPARING: "Preparando",
+    ApplicationState.RECORDING: "Grabando",
+    ApplicationState.PAUSED: "En pausa",
+    ApplicationState.STOPPING: "Finalizando",
+    ApplicationState.PROCESSING: "Procesando",
+    ApplicationState.COMPLETED: "Completada",
+    ApplicationState.FAILED: "Hubo un error",
+    ApplicationState.CANCELLED: "Cancelada",
+}
 
 
 class LiveLogoOverlay(QWidget):
     """One visual object that reflects capture, processing, and outcomes."""
 
     restoreRequested = Signal()
+    highlightRequested = Signal()
+    assistantRequested = Signal()
     terminalDisplayFinished = Signal()
 
     def __init__(
@@ -37,16 +62,17 @@ class LiveLogoOverlay(QWidget):
         super().__init__(None)
         self._controller = controller
         self._preferences = preferences
-        self._snapshot = controller.snapshot
+        self._snapshot = ApplicationSnapshot()
         self._level = 0.0
         self._target_level = 0.0
+        self._last_sample = QElapsedTimer()
         self._phase = 0.0
         self._press_global: QPoint | None = None
         self._window_at_press: QPoint | None = None
         self._dragged = False
 
         self.setObjectName("liveLogoOverlay")
-        self.setFixedSize(104, 104)
+        self.setFixedSize(HALO_SIZE, HALO_SIZE)
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
@@ -55,7 +81,7 @@ class LiveLogoOverlay(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setAccessibleName("Indicador de estado de here")
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         self._animation_timer = QTimer(self)
         self._animation_timer.setInterval(33)
@@ -65,8 +91,8 @@ class LiveLogoOverlay(QWidget):
         self._terminal_timer.setSingleShot(True)
         self._terminal_timer.timeout.connect(self._finish_terminal_display)
 
-        self._preferences.accentChanged.connect(lambda _color: self.update())
-        self.set_snapshot(self._snapshot)
+        self._preferences.indicatorChanged.connect(self.update)
+        self.set_snapshot(controller.snapshot)
 
     @property
     def snapshot(self) -> ApplicationSnapshot:
@@ -86,7 +112,22 @@ class LiveLogoOverlay(QWidget):
         self._snapshot = snapshot
         state = snapshot.state
 
-        if not _is_overlay_state(previous) and _is_active_overlay_state(state):
+        self.setAccessibleName(f"Here · {_CAPTIONS[state]}")
+        self.setToolTip(
+            f"{_CAPTIONS[state]} · Clic para abrir Here"
+            + (
+                " · Clic derecho para ver acciones"
+                if state
+                in {
+                    ApplicationState.RECORDING,
+                    ApplicationState.PAUSED,
+                    ApplicationState.PROCESSING,
+                    ApplicationState.STOPPING,
+                }
+                else ""
+            )
+        )
+        if not _is_active_overlay_state(previous) and _is_active_overlay_state(state):
             self.reset_position()
 
         self._terminal_timer.stop()
@@ -94,7 +135,7 @@ class LiveLogoOverlay(QWidget):
             self.show()
             if state is ApplicationState.PAUSED:
                 self._animation_timer.stop()
-            else:
+            elif previous is not state:
                 self._animation_timer.start()
         elif state in {ApplicationState.COMPLETED, ApplicationState.FAILED} or (
             state is ApplicationState.CANCELLED and snapshot.recoverable
@@ -121,12 +162,24 @@ class LiveLogoOverlay(QWidget):
         if state is not ApplicationState.RECORDING:
             self._level = 0.0
             self._target_level = 0.0
+            self._last_sample.invalidate()
         self.update()
 
     @Slot(float)
     def set_audio_level(self, level: float) -> None:
         if self._snapshot.state is ApplicationState.RECORDING:
-            self._target_level = min(1.0, max(0.0, level))
+            self._target_level = min(1.0, max(0.0, level)) if isfinite(level) else 0.0
+            self._last_sample.start()
+            if self._target_level > 0 and not self._animation_timer.isActive():
+                self._animation_timer.start()
+
+    @Slot()
+    def focus_for_restore(self) -> None:
+        """Take focus only when the user explicitly switches to the indicator."""
+        if self.isVisible():
+            self.raise_()
+            self.activateWindow()
+            self.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def reset_position(self) -> None:
         """Place every new session at the lower-right; never persist drag position."""
@@ -185,6 +238,17 @@ class LiveLogoOverlay(QWidget):
             cancel_action.setObjectName("cancelRecordingAction")
             cancel_action.triggered.connect(self._confirm_cancel_recording)
             menu.addAction(cancel_action)
+            for title, signal, icon in (
+                (
+                    "Destacar momento",
+                    self.highlightRequested,
+                    QStyle.StandardPixmap.SP_DialogApplyButton,
+                ),
+                ("Asistencia", self.assistantRequested, QStyle.StandardPixmap.SP_DialogHelpButton),
+            ):
+                if self.isSignalConnected(QMetaMethod.fromSignal(signal)):
+                    action = menu.addAction(style.standardIcon(icon), title)
+                    action.triggered.connect(signal)
         elif state in {ApplicationState.STOPPING, ApplicationState.PROCESSING}:
             cancel_action = QAction(
                 style.standardIcon(QStyle.StandardPixmap.SP_DialogCancelButton),
@@ -200,6 +264,7 @@ class LiveLogoOverlay(QWidget):
         menu = self.build_context_menu()
         if menu.actions():
             menu.exec(event.globalPos())
+        menu.deleteLater()
         event.accept()
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
@@ -237,30 +302,71 @@ class LiveLogoOverlay(QWidget):
         super().mouseReleaseEvent(event)
 
     def paintEvent(self, _event: object) -> None:  # noqa: N802
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         state = self._snapshot.state
-        if state is ApplicationState.RECORDING:
-            self._paint_recording(painter)
-        elif state is ApplicationState.PAUSED:
-            self._paint_paused(painter)
-        elif state in {
-            ApplicationState.PREPARING,
-            ApplicationState.STOPPING,
-            ApplicationState.PROCESSING,
-        }:
-            self._paint_processing(painter)
-        elif state is ApplicationState.COMPLETED:
-            self._paint_completed(painter)
-        elif state is ApplicationState.FAILED:
-            self._paint_failed(painter)
-        elif state is ApplicationState.CANCELLED:
-            self._paint_cancelled(painter)
+        if state is ApplicationState.IDLE:
+            return
+        with QPainter(self) as p:
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            # Windows layered windows pass clicks through fully transparent pixels.
+            # Keep the center draggable without a visible plate or opaque corners.
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(0, 0, 0, 1))
+            p.drawEllipse(QPointF(self.width() / 2, self.height() / 2), 30, 30)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            if _is_active_overlay_state(state):
+                frame = halo_frame(state, self._preferences.accent, self._phase, sqrt(self._level))
+                draw_halo(p, QRectF(self.rect()), frame, self._preferences.transparency)
+                if self.hasFocus():
+                    p.setPen(QPen(self._preferences.accent, 1, Qt.PenStyle.DotLine))
+                    p.setOpacity(0.55 * (1 - self._preferences.transparency / 100))
+                    p.drawEllipse(QRectF(self.rect()).adjusted(2, 2, -2, -2))
+                return
+
+            color = {
+                ApplicationState.COMPLETED: QColor("#21b36b"),
+                ApplicationState.FAILED: QColor("#e5484d"),
+                ApplicationState.CANCELLED: QColor("#abb0c4"),
+            }[state]
+            p.translate(self.width() / 2, self.height() / 2)
+            p.setPen(QPen(color, 2.2))
+            p.drawEllipse(QPointF(), 22, 22)
+            p.setPen(QPen(color, 4.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            if state is ApplicationState.COMPLETED:
+                p.drawLine(-10, 0, -4, 6)
+                p.drawLine(-4, 6, 11, -8)
+            elif state is ApplicationState.FAILED:
+                p.drawLine(-7, -7, 7, 7)
+                p.drawLine(-7, 7, 7, -7)
+            else:
+                p.drawLine(-9, 0, 9, 0)
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+        # Alt+F4 on a focused Halo must leave the user a way to stop recording.
+        if _is_active_overlay_state(self._snapshot.state):
+            event.ignore()
+            self.restoreRequested.emit()
+            return
+        super().closeEvent(event)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.restoreRequested.emit()
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
     @Slot()
     def _animate(self) -> None:
-        self._phase = (self._phase + 0.045) % 1.0
-        self._level += (self._target_level - self._level) * 0.24
+        self._phase += self._animation_timer.interval() / 1000
+        if self._snapshot.state is ApplicationState.RECORDING:
+            # Let the rim settle even if the last sample before a gap was loud.
+            if self._last_sample.isValid() and self._last_sample.elapsed() > 220:
+                self._target_level = 0.0
+            rate = 0.54 if self._target_level > self._level else 0.24
+            self._level += (self._target_level - self._level) * rate
+            if self._target_level == 0 and self._level < 0.0001:
+                self._level = 0.0
+                self._animation_timer.stop()
         self.update()
 
     @Slot()
@@ -293,85 +399,6 @@ class LiveLogoOverlay(QWidget):
         if answer is QMessageBox.StandardButton.Yes:
             self._controller.cancel_processing()
 
-    def _paint_recording(self, painter: QPainter) -> None:
-        color = self._preferences.accent
-        center = QPointF(self.width() / 2, self.height() / 2)
-        path = QPainterPath()
-        count = 72
-        for index in range(count + 1):
-            fraction = index / count
-            angle = fraction * math.tau
-            ripple = math.sin(angle * 5 + self._phase * math.tau * 2)
-            radius = 31 + ripple * (2 + self._level * 8)
-            point = QPointF(
-                center.x() + math.cos(angle) * radius,
-                center.y() + math.sin(angle) * radius,
-            )
-            if index == 0:
-                path.moveTo(point)
-            else:
-                path.lineTo(point)
-        painter.setPen(QPen(color, 5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        painter.drawPath(path)
-        self._paint_center(painter, color)
-
-    def _paint_paused(self, painter: QPainter) -> None:
-        color = self._preferences.accent
-        painter.setPen(QPen(color, 5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        painter.drawEllipse(QRectF(20, 20, 64, 64))
-        painter.drawLine(QPointF(43, 39), QPointF(43, 65))
-        painter.drawLine(QPointF(61, 39), QPointF(61, 65))
-
-    def _paint_processing(self, painter: QPainter) -> None:
-        color = self._preferences.accent
-        painter.setPen(QPen(color, 5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        rotation = self._phase * math.tau
-        center = QPointF(52, 52)
-        path = QPainterPath()
-        for index in range(90):
-            fraction = index / 89
-            angle = rotation + fraction * math.tau * 1.7
-            radius = 9 + fraction * 28
-            point = QPointF(
-                center.x() + math.cos(angle) * radius,
-                center.y() + math.sin(angle) * radius,
-            )
-            if index == 0:
-                path.moveTo(point)
-            else:
-                path.lineTo(point)
-        painter.drawPath(path)
-
-    def _paint_completed(self, painter: QPainter) -> None:
-        painter.setPen(
-            QPen(QColor("#21b36b"), 8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
-        )
-        path = QPainterPath(QPointF(27, 53))
-        path.lineTo(45, 70)
-        path.lineTo(79, 33)
-        painter.drawPath(path)
-
-    def _paint_failed(self, painter: QPainter) -> None:
-        painter.setPen(
-            QPen(QColor("#e5484d"), 8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
-        )
-        painter.drawLine(QPointF(31, 31), QPointF(73, 73))
-        painter.drawLine(QPointF(73, 31), QPointF(31, 73))
-
-    def _paint_cancelled(self, painter: QPainter) -> None:
-        color = QColor("#80868b")
-        painter.setPen(QPen(color, 5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        painter.drawEllipse(QRectF(20, 20, 64, 64))
-        painter.drawLine(QPointF(36, 52), QPointF(68, 52))
-
-    @staticmethod
-    def _paint_center(painter: QPainter, color: QColor) -> None:
-        painter.setPen(Qt.PenStyle.NoPen)
-        fill = QColor(color)
-        fill.setAlpha(210)
-        painter.setBrush(fill)
-        painter.drawEllipse(QPointF(52, 52), 9, 9)
-
 
 def _is_active_overlay_state(state: ApplicationState) -> bool:
     return state in {
@@ -380,12 +407,4 @@ def _is_active_overlay_state(state: ApplicationState) -> bool:
         ApplicationState.PAUSED,
         ApplicationState.STOPPING,
         ApplicationState.PROCESSING,
-    }
-
-
-def _is_overlay_state(state: ApplicationState) -> bool:
-    return _is_active_overlay_state(state) or state in {
-        ApplicationState.COMPLETED,
-        ApplicationState.FAILED,
-        ApplicationState.CANCELLED,
     }

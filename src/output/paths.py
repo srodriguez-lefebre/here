@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import stat
 import tempfile
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path, PureWindowsPath
@@ -124,14 +125,85 @@ def reserve_artifact_path(destination: Path, suffix: str) -> Path:
     return Path(name)
 
 
+# Windows may deny an atomic replacement while another handle lacks delete sharing.
+# Only the rename is replayable. Never repeat a writer, seal or transcription.
+_REPLACE_DELAYS = (0.005, 0.01, 0.02, 0.04, 0.08, 0.16, 0.25, 0.25)
+
+
+def _windows_contention(error: OSError) -> bool:
+    return getattr(error, "winerror", None) in (5, 32, 33)
+
+
+def replace_artifact(source: Path, destination: Path, *, defer_if_busy: bool = False) -> bool:
+    """Return False only for a deferrable live checkpoint blocked by Windows."""
+    delays = iter(_REPLACE_DELAYS)
+    while True:
+        try:
+            source.replace(destination)
+            return True
+        except OSError as error:
+            if not _windows_contention(error):
+                raise
+            if defer_if_busy:
+                return False
+            delay = next(delays, None)
+            if delay is None:
+                raise
+            time.sleep(delay)
+            session_artifact_path(source.parent, source.name)
+            session_artifact_path(destination.parent, destination.name)
+
+
+class LiveCheckpoint:
+    """Serialize under the journal lock. Keep at most one busy stage per capture."""
+
+    def __init__(self) -> None:
+        self._pending: tuple[Path, os.stat_result] | None = None
+
+    def cleanup(self) -> bool:
+        if self._pending is None:
+            return True
+        path, identity = self._pending
+        try:
+            session_artifact_path(path.parent, path.name)
+            if identity.st_ino and os.path.samestat(identity, path.lstat()):
+                path.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            if not _windows_contention(error):
+                raise
+            return False
+        self._pending = None
+        return True
+
+    def publish(self, destination: Path, content: str) -> None:
+        # A reader can hold the temporary file itself. Never build a queue of stale
+        # snapshots: the next checkpoint always serializes the latest document.
+        if not self.cleanup():
+            return
+        staged = reserve_artifact_path(destination, ".stage")
+        self._pending = (staged, staged.lstat())
+        try:
+            staged.write_text(content, encoding="utf-8")
+            if replace_artifact(staged, destination, defer_if_busy=True):
+                self._pending = None
+        finally:
+            self.cleanup()
+
+
 @contextmanager
 def staged_artifact_path(destination: Path) -> Iterator[Path]:
     staged = reserve_artifact_path(destination, ".stage")
     try:
         yield staged
-        staged.replace(destination)
-    finally:
-        staged.unlink(missing_ok=True)
+        replace_artifact(staged, destination)
+    except BaseException as error:
+        try:
+            staged.unlink(missing_ok=True)
+        except OSError as cleanup_error:
+            error.add_note(f"Could not remove staging file: {cleanup_error}")
+        raise
 
 
 def write_artifact_text(destination: Path, content: str, *, encoding: str = "utf-8") -> None:

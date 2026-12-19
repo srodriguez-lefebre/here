@@ -1,7 +1,11 @@
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Event
 
+import openai
 from here.config.settings import get_settings, require_provider_key
 from here.output.metadata import ChunkMetadata
 from here.transcription.segments import TranscriptSegment, parse_transcript_segments
@@ -176,6 +180,26 @@ def _is_unsupported_response_format_error(exc: BadRequestError) -> bool:
     return False
 
 
+_active_cancellation: ContextVar[Event | None] = ContextVar("upload_cancel", default=None)
+
+
+@contextmanager
+def cancellable_upload(event: Event | None) -> Iterator[None]:
+    """Stop follow-up requests even for a format negotiation already in flight."""
+    token = _active_cancellation.set(event)
+    try:
+        _check_upload()
+        yield
+    finally:
+        _active_cancellation.reset(token)
+
+
+def _check_upload() -> None:
+    event = _active_cancellation.get()
+    if event is not None and event.is_set():
+        raise InterruptedError("Processing cancelled")
+
+
 def transcribe_audio_file(
     client: OpenAI,
     audio_path: Path,
@@ -202,6 +226,10 @@ def transcribe_audio_file(
 
     with audio_path.open("rb") as audio_file:
         request["file"] = audio_file
+        if _active_cancellation.get() is not None and isinstance(client, openai.OpenAI):
+            # SessionProcessor owns cancellable retries, including the whole-file fallback.
+            client = client.with_options(max_retries=0)
+        _check_upload()
         try:
             response = client.audio.transcriptions.create(**request)
         except BadRequestError as exc:
@@ -221,6 +249,7 @@ def transcribe_audio_file(
             )
             retry_request["file"] = audio_file
             audio_file.seek(0)
+            _check_upload()
             response = client.audio.transcriptions.create(**retry_request)
 
     logger.info("Transcription response received.")
@@ -230,6 +259,8 @@ def transcribe_audio_file(
 def cleanup_transcript(client: OpenAI, raw_text: str, model: str) -> str:
     logger.info("Cleaning transcript with model {model}", model=model)
 
+    if isinstance(client, openai.OpenAI):
+        client = client.with_options(max_retries=0)
     completion = client.chat.completions.create(
         model=model,
         temperature=0,

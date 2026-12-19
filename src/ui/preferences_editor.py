@@ -6,11 +6,11 @@ from typing import get_args
 
 from here.config.preferences import LogLevel, Preferences, PreferencesService, SettingsUnreadable
 from here.output.ownership import LeaseBusy
+from here.ui.theme import ChoiceBox
 from here.windows_startup import NotFrozen, StartupRegistration
 from PySide6.QtCore import Signal, Slot
 from PySide6.QtWidgets import (
     QCheckBox,
-    QComboBox,
     QFormLayout,
     QLabel,
     QLineEdit,
@@ -34,12 +34,19 @@ class PreferencesEditor(QWidget):
         self._startup = StartupRegistration()
         self._baseline: dict[str, object] = {}
         layout = QFormLayout(self)
+        layout.setContentsMargins(0, 6, 0, 0)
+        layout.setVerticalSpacing(8)
+        layout.setHorizontalSpacing(24)
+        layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
 
-        self._mode = QComboBox(self)
+        self._mode = ChoiceBox(self)
+        self._mode.setAccessibleName("Modo de inteligencia")
         self._mode.addItem("Local", "local")
         self._mode.addItem("Proveedor", "provider")
         self._model = QLineEdit(self)
-        self._log_level = QComboBox(self)
+        self._model.setAccessibleName("Modelo del proveedor")
+        self._log_level = ChoiceBox(self)
+        self._log_level.setAccessibleName("Nivel de registro")
         self._close_to_tray = QCheckBox("Mantener Here en la bandeja al cerrar", self)
         self._launch_at_login = QCheckBox("Iniciar Here con Windows", self)
         layout.addRow("Modo de inteligencia", self._mode)
@@ -48,10 +55,12 @@ class PreferencesEditor(QWidget):
         layout.addRow(self._close_to_tray)
         layout.addRow(self._launch_at_login)
         self._startup_status = QLabel(self)
+        self._startup_status.setProperty("role", "note")
         self._startup_status.setWordWrap(True)
         layout.addRow(self._startup_status)
 
         self._save_button = QPushButton("Guardar ajustes", self)
+        self._save_button.setProperty("role", "primary")
         self._save_button.setAutoDefault(False)
         self._save_button.clicked.connect(self._save)
         layout.addRow(self._save_button)

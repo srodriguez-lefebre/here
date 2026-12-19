@@ -8,7 +8,15 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
+    QLabel,
+    QVBoxLayout,
+    QWidget,
+)
 
 
 def _build_details(version: str) -> tuple[tuple[str, object], ...]:
@@ -45,12 +53,19 @@ class AboutDialog(QDialog):
 
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Acerca de here")
+        self.setWindowTitle("Acerca de Here")
+        color = QApplication.palette().window().color().name()
+        self.setStyleSheet(f"QDialog {{ background-color: {color}; }}")
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         version = importlib.metadata.version("here")
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 20)
+        layout.setSpacing(16)
+        heading = QLabel(f"Here  ·  {version}")
+        heading.setProperty("role", "heading")
+        layout.addWidget(heading)
         fields = QFormLayout()
-        for name, value in (("Versión", version), *_build_details(version)):
+        for name, value in _build_details(version):
             if isinstance(value, str) and value:
                 label = QLabel(value)
                 label.setTextFormat(Qt.TextFormat.PlainText)
@@ -63,12 +78,13 @@ class AboutDialog(QDialog):
 
         procedure = QLabel(
             "Actualización manual. Cuando haya un instalador verificado disponible, "
-            "cerrá here con Salir y ejecutá el instalador de Windows con tu misma cuenta."
+            "cerrá Here con Salir y ejecutá el instalador de Windows con tu misma cuenta."
         )
         procedure.setWordWrap(True)
         layout.addWidget(procedure)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close_button = buttons.button(QDialogButtonBox.StandardButton.Close)
+        close_button.setText("Cerrar")
         close_button.setStyleSheet("QPushButton:focus { border: 2px solid palette(button-text); }")
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)

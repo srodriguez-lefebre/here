@@ -14,6 +14,7 @@ import numpy as np
 import soundfile as sf
 from here.output.ownership import FileLease
 from here.output.paths import (
+    LiveCheckpoint,
     UnsafeSessionPath,
     session_artifact_path,
     validate_session_directory,
@@ -39,6 +40,7 @@ class JournalDocument(BaseModel):
     started_at: datetime
     updated_at: datetime
     state: Literal["capturing", "interrupted", "closed"] = "capturing"
+    offline_mode: Literal["audio_only", "local"] | None = None
     sources: list[JournalSource] = Field(default_factory=list)
     events: list[dict] = Field(default_factory=list)
 
@@ -48,6 +50,7 @@ class CaptureJournal:
         self.root = root.absolute()
         self.document = document
         self._lock = threading.RLock()
+        self._live_checkpoint = LiveCheckpoint()
         self._owner: FileLease | None = None
         self.validate()
 
@@ -85,13 +88,20 @@ class CaptureJournal:
             SessionEventMetadata.model_validate(event)
 
     @classmethod
-    def create(cls, root: Path, *, owned: bool = False) -> CaptureJournal:
+    def create(
+        cls,
+        root: Path,
+        *,
+        owned: bool = False,
+        offline_mode: Literal["audio_only", "local"] | None = None,
+    ) -> CaptureJournal:
         now = datetime.now().astimezone()
         identity = str(uuid4())
         journal = cls(
             root,
             JournalDocument(
                 capture_id=identity,
+                offline_mode=offline_mode,
                 destination=f"{now:%Y%m%d_%H%M%S}_{identity}",
                 started_at=now,
                 updated_at=now,
@@ -129,12 +139,16 @@ class CaptureJournal:
             raise UnsafeSessionPath("Capture identity disagrees with directory")
         return cls(root, document)
 
-    def _publish(self) -> None:
+    def _publish(self, *, live: bool = False) -> None:
         self.validate()
         self.document.updated_at = datetime.now().astimezone()
-        write_artifact_text(
-            self.directory / "journal.json", self.document.model_dump_json(indent=2)
-        )
+        path = self.directory / "journal.json"
+        content = self.document.model_dump_json(indent=2)
+        if live:
+            self._live_checkpoint.publish(path, content)
+        else:
+            self._live_checkpoint.cleanup()
+            write_artifact_text(path, content)
 
     def open_writer(
         self, *, label: str, sample_rate: int, channels: int, device_name: str | None = None
@@ -164,7 +178,8 @@ class CaptureJournal:
                     "details": details,
                 }
             )
-            self._publish()
+            # Live events stay in the document until the next successful publication.
+            self._publish(live=self.document.state == "capturing")
 
     def finish(self, error: BaseException | None = None) -> None:
         with self._lock:
@@ -227,6 +242,12 @@ class CaptureJournal:
             )
         return RecordingSession(sources, journal=current, meeting_id=current.document.capture_id)
 
+    def save_transcript(self, cumulative_text: str) -> None:
+        """Atomically replace the last confirmed draft in this capture's private directory."""
+        write_artifact_text(
+            session_artifact_path(self.directory, "transcript.partial.txt"), cumulative_text
+        )
+
     def discard(self) -> None:
         if not self.directory.exists():
             return
@@ -237,6 +258,7 @@ class CaptureJournal:
             session_artifact_path(current.directory, source.audio_file)
             for source in current.document.sources
         ]
+        files.append(session_artifact_path(current.directory, "transcript.partial.txt"))
         files.append(session_artifact_path(current.directory, "journal.json"))
         for path in files:
             path.unlink(missing_ok=True)
@@ -268,9 +290,9 @@ class CaptureWriter:
         self._writer.write(block)
         self._frames += len(block)
         if time.monotonic() - self._checkpoint_at >= 0.5:
-            self.checkpoint()
+            self.checkpoint(live=True)
 
-    def checkpoint(self) -> None:
+    def checkpoint(self, *, live: bool = False) -> None:
         self.journal.validate()
         self._writer.flush()
         # libsndfile 1.2.2 sndfile.h: SFC_UPDATE_HEADER_NOW = 0x1060.
@@ -282,7 +304,12 @@ class CaptureWriter:
         self._writer.flush()
         with self.journal._lock:
             self.source.frames = self._frames
-            self.journal._publish()
+            # The readable WAV header already covers these frames. Never sleep on a
+            # live device thread for a locked journal. Close still requires publication.
+            if live:
+                self.journal._publish(live=True)
+            else:
+                self.journal._publish()
         self._checkpoint_at = time.monotonic()
 
     def close(self) -> None:

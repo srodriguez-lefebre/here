@@ -40,6 +40,7 @@ def start_recording(
     microphone_device_id: int | None = None,
     system_device_id: int | None = None,
     sessions_root: Path | None = None,
+    offline_mode: str | None = None,
 ) -> ControllableRecording:
     """Start a programmatically controlled recording for the Windows application."""
 
@@ -53,6 +54,7 @@ def start_recording(
         microphone_device_id=microphone_device_id,
         system_device_id=system_device_id,
         sessions_root=sessions_root,
+        offline_mode=offline_mode,
     )
 
 

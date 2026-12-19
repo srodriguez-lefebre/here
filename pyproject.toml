@@ -1,6 +1,6 @@
 [project]
 name = "here"
-version = "1.0.0"
+version = "0.5.0"
 description = "CLI para grabar y transcribir audio"
 readme = "README.md"
 requires-python = ">=3.12.6"
@@ -14,6 +14,7 @@ dependencies = [
     "sounddevice>=0.5.5",
     "soundfile>=0.13.1",
     "typer>=0.24.1",
+    "websockets>=15,<17",
     "pyaudiowpatch>=0.2.12; sys_platform == 'win32'",
 ]
 

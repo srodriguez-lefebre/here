@@ -150,7 +150,7 @@ def _assert_text_contrast(control, foreground, background):
         ("first_run", "Continuar"),
         ("settings", "Exportar diagnóstico…"),
         ("library", "Iniciar grabación"),
-        ("detail", "Cerrar detalle"),
+        ("detail", "Reuniones"),
         ("ask", "Preguntar"),
     ),
 )
@@ -166,6 +166,8 @@ def test_keyboard_focus_changes_rendering_in_both_themes(
     _activate(screen, qtbot)
     button = _button(screen, caption)
     assert _name(button)
+    if screen_name == "detail":
+        assert _name(button) == "Cerrar detalle de reunión"
     _assert_text_contrast(button, QPalette.ColorRole.ButtonText, QPalette.ColorRole.Button)
     for label in screen.findChildren(QLabel):
         if label.isVisibleTo(screen) and label.text().strip():
