@@ -1572,6 +1572,15 @@ y volver a probar el instalador y la migración del catálogo.
      **Cost if wrong** · Ajustar los controles y volver a verificar la
      selección por proyecto y los cambios durante una grabación.
 
+113. **2026-12-19 — Arranque de Tiempo real con dos fuentes.**
+     **Ruling** · Durante la conexión y hasta que baje la acumulación
+     inicial, admitir hasta 4096 bloques respetando el tope de 16 MiB.
+     Volver al límite de 256 al alcanzar 128 bloques o menos. Registrar
+     la pérdida de audio en vivo por separado de la cancelación voluntaria.
+     Conservar el procesamiento alternativo existente y los permisos.
+     **Cost if wrong** · Volver a medir el atraso al conectar y ajustar
+     los límites sin bloquear la captura ni perder audio del archivo.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4768,3 +4777,10 @@ in Capture and Halo while keeping the existing safe default and distinct
 cancellation semantics. Independent review returned GO for local preview.
 [Qt checks](ACCEPTANCE.md#here-dev-cancellation) include the original
 failure. Launched Here Dev from its shortcut. Stable 0.5.0 is unchanged.
+
+2026-12-19 · R113. Independent review of `ba6df8b` changes identified a
+cancellation window between startup logging and connection. A synthetic
+regression reproduced it. The worker rechecks cancellation immediately
+before connect. Independent follow-up gave GO for local testing.
+[Verification scope](ACCEPTANCE.md#here-dev-realtime-startup) covers
+startup and fallback. R111 continues to hold integration for feedback.

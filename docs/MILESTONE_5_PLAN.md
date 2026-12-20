@@ -17,6 +17,8 @@ se verificó con diálogos reales de Qt y una captura simulada.
 El acceso directo usa el árbol editable y guarda los datos en otro perfil.
 Para resolver un fallo,
 comparar el momento de la prueba con los eventos de **Logs**.
+La [prueba de arranque](development/ACCEPTANCE.md#here-dev-realtime-startup)
+cubre dos fuentes, una conexión demorada y capturas consecutivas.
 La [evidencia local](development/ACCEPTANCE.md#here-dev-local-preview)
 corresponde a esta iteración. El paso a la versión instalada queda para
 después del feedback y la indicación del usuario.

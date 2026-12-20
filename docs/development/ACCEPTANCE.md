@@ -2912,3 +2912,25 @@ application controller, fake capture and a synthetic audio block. The
 last case verified worker abort and cleanup, no recoverable session,
 Halo hidden and Start available. Ruff and isolated mypy passed for four
 Python files. No live microphone, provider, full suite, CI or installer.
+
+## Here Dev Realtime startup
+
+2026-12-19 · Local Windows preview `ba6df8b`. At 44.1 and 48 kHz,
+two 1024-frame Windows streams deliver about 90 blocks per second.
+The former 256-block queue held about 2.85 seconds. Delaying either
+the socket or the session acknowledgement for five seconds of synthetic
+input reproduced silent loss of live transcription. These tests identify
+a possible failure mechanism. Earlier captures lack a specific reason.
+
+With a simulated socket, both delayed starts preserved the mixed audio
+and produced confirmed text. Cancelling and then saving two successive
+captures worked. Block and byte overflows each emitted one controlled
+failure. The steady-state stall still aborted incomplete audio. Tests
+also covered the fallback event, private data filtering and cancellation
+during logging before opening a socket.
+
+233 related tests passed. After adding the last pre-connect cancellation
+check, an overlapping selection of 75 passed. Ruff and format passed on
+six Python files. The isolated type comparison retained four existing
+errors in one file. No provider requests, microphone capture, full suite,
+CI or installer validation were part of this local test.

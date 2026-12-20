@@ -13,6 +13,12 @@ ejecuta este árbol editable con datos separados. Después de editar,
 terminá la captura, elegí **Salir** y volvé a abrir el acceso directo.
 Conservá la instalación 0.5.0 y esperá el feedback antes de integrar.
 
+En `ba6df8b` se amplió la cola de arranque de Tiempo real y se agregaron
+eventos de conexión, saturación y transcripción alternativa. Al probar
+capturas consecutivas, revisar **Logs** desde el inicio de cada una.
+Se [reprodujo una saturación](docs/development/ACCEPTANCE.md#here-dev-realtime-startup)
+con audio sintético. Queda por confirmar la causa de las capturas reales.
+
 En `b025d30`, **Yes** vuelve a confirmar la cancelación desde Captura
 y Halo. [Las pruebas del diálogo](docs/development/ACCEPTANCE.md#here-dev-cancellation)
 incluyen el descarte de la grabación y la cancelación recuperable del procesamiento.
