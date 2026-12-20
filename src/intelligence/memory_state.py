@@ -1,0 +1,156 @@
+"""Replay changes against local project evidence, in the order they were said."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from here.intelligence.assistant_notes import Notes, normalized
+from here.intelligence.assistant_types import Card
+from here.intelligence.memory_changes import Change
+
+_IGNORE = set(
+    "el la los las a al de del para por en con un una lo se le ya ayer hoy antes "
+    "despues finalmente esta quedo que falta hay mi nos y es".split()
+)
+_ACTIONS = re.compile(
+    r"\b(confirm|revis|envi|entreg|imprim|reserv|firm|compr|llam|pag|prepar|prob|ped)"
+    r"(?:ar|ir|e|i|o|amos|imos|aron|ieron|ad[oa]|id[oa])\b"
+)
+
+
+def _terms(value: str) -> set[str]:
+    return {
+        w
+        for w in re.findall(r"\w+", normalized(value))
+        if w not in _IGNORE and not _ACTIONS.fullmatch(w)
+    }
+
+
+def _match(subject: str, choices: list[str], quote: str = "") -> str | None:
+    """Prefer an exact object. Never close two tasks on the same weak cue."""
+    words = _terms(subject)
+    if not words:
+        return None
+    verb = _ACTIONS.search(normalized(subject))
+    if not verb and quote:
+        verb = _ACTIONS.search(normalized(quote))
+    candidates = []
+    for choice in choices:
+        action = _ACTIONS.search(normalized(choice))
+        if verb and action and verb[1] != action[1]:
+            continue
+        candidates.append((choice, _terms(choice)))
+    exact = [s for s, terms in candidates if terms == words]
+    possible = exact or [s for s, terms in candidates if words <= terms]
+    return possible[0] if len(possible) == 1 else None
+
+
+@dataclass
+class Memory:
+    facts: dict[tuple[str, str], tuple[Change, str]] = field(default_factory=dict)
+    closed: dict[str, str] = field(default_factory=dict)
+
+    def copy(self) -> Memory:
+        return Memory(self.facts.copy(), self.closed.copy())
+
+    def apply(self, change: Change, notes: Notes, source: str = "", mid: str = "") -> bool:
+        """Return whether this changed the list of open items."""
+        kind, subject = change.kind, change.subject.strip(" .")
+        if not subject:
+            return False
+        if kind in ("done", "cancel"):
+            commitments = {
+                item.subject: k for k, (item, _) in self.facts.items() if k[0] == "commitment"
+            }
+            resolved = _match(subject, list(commitments), change.quote)
+            if resolved:
+                del self.facts[commitments[resolved]]
+            key = _match(subject, [*notes.tasks, *notes.prior, *notes.candidates], change.quote)
+            if not key:
+                return False
+            owner = notes.prior.pop(key, "")
+            if key in notes.tasks:
+                notes.tasks.remove(key)
+            notes.candidates.pop(key, None)
+            self.closed[key] = owner
+            if len(self.closed) > 80:
+                del self.closed[next(iter(self.closed))]
+            if not source:
+                notes.completed += 1
+            return True
+        if kind in ("open", "reopen"):
+            if kind == "reopen":
+                previous = _match(subject, list(self.closed))
+                if not previous:
+                    return False
+                subject = previous
+                self.closed.pop(previous)
+            if any(normalized(s) == normalized(subject) for s in (*notes.tasks, *notes.prior)):
+                return False
+            if source:
+                notes.index_task("Pendiente: " + subject, source)
+            else:
+                notes.tasks.append(subject[:250])
+                del notes.tasks[:-40]
+            return True
+
+        topic = normalized(subject) if kind == "commitment" else " ".join(sorted(_terms(subject)))
+        fact_key = (kind, topic or normalized(subject))
+        self.facts.pop(fact_key, None)
+        self.facts[fact_key] = (change, mid)
+        if len(self.facts) > 160:
+            del self.facts[next(iter(self.facts))]
+        return False
+
+    def recall(self, text: str) -> Card | None:
+        kind = ""
+        topic = ""
+        if re.fullmatch(r"(?:que|cuales) (?:decidimos|acordamos|decisiones tomamos)", text):
+            kind = "decision"
+        elif re.fullmatch(r"que compromisos (?:asumimos|tenemos|quedan|hay)", text):
+            kind = "commitment"
+        elif re.fullmatch(
+            r"(?:cual es|cuanto (?:es|era|quedo|tenemos de)|en cuanto quedo)"
+            r" (?:el )?presupuesto(?: (?:final|actual))?",
+            text,
+        ):
+            kind = "budget"
+        elif m := re.fullmatch(
+            r"quien (?:se encarga|es (?:el |la )?responsable|quedo a cargo) del? (.+)", text
+        ):
+            kind, topic = "owner", m[1]
+        elif m := re.fullmatch(
+            r"(?:cuando (?:es|queda|quedo|era)|para cuando (?:queda|quedo|es)|"
+            r"cual es la fecha de) (.+)",
+            text,
+        ):
+            kind, topic = "date", m[1]
+        elif m := re.fullmatch(r"que (?:decidimos|acordamos) (?:sobre|para) (.+)", text):
+            kind, topic = "decision", m[1]
+        if not kind:
+            return None
+        results = [
+            record
+            for (category, key), record in self.facts.items()
+            if category == kind and (not topic or _terms(topic) <= _terms(key))
+        ]
+        if not results:
+            return None
+        change, mid = results[-1]
+        if kind in ("decision", "commitment") and not topic:
+            title = "Decisiones" if kind == "decision" else "Compromisos"
+            return Card(
+                "decisions" if kind == "decision" else "tasks",
+                title,
+                "\n".join(f"• {item.quote}" for item, _ in results[-12:]),
+                quote=change.quote if len(results) == 1 else "",
+                meeting_id=mid if len(results) == 1 else "",
+            )
+        return Card(
+            "questions",
+            "En el proyecto" if mid else "En esta charla",
+            change.quote,
+            quote=change.quote,
+            meeting_id=mid,
+        )

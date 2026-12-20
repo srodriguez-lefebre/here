@@ -1,0 +1,98 @@
+"""Exercise the actual worker, project save and reload without audio or network."""
+
+import json
+
+import pytest
+from here.application import ApplicationSnapshot, ApplicationState
+from here.intelligence import memory_semantic
+from here.intelligence.assistant_local import Engine
+from here.intelligence.assistant_types import Preferences
+from here.intelligence.memory_changes import Change
+from here.memory.service import MemoryService
+from here.ui.assistant_session import _context
+from memory_fixtures import MEETING_ID, make_session
+from test_assistant_flow import assistant as assistant
+from test_projects_flow import home as home
+
+LOCAL = Preferences(enabled=True)
+
+
+def test_automatic_enrichment_keeps_project_items_out_of_unsolicited_cards():
+    engine = Engine()
+    engine.set_context([dict(context_file="Otro.txt", text="Hay que reservar el salón.")])
+    engine.process("Hay que revisar el plano.", LOCAL)
+    done = Change("done", "el plano", "", "Dimos por terminado el plano.")
+    (update,), changed = engine.enrich([done], refresh=True)
+    assert changed and "salón" not in update.body and "Otro" not in update.body
+    assert "salón" in engine.process("¿Qué pendientes quedan?", LOCAL)[0].body
+
+
+def test_remote_update_survives_save_only_as_final_grounded_evidence(
+    assistant, home, tmp_path, qtbot, monkeypatch
+):
+    phrase = "La responsable del diseño quedó definida, es Julia."
+    other = "Después seguimos con lo personal"
+    calls = []
+
+    def interpret(fragments, prefs, cancelled):
+        calls.append(fragments)
+        return [Change("owner", "diseño", "Julia", phrase)]
+
+    monkeypatch.setattr(memory_semantic, "interpret", interpret)
+    project = home._projects.create("Equipo")
+    home._load_project(project)
+    assistant.set_project(project)
+    assistant._apply_preferences(Preferences(enabled=True, ai=True, live_memory=True))
+    assistant.begin()
+    assistant.feed(other)
+    assistant.feed(phrase)
+    qtbot.waitUntil(lambda: bool(calls) and not assistant._memory_job and not assistant.work)
+    assert calls == [(phrase,)]
+    question = "¿Quién se encarga del diseño?"
+    assistant.feed(question)
+    qtbot.waitUntil(lambda: bool(assistant.current and "Julia" in assistant.current.body))
+    assistant.end()
+    home.memory_hints = assistant.take_hints
+    home._capturing = {"project_id": project, "mode": "live"}
+    text = f"{other}.\n{phrase}\nHay que confirmar la reserva.\nLa reserva ya quedó confirmada."
+    source = make_session(tmp_path / "test", meeting_id=MEETING_ID, transcript_text=text)
+    memory = MemoryService(home._projects.root)
+    assert memory.ingest_session(source.directory).status == "inserted"
+    home.set_snapshot(
+        ApplicationSnapshot(state=ApplicationState.COMPLETED, session_dir=source.directory)
+    )
+    home.memory_ingested(MEETING_ID)
+    qtbot.waitUntil(lambda: not home._jobs.busy, timeout=10000)
+    assert not assistant.take_hints(project)
+    data = home._projects.get(MEETING_ID)
+    assert "Julia" not in json.dumps(data["memory_review"])
+    engine = Engine()
+    engine.set_context(_context(home._controller, project))
+    (answer,) = engine.process(question, LOCAL)
+    assert "Julia" in answer.body and answer.meeting_id == MEETING_ID
+    assert "reserva" not in engine.process("¿Qué pendientes quedan?", LOCAL)[0].body
+    home._projects.update(MEETING_ID, highlights=[dict(private=True, start=0, end=1)])
+    assert not _context(home._controller, project)
+    assert calls == [(phrase,)]
+
+
+@pytest.mark.parametrize("reload", [False, True])
+def test_completion_requires_matching_action_and_expires_commitment(reload):
+    lines = [
+        "Hay que enviar el contrato.",
+        "Ya revisé el contrato.",
+        "Lucía se compromete a enviar el informe.",
+        "Lucía ya envió el informe.",
+    ]
+    engine = Engine()
+    if reload:
+        engine.set_context(
+            [dict(meeting_id="a", started_at="", title="Sesión", text=" ".join(lines))]
+        )
+    else:
+        for line in lines:
+            engine.process(line, LOCAL)
+    assert "enviar el contrato" in engine.process("¿Qué tareas nos quedan?", LOCAL)[0].body
+    assert not any(
+        "informe" in card.body for card in engine.process("¿Qué compromisos asumimos?", LOCAL)
+    )

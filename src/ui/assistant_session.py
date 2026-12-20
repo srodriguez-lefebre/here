@@ -11,6 +11,8 @@ from pathlib import Path
 
 from here import logging_setup
 from here.config import paths
+from here.intelligence.memory_review import recall
+from here.intelligence.memory_review import spoken as _spoken
 from here.memory.models import Citation, MeetingStatus
 from here.ui.assistant_halo import HaloAssistant
 from here.ui.bridge import BackgroundJobs
@@ -18,12 +20,6 @@ from here.ui.capture_options import LIVE_MODES, MODES
 from here.ui.contract import ApplicationState, ApplicationUiAdapter
 from here.ui.main_window import MainWindow
 from PySide6.QtCore import QObject, Slot
-
-_SPEAKER = re.compile(r"(?im)^(?:(?:speaker|hablante|persona|voz)[ _-]?)?(?:[A-Z]|\d+):\s+")
-
-
-def _spoken(text: str) -> str:
-    return _SPEAKER.sub("", text).strip()
 
 
 def _new_text(previous: str, current: str) -> str:
@@ -84,12 +80,13 @@ def _context_file(relative: object) -> dict[str, str] | None:
         return None
 
 
-def _context(adapter: ApplicationUiAdapter, project_id: str) -> list[dict[str, str]]:
+def _context(adapter: ApplicationUiAdapter, project_id: str) -> list[dict]:
     """Read eligible active revisions and the project's optional local task file."""
     projects = adapter.projects
     if projects is None:
         return []
-    entries = []
+    entries: list[dict] = []
+    members = projects.members(project_id) if hasattr(projects, "members") else {}
     for mid in projects.shareable_ids(project_id)[:40]:
         detail = adapter.get_meeting(mid)
         meeting = detail.meeting
@@ -98,12 +95,15 @@ def _context(adapter: ApplicationUiAdapter, project_id: str) -> list[dict[str, s
         revision = next((r for r in detail.revisions if r.id == meeting.active_revision_id), None)
         if not revision or not revision.raw_text.strip():
             continue
+        transcript = _spoken(revision.raw_text)
+        index = members.get(mid, {}).get("memory_review")
         entries.append(
             dict(
                 meeting_id=mid,
                 title=meeting.title,
                 started_at=meeting.started_at or meeting.created_at,
-                text=_spoken(revision.raw_text[:50000]),
+                text=transcript[:50000],
+                memory=recall(transcript, revision.id, index),
             )
         )
     note = None
@@ -147,6 +147,7 @@ class AssistantSession(QObject):
         self.adapter = adapter
         self.jobs = jobs
         self.assistant = assistant
+        window.memory_hints = assistant.take_hints
         self.restore = restore
         self.confirmed = ""
         self.pending: deque[str] = deque(maxlen=64)

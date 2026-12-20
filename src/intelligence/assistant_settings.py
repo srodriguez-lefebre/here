@@ -33,6 +33,12 @@ def read_preferences(path: Path, *, strict_io: bool = False) -> Preferences | No
         if not isinstance(data, dict):
             return None
         defaults = asdict(Preferences())
+        # Only an explicit, current setting can enable automatic requests.
+        if "live_memory" in data and type(data["live_memory"]) is not bool:
+            return None
+        if data.get("live_memory") and data.keys() != defaults.keys():
+            return None
+        data.setdefault("live_memory", False)
         # Accept only complete known schemas. Do not fill missing consent flags.
         original = defaults.keys() - {"reading_time", "meeting_context"}
         legacy = data.keys() == original

@@ -183,9 +183,19 @@ class ProjectStore:
             )
 
     def finish(
-        self, controller, identity, *, project=None, marks=None, live="", folder="", bill=False
+        self,
+        controller,
+        identity,
+        *,
+        project=None,
+        marks=None,
+        live="",
+        folder="",
+        bill=False,
+        memory_hints=(),
     ):
         """Store capture references first, even when enrichment later fails."""
+        from here.intelligence.memory_review import review, spoken
         from here.memory.models import MeetingPatch
         from here.memory.project_memory import auto_tags, auto_title, summarize
 
@@ -219,6 +229,14 @@ class ProjectStore:
             return
         title = auto_title(text)
         fields = dict(summary=summarize(text), revision=meeting.active_revision_id)
+        if revision and revision.raw_text.strip():
+            # Only index a saved active revision. Never use interim speech as
+            # the source of a persistent change, or overwrite hints on retry.
+            old = values.get("memory_review")
+            if memory_hints or not isinstance(old, dict) or old.get("revision") != revision.id:
+                fields["memory_review"] = review(
+                    spoken(revision.raw_text), revision.id, memory_hints
+                )
         if not values.get("tags") or values.get("tags") == values.get("auto_tags"):
             fields.update(tags=auto_tags(text), auto_tags=auto_tags(text))
         if (

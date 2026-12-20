@@ -190,11 +190,23 @@ class AssistantDialog(QDialog):
         )
         self.meeting_context.setChecked(p.ai and p.meeting_context)
         self.meeting_context.setEnabled(p.ai)
+        self.live_memory = _Checkbox("Actualizar la memoria en vivo con IA")
+        self.live_memory.setChecked(p.ai and p.live_memory)
+        self.live_memory.setEnabled(p.ai)
         self.ai.toggled.connect(self._toggle_context)
         self.web = _Checkbox("Buscar en la web con OpenAI")
         self.web.setChecked(p.web)
         stack.addWidget(self.ai)
         stack.addWidget(self.meeting_context)
+        stack.addWidget(self.live_memory)
+        stack.addWidget(
+            label(
+                "Envía a OpenAI solo frases con posibles cambios de tareas o acuerdos. "
+                "Usa el cupo de consultas. Al guardar, Here revisa toda la transcripción "
+                "en tu equipo.",
+                "note",
+            )
+        )
         stack.addWidget(self.web)
         self.requests = QSpinBox()
         self.requests.setRange(0, 30)
@@ -267,8 +279,10 @@ class AssistantDialog(QDialog):
 
     def _toggle_context(self, enabled: bool) -> None:
         self.meeting_context.setEnabled(enabled)
+        self.live_memory.setEnabled(enabled)
         if not enabled:
             self.meeting_context.setChecked(False)
+            self.live_memory.setChecked(False)
 
     @staticmethod
     def _slider(
@@ -320,6 +334,7 @@ class AssistantDialog(QDialog):
             city=self.city.text().strip(),
             ai=self.ai.isChecked(),
             meeting_context=self.ai.isChecked() and self.meeting_context.isChecked(),
+            live_memory=self.ai.isChecked() and self.live_memory.isChecked(),
             web=self.web.isChecked(),
             categories=tuple(k for k, v in self.boxes.items() if v.isChecked()),
             intensity=self.level.currentIndex(),

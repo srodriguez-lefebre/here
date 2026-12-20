@@ -14,6 +14,8 @@ from here import logging_setup
 from here.config import paths
 from here.intelligence.assistant_local import Engine, is_urgent
 from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
+from here.intelligence.memory_changes import Change
+from here.intelligence.memory_signals import parse, relevant
 from here.ui.assistant_card import Bubble
 from here.ui.assistant_dialog import AssistantDialog, detail
 from here.ui.assistant_preferences import load, project_file, save
@@ -26,6 +28,12 @@ def _lookup(card: Card, prefs: Preferences, cancelled: Event) -> Card | None:
     from here.intelligence.assistant_remote import lookup
 
     return lookup(card, prefs, cancelled)
+
+
+def _interpret(lines: tuple[str, ...], prefs: Preferences, cancel: Event) -> list[Change]:
+    from here.intelligence.memory_semantic import interpret
+
+    return interpret(lines, prefs, cancel)
 
 
 def _key(card: Card) -> tuple[str, str]:
@@ -68,6 +76,15 @@ class HaloAssistant(QObject):
         self.work: deque[Future[tuple[list[Card], bool]]] = deque()
         self.pending: dict[Future[Card | None], tuple[float, Card, Event]] = {}
         self.limits: dict[str, tuple[deque[float], deque[float]]] = {}
+        # For each proposed lookup remember which kinds of fact have
+        # already been superseded by a later local update.
+        self._batch: dict[str, set[str]] = {}
+        self._inflight: dict[str, set[str]] = {}
+        self._memory_job: tuple[Future[list[Change]], Event] | None = None
+        self._hints: deque[Change] = deque(maxlen=180)
+        self._debounce = QTimer(self)
+        self._debounce.setSingleShot(True)
+        self._debounce.timeout.connect(self._send_changes)
         # Store only time and a status code alongside the digest.
         self.seen: dict[tuple[str, str], tuple[float, str]] = {}
         self.skipped: set[tuple[str, str]] = set()
@@ -121,6 +138,7 @@ class HaloAssistant(QObject):
         self.muted = False
 
     def _forget_history(self) -> None:
+        self._hints.clear()
         if self.source_menu:
             self.source_menu.close()
         if self.dialog:
@@ -133,6 +151,8 @@ class HaloAssistant(QObject):
     def _apply_preferences(self, prefs: Preferences) -> None:
         if prefs != self.prefs:
             self._clear()
+            if not (prefs.enabled and prefs.ai and prefs.live_memory):
+                self._hints.clear()
             if prefs.enabled and not self.prefs.enabled:
                 self.muted = False
             self.prefs = prefs
@@ -181,6 +201,7 @@ class HaloAssistant(QObject):
         if self.closed:
             return
         self._clear()
+        self._hints.clear()
         self.local.submit(self.engine.reset)
         self.history[:] = [replace(c, group="") for c in self.history]
         self.active = True
@@ -202,6 +223,9 @@ class HaloAssistant(QObject):
             return
         if not text.strip():
             return
+        # Never attach an unrelated, unpunctuated preceding fragment to
+        # a relevant one when preparing the opt-in remote request.
+        self._queue_changes(text)
         if self.buffer and (
             is_urgent(text, self.prefs)
             and not is_urgent(self.buffer, self.prefs)
@@ -226,6 +250,61 @@ class HaloAssistant(QObject):
             self.buffer = ""
             self.timer.start()
 
+    def _queue_changes(self, text: str) -> None:
+        p = self.prefs
+        if not (p.enabled and p.ai and p.live_memory and p.requests):
+            return
+        for sentence in re.split(r"(?<=[.!?;])\s+|[\r\n]+", text):
+            line = sentence.strip()
+            if not relevant(line):
+                continue
+            if known := parse(line):
+                kinds = {change.kind for change in known}
+                if kinds.intersection(("open", "done", "cancel", "reopen")):
+                    kinds.update(("open", "done", "cancel", "reopen", "commitment"))
+                for newer in (*self._batch.values(), *self._inflight.values()):
+                    newer.update(kinds)
+                continue
+            self._batch.pop(line, None)
+            self._batch[line] = set()
+            if len(self._batch) > 6:
+                del self._batch[next(iter(self._batch))]
+        if self._batch and not self._debounce.isActive() and not self._memory_job:
+            self._debounce.start(1200)
+
+    def _send_changes(self) -> None:
+        p = self.prefs
+        batch, self._batch = self._batch, {}
+        lines = tuple(batch)
+        if not (
+            lines
+            and self.active
+            and self.enabled
+            and not self.paused
+            and not self.muted
+            and p.ai
+            and p.live_memory
+            and not self.closed
+        ):
+            return
+        _, requests = self.limits.setdefault(self.project or "", (deque(), deque()))
+        now = monotonic()
+        while requests and now - requests[0] >= 3600:
+            requests.popleft()
+        if len(requests) >= p.requests or len(self.pending) >= 2:
+            return
+        requests.append(now)
+        cancel = Event()
+        self._inflight = batch
+        self._memory_job = (self.remote.submit(_interpret, lines, p, cancel), cancel)
+        self.timer.start()
+
+    def take_hints(self, project: str) -> tuple[Change, ...]:
+        """Pass only completed interpretations to the local save job once."""
+        hints = tuple(self._hints) if project == self.project else ()
+        self._hints.clear()
+        return hints
+
     def pause(self, paused: bool) -> None:
         if self.closed:
             return
@@ -235,6 +314,14 @@ class HaloAssistant(QObject):
             self.local.submit(self.engine.forget_prompt)
 
     def _clear(self) -> None:
+        self._debounce.stop()
+        self._batch.clear()
+        self._inflight.clear()
+        if self._memory_job:
+            memory_future, cancel = self._memory_job
+            cancel.set()
+            memory_future.cancel()
+            self._memory_job = None
         self._close_bubble_sources()
         self.buffer = ""
         self.stable.stop()
@@ -272,6 +359,20 @@ class HaloAssistant(QObject):
         self.bubble.deleteLater()
 
     def _poll(self) -> None:
+        if self._memory_job and self._memory_job[0].done():
+            result, cancel = self._memory_job
+            self._memory_job = None
+            if not cancel.is_set() and not result.cancelled() and not result.exception():
+                accepted = [c for c in result.result() if c.quote in self._inflight]
+                accepted.sort(key=lambda c: tuple(self._inflight).index(c.quote))
+                self._hints.extend(accepted)
+                changes = [c for c in accepted if c.kind not in self._inflight[c.quote]]
+                if changes:
+                    refresh = bool(self.current and self.current.group == "tasks")
+                    self.work.append(self.local.submit(self.engine.enrich, changes, refresh))
+            self._inflight.clear()
+            if self._batch:
+                self._debounce.start(1200)
         while self.work and self.work[0].done():
             job = self.work.popleft()
             if job.exception():
@@ -311,7 +412,7 @@ class HaloAssistant(QObject):
                     self._deliver(replace(answer, urgent=card.urgent))
                 else:
                     self._fallback(card)
-        if not self.work and not self.pending:
+        if not self.work and not self.pending and not self._memory_job:
             self.timer.stop()
 
     def _cancel_tasks(self) -> None:
@@ -374,7 +475,7 @@ class HaloAssistant(QObject):
         if len(self.seen) > 256:
             del self.seen[next(iter(self.seen))]
         if card.query:
-            if len(requests) < p.requests and len(self.pending) < 2:
+            if len(requests) < p.requests and len(self.pending) + bool(self._memory_job) < 2:
                 requests.append(now)
                 cancelled = Event()
                 future = self.remote.submit(_lookup, card, p, cancelled)

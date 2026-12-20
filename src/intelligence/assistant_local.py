@@ -18,6 +18,9 @@ from here.intelligence.assistant_opportunities import (
     rain_period,
 )
 from here.intelligence.assistant_types import Card, Preferences
+from here.intelligence.memory_changes import Change
+from here.intelligence.memory_signals import parse
+from here.intelligence.memory_state import Memory
 
 _PRICE = re.compile(
     r"(?:(?:el|la|un|una|precio de|precio del) )?([\w -]{2,70}?)"
@@ -114,6 +117,7 @@ def _online(category: str, title: str, query: str, prefs: Preferences) -> Card:
 class Engine:
     def __init__(self) -> None:
         self._project = Notes()
+        self._baseline = Memory()
         self._prices: dict[tuple[str, str, str], tuple[Decimal, str, str, str]] = {}
         self._evidence: list[tuple[str, str, str]] = []
         self.reset()
@@ -122,6 +126,7 @@ class Engine:
         """Start a recording with the same project index but no live evidence."""
         self._live: dict[tuple[str, str, str], tuple[Decimal, str, str, str]] = {}
         self._notes = Notes(self._project)
+        self._memory = self._baseline.copy()
         self.forget_prompt()
 
     def forget_prompt(self) -> None:
@@ -136,6 +141,7 @@ class Engine:
 
     def set_context(self, entries: list[dict]) -> None:
         self._project = Notes()
+        self._baseline = Memory()
         self._prices.clear()
         self._evidence.clear()
         meetings = [e for e in entries if not e.get("context_file")]
@@ -143,21 +149,18 @@ class Engine:
             if name := entry.get("context_file"):
                 for sentence in _sentences(entry["text"][:65536]):
                     if len(sentence) <= 400:
-                        self._project.index_task(sentence, f"Archivo · {name}")
+                        self._replay(sentence, f"Archivo · {name}", "", ())
         for entry in sorted(meetings, key=lambda e: e["started_at"])[-40:]:
             title = " ".join(entry["title"].split())[:64] or entry["meeting_id"]
             source = f"Proyecto · {title}"
+            records = entry.get("memory")
+            if records is None:
+                records = ((s, ()) for s in _sentences(entry["text"]) if len(s) <= 400)
+            for sentence, hints in records:
+                self._replay(sentence, source, entry["meeting_id"], hints)
             for sentence in _sentences(entry["text"][:50000]):
                 if "?" in sentence or "¿" in sentence:
                     continue
-                if len(sentence) <= 400:
-                    self._project.index_task(sentence, source)
-                if 0 < len(sentence) <= 400 and re.search(
-                    r"\b(?:decidimos|acordamos|resolvimos|queda pendiente|hay que)\b",
-                    _norm(sentence),
-                ):
-                    self._project.index(sentence, entry["meeting_id"], entry["title"])
-                    self._evidence.append((sentence, entry["meeting_id"], entry["title"]))
                 if parsed := _price(sentence):
                     key, amount = parsed
                     self._prices[key] = (amount, sentence, entry["meeting_id"], entry["title"])
@@ -165,6 +168,32 @@ class Engine:
         self._evidence = self._evidence[-500:]
         self._prices = dict(list(self._prices.items())[-500:])
         self.reset()
+
+    def _replay(self, sentence: str, source: str, mid: str, hints: tuple[Change, ...]) -> None:
+        if (
+            mid
+            and re.search(
+                r"\b(?:decidimos|acordamos|resolvimos|queda pendiente|hay que)\b", _norm(sentence)
+            )
+            and "?" not in sentence
+            and "¿" not in sentence
+        ):
+            title = source.removeprefix("Proyecto · ")
+            self._project.index(sentence, mid, title)
+            self._evidence.append((sentence, mid, title))
+        changes = parse(sentence)
+        if not any(c.kind in ("done", "cancel", "reopen") for c in changes):
+            self._project.index_task(sentence, source)
+        for change in changes or hints:
+            self._baseline.apply(change, self._project, source, mid)
+
+    def enrich(self, changes: list[Change], refresh: bool = False) -> tuple[list[Card], bool]:
+        """Apply additional grounded interpretations on the same worker as speech."""
+        updated = False
+        for change in changes:
+            if not parse(change.quote):
+                updated |= self._memory.apply(change, self._notes)
+        return [self._notes._pending()] if updated and refresh else [], updated
 
     def process_update(self, text: str, prefs: Preferences) -> tuple[list[Card], bool]:
         """Tell the UI about silent changes, including completion during a lookup."""
@@ -218,6 +247,18 @@ class Engine:
         now = monotonic()
         continuing = now < self._fact_until
         self._fact_until = 0.0
+        if answer := self._memory.recall(text):
+            yield answer
+            return
+        changes = parse(sentence)
+        previous_tasks = (tuple(self._notes.tasks), tuple(self._notes.prior))
+        for change in changes:
+            # Explicit live tasks use the existing list builder below.
+            if change.kind != "open" or text.startswith("habria que "):
+                self._memory.apply(change, self._notes)
+        if previous_tasks != (tuple(self._notes.tasks), tuple(self._notes.prior)):
+            yield self._notes._pending()
+            return
         subject = None
         fact = None
         if prefs.web and not _SENSITIVE.search(text):

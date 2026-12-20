@@ -35,6 +35,7 @@ class Preferences:
     requests: int = 4
     reading_time: str = "medium"
     meeting_context: bool = False
+    live_memory: bool = False
 
 
 @dataclass(frozen=True)

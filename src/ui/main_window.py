@@ -6,6 +6,7 @@ from collections.abc import Callable
 from html import escape
 
 from here.config.paths import is_development
+from here.intelligence.memory_changes import Change
 from here.intelligence.store import ProductCancellation
 from here.memory.models import Citation
 from here.memory.project_memory import auto_title
@@ -103,6 +104,7 @@ class MainWindow(QMainWindow):
         self._build_navigation()
         self._project: dict = {"id": "general", "name": "General"}
         self._capturing: dict = {}
+        self.memory_hints: Callable[[str], tuple[Change, ...]] | None = None
         self._live_text = ""
         self._projects = None
         self._project_error = ""
@@ -541,6 +543,8 @@ class MainWindow(QMainWindow):
             folder=folder.name if folder else "",
             bill=options.get("mode") in ("live", "realtime", "deferred"),
         )
+        if self.memory_hints and options.get("project_id"):
+            fields["memory_hints"] = self.memory_hints(options["project_id"])
         store, controller = self._projects, self._controller
         self._jobs.submit("project-finish", lambda: store.finish(controller, meeting_id, **fields))
 
