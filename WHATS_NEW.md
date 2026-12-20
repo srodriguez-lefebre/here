@@ -15,8 +15,8 @@ project. A purple check means help is enabled. Choose **Tiempo real** or
 selector opens capture settings.
 
 Replies now open in a small capsule beside Halo so you can keep watching
-the recording indicator. Rate a reply with a thumb or open its source
-directly from the capsule when a citation is available.
+the recording indicator. Click the text to reveal the rating buttons.
+They fold away after you vote. Cited sources stay one click away.
 
 Choosing **Yes** in the cancellation dialog works again from **Captura**
 and Halo. **Cancel** remains the default. Cancelling a recording discards

@@ -2951,3 +2951,10 @@ votes and citations with browser opening simulated. Ruff and format
 checks passed on five Python files and isolated mypy passed on three
 source files. This local check excluded real audio, provider calls, the
 full suite, CI and installer validation.
+
+2026-12-19 · On-demand ratings. At `680613f`, ten capsule tests failed
+and seven passed. At `0419fe5`, all 207 tests in the same Windows
+offscreen selection passed in 34.16 s, including all 17 capsule tests.
+Showing the thumbs and voting preserved the source, pin and scroll
+position. Ruff and format checks passed on three Python files and
+isolated mypy passed on two source files. The same exclusions apply.

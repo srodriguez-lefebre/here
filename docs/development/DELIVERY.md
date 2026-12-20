@@ -1589,6 +1589,13 @@ y volver a probar el instalador y la migración del catálogo.
      **Cost if wrong** · Revisar la posición, la duración y la interacción
      con mensajes consecutivos antes de integrar.
 
+115. **2026-12-19 — Valoración a pedido en Cápsula.**
+     **Ruling** · El usuario pidió mostrar los pulgares solo al hacer
+     clic en el mensaje. Otro clic en el texto con los pulgares visibles
+     cierra la respuesta. Votar oculta los pulgares y permite seguir leyendo.
+     **Cost if wrong** · Revisar los gestos de valoración y cierre sin
+     desplazar el texto ni la fuente.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4799,3 +4806,7 @@ on a replacement reply. `ea4efeb` cancelled the press and `db25b04`
 also handled pointer motion. `capsula_review` gave a static GO for local
 testing at `db25b04`. See the [Windows checks](ACCEPTANCE.md#here-dev-halo-capsule).
 R111 keeps this change in Here Dev pending feedback.
+
+2026-12-19 · R115. `0419fe5` made ratings available on click after the
+failing tests in `680613f`. Independent static review by `capsula_review`
+approved local testing under R111. See the [capsule checks](ACCEPTANCE.md#here-dev-halo-capsule).

@@ -31,8 +31,14 @@ reading time based on words and wrapped lines. Hovering or opening the
 menu delays dismissal. **Fijar** keeps a reply open until released or
 dismissed. A grouped list can grow in place while pinned.
 
-The thumbs update the vote in memory. The source icon opens a validated
-web citation or requests the cited meeting through `evidenceRequested`.
+The rating controls take no space until a click on the text reveals
+them. While visible, a second click on the text dismisses the reply.
+Voting updates the in-memory history and hides the thumbs. Reopening
+them lets the user change the vote. Pin state, scroll position and the
+source icon stay in place throughout.
+
+The source icon opens a validated web citation or requests the cited
+meeting through `evidenceRequested`.
 For the triggering phrase alone, use **Fuente** in the context menu.
 The message body stays plain text, even if it contains a URL. If a new
 reply arrives during a click, the user must click again to act on it.
