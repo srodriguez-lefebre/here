@@ -74,13 +74,13 @@ def _wave(p: QPainter, color: QColor, phase: float, energy: float) -> None:
     if energy > 0:
         # A shared polar profile drives the translucent folds and their dust.
         profile = []
-        t = phase
+        t = phase * 1.1
         for a, x, y in _CIRCLE:
             crest = (0.5 + 0.5 * cos(3 * a - 1.8 * t + 0.94 * sin(2 * a + t))) ** 3
             comb = (0.5 + 0.5 * cos(6 * a + 1.6 * t + 0.68 * sin(5 * a - t))) ** 4
             texture = sin(14 * a - 3.7 * t) + 0.48 * sin(29 * a + 3 * t)
-            width = energy * 34 * (0.21 + 0.91 * crest + 0.65 * comb) * (0.83 + 0.16 * texture)
-            core = radius + energy * (2.5 * sin(5 * a - 2 * t) + 1.3 * cos(11 * a + 0.6 * t))
+            width = energy * 40 * (0.21 + 0.91 * crest + 0.65 * comb) * (0.83 + 0.16 * texture)
+            core = radius + energy * (3.0 * sin(5 * a - 2 * t) + 1.5 * cos(11 * a + 0.6 * t))
             twist = 9 * a + 1.2 * sin(4 * a - t) - 2.45 * t
             profile.append((x, y, core, width, twist, 7 * a + 1.6 * t))
             if a == 0:
@@ -110,9 +110,9 @@ def _wave(p: QPainter, color: QColor, phase: float, energy: float) -> None:
     else:
         rim.addEllipse(_ORIGIN, radius, radius)
 
-    p.strokePath(rim, _pen(_outline(color), 11))
-    p.strokePath(rim, _pen(color, 7))
-    p.strokePath(rim, _pen(_tint(color, 0.62), 2))
+    p.strokePath(rim, _pen(_outline(color), 12.3))
+    p.strokePath(rim, _pen(color, 8.3))
+    p.strokePath(rim, _pen(_tint(color, 0.62), 2.3))
 
 
 def _spiral(p: QPainter, color: QColor, phase: float) -> None:
