@@ -211,6 +211,45 @@ def test_glossary_is_optional_and_supplies_only_safe_literal_keywords(
     assert result.final_text == "Confirmado" and "Runaris" not in repr(result.chunks)
 
 
+def test_language_hint_is_sent_with_glossary(wire, create):
+    worker = create(language="es", glossary="Runaris")
+    _feed(worker)
+    assert worker.complete().final_text == "Confirmado"
+    assert wire.sent[0]["session"]["audio"]["input"]["transcription"] == {
+        "model": "gpt-live-transcribe",
+        "language": "es",
+        "keywords": ["Runaris"],
+    }
+
+
+@pytest.mark.parametrize("language", ["ES", "es ", "es-UY", "éñ", "e1", "zz", None])
+def test_invalid_language_fails_before_connecting(language, wire, create):
+    with pytest.raises(ValueError):
+        create(language=language)
+    assert not wire.calls
+
+
+@pytest.mark.parametrize("echo", [None, "en"])
+def test_language_must_be_accepted_before_audio_leaves(echo, wire, create, diagnostics):
+    receive = wire.receive
+
+    def mismatch(kind, **fields):
+        if kind == "session.updated":
+            transcription = fields["session"]["audio"]["input"]["transcription"]
+            transcription.pop("language", None)
+            if echo:
+                transcription["language"] = echo
+        receive(kind, **fields)
+
+    wire.receive = mismatch
+    worker = create(language="es")
+    _feed(worker)
+    with pytest.raises(RuntimeError):
+        worker.complete()
+    assert [event["type"] for event in wire.sent] == ["session.update"]
+    _assert_failure(diagnostics, "invalid_response")
+
+
 def test_session_must_accept_manual_transcription_before_any_audio_leaves(
     wire, create, diagnostics
 ):
@@ -246,12 +285,36 @@ def test_observer_error_does_not_retry_an_already_transcribed_recording(wire, cr
 def test_continuous_speech_commits_before_stop_and_drains_the_tail(wire, create):
     checkpoint = threading.Event()
     worker = create(callback=lambda text, done: checkpoint.set() if done else None)
-    for _ in range(12):
+    for _ in range(22):
         _feed(worker, 24000)
     assert checkpoint.wait(2)
     result = worker.complete()
-    assert [c.duration_seconds for c in result.chunks] == [8, 4]
-    assert wire.commits == [8 * 48000, 12 * 48000]
+    assert [c.duration_seconds for c in result.chunks] == [18, 4]
+    assert wire.commits == [18 * 48000, 22 * 48000]
+
+
+@pytest.mark.parametrize("level", [0, 200, 400])
+def test_silent_capture_finishes_without_audio_events(level, wire, create):
+    worker = create()
+    _feed(worker, 16 * 24000, level)
+    result = worker.complete()
+    assert not any(event["type"] in {_APPEND, _COMMIT} for event in wire.sent)
+    assert not result.final_text and not result.chunks and not result.segments
+
+
+def test_preroll_retains_actual_pcm_and_offsets_across_gaps(wire, create):
+    worker = create()
+    _feed(worker, 16 * 24000, 0)
+    for level in (20, 40, 60):
+        _feed(worker, 2400, level)
+    _feed(worker, 24000)
+    _feed(worker, 8 * 2400, 0)
+    _feed(worker, 4800)
+    chunks = worker.complete().chunks
+    assert [(c.start_seconds, c.end_seconds) for c in chunks] == [(16, 17.9), (17.9, 18.3)]
+    pcm = np.frombuffer(wire.audio, dtype="<i2")
+    np.testing.assert_array_equal(pcm[:7200], np.repeat([20, 40, 60], 2400))
+    assert wire.commits == [19 * 4800, 23 * 4800]
 
 
 def test_stereo_and_mono_are_aligned_at_24khz_across_irregular_blocks(wire, create):
@@ -409,8 +472,8 @@ def test_idle_and_silence_commit_while_capture_is_open(wire, create, monkeypatch
     _feed(worker, 24000, 0)
     assert confirmed.wait(2)  # No provider-side VAD required.
     result = worker.complete()
-    assert len(result.chunks) >= 2
-    assert sum(c.duration_seconds for c in result.chunks) == pytest.approx(2.25)
+    assert [(c.start_seconds, c.end_seconds) for c in result.chunks] == [(0, 0.25), (0.25, 1.85)]
+    assert wire.commits == [12000, 88800]
 
 
 @pytest.mark.parametrize("status", [403, 429, 99, 600, "private-id"])
