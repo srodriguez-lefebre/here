@@ -131,7 +131,10 @@ class AssistantSession(QObject):
         button = self.window.capture.assistant_button
         enabled = self.assistant.enabled
         streaming = self.window.capture.mode.currentData() in _LIVE_MODES
-        button.setText("Asistencia · activa" if enabled and streaming else "Asistencia")
+        label = "Asistencia"
+        if streaming and (enabled or paths.is_development()):
+            label += " · activa" if enabled else " · inactiva"
+        button.setText(label)
         button.setToolTip(
             "Configurar avisos de Here y ver el historial"
             if streaming
@@ -146,6 +149,10 @@ class AssistantSession(QObject):
         enabled = self.assistant.enabled
         previous = self.assistant.prefs
         self.assistant.configure()
+        if paths.is_development() and not self.closed and enabled != self.assistant.enabled:
+            logging_setup.halo_log(
+                "assistance_changed", reason="active" if self.assistant.enabled else "disabled"
+            )
         if previous != self.assistant.prefs:
             # Never process old speech under newly expanded permissions.
             self.pending.clear()

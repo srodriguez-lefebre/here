@@ -67,7 +67,10 @@ The contextual path requests a suggestion without a search tool.
 ## Halo diagnostics
 
 Open **Logs** in [Here Dev](../../README.md#here-dev-on-windows) with the
-default **INFO** level. Check **Inicio** for the capture mode and whether
+default **INFO** level. In a live mode, Dev displays **Asistencia · inactiva**
+until assistance is enabled for the project. Switching it on or off in
+the dialog adds a **Preferencias** entry before or during capture.
+Check **Inicio** for the capture mode and whether
 assistance is active. **Texto provisional** marks the first draft, if
 one arrives before **Texto confirmado**. Each appears at most once per
 session. **Sin sugerencia** means the local detector processed confirmed

@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 
 _EVENTS = {
     "session_start": "Inicio",
+    "assistance_changed": "Preferencias",
     "first_partial": "Texto provisional",
     "first_confirmed": "Texto confirmado",
     "no_match": "Sin sugerencia",

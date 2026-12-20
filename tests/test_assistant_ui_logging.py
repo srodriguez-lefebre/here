@@ -10,7 +10,10 @@ from here.application import ApplicationState
 from here.config import paths
 from here.intelligence.assistant_types import Card
 from here.ui import assistant_halo
+from here.ui.assistant_dialog import AssistantDialog
 from here.ui.fake_controller import FakeApplicationController
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication, QPushButton
 from test_assistant_flow import assistant as assistant
 from test_here_desktop_integration import workspace as workspace
 
@@ -81,6 +84,33 @@ def test_capture_logs_only_known_modes(workspace, events, monkeypatch, mode):
         assert events == [("session_start", expected)]
     finally:
         session.shutdown()
+
+
+def test_dev_shows_live_status_and_reports_opt_in_before_recording(workspace, events, monkeypatch):
+    _, _, show = workspace
+    desktop, _ = show(FakeApplicationController(), "realtime")
+    session = desktop._assistance
+    assert session is not None
+    session.assistant.prefs = replace(session.assistant.prefs, enabled=False)
+    monkeypatch.setattr(paths, "is_development", lambda: True)
+    session._update_button()
+    button = session.window.capture.assistant_button
+    assert button.text() == "Asistencia · inactiva"
+
+    def toggle():
+        dialog = QApplication.activeModalWidget()
+        assert isinstance(dialog, AssistantDialog)
+        dialog.active.click()
+        next(b for b in dialog.findChildren(QPushButton) if b.text() == "Guardar").click()
+
+    for status in ("activa", "inactiva"):
+        QTimer.singleShot(10, toggle)
+        button.click()
+        assert button.text() == f"Asistencia · {status}"
+    assert events == [
+        ("assistance_changed", {"reason": "active"}),
+        ("assistance_changed", {"reason": "disabled"}),
+    ]
 
 
 def test_dev_differentiates_partial_and_confirmed_text_once(workspace, events, monkeypatch):

@@ -43,7 +43,7 @@ _STAGES = {
     "shutdown",
 }
 _HALO_EVENTS = frozenset(
-    "session_start first_partial first_confirmed no_match "
+    "session_start assistance_changed first_partial first_confirmed no_match "
     "card_suppressed card_fallback card_shown card_queued "
     "worker_error muted lookup_started lookup_completed lookup_failed realtime_failed".split()
 )
