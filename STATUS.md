@@ -13,10 +13,10 @@ ejecuta este árbol editable con datos separados. Después de editar,
 terminá la captura, elegí **Salir** y volvé a abrir el acceso directo.
 Conservá la instalación 0.5.0 y esperá el feedback antes de integrar.
 
-En `0419fe5`, los pulgares aparecen al hacer clic en el texto de
-**Cápsula**. Al votar se ocultan y la respuesta sigue visible.
-Queda probar con audio real si da tiempo a leer, valorar
-y abrir la fuente. Ver las [pruebas locales](docs/development/ACCEPTANCE.md#here-dev-halo-capsule).
+En `5d0efda`, **Cápsula** conserva los renglones de las listas. El
+texto subrayado abre la fuente y el resto permite valorar la respuesta.
+Queda probar la lectura y los enlaces con audio real. Ver las
+[pruebas locales](docs/development/ACCEPTANCE.md#here-dev-halo-capsule).
 
 En `ba6df8b` se amplió la cola de arranque de Tiempo real y se agregaron
 eventos de conexión, saturación y transcripción alternativa. Al probar

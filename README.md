@@ -90,11 +90,14 @@ in Here Dev. The installed 0.5.0 app keeps its existing controls.
 
 With live assistance on, try “¿Cuánto es tres por cinco?” while recording.
 The answer opens to the right of Halo in a small capsule. Hover to keep
-it visible. Click the text to show the thumbs, then choose one to vote.
-The thumbs disappear and the reply stays open. To change your vote,
-click the text and choose the other thumb. To dismiss the reply,
-click the text while the thumbs are visible.
-Use the source icon, when available, to open the cited page or meeting.
+it visible. Click underlined words or **Saber más** to open the cited
+source. An underlined previous price takes you to the meeting that
+mentions it. Lists keep separate lines and any numbering.
+
+Click elsewhere in the capsule to show the thumbs, then choose one to
+vote. The thumbs disappear and the reply stays open. To change your vote,
+reveal the thumbs again. To dismiss the reply, click unlinked text
+while the thumbs are visible.
 Right-click for **Fijar**, **No repetir**, **Silenciar** or **Fuente**
 when the original phrase is available.
 

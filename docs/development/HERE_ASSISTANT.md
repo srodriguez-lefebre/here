@@ -31,17 +31,19 @@ reading time based on words and wrapped lines. Hovering or opening the
 menu delays dismissal. **Fijar** keeps a reply open until released or
 dismissed. A grouped list can grow in place while pinned.
 
-The rating controls take no space until a click on the text reveals
-them. While visible, a second click on the text dismisses the reply.
-Voting updates the in-memory history and hides the thumbs. Reopening
-them lets the user change the vote. Pin state, scroll position and the
-source icon stay in place throughout.
+Web and contextual replies preserve line breaks between items and any
+numbering supplied by the model. Local lists use bullets. The renderer
+underlines cited words using `Card.source_spans`. All web spans in one
+reply must refer to the same validated HTTPS URL in the search results.
+When a citation has no useful label, the capsule adds **Saber más**.
+URLs and HTML in free text remain inert.
 
-The source icon opens a validated web citation or requests the cited
-meeting through `evidenceRequested`.
-For the triggering phrase alone, use **Fuente** in the context menu.
-The message body stays plain text, even if it contains a URL. If a new
-reply arrives during a click, the user must click again to act on it.
+An underlined previous price or quote requests the cited meeting through
+`evidenceRequested`. For the triggering phrase, use **Fuente** in the
+context menu. A click on unlinked text shows the thumbs. A second such
+click dismisses the reply. Voting updates the in-memory history and hides
+the thumbs without changing the pin or scroll position. If the reply
+changes during a click, the new reply requires a fresh click.
 
 ## Synthetic walkthrough
 

@@ -2958,3 +2958,12 @@ offscreen selection passed in 34.16 s, including all 17 capsule tests.
 Showing the thumbs and voting preserved the source, pin and scroll
 position. Ruff and format checks passed on three Python files and
 isolated mypy passed on two source files. The same exclusions apply.
+
+2026-12-19 · Inline citations and lists. At `28255ad`, 11 tests failed
+and 28 passed. After the link changes, 214 focused tests passed at
+`c345860`. Two new tests then reproduced merged list items in web and
+contextual replies. At `5d0efda`, all 24 remote assistant tests passed.
+The Windows offscreen selection passed all 216 tests in 31.57 s,
+including checks for citation targets after line breaks, domain labels
+and trailing punctuation. Ruff and format passed on six Python files
+and isolated mypy passed on four source files. The same exclusions apply.

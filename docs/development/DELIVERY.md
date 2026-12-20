@@ -1596,6 +1596,14 @@ y volver a probar el instalador y la migración del catálogo.
      **Cost if wrong** · Revisar los gestos de valoración y cierre sin
      desplazar el texto ni la fuente.
 
+116. **2026-12-19 — Enlaces y listas dentro de Cápsula.**
+     **Ruling** · El usuario eligió abrir las fuentes desde palabras
+     subrayadas. Si falta una etiqueta útil, mostrar **Saber más**.
+     Mantener una única URL HTTPS validada contra las fuentes de la
+     búsqueda. Conservar los renglones y la numeración de las listas.
+     **Cost if wrong** · Revisar las zonas de clic al ajustar el texto
+     y la separación entre elementos de una lista.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4810,3 +4818,8 @@ R111 keeps this change in Here Dev pending feedback.
 2026-12-19 · R115. `0419fe5` made ratings available on click after the
 failing tests in `680613f`. Independent static review by `capsula_review`
 approved local testing under R111. See the [capsule checks](ACCEPTANCE.md#here-dev-halo-capsule).
+
+2026-12-19 · R116. `1e0c299` linked cited words and prior prices.
+`c345860` excluded standalone punctuation and `5d0efda` preserved list
+items and link positions across lines. Independent review approved
+`5d0efda` for local testing under R111. See the [capsule checks](ACCEPTANCE.md#here-dev-halo-capsule).
