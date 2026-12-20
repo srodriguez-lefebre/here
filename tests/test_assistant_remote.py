@@ -136,6 +136,31 @@ def test_context_no_web(wire):
     assert not json.loads(calls[0].content).get("tools")
 
 
+@pytest.mark.parametrize("web", [False, True], ids=["context", "web"])
+def test_multiline_checklist_keeps_items_and_second_line_citation(wire, web):
+    _, reply = wire
+    part = reply["output"][1]["content"][0]
+    prefix = "  1.   Elegí la fecha.  \r\n  \t\r\n  2. Revisá el   "
+    label = "pronóstico local"
+    cited = f"[{label}]({URL})" if web else label
+    part["text"] = prefix + cited + ".  \n\n  3.\tConfirmá la salida.  \r\n"
+    if web:
+        part["annotations"][0].update(start_index=len(prefix), end_index=len(prefix) + len(cited))
+        result = remote.lookup(CARD, PREFS)
+    else:
+        reply["output"].pop(0)
+        part["annotations"] = []
+        result = remote.lookup(
+            replace(CARD, category="questions", query="¿Qué falta para salir?"),
+            replace(PREFS, web=False, ai=True),
+        )
+    expected = "1. Elegí la fecha.\n2. Revisá el pronóstico local.\n3. Confirmá la salida."
+    assert result and result.body == expected
+    start = expected.index(label)
+    assert result.source_spans == (((start, start + len(label)),) if web else ())
+    assert result.url == (URL if web else "")
+
+
 def test_missing_source_and_timeout(wire):
     calls, reply = wire
     reply["output"][0]["action"]["sources"] = []
