@@ -131,6 +131,11 @@ during active work restores the main window without changing session state.
 - Recoverable processing cancellation shows a neutral minus for 1.8 seconds.
   Destructive recording cancellation hides the indicator immediately.
 
+**Captura** and Halo share `confirm_cancellation()`. The dialog defaults to
+**Cancel** and checks the value of Qt's **Yes** response. Before dispatch,
+the helper rechecks the operation's start time and whether the current
+state still permits the type of cancellation the user confirmed.
+
 The overlay and synthetic preview share `halo.py`. It composites each
 frame at twice the display size before applying transparency. Terminal
 symbols retain their fixed colors and opacity. `VisualPreferences` keeps

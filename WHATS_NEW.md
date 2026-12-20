@@ -14,6 +14,10 @@ project. A purple check means help is enabled. Choose **Tiempo real** or
 **Asistencia** for preferences and history. The gear beside the mode
 selector opens capture settings.
 
+Choosing **Yes** in the cancellation dialog works again from **Captura**
+and Halo. **Cancel** remains the default. Cancelling a recording discards
+the captured audio. Cancelling processing keeps the audio for a retry.
+
 ## Windows test build · 0.5.0
 
 Keep meetings together in a project and use **Destacar** to return to a
