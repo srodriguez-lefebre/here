@@ -39,7 +39,7 @@ _SOFT_PAUSE_FRAMES = int(0.20 * _RATE)
 _TURN_FRAMES = 18 * _RATE
 _PRE_ROLL_PACKETS = 3
 _MIN_SPEECH_RMS = 0.006
-_MAX_SPEECH_THRESHOLD = 0.0085
+_HANN = np.hanning(_PACKET)
 _LOUD_RMS = 0.025
 _ENVELOPE_FRAMES = _RATE // 50  # 20 ms
 # ISO 639-1 codes. Reject placeholders and region tags before starting the worker.
@@ -207,8 +207,8 @@ class _Stream:
         self.started_at = _now()
         self.quiet = 0
         self.noise_floor = 0.003
-        self.previous_envelope: tuple[float, np.ndarray] | None = None
-        self.previous_ac = 0.0
+        self.spectra: deque[tuple[float, np.ndarray]] = deque(maxlen=4)
+        self.noise_spec: np.ndarray | None = None
         self.pre_roll: deque[np.ndarray] = deque(maxlen=_PRE_ROLL_PACKETS)
         self.voiced = False
         self.has_signal = False
@@ -311,50 +311,52 @@ class _Stream:
     def _speech(self, samples: np.ndarray) -> bool:
         peak = float(np.max(np.abs(samples)))
         rms = math.sqrt(float(np.mean(np.square(samples, dtype=np.float64))))
-        # Reject isolated clicks before the loud path or noise adaptation.
-        last_envelope, self.previous_envelope = self.previous_envelope, None
+        if rms >= _LOUD_RMS:
+            self.spectra.clear()
+            return True
         if peak > 16 * rms:
             return False
-        if rms >= _LOUD_RMS:
-            self.previous_ac = 0.0
-            return True
 
-        # A quiet carrier can be louder than the learned floor after silence.
-        # Look for envelope motion, ignoring DC and partial trailing windows.
         ac = samples.astype(np.float64) - np.mean(samples, dtype=np.float64)
         level = math.sqrt(float(np.mean(ac * ac)))
-        previous, self.previous_ac = self.previous_ac, level
-        count = len(ac) // _ENVELOPE_FRAMES
-        modulated = False
-        if count >= 2:
-            windows = ac[: count * _ENVELOPE_FRAMES].reshape(count, _ENVELOPE_FRAMES)
-            envelope = np.sqrt(np.mean(windows * windows, axis=1))
-            modulated = float(np.ptp(envelope)) > 0.25 * level
-            if modulated and len(ac) == _PACKET:
-                # A pair of steady tones beats within a packet. Defer onset for
-                # narrow-band candidates until the envelope or level moves.
-                # Broadband modulation still activates on its very first packet.
-                power = np.abs(np.fft.rfft(ac)) ** 2
-                strongest = np.partition(power, -2)[-2:].sum()
-                if strongest >= 0.98 * power.sum():
-                    self.previous_envelope = (level, envelope)
-                    modulated = False
-                    if last_envelope is not None:
-                        last_level, last_shape = last_envelope
-                        modulated = (
-                            abs(level - last_level) > 0.05 * level
-                            or float(np.max(np.abs(envelope - last_shape))) > 0.10 * level
-                        )
-        # Ignore the initial step from silence into a new steady hum.
-        if modulated or (
-            self.previous_envelope is None
-            and previous >= _MIN_SPEECH_RMS
-            and abs(level - previous) > 0.20 * previous
-        ):
-            # Never train the floor on a modulated packet, even if too faint.
-            margin = 1.0 if self.voiced else 1.25
-            threshold = min(_MAX_SPEECH_THRESHOLD, self.noise_floor * margin)
-            return level >= max(_MIN_SPEECH_RMS, threshold)
+        if level < _MIN_SPEECH_RMS or len(ac) != _PACKET:
+            self.spectra.clear()
+        else:
+            spec = np.abs(np.fft.rfft(ac * _HANN))
+            spec /= max(float(np.linalg.norm(spec)), 1e-12)
+            self.spectra.append((level, spec))
+            # Compare over several packets so a step between two steady sounds
+            # isn't itself an onset. Pre-roll preserves the confirmation interval.
+            moving = False
+            if len(self.spectra) >= 3:
+                levels, spectra = zip(*self.spectra, strict=True)
+                matrix = np.stack(spectra)
+                similarity = matrix @ matrix.T
+                steps = np.diag(similarity, 1)
+                changing = np.count_nonzero(steps < 0.9999) >= 2
+                swing = np.abs(np.diff(levels)) / level
+                moving = bool(
+                    (changing and (similarity.min() < 0.90 or (self.voiced and steps.min() < 0.97)))
+                    or (np.count_nonzero(swing > 0.05) >= 2 and np.ptp(levels) > 0.20 * level)
+                )
+            # A sustained voiced carrier may keep the same spectrum. Require
+            # both syllabic modulation and strong pitch-period correlation.
+            env = np.sqrt(np.mean(ac.reshape(-1, _ENVELOPE_FRAMES) ** 2, axis=1))
+            peak_bin = int(np.argmax(spec))
+            pitched = False
+            if peak_bin > 1 and float(np.ptp(env)) > 0.25 * level:
+                lag = round(_PACKET / peak_bin)
+                a, b = ac[:-lag], ac[lag:]
+                pitched = bool(a @ b > 0.98 * np.linalg.norm(a) * np.linalg.norm(b))
+            novel = self.noise_spec is not None and float(spec @ self.noise_spec) < 0.90
+            if moving or pitched:
+                margin = 1.0 if self.voiced or novel else 1.25
+                return level >= min(0.0075, self.noise_floor * margin)
+            if self.noise_spec is None:
+                self.noise_spec = spec
+            elif len(self.spectra) > 1 and float(spec @ self.spectra[-2][1]) >= 0.94:
+                background = 0.9 * self.noise_spec + 0.1 * spec
+                self.noise_spec = background / max(float(np.linalg.norm(background)), 1e-12)
         self.noise_floor = min(0.01, max(0.001, 0.9 * self.noise_floor + 0.1 * rms))
         return False
 

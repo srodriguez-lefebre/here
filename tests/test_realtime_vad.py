@@ -69,7 +69,8 @@ def test_quiet_speech_after_hum_does_not_train_the_floor(stream):
     assert stream.voiced and stream.noise_floor == floor
 
 
-def test_quiet_changing_speech_just_above_hum_commits(stream):
+@pytest.mark.parametrize("speech_rms", [0.008, 0.009])
+def test_quiet_changing_speech_just_above_hum_commits(stream, speech_rms):
     for _ in range(50):
         stream.append(_tone(0.0079))
     stream.owner._connection.send.assert_not_called()
@@ -77,7 +78,7 @@ def test_quiet_changing_speech_just_above_hum_commits(stream):
     t = np.arange(3 * 24000) / 24000
     carrier = np.sin(2 * np.pi * (160 * t + 12 * t**2))
     speech = carrier * (1 + 0.55 * np.sin(2 * np.pi * 10 * t + np.sin(4 * t)))
-    speech *= 0.009 / np.sqrt(np.mean(speech**2))
+    speech *= speech_rms / np.sqrt(np.mean(speech**2))
     for packet in speech.astype(np.float32).reshape(-1, 2400):
         stream.append(packet)
     assert stream.voiced
@@ -96,6 +97,18 @@ def test_stationary_two_tone_hum_stays_local(stream, first, second):
     for _ in range(180):
         stream.append(hum.astype(np.float32))
     stream.owner._connection.send.assert_not_called()
+    assert not stream.pending and not stream.has_signal
+
+
+@pytest.mark.parametrize("frequencies", [(51, 61), (50, 59), (50, 60, 100)])
+def test_continuous_stationary_hum_stays_local(stream, frequencies):
+    # Keep phase continuous across packet boundaries even for off-bin frequencies.
+    t = np.arange(18 * 24000) / 24000
+    hum = sum(np.sin(2 * np.pi * frequency * t) for frequency in frequencies)
+    hum *= 0.009 / np.sqrt(np.mean(hum**2))
+    for packet in hum.astype(np.float32).reshape(-1, 2400):
+        stream.append(packet)
+    assert stream.owner._connection.send.call_count == 0
     assert not stream.pending and not stream.has_signal
 
 
