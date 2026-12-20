@@ -8,6 +8,12 @@ to load changes. Dev keeps a separate library and permissions. Its **Logs**
 panel shows why Halo skipped a card or a lookup failed, without saving the
 question or answer in the log.
 
+In **Captura**, one click on **Asistencia** turns help on or off for the
+project. A purple check means help is enabled. Choose **Tiempo real** or
+**Por intervalos** for live cards. Click the gear to the right of
+**Asistencia** for preferences and history. The gear beside the mode
+selector opens capture settings.
+
 ## Windows test build · 0.5.0
 
 Keep meetings together in a project and use **Destacar** to return to a

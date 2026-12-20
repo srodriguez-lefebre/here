@@ -8,7 +8,9 @@ The host owns transcription, project selection and retrieval. The assistant
 accepts text only. It never starts recording or opens the library.
 
 1. Call `set_project(project_id)` before supplying evidence. Use stable opaque IDs.
-   Call `configure()` from Home or the Halo menu for preferences and history.
+   In Here Dev, the **Asistencia** toggle calls `set_enabled(bool)` for the
+   current project. The gear on its right and the Halo menu call `configure()`
+   for preferences and history.
    Check `enabled` after a settings or project change.
 2. Supply verified entries from **only the active project** with
    `set_context(entries)`. Each dictionary carries string fields
@@ -67,13 +69,14 @@ The contextual path requests a suggestion without a search tool.
 ## Halo diagnostics
 
 Open **Logs** in [Here Dev](../../README.md#here-dev-on-windows) with the
-default **INFO** level. In a live mode, Dev displays **Asistencia · inactiva**
-until assistance is enabled for the project. Switching it on or off in
-the dialog adds a **Preferencias** entry before or during capture.
-Check **Inicio** for the capture mode and whether
-assistance is active. **Texto provisional** marks the first draft, if
-one arrives before **Texto confirmado**. Each appears at most once per
-session. **Sin sugerencia** means the local detector processed confirmed
+default **INFO** level. A purple check on **Asistencia** shows the project's
+current setting. Live cards also require **Tiempo real** or **Por intervalos**.
+The toggle preserves the selected mode and the project's web and OpenAI
+permissions. Changing the enabled state with the toggle or dialog adds a
+**Preferencias** entry before or during capture. Check **Inicio** for the
+mode and assistance state when recording began. **Texto provisional** marks
+the first draft, if one arrives before **Texto confirmado**. Each appears
+at most once per session. **Sin sugerencia** means the local detector processed confirmed
 speech and returned no card. Dev reports it at most once every ten seconds.
 **Omitida** explains why Halo skipped a card, for example because
 it was a duplicate or the hourly limit was reached.

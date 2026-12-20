@@ -86,6 +86,12 @@ library and pins storage, settings and the single-instance anchor to
 has no API key and the Dev `.env` is absent, `Settings` inherits only the
 key from the default user `.env`. Permissions stay in the active profile.
 
+In Here Dev, `AssistantSession` routes the **Asistencia** toggle and the
+preferences dialog through the same project settings update. The toggle
+changes only `enabled`. A preference change clears queued fragments so
+new permissions apply only to new speech. Live cards require `live` or
+`realtime` capture.
+
 Build DLL discovery uses owned Python and wheel paths and Windows system paths.
 The onedir bundle contains the audited Qt Multimedia runtime and playback plugins
 and the SQLite search v2 extension. The build uses the project version for the wheel,

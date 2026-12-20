@@ -75,9 +75,18 @@ change. The installed app stays in place.
 Here Dev keeps its library, recordings, settings and logs under
 `%LOCALAPPDATA%\Here Dev`. If the process has no key and that folder has no
 `.env`, Dev can read `OPENAI_API_KEY` from `%LOCALAPPDATA%\here\.env` without
-copying it. Settings and permissions stay separate. Enable **Asistencia**
-for the Dev project and choose **Tiempo real** or **Por intervalos** to test
-Halo. Cloud transcription and optional online queries can incur charges.
+copying it. Settings and permissions stay separate.
+
+In **Captura**, click **Asistencia** once to turn it on or off. Here Dev
+saves the choice per project. A purple check means assistance is enabled.
+For live cards, also choose **Tiempo real** or **Por intervalos**. The
+toggle leaves the recording mode, OpenAI suggestions and web permissions
+unchanged. Cloud transcription and optional online queries can incur charges.
+
+The gear to the right of **Asistencia** opens **Preferencias** and
+**Historial**. The gear beside the transcription mode replaces **Opciones**
+and opens the same capture settings. These controls are available to try
+in Here Dev. The installed 0.5.0 app keeps its existing controls.
 
 Open **Logs** to see why Halo showed or skipped a card. The panel refreshes
 every two seconds and shows up to 80 recent events. **Abrir carpeta** opens
