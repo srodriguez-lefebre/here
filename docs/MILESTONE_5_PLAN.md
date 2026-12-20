@@ -18,6 +18,14 @@ confirmación única de borrado con **Cancelar** predeterminado. Ver las
 
 ### Prueba local de Halo · 2026-12-20
 
+En **Testeo**, registrar dos tareas de ejemplo y dar una por resuelta.
+Preguntar de distintas maneras qué queda por hacer. Comprobar que Halo
+recupere la tarea abierta sin enviar las tareas explícitas al proveedor.
+Con respuestas simuladas, distinguir «por la mañana», «mañana» y «pasado
+mañana» al consultar lluvia. Verificar que un dato puntual conserve su
+fuente y que una lista mantenga sus renglones. Ver las
+[pruebas de pendientes y lluvia](development/ACCEPTANCE.md#here-dev-task-recall-and-rain).
+
 El usuario evalúa los mensajes y la respuesta al audio real en
 [Here Dev](../README.md#here-dev-on-windows). En Captura, **Asistencia**
 guarda la elección del proyecto al hacer clic. Los dos engranajes

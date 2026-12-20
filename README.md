@@ -116,7 +116,8 @@ Right-click for **Fijar**, **No repetir**, **Silenciar** or **Fuente**
 when the original phrase is available.
 
 With **Pendientes** enabled, say “Hay que revisar el plano.” Then ask
-“¿Hay algún pendiente?” Halo recalls open tasks from this recording locally.
+“¿Hay algún pendiente?” or “¿Qué más nos resta?” Halo recalls explicit
+tasks from this recording locally, even after the online limit is reached.
 Halo stays quiet if a general question goes unanswered or the reply
 just repeats it.
 
@@ -130,8 +131,13 @@ characters each at most). This may incur charges. The library stays local.
 With **Buscar en la web con OpenAI** and **Búsquedas** enabled, try
 “No sé cuál es la distancia entre Salto y Paysandú.” Halo can look up
 the road distance without a wake word. With **Conceptos** enabled too,
-try “Habría que saber cuál es la composición del agua.” Weather replies
-keep to one short summary in Celsius.
+try “Habría que saber cuál es la composición del agua.” Halo favors a
+short result for a single fact and keeps numbered lists intact.
+
+With web access and **Clima** enabled, set your city and say “No sé si
+va a llover hoy.” Halo looks up rain for that city and period. If the
+forecast only gives temperature or cloud cover, Halo says it could
+not confirm rain.
 
 For routine weather and dining suggestions without a direct citation,
 click **Fuentes** to choose from up to eight HTTPS pages the search

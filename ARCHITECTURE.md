@@ -108,7 +108,9 @@ For web answers, `Card.url` and `source_spans` represent a direct citation.
 Without one, only low-risk weather and dining lookups can populate
 `consulted_urls` with up to eight distinct HTTPS pages from the search.
 The capsule presents those pages in **Fuentes**. Missing valid pages or
-invalid citations fail validation before weather compaction.
+invalid citations fail validation before compaction. Rain queries carry
+the configured city and a normalized time window. Halo extracts matching
+rain sentences and adjusts citation offsets to the retained text.
 
 Build DLL discovery uses owned Python and wheel paths and Windows system paths.
 The onedir bundle contains the audited Qt Multimedia runtime and playback plugins

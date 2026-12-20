@@ -134,14 +134,21 @@ Web replies require one completed search. Halo distinguishes three cases.
    citations, or a missing required citation suppress the web answer.
    Invalid citations never qualify for the consulted-pages path.
 
-For weather, the prompt requests a public hourly forecast, one HTTPS citation
-and a Spanish sentence under 20 words and 120 visible characters. After
-validating every citation, Halo keeps one logical line of at most 30 words
-and 140 characters. For a forecast block it prefers the short closing
-summary, then a single identifiable current condition in Celsius. Ambiguous
-blocks and feed-only results fail validation. Daily tables and Fahrenheit
-readings stay out of the capsule. The capsule preserves access to the
-citation or consulted pages.
+For single facts, the prompt targets 12 words or fewer. Halo can shorten
+a long, low-risk paragraph to its first complete sentence. Lists keep
+their items. A citation in a removed suffix remains accessible through
+**Saber más** without attaching its label to unrelated words.
+
+Weather replies keep one logical line of at most 30 words and 140 characters.
+For general forecasts, Halo prefers a short summary and can extract current
+conditions in Celsius. Daily tables and Fahrenheit readings stay hidden.
+
+“No sé si va a llover hoy” sends only “clima Montevideo Uruguay lluvia hoy”
+when that city is configured. Recognized periods include today (default),
+tomorrow, the day after tomorrow and parts of today. Halo keeps the original
+rain wording, including negation, timing and probability, and adjusts
+citation offsets while preserving source access. Temperature or cloud
+cover alone cannot answer a rain question.
 
 ## Halo diagnostics
 
@@ -216,10 +223,11 @@ was found within those bounds. Exchange queries use the stated region or the con
 
 ## Focused verification
 
-`tests/test_halo_weather_smoke.py` uses a simulated response by default.
-The optional live check requires both `HERE_RUN_HALO_WEATHER=1` and
-`HERE_PROVIDER_SMOKE_KEY`. It makes one billable lookup for “clima
-Montevideo Uruguay” and checks the summary limits and HTTPS evidence.
+`tests/test_halo_weather_smoke.py` uses simulated responses by default.
+The optional live check requires `HERE_PROVIDER_SMOKE_KEY` and either
+`HERE_RUN_HALO_WEATHER=1` for general weather or `HERE_RUN_HALO_WEATHER=rain`
+for today's rain. Each run makes one billable Montevideo lookup and checks
+length and HTTPS evidence. Rain mode also checks for a rain outlook.
 
 `tests/halo_judge.py` evaluates synthetic answers for grounding, completeness,
 relevance and brevity. Offline tests use a fake client. The separate,
@@ -260,8 +268,10 @@ through to Halo and suppression on the next recording.
 Questions about actions or decisions do not create commitments. General
 questions stay silent on lookup failure or if the reply repeats the same
 words after ignoring case and punctuation. Ask “¿Hay algún pendiente?”,
-“¿Qué falta cerrar esta reunión?” or “¿Qué nos queda pendiente?” to recall
-the current list. An empty local list gets an explicit answer.
+“¿Qué tareas faltan por trabajar?” or “Después, ¿qué, qué pendientes quedan?”
+to recall the current recording's open tasks. These variants use the same
+permissions. Explicit tasks stay local even with OpenAI enabled. An empty
+local list gets an explicit answer.
 
 With task context enabled, Halo supplements local tasks with validated
 bullets from the lookup. Each bullet's capitalized words, recognized calendar

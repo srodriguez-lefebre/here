@@ -1707,6 +1707,15 @@ y volver a probar el instalador y la migración del catálogo.
      **Cost if wrong** · Revisar los IDs confirmados, las colisiones
      de destino y los resultados parciales.
 
+129. **2026-12-20 — Pendientes, lluvia y respuestas breves de Halo.**
+     **Ruling** · En Here Dev, reconocer preguntas sobre pendientes
+     aunque tengan repeticiones. Mantener los permisos de contexto y
+     los límites por hora. Para lluvia, consultar la ciudad configurada
+     y el período pedido. La nubosidad sola no confirma lluvia. Acortar
+     los datos puntuales tras validar las fuentes y conservar las listas.
+     **Cost if wrong** · Una frase ambigua puede activar un aviso o
+     llevar a mostrar el pronóstico de otro período.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4967,3 +4976,9 @@ filter and menu changes were tested offline.
 after removal of the preliminary `lexists` check, `44b6073` for local
 testing under R111. The [checks](ACCEPTANCE.md#here-dev-settings-and-library-selection)
 covered temporary library exports, cancellation and external file retention.
+
+2026-12-20 · R129. Independent review approved `7036027` and `66b6fe4`
+for local testing under R111 after corrections to forecast periods and
+multiline lists. The [checks](ACCEPTANCE.md#here-dev-task-recall-and-rain)
+include one authorized R19 request for rain in Montevideo. Only synthetic
+checks ran after the final period changes.

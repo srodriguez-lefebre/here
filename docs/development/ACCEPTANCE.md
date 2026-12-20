@@ -3121,3 +3121,29 @@ Ruff passed on 16 files and mypy on eight modules. After restarting
 Here Dev, the settings buttons and **Testeo** were checked. No real
 recordings were exported or deleted. No OpenAI calls, CI run, change
 to the stable installation or merge to `main`.
+
+## Here Dev task recall and rain
+
+2026-12-20 · Local `codex/here-dev` since `d5bed8c`. The initial task
+recall tests had 24 failures and six passes. Short answers had five
+failures and one pass. `7036027` expanded conversational task recall.
+`66b6fe4` preserved rain queries and shortened factual answers.
+All 49 focused tests passed after distinguishing morning from tomorrow
+and the day after tomorrow, and preserving multiline lists without
+bullets. Independent review approved local testing. Ruff passed on
+seven files and mypy on four modules.
+
+Reports in `build/halo-dev-controls/` cover two separate runs.
+
+| Report | Result | Scope |
+| --- | --- | --- |
+| `halo-rain.xml` | 457 passed, two skipped in 36.11 s | Offline checks. Live judge and weather checks skipped. |
+| `rain-live.xml` | Three passed in 4.65 s | Two synthetic checks and one authorized, billable R19 call before the final period changes. |
+
+The live `rain` check used synthetic text for Montevideo, Uruguay, with
+no audio or library data. The lookup took 2.89 s (HTTP 200, 8,832 tokens).
+The reply mentioned rain in seven words and 37 characters with one
+direct HTTPS citation. Forecast accuracy and microphone behavior remain
+unverified. Here Dev restarted on **Testeo** with **Tiempo real** and
+**Asistencia** enabled, without recording. Hourly limits, stable 0.5.0
+and `main` were unchanged. No CI run.

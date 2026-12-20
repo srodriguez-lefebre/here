@@ -22,6 +22,14 @@ usaron grabaciones sintéticas y no hicieron consultas a OpenAI.
 
 ## Prueba local de Here Dev · Halo
 
+Se reinició Here Dev en `66b6fe4` con **Testeo**, **Tiempo real** y
+**Asistencia** activos, sin grabar. Halo reconoce más formas de preguntar
+por pendientes, distingue el período al consultar lluvia y acorta datos
+puntuales sin recortar listas. Pasaron 457 pruebas y se omitieron dos
+con proveedor. La [consulta de lluvia](docs/development/ACCEPTANCE.md#here-dev-task-recall-and-rain)
+usó texto sintético antes del último ajuste de períodos. Queda probar
+con el micrófono. Se mantienen los límites por hora y la versión instalada.
+
 Se reinició Here Dev en `4503d32` con **Testeo** listo, sin iniciar
 una grabación. En clima y gastronomía, **Fuentes** permite elegir entre
 páginas consultadas cuando falta una cita directa. La
