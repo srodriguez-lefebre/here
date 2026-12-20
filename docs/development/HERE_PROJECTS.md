@@ -57,6 +57,13 @@ MainWindow.memory_ingested(meeting_id) queues assignment and local enrichment
 after MEMORY_INGESTED. A manual title takes precedence. Enrichment uses the
 active transcript where available.
 
+In Here Dev, `auto_title` ranks up to 32 sentences from the first 6,000
+characters locally. Repeated terms, decisions, tasks and blockers help
+identify the topic after greetings or sound checks. Recurring calculations
+can share the title with a topic such as expenses. A date, year range or
+offer such as “3 por 2” can remain part of a longer subject. Suggested
+titles are limited to 80 characters.
+
 MainWindow.project_meeting_ids() reads the selected project from disk.
 Background code can use ProjectStore.ids(project_id) with the captured
 identifier and the adapter's root admission. For external assistance, use

@@ -20,6 +20,11 @@ in **Preferencias**. Lists keep their line breaks. Click underlined
 words to check a source or the rest of the message to rate the reply.
 The thumbs fold away after you vote.
 
+Halo has a thicker rim and more visible ripples while you speak. It can
+recall an agreed date or amount and compare prices after common Spanish
+lead-ins. Automatic titles favor recurring topics near the start of the
+meeting, even after a sound check. Manual titles keep priority.
+
 Choosing **Yes** in the cancellation dialog works again from **Captura**
 and Halo. **Cancel** remains the default. Cancelling a recording discards
 the captured audio. Cancelling processing keeps the audio for a retry.

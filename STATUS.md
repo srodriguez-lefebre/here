@@ -13,6 +13,11 @@ ejecuta este árbol editable con datos separados. Después de editar,
 terminá la captura, elegí **Salir** y volvé a abrir el acceso directo.
 Conservá la instalación 0.5.0 y esperá el feedback antes de integrar.
 
+En `f175e26`, Halo tiene un borde más grueso y ondas más visibles.
+Probar consultas sobre acuerdos y precios del proyecto y revisar los
+títulos sugeridos. Las [pruebas sintéticas](docs/development/ACCEPTANCE.md#here-dev-halo-and-project-recall)
+también cubren respuestas web con varias partes de texto.
+
 En `3771589`, **Cápsula** se abre hacia el centro de la pantalla sin
 mover Halo. El engranaje de **Asistencia** permite ajustar por proyecto
 el máximo por hora y el tiempo de lectura. Queda probar estos ajustes

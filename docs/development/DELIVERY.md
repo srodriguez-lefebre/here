@@ -1613,6 +1613,15 @@ y volver a probar el instalador y la migración del catálogo.
      **Cost if wrong** · Revisar el anclaje, la compatibilidad de los
      límites guardados y el tiempo al cambiar de pantalla.
 
+118. **2026-12-20 — Halo, memoria del proyecto y títulos en Here Dev.**
+     **Ruling** · Dar más presencia al borde y a las ondas de Halo.
+     Consultar acuerdos y comparar precios localmente. Priorizar los
+     temas del inicio al sugerir títulos. Admitir varias partes de texto
+     en un mensaje web con una única URL citada y validada. Registrar
+     los motivos de rechazo sin incluir el contenido.
+     **Cost if wrong** · Revisar el movimiento, los criterios de selección
+     local y la ubicación de las citas al unir las partes.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4837,3 +4846,10 @@ items and link positions across lines. Independent review approved
 failing tests in `8c91e02`. Review led to stricter hourly limit validation
 and a timer update after text reflow. Independent review approved
 `3771589` for local testing under R111. See the [Windows checks](ACCEPTANCE.md#here-dev-halo-capsule).
+
+2026-12-20 · R118. `c20e95e` adjusted the ring, `6ea398b` extended local
+recall and price comparisons, and `d5a791f` ranked early topics for titles.
+`00576ab` validated multipart replies and added diagnostic reasons.
+Independent review approved local testing at `f175e26` after the title
+checks for dates, ranges and offers. R111 still applies. See the
+[synthetic checks](ACCEPTANCE.md#here-dev-halo-and-project-recall).

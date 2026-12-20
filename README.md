@@ -107,6 +107,12 @@ while the thumbs are visible.
 Right-click for **Fijar**, **No repetir**, **Silenciar** or **Fuente**
 when the original phrase is available.
 
+To try project recall, use a test project with the agreement “Decidimos
+que la instalación es el jueves.” Ask “¿Cuándo es la instalación?” in
+a later recording. Halo can quote the agreement locally and link to its
+meeting. For a price comparison, try “Bueno, ahora la impresora está a
+doscientos pesos” after a different price for the same item and currency.
+
 Open **Logs** to see why Halo showed or skipped a card. The panel refreshes
 every two seconds and shows up to 80 recent events. **Abrir carpeta** opens
 the local log folder. Events omit audio, transcripts, questions and answers.

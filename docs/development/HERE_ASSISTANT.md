@@ -62,6 +62,8 @@ Enable assistance in that project. Keep network options off for local cases.
 | ¿Cuánto es 19 + 23? | A local calculation yields 42 without a wake word. |
 | Che, Here, calculá 19 + 23 | The invocation targets Here. Run in a fresh session to avoid duplicate suppression. |
 | Five successive phrases starting with “Pendiente:” | A single list grows to five items. |
+| No me acuerdo cuándo era la instalación. | With “Decidimos que la instalación es el jueves.” in project evidence, Halo quotes Thursday even if a later task mentions Tuesday. |
+| Bueno, ahora la impresora está a doscientos pesos. | With “La impresora cuesta 140 pesos.” in project evidence, Halo compares 140 and 200 locally. |
 | El monitor cuesta 150 USD. | With “El monitor cuesta 100 USD.” in project evidence, a price card cites the prior amount. |
 | El monitor cuesta 150 EUR. | The USD evidence alone does not establish a price change. |
 | Qué lindo día, voy a salir | With web enabled and Rosario configured, detection requests weather for Rosario. |
@@ -95,8 +97,12 @@ The OpenAI client uses a 12-second network timeout, zero retries and a
 350-token output limit. Input is limited to 220 printable characters. Pattern
 checks reject common credential markers, email addresses and links. They are
 heuristics. The assistant does not fetch citation targets to verify them.
-A web reply must have a completed search and a matching HTTPS citation from
-the returned sources. Missing or inconsistent evidence suppresses the reply.
+One completed assistant message may contain several `output_text` parts,
+up to 1,400 characters including the newlines that join them. Each citation
+range must fit its own part before conversion to a position in the answer.
+A web reply requires one completed search. All citations must use the
+same validated HTTPS URL from that search's sources. Missing or
+inconsistent evidence suppresses the reply.
 The contextual path requests a suggestion without a search tool.
 
 ## Halo diagnostics
@@ -124,6 +130,8 @@ Lookup timing includes local checks, so a failed attempt may have stopped
 before any network request. Even with HTTP 200, Halo may reject a citation
 and show a local card. Events use controlled codes and omit the query,
 reply, transcript, URLs, credentials and raw exceptions.
+Dev distinguishes multiple messages, unsupported content and an answer
+over the character limit. Multiple text parts within one message are allowed.
 
 ## Reproducing the contract check
 
@@ -199,6 +207,9 @@ verbs use “Marcá como hecho” followed by the original task. Closures requir
 an unambiguous match. The count remains visible while completed items drop
 out. Spoken numbers and arithmetic cues work inside a sentence. The price
 comparison keeps the original quote while normalizing spoken amounts.
+For reminders about dates or amounts, Halo looks for an explicit agreement
+on the same normalized subject in the current conversation, then in the
+project. A task mentioning that subject cannot replace the agreement.
 Decision changes compare explicit assignments to the same subject, including
 choices for the same purpose and changes to agreed dates. These rules are
 conservative and cannot recognize every paraphrase.

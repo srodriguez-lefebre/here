@@ -16,6 +16,9 @@ Probar [Cápsula](development/ACCEPTANCE.md#here-dev-halo-capsule) con
 Halo en cada mitad de la pantalla. Comprobar que el indicador mantiene
 su posición al responder y al mostrar los pulgares. Ajustar el límite
 por hora y el tiempo de lectura de las listas en **Preferencias**.
+Probar el movimiento con voz y silencio. En un proyecto de prueba,
+consultar un acuerdo, seguir su cita y revisar el título sugerido
+después de una prueba de sonido.
 La [confirmación de cancelación](development/ACCEPTANCE.md#here-dev-cancellation)
 se verificó con diálogos reales de Qt y una captura simulada.
 El acceso directo usa el árbol editable y guarda los datos en otro perfil.

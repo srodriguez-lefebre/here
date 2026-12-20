@@ -2981,3 +2981,20 @@ both palettes. Ruff and format passed on seven Python files. Isolated
 mypy passed on five source files with `--follow-imports=silent` and
 `--ignore-missing-imports`. This local check excluded the full suite,
 CI, provider calls, real audio and installer validation.
+
+## Here Dev Halo and project recall
+
+2026-12-20 · Synthetic regressions first failed in three ring tests,
+seven local recall and title tests, and six multipart response tests.
+The Windows Qt offscreen selection passed 292 tests in 50.56 s at
+`00576ab`. Three additional title tests exposed subjects lost after
+a date, year range or promotional offer. Independent static review
+approved the follow-up at `f175e26` for local testing. The expanded
+selection passed all 302 tests in 55.21 s at that revision. Ruff and
+format checks passed on 12 files and isolated mypy on seven source files.
+
+The checks used synthetic audio levels, temporary project data and
+simulated responses. They covered citation offsets within each text
+part and rejection reasons without logging response content. This
+iteration excluded the full suite, CI, real audio, provider calls and
+installer validation.
