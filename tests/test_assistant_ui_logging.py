@@ -1,0 +1,161 @@
+"""The Qt assistant emits decisions only, never the inputs to those decisions."""
+
+from concurrent.futures import Future
+from dataclasses import replace
+from threading import Event
+
+import pytest
+from here import logging_setup
+from here.application import ApplicationState
+from here.intelligence.assistant_types import Card
+from here.ui import assistant_halo
+from here.ui.fake_controller import FakeApplicationController
+from test_assistant_flow import assistant as assistant
+from test_here_desktop_integration import workspace as workspace
+
+PRIVATE = "synthetic-sensitive-detail"
+
+
+@pytest.fixture
+def events(monkeypatch):
+    records = []
+
+    def observe(event, **fields):
+        records.append((event, {k: v for k, v in fields.items() if v is not None}))
+
+    monkeypatch.setattr(logging_setup, "halo_log", observe)
+    monkeypatch.setattr(assistant_halo, "_lookup", lambda *_: pytest.fail("Unexpected lookup"))
+    return records
+
+
+@pytest.mark.parametrize(
+    ("mode", "enabled", "reason"),
+    [
+        ("audio_only", True, "not_live"),
+        ("deferred", False, "not_live"),
+        ("realtime", False, "disabled"),
+        ("live", True, "active"),
+        ("realtime", True, "active"),
+    ],
+)
+def test_capture_reports_start_and_first_confirmation_once_across_pause(
+    workspace, events, mode, enabled, reason
+):
+    _, _, show = workspace
+    desktop, _ = show(FakeApplicationController(), mode)
+    session, halo = desktop._assistance, desktop.assistant
+    assert session is not None and halo is not None
+    halo.prefs = replace(halo.prefs, enabled=enabled, city=PRIVATE, wake=PRIVATE)
+    try:
+        for _ in range(2):
+            session.state_changed(ApplicationState.PREPARING)
+            session.state_changed(ApplicationState.RECORDING)
+            for i in range(10):
+                session.transcript(f"{PRIVATE} {i}", False)
+            session.transcript(PRIVATE, True)
+            session.state_changed(ApplicationState.PAUSED)
+            session.state_changed(ApplicationState.RECORDING)
+            session.transcript(f"{PRIVATE} more", True)
+            session.state_changed(ApplicationState.COMPLETED)
+        expected = [("session_start", {"mode": mode, "reason": reason})]
+        if reason == "active":
+            expected.append(("first_confirmed", {"mode": mode}))
+        assert events == expected * 2
+    finally:
+        session.shutdown()
+
+
+@pytest.mark.parametrize("mode", ["local", PRIVATE])
+def test_capture_logs_only_known_modes(workspace, events, monkeypatch, mode):
+    _, _, show = workspace
+    desktop, _ = show(FakeApplicationController(), "live")
+    session = desktop._assistance
+    assert session is not None
+    monkeypatch.setattr(session.window.capture.mode, "currentData", lambda: mode)
+    try:
+        session.state_changed(ApplicationState.RECORDING)
+        expected = {"reason": "not_live"}
+        if mode == "local":
+            expected["mode"] = mode
+        assert events == [("session_start", expected)]
+    finally:
+        session.shutdown()
+
+
+def test_suppression_queue_and_mute_do_not_log_card_contents(assistant, events):
+    halo = assistant
+    halo.prefs = replace(halo.prefs, hourly=2, intensity=1)
+    card = Card("tasks", PRIVATE, PRIVATE, quote=PRIVATE, meeting_id=PRIVATE, origin=PRIVATE)
+    halo._consider(card)
+    halo._consider(card)
+    other = replace(card, body=PRIVATE + " next")
+    halo._consider(other)
+    halo.bubble.pin.setChecked(True)
+    halo._consider(replace(other, urgent=True))
+    halo._consider(replace(card, body=PRIVATE + " excess"))
+    halo._action("skip")
+    assert halo.current and halo.current.body == other.body
+    halo._consider(card)
+    halo._consider(replace(card, category=PRIVATE))
+    halo._action("mute")
+    halo.feed(PRIVATE)
+    assert events == [
+        ("card_shown", {"category": "tasks"}),
+        ("card_suppressed", {"category": "tasks", "reason": "duplicate"}),
+        ("card_suppressed", {"category": "tasks", "reason": "cooldown"}),
+        ("card_queued", {"category": "tasks"}),
+        ("card_suppressed", {"category": "tasks", "reason": "card_limit"}),
+        ("card_shown", {"category": "tasks"}),
+        ("card_suppressed", {"category": "tasks", "reason": "skipped"}),
+        ("card_suppressed", {"reason": "category_disabled"}),
+        ("muted", {}),
+    ]
+
+
+@pytest.mark.parametrize(
+    "reason", ["busy", "request_limit", "no_result", "worker_error", "timeout"]
+)
+def test_lookup_fallback_preserves_card_and_omits_query_and_exception(assistant, events, reason):
+    halo = assistant
+    card = Card("search", PRIVATE, PRIVATE, query=PRIVATE, url=PRIVATE, urgent=True)
+    if reason in {"busy", "request_limit"}:
+        halo.prefs = replace(halo.prefs, requests=0 if reason == "request_limit" else 4)
+        if reason == "busy":
+            for _ in range(2):
+                halo.pending[Future()] = (float("inf"), card, Event())
+        halo._consider(card)
+    else:
+        future: Future[Card | None] = Future()
+        if reason == "no_result":
+            future.set_result(None)
+        elif reason == "worker_error":
+            future.set_exception(RuntimeError(PRIVATE))
+        cancelled = Event()
+        halo.pending[future] = (0 if reason == "timeout" else float("inf"), card, cancelled)
+        halo._poll()
+        assert cancelled.is_set() == (reason != "no_result")
+    assert halo.current and halo.current.title == PRIVATE
+    assert events == [
+        ("card_fallback", {"category": "search", "reason": reason}),
+        ("card_shown", {"category": "search"}),
+    ]
+
+
+def test_failed_detector_and_context_leave_no_private_error_details(workspace, events):
+    _, _, show = workspace
+    desktop, _ = show(FakeApplicationController(), "live")
+    session, halo = desktop._assistance, desktop.assistant
+    assert session is not None and halo is not None
+    try:
+        session.loading = 42
+        session._finished(42, "assistant-context", None, RuntimeError(PRIVATE))
+        failed: Future[list[Card]] = Future()
+        failed.set_exception(ValueError(PRIVATE))
+        halo.work.append(failed)
+        halo._poll()
+        assert events == [
+            ("worker_error", {"reason": "context"}),
+            ("worker_error", {"reason": "detector"}),
+        ]
+    finally:
+        session.shutdown()

@@ -6,13 +6,16 @@ import re
 from collections import deque
 from collections.abc import Callable
 
+from here import logging_setup
 from here.memory.models import Citation, MeetingStatus
 from here.ui.assistant_halo import HaloAssistant
 from here.ui.bridge import BackgroundJobs
+from here.ui.capture_options import MODES
 from here.ui.contract import ApplicationState, ApplicationUiAdapter
 from here.ui.main_window import MainWindow
 from PySide6.QtCore import QObject, Slot
 
+_LIVE_MODES = ("live", "realtime")
 _SPEAKER = re.compile(r"(?im)^(?:(?:speaker|hablante|persona|voz)[ _-]?)?(?:[A-Z]|\d+):\s+")
 
 
@@ -101,6 +104,8 @@ class AssistantSession(QObject):
         self.loading: int | None = None
         self.navigating: int | None = None
         self.mode = ""
+        self._start_logged = False
+        self._confirmation_logged = False
         self.active = False
         self.closed = False
         jobs.finished.connect(self._finished)
@@ -123,7 +128,7 @@ class AssistantSession(QObject):
     def _update_button(self) -> None:
         button = self.window.capture.assistant_button
         enabled = self.assistant.enabled
-        streaming = self.window.capture.mode.currentData() in ("realtime", "live")
+        streaming = self.window.capture.mode.currentData() in _LIVE_MODES
         button.setText("Asistencia · activa" if enabled and streaming else "Asistencia")
         button.setToolTip(
             "Configurar avisos de Here y ver el historial"
@@ -163,6 +168,7 @@ class AssistantSession(QObject):
     def reset_library(self) -> None:
         self._invalidate()
         self.confirmed = self.mode = ""
+        self._start_logged = False
         self.active = False
         self.assistant.reset_library()
         self._update_button()
@@ -181,6 +187,7 @@ class AssistantSession(QObject):
             ApplicationState.COMPLETED,
             ApplicationState.FAILED,
         }:
+            self._start_logged = False
             self.confirmed = ""
             if state == ApplicationState.CANCELLED:
                 self.revoke()
@@ -191,9 +198,17 @@ class AssistantSession(QObject):
             self.select(self.window.current_project_id)
             self.mode = self.window.capture.mode.currentData()
         if state == ApplicationState.RECORDING:
+            if not self._start_logged:
+                self._start_logged = True
+                self._confirmation_logged = False
+                reason = "active" if self.assistant.enabled else "disabled"
+                if self.mode not in _LIVE_MODES:
+                    reason = "not_live"
+                mode = self.mode if isinstance(self.mode, str) and self.mode in MODES else None
+                logging_setup.halo_log("session_start", reason=reason, mode=mode)
             if self.active:
                 self.assistant.pause(False)
-            elif self.mode in ("live", "realtime"):
+            elif self.mode in _LIVE_MODES:
                 self.active = True
                 self.assistant.begin()
                 self._load()
@@ -215,6 +230,9 @@ class AssistantSession(QObject):
             self.confirmed = spoken
         if not self.active or not self.assistant.enabled or self.assistant.paused or not delta:
             return
+        if final and not self._confirmation_logged:
+            self._confirmation_logged = True
+            logging_setup.halo_log("first_confirmed", mode=self.mode)
         if self.loading is not None:
             if final:
                 self.pending.append(delta)
@@ -234,6 +252,8 @@ class AssistantSession(QObject):
             return
         if kind == "assistant-context" and self.loading == request:
             self.loading = None
+            if error:
+                logging_setup.halo_log("worker_error", reason="context")
             self.assistant.set_context(value if not error else [])
             while self.pending:
                 self.assistant.feed(self.pending.popleft())

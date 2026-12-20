@@ -9,8 +9,9 @@ from pathlib import Path
 from threading import Event
 from time import monotonic
 
+from here import logging_setup
 from here.intelligence.assistant_local import Engine, is_urgent
-from here.intelligence.assistant_types import Card, Preferences
+from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
 from here.ui.assistant_card import Bubble
 from here.ui.assistant_dialog import AssistantDialog, detail
 from here.ui.assistant_preferences import load, project_file, save
@@ -29,6 +30,12 @@ def _key(card: Card) -> tuple[str, str]:
     kind = "web" if card.category in ("concepts", "search") and card.query else card.category
     value = " ".join((card.query or card.body).casefold().split())
     return (kind, sha256(value.encode()).hexdigest())
+
+
+def _card_log(event: str, card: Card, reason: str | None = None) -> None:
+    # Even a deduplication key contains a digest of the question or response.
+    category = card.category if card.category in CATEGORIES else None
+    logging_setup.halo_log(event, category=category, reason=reason)
 
 
 class HaloAssistant(QObject):
@@ -237,18 +244,24 @@ class HaloAssistant(QObject):
     def _poll(self) -> None:
         while self.work and self.work[0].done():
             job = self.work.popleft()
-            if not job.exception():
-                for card in job.result():
-                    self._consider(card)
+            if job.exception():
+                logging_setup.halo_log("worker_error", reason="detector")
+                continue
+            for card in job.result():
+                self._consider(card)
         for future, (deadline, card, cancelled) in list(self.pending.items()):
             if future.done() or monotonic() >= deadline:
                 del self.pending[future]
                 answer = None
-                if monotonic() < deadline and future.done() and not future.exception():
+                expired = monotonic() >= deadline
+                if not expired and future.done() and not future.exception():
                     answer = future.result()
+                    if answer is None:
+                        _card_log("card_fallback", card, "no_result")
                 else:
                     cancelled.set()
                     future.cancel()
+                    _card_log("card_fallback", card, "timeout" if expired else "worker_error")
                 self._deliver(replace(answer, urgent=card.urgent) if answer else card)
         if not self.work and not self.pending:
             self.timer.stop()
@@ -256,7 +269,11 @@ class HaloAssistant(QObject):
     def _consider(self, card: Card) -> None:
         p = self.prefs
         key = _key(card)
-        if card.category not in p.categories or key in self.skipped:
+        if card.category not in p.categories:
+            _card_log("card_suppressed", card, "category_disabled")
+            return
+        if key in self.skipped:
+            _card_log("card_suppressed", card, "skipped")
             return
         now = monotonic()
         if now - self.seen.get(key, -1000) < (60 if card.query else 20):
@@ -269,10 +286,12 @@ class HaloAssistant(QObject):
                     previous = next((c for c in reversed(self.history) if _key(c) == key), None)
                     if previous and not self.bubble.pin.isChecked():
                         self.waiting = deque((c for c in self.waiting if _key(c) != key), maxlen=12)
-                        self.current = previous
-                        self.bubble.present(previous)
+                        self._present(previous)
+                        return
+                _card_log("card_suppressed", card, "duplicate")
                 return
             if not card.group:
+                _card_log("card_suppressed", card, "duplicate")
                 return
         shown, requests = self.limits.setdefault(self.project or "", (deque(), deque()))
         for queue in (shown, requests):
@@ -283,8 +302,10 @@ class HaloAssistant(QObject):
         )
         if not update:
             if len(shown) >= p.hourly:
+                _card_log("card_suppressed", card, "card_limit")
                 return
             if not card.urgent and now - self.last < (90, 25, 0)[p.intensity] and not card.group:
+                _card_log("card_suppressed", card, "cooldown")
                 return
             shown.append(now)
             self.last = now
@@ -299,6 +320,9 @@ class HaloAssistant(QObject):
                 self.pending[future] = (now + 15, card, cancelled)
                 self.timer.start()
                 return
+            _card_log(
+                "card_fallback", card, "request_limit" if len(requests) >= p.requests else "busy"
+            )
             if card.category not in ("suggestions", "questions"):
                 card = replace(card, body="Sin consulta disponible. Revisá el límite por hora.")
         self._deliver(card)
@@ -312,9 +336,14 @@ class HaloAssistant(QObject):
         if self.current and not (card.group and self.current.group == card.group):
             if self.bubble.pin.isChecked() or not card.urgent:
                 self.waiting.append(card)
+                _card_log("card_queued", card)
                 return
+        self._present(card)
+
+    def _present(self, card: Card) -> None:
         self.current = card
         self.bubble.present(card)
+        _card_log("card_shown", card)
 
     def _source(self, card: Card) -> None:
         if card.url:
@@ -357,6 +386,7 @@ class HaloAssistant(QObject):
         if key == "mute":
             self.muted = True
             self._clear()
+            logging_setup.halo_log("muted")
             return
         if key == "skip":
             identity = _key(card)
@@ -370,5 +400,4 @@ class HaloAssistant(QObject):
         self.current = None
         self.bubble.dismiss()
         if self.waiting:
-            self.current = self.waiting.popleft()
-            self.bubble.present(self.current)
+            self._present(self.waiting.popleft())
