@@ -15,8 +15,10 @@ from typing import Concatenate, ParamSpec, cast
 from uuid import UUID, uuid4
 
 import soundfile as sf
+from here import logging_setup
 from here.application.contracts import LivePipeline
 from here.audio.mix import materialize_normalized_session
+from here.config import paths
 from here.config.paths import get_data_dir
 from here.config.settings import get_settings, require_provider_key, settings_operation
 from here.memory.artifacts import (
@@ -1296,6 +1298,9 @@ class SessionProcessor:
 
         if cancel_event.is_set():
             raise InterruptedError("Processing cancelled")
+
+        if live_controller is not None and mode == "realtime" and paths.is_development():
+            logging_setup.halo_log("realtime_fallback", mode="realtime")
 
         try:
             if mode == "local":

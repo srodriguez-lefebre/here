@@ -20,6 +20,7 @@ from datetime import datetime
 import numpy as np
 from here import logging_setup
 from here.audio.mix import downmix_to_mono, resample_mono_audio
+from here.config import paths
 from here.config.settings import require_provider_key
 from here.output.metadata import ChunkMetadata
 from here.transcription.client import TranscriptionResult
@@ -37,6 +38,9 @@ _RESPONSE_TIMEOUT = 15.0
 _ROTATE_SECONDS = 45 * 60
 _TRANSCRIPTION = "conversation.item.input_audio_transcription."
 _BLOCK_LIMIT = 256
+# A pair of Windows devices can supply 94 callbacks/s while connect and the
+# two session acknowledgements are pending. Keep the same absolute PCM budget.
+_STARTUP_BLOCK_LIMIT = 4096
 _MAX_QUEUED_BYTES = 16 * 1024 * 1024
 _PENDING_LIMIT = 8
 _Block = tuple[str, np.ndarray, int, int]
@@ -225,9 +229,13 @@ class _Stream:
 
     def _open(self) -> None:
         self.owner._check_active()
+        started = time.monotonic()
+        if paths.is_development():
+            logging_setup.halo_log("realtime_connecting", mode="realtime")
         # Library wire-level debug logs may contain credentials, PCM and text.
         logger = logging.Logger("here.realtime")
         logger.disabled = True
+        self.owner._check_active()
         self.owner._connection = connect(
             _URL,
             additional_headers={"Authorization": f"Bearer {self.key}"},
@@ -261,10 +269,17 @@ class _Stream:
             or accepted.get("turn_detection") is not None
         ):
             raise ValueError("Unexpected Realtime session")
+        if paths.is_development():
+            logging_setup.halo_log(
+                "realtime_ready", mode="realtime", elapsed_seconds=time.monotonic() - started
+            )
 
     def append(self, samples: np.ndarray) -> None:
         if self.owner._connection is None:
             self._open()
+        # Let an initial backlog drain before restoring steady-state backpressure.
+        if not self.owner._streaming.is_set() and self.owner._blocks.qsize() <= _BLOCK_LIMIT // 2:
+            self.owner._streaming.set()
         if self.frames == self.turn_start:
             self.started_at = _now()
         pcm = np.clip(np.rint(samples * 32768), -32768, 32767).astype("<i2")
@@ -407,6 +422,7 @@ class _Stream:
         self.previous = None
 
     def close(self) -> None:
+        self.owner._streaming.clear()
         connection = self.owner._connection
         if connection is not None:
             with suppress(Exception):
@@ -426,7 +442,9 @@ class RealtimeTranscriber:
         self.expected_source_count = expected_source_count
         self._on_text = on_text
         self._keywords = _keywords(glossary)
-        self._blocks: queue.Queue[_Block] = queue.Queue(maxsize=_BLOCK_LIMIT)
+        self._blocks: queue.Queue[_Block] = queue.Queue(maxsize=_STARTUP_BLOCK_LIMIT)
+        self._streaming = threading.Event()
+        self._failure_reason: str | None = None
         self._queued_bytes = 0
         self._input_lock = threading.Lock()
         self._finished = threading.Event()
@@ -446,14 +464,21 @@ class RealtimeTranscriber:
             if (
                 data.nbytes > 2 * 1024 * 1024
                 or self._queued_bytes + data.nbytes > _MAX_QUEUED_BYTES
+                or (self._streaming.is_set() and self._blocks.qsize() >= _BLOCK_LIMIT)
             ):
-                self.request_abort()
+                self._fail_input("queue_overflow")
                 return
             try:
                 self._blocks.put_nowait((label, data.copy(), sample_rate, channels))
                 self._queued_bytes += data.nbytes
             except queue.Full:
-                self.request_abort()
+                self._fail_input("queue_overflow")
+
+    def _fail_input(self, reason: str) -> None:
+        # Never perform diagnostic IO on the audio producer.
+        if not self._cancel.is_set():
+            self._failure_reason = reason
+            self.request_abort()
 
     def _notify(self, text: str, confirmed: bool) -> None:
         self._check_active()
@@ -511,6 +536,13 @@ class RealtimeTranscriber:
         finally:
             stream.close()
             self.cleanup()
+            if self._failure_reason:
+                logging_setup.halo_log(
+                    "realtime_failed",
+                    mode="realtime",
+                    reason=self._failure_reason,
+                    http_status=None,
+                )
 
     def complete(self) -> TranscriptionResult:
         with self._input_lock:
@@ -519,6 +551,7 @@ class RealtimeTranscriber:
         while self._worker.is_alive() and not self._cancel.is_set() and time.monotonic() < deadline:
             self._worker.join(timeout=0.05)
         if self._worker.is_alive():
+            self._fail_input("timeout")
             self.abort()
         if self._cancel.is_set() or self._result is None:
             raise RuntimeError("Live transcription failed")
@@ -531,7 +564,7 @@ class RealtimeTranscriber:
         self._cancel.set()
 
     def invalidate(self, error: Exception) -> None:
-        self.request_abort()
+        self._fail_input("audio_incomplete")
 
     def abort(self) -> None:
         self.request_abort()

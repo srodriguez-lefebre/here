@@ -37,7 +37,10 @@ _EVENTS = {
     "lookup_started": "Consultando",
     "lookup_completed": "Verificada",
     "lookup_failed": "Falló la consulta",
-    "realtime_failed": "Falló la transcripción",
+    "realtime_connecting": "Conectando con audio",
+    "realtime_ready": "Conexión lista",
+    "realtime_failed": "Falló el modo en vivo",
+    "realtime_fallback": "Transcripción al detener",
 }
 _REASONS = {
     "not_live": "Elegí Tiempo real o Por intervalos",
@@ -53,6 +56,8 @@ _REASONS = {
     "cancelled": "Cancelada",
     "timeout": "Tiempo de espera agotado",
     "connection_error": "Sin conexión con el proveedor",
+    "queue_overflow": "Se llenó la cola de audio en vivo",
+    "audio_incomplete": "Llegó audio incompleto a la transcripción",
     "api_error": "Error del proveedor",
     "incomplete_response": "Respuesta incompleta",
     "invalid_response": "Formato inesperado",
@@ -195,7 +200,7 @@ class HaloLogDialog(QDialog):
                 None,
             )
             if index is None:
-                text = "Más recientes primero. La duración corresponde a la consulta."
+                text = "Más recientes primero. Duración de la conexión o consulta."
             else:
                 time, subject, event, detail, _ = rows[index]
                 text = "  ·  ".join(filter(None, ("Último fallo", time, subject, detail or event)))

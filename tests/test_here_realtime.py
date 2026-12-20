@@ -501,6 +501,100 @@ def test_cancel_in_progress_does_not_wait_for_the_provider_or_publish_more_text(
     assert not diagnostics
 
 
+def _delay_startup(wire, monkeypatch, stage):
+    entered, release = threading.Event(), threading.Event()
+    original = wire.connect if stage == "connect" else wire.receive
+
+    def delayed(*args, **kwargs):
+        if stage == "connect" or args[0] == "session.updated":
+            entered.set()
+            if not release.wait(4):
+                raise TimeoutError
+        return original(*args, **kwargs)
+
+    if stage == "connect":
+        monkeypatch.setattr(realtime, "connect", delayed)
+    else:
+        monkeypatch.setattr(wire, "receive", delayed)
+    return entered, release
+
+
+@pytest.mark.parametrize("stage", ["connect", "session.updated"])
+def test_slow_startup_preserves_dual_windows_capture(wire, create, diagnostics, monkeypatch, stage):
+    entered, release = _delay_startup(wire, monkeypatch, stage)
+    worker = create(2)
+    # Five seconds of 1024-frame stereo callbacks, ordered by source frame clock.
+    blocks = sorted(
+        (block / rate, rate, label, value)
+        for rate, label, value in ((44100, "microphone", 2000), (48000, "system", 6000))
+        for block in range(1, rate * 5 // 1024 + 1)
+    )
+    try:
+        for index, (_, rate, label, value) in enumerate(blocks):
+            if index == 10:
+                assert entered.wait(2)
+            worker.submit_block(label, np.full((1024, 2), value, np.int16), rate, 2)
+        assert not wire.audio
+    finally:
+        release.set()
+    result = worker.complete()
+    assert result.final_text == "Confirmado"
+    assert len(result.chunks) == 1 and result.chunks[0].source_count == 2
+    pcm = np.frombuffer(wire.audio, dtype="<i2")
+    assert len(pcm) == round((44100 * 5 // 1024) * 1024 * 24000 / 44100)
+    np.testing.assert_allclose(pcm[: 234 * 512], 4000, atol=1)
+    assert not diagnostics
+
+
+@pytest.mark.parametrize("bound", ["blocks", "bytes"])
+def test_startup_overflow_reports_once_before_stop(wire, create, diagnostics, monkeypatch, bound):
+    monkeypatch.setattr(realtime, "_STARTUP_BLOCK_LIMIT", 64)
+    entered, release = _delay_startup(wire, monkeypatch, "connect")
+    worker = create()
+    # Leave no residual input queued when the first 100 ms opens the connection.
+    _feed(worker, 2400)
+    try:
+        assert entered.wait(2)
+        frames, limit = (480, 64) if bound == "blocks" else (1024 * 1024, 8)
+        for _ in range(limit):
+            _feed(worker, frames)
+        assert not worker._cancel.is_set()
+        for _ in range(3):
+            _feed(worker, frames)
+        assert worker._queued_bytes <= 16 * 1024 * 1024
+    finally:
+        release.set()
+    worker._worker.join(timeout=1)
+    _assert_failure(diagnostics, "queue_overflow")
+    with pytest.raises(RuntimeError, match="Live transcription failed"):
+        worker.complete()
+    assert not wire.commits
+    _assert_failure(diagnostics, "queue_overflow")
+
+
+def test_cancelled_capture_does_not_poison_two_following_saves(
+    wire, create, diagnostics, monkeypatch
+):
+    next_wires = (Socket(), Socket())
+    sockets = iter((wire, *next_wires))
+    monkeypatch.setattr(realtime, "connect", lambda *args, **kwargs: next(sockets))
+    sent = threading.Event()
+    wire.reply = lambda event: sent.set()
+    cancelled = create()
+    _feed(cancelled)
+    assert sent.wait(2)
+    cancelled.request_abort()
+    assert wire.closed.wait(2)
+    with pytest.raises(RuntimeError):
+        cancelled.complete()
+    for connection in next_wires:
+        worker = create()
+        _feed(worker)
+        assert worker.complete().final_text == "Confirmado"
+        assert connection.closed.is_set() and connection.commits == [9600]
+    assert not diagnostics
+
+
 def test_backpressure_never_blocks_capture_or_accepts_incomplete_audio(wire, create):
     sending, release = threading.Event(), threading.Event()
 

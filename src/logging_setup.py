@@ -45,7 +45,8 @@ _STAGES = {
 _HALO_EVENTS = frozenset(
     "session_start assistance_changed first_partial first_confirmed no_match "
     "card_suppressed card_fallback card_shown card_queued "
-    "worker_error muted lookup_started lookup_completed lookup_failed realtime_failed".split()
+    "worker_error muted lookup_started lookup_completed lookup_failed "
+    "realtime_connecting realtime_ready realtime_failed realtime_fallback".split()
 )
 _HALO_FIELDS = {
     "category": frozenset(
@@ -59,7 +60,7 @@ _HALO_FIELDS = {
         "invalid_response insufficient_answer search_incomplete sources_rejected "
         "citation_rejected multiple_citations answer_rejected not_live disabled active "
         "category_disabled skipped duplicate card_limit cooldown busy worker_error "
-        "no_result detector context".split()
+        "no_result detector context audio_incomplete queue_overflow".split()
     ),
 }
 _ERRORS = {

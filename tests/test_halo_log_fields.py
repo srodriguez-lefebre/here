@@ -1,10 +1,19 @@
 """The diagnostic export must keep useful Halo metadata, never content."""
 
 import json
+from threading import Event
 
 import pytest
 from here import logging_setup as logs
+from here.application.processing import SessionProcessor
+from here.config import paths
+from here.recording.models import RecordingSession
+from here.transcription.client import TranscriptionResult
+from here.ui.dev_logs import _row
 from loguru import logger
+from test_here_realtime import _feed
+from test_here_realtime import create as create
+from test_here_realtime import wire as wire
 
 
 @pytest.fixture
@@ -97,3 +106,64 @@ def test_recent_halo_events_read_across_rotation_and_ignore_untrusted_lines(prod
     events = logs.recent_halo_events(product_log)
     assert len(events) == 80
     assert all(event["event"] == "lookup_completed" for event in events)
+
+
+def test_dev_shows_when_mixed_audio_connects_without_saving_it(
+    product_log, wire, create, monkeypatch
+):
+    monkeypatch.setattr(paths, "is_development", lambda: True)
+    worker = create()
+    _feed(worker)
+    assert worker.complete().final_text == "Confirmado"
+    ready, connecting = logs.recent_halo_events(product_log)
+    assert connecting["event"] == "realtime_connecting"
+    assert ready["event"] == "realtime_ready"
+    duration = ready["elapsed_seconds"]
+    assert isinstance(duration, (float, int)) and duration >= 0
+    assert all(_row(e)[1] == "Tiempo real" for e in (connecting, ready))
+    raw = (product_log / "logs/here.log").read_bytes()
+    assert b"Confirmado" not in raw and b"synthetic-only" not in raw
+
+
+def test_dev_distinguishes_live_audio_loss_from_user_cancellation(
+    product_log, wire, create, monkeypatch
+):
+    monkeypatch.setattr(paths, "is_development", lambda: True)
+    worker = create()
+    worker.invalidate(RuntimeError("synthetic-private-detail"))
+    worker.wait_closed()
+    processor = SessionProcessor(transcribe=lambda *a, **kw: TranscriptionResult("ok", "ok"))
+    result = processor._transcribe_outcome(
+        RecordingSession(sources=[]),
+        use_alt_transcription_model=False,
+        live_controller=worker,
+        cancel_event=Event(),
+        mode="realtime",
+        glossary="",
+    )
+    assert result.fallback_used and result.result is not None and result.result.final_text == "ok"
+    fallback, failure = logs.recent_halo_events(product_log)
+    assert fallback["event"] == "realtime_fallback"
+    assert failure["event"] == "realtime_failed" and failure["reason"] == "audio_incomplete"
+    assert _row(failure)[3] and _row(fallback)[2]
+    logs.halo_log("realtime_failed", mode="realtime", reason="queue_overflow")
+    assert "cola" in _row(logs.recent_halo_events(product_log)[0])[3].lower()
+    assert b"synthetic-private-detail" not in (product_log / "logs/here.log").read_bytes()
+
+
+def test_cancel_during_connection_log_does_not_open_socket(wire, create, monkeypatch):
+    monkeypatch.setattr(paths, "is_development", lambda: True)
+    worker = create()
+    observed = []
+
+    def cancel(event, **kwargs):
+        observed.append(event)
+        worker.request_abort()
+
+    monkeypatch.setattr(logs, "halo_log", cancel)
+    _feed(worker)
+    with pytest.raises(RuntimeError, match="Live transcription failed"):
+        worker.complete()
+    worker.wait_closed()
+    assert observed == ["realtime_connecting"]
+    assert not wire.calls
