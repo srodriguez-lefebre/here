@@ -136,9 +136,9 @@ def test_realtime_halo_uses_only_new_confirmed_speech_and_closes(workspace, qtbo
     processed = []
     process = Engine.process
 
-    def observe(engine, text, prefs):
+    def observe(engine, text, prefs, **kwargs):
         processed.append(text)
-        return process(engine, text, prefs)
+        return process(engine, text, prefs, **kwargs)
 
     monkeypatch.setattr(Engine, "process", observe)
 

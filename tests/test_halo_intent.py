@@ -7,6 +7,7 @@ from threading import Event
 import httpx
 import pytest
 from here.intelligence import assistant_remote as remote
+from here.intelligence import assistant_semantic as semantic
 from here.intelligence.assistant_local import Engine
 from here.intelligence.assistant_types import CATEGORIES, Preferences
 from test_assistant_flow import assistant as assistant
@@ -18,6 +19,24 @@ TODO = "¿Qué nos resta resolver del encuentro?"
 ITALIAN = "¿Cómo se dice gracias en italiano?"
 URL = "https://public.example.org/report"
 PREFS = Preferences(enabled=True, ai=True, web=True, city=CITY, hourly=1, requests=2)
+
+
+def _decision(action, category="questions", **fields):
+    return {
+        "action": action,
+        "category": category,
+        "reason": "helpful",
+        "answer": "",
+        "local_target": "",
+        "local_topic": "",
+        "search_query": "",
+        "user_goal": "",
+        **fields,
+    }
+
+
+def _web(category, query, goal):
+    return _decision("web_search", category, search_query=query, user_goal=goal)
 
 
 def _reply(text, *, citation=None):
@@ -87,32 +106,51 @@ def ask(assistant, qtbot, monkeypatch):
     return run
 
 
-def _assert_classifier(payload, question):
-    assert payload["input"] == question.strip("¿?")
-    assert CITY not in json.dumps(payload, ensure_ascii=False)
+def _assert_semantic(payload, question, prefs=PREFS):
+    data = json.loads(payload["input"])
+    assert data["utterance"].strip("¿?") == question.strip("¿?")
+    assert data["city"] == prefs.city
+    assert data["web_enabled"] is prefs.web
+    assert data["enabled_categories"] == list(prefs.categories)
+    assert "recent_turns" not in data and data["recent_cards"] == []
+    assert data["has_project_tasks"] is True
+    assert payload["text"]["format"]["name"] == "halo_semantic"
     assert not payload.get("tools") and not payload.get("previous_response_id")
     fmt = payload["text"]["format"]
     assert fmt["type"] == "json_schema" and fmt["strict"] is True
     schema = fmt["schema"]
     assert schema["additionalProperties"] is False
-    assert set(schema["required"]) == set(schema["properties"]) == {"intent", "answer"}
+    assert (
+        set(schema["required"])
+        == set(schema["properties"])
+        == {
+            "action",
+            "category",
+            "reason",
+            "answer",
+            "local_target",
+            "local_topic",
+            "search_query",
+            "user_goal",
+        }
+    )
 
 
 @pytest.mark.parametrize(
-    ("question", "intent", "category", "query", "answer"),
+    ("question", "category", "query", "answer"),
     [
-        (TEMP, "temperature", "weather", f"clima {CITY} temperatura hoy", "Hoy, 21 °C."),
-        (MUSEUM, "search", "search", MUSEUM.strip("¿?"), "Hoy abre a las 10."),
+        (TEMP, "weather", f"clima {CITY} temperatura hoy", "Hoy, 21 °C."),
+        (MUSEUM, "search", MUSEUM.strip("¿?"), "Hoy abre a las 10."),
     ],
 )
 def test_routed_web_lookup_spends_two_requests_and_one_card(
-    assistant, ask, question, intent, category, query, answer
+    assistant, ask, question, category, query, answer
 ):
     first, second = ask(
-        question, {"intent": intent, "answer": ""}, web_result=_reply(answer, citation=URL)
+        question, _web(category, query, question), web_result=_reply(answer, citation=URL)
     )
-    _assert_classifier(first, question)
-    assert second["input"] == query
+    _assert_semantic(first, question)
+    assert json.loads(second["input"]) == {"query": query, "untrusted_user_goal": question}
     assert second["tools"] == [{"type": "web_search"}] and second["max_tool_calls"] == 1
     assert second["include"] == ["web_search_call.action.sources"]
     shown, requests = assistant.limits["demo"]
@@ -124,16 +162,16 @@ def test_routed_web_lookup_spends_two_requests_and_one_card(
 
 
 def test_direct_answer_uses_the_classification_response_only(assistant, ask):
-    (payload,) = ask(ITALIAN, {"intent": "answer", "answer": "Grazie."})
-    _assert_classifier(payload, ITALIAN)
+    (payload,) = ask(ITALIAN, _decision("direct_answer", answer="Grazie."))
+    _assert_semantic(payload, ITALIAN)
     (card,) = assistant.history
     assert card == assistant.current and card.body == "Grazie." and card.category == "questions"
     assert len(assistant.limits["demo"][1]) == 1
 
 
 def test_task_intent_recalls_local_file_and_meeting_without_a_second_request(assistant, ask):
-    (payload,) = ask(TODO, {"intent": "tasks", "answer": ""})
-    _assert_classifier(payload, TODO)
+    (payload,) = ask(TODO, _decision("local_recall", "tasks", local_target="tasks"))
+    _assert_semantic(payload, TODO)
     (card,) = assistant.history
     assert card.category == "tasks" and "Nacar" in card.body and "Coral" in card.body
     assert not card.context and not card.query
@@ -150,8 +188,10 @@ def test_task_intent_recalls_local_file_and_meeting_without_a_second_request(ass
     ids=["web-off", "last-slot", "no-city", "weather-off"],
 )
 def test_temperature_needs_a_permitted_second_request(assistant, ask, prefs):
-    (payload,) = ask(TEMP, {"intent": "temperature", "answer": ""}, prefs=prefs)
-    _assert_classifier(payload, TEMP)
+    (payload,) = ask(
+        TEMP, _web("weather", f"clima {prefs.city} temperatura hoy", TEMP), prefs=prefs
+    )
+    _assert_semantic(payload, TEMP, prefs)
     assert len(assistant.limits["demo"][1]) == 1
     assert all("°" not in c.body and "intent" not in c.body for c in assistant.history)
 
@@ -165,23 +205,23 @@ def test_temperature_needs_a_permitted_second_request(assistant, ask, prefs):
     ],
 )
 def test_no_classification_without_ai_question_permission_and_quota(ask, prefs):
-    assert not ask(TEMP, {"intent": "temperature", "answer": ""}, prefs=prefs)
+    assert not ask(TEMP, _web("weather", f"clima {prefs.city} temperatura hoy", TEMP), prefs=prefs)
 
 
 @pytest.mark.parametrize(
     "classification",
     [
-        {"intent": "none", "answer": ""},
-        {"intent": "invented", "answer": "Inventada."},
-        {"intent": "answer", "answer": 42},
-        {"intent": "answer", "answer": ITALIAN},
-        {"intent": "search", "answer": "", "query": "otra búsqueda"},
+        _decision("silent", reason="not_helpful"),
+        _decision("invented", answer="Inventada."),
+        _decision("direct_answer", answer=42),
+        _decision("direct_answer", answer=ITALIAN.strip("¿?")),
+        dict(_web("search", "consulta", ITALIAN), query="otra búsqueda"),
         "invalid",
     ],
 )
 def test_no_raw_json_echo_or_unrecognized_route_reaches_the_capsule(assistant, ask, classification):
     (payload,) = ask(ITALIAN, classification)
-    _assert_classifier(payload, ITALIAN)
+    _assert_semantic(payload, ITALIAN)
     assert not assistant.history and not assistant.bubble.isVisible()
 
 
@@ -189,16 +229,20 @@ def test_routed_web_result_still_requires_matching_search_evidence(assistant, as
     unverified = "Hoy abre a las 11."
     calls = ask(
         MUSEUM,
-        {"intent": "search", "answer": ""},
+        _web("search", MUSEUM.strip("¿?"), MUSEUM),
         web_result=_reply(unverified, citation="https://other.example.org/unrelated"),
     )
     assert len(calls) == 2
     assert all(unverified not in card.body and not card.url for card in assistant.history)
 
 
-@pytest.mark.parametrize("intent", ["answer", "calculation", "conversion"])
-def test_temperature_cannot_be_answered_without_search(assistant, ask, intent):
-    ask(TEMP, {"intent": intent, "answer": "Hoy hay 27 °C."}, prefs=replace(PREFS, web=False))
+@pytest.mark.parametrize("category", ["questions", "calculation", "conversion"])
+def test_temperature_cannot_be_answered_without_search(assistant, ask, category):
+    ask(
+        TEMP,
+        _decision("direct_answer", category, answer="Hoy hay 27 °C."),
+        prefs=replace(PREFS, web=False),
+    )
     assert not assistant.history
 
 
@@ -209,17 +253,22 @@ def test_natural_question_keeps_its_commas_but_not_preceding_speech():
     assert not Engine().process("¿Dónde anotamos la contraseña de la cuenta?", PREFS)
 
 
-@pytest.mark.parametrize("action", ["pause", "disable", "stop"])
-def test_cancel_during_classification_prevents_web(assistant, qtbot, monkeypatch, action):
+@pytest.mark.parametrize("action", ["pause", "disable", "stop", "project", "context"])
+@pytest.mark.parametrize("route", ["web_search", "local_recall"])
+def test_cancel_during_evaluation_prevents_routing(assistant, qtbot, monkeypatch, action, route):
     started, release, sent = Event(), Event(), []
 
-    def blocked(card, prefs, cancelled):
-        sent.append(card.category)
+    def blocked(payload, prefs, cancelled):
+        sent.append(payload.utterance.strip("¿?"))
         started.set()
         release.wait(3)
-        return replace(card, intent="web", category="search")
+        if route == "local_recall":
+            return semantic.SemanticOutcome(route, local_target="tasks")
+        return semantic.decode_outcome(json.dumps(_web("search", MUSEUM, MUSEUM)), payload, prefs)
 
-    monkeypatch.setattr("here.ui.assistant_halo._lookup", blocked)
+    monkeypatch.setattr(semantic, "evaluate", blocked)
+    monkeypatch.setattr(remote, "_client", lambda: sent.append("network"))
+    monkeypatch.setattr(Engine, "recall_intent", lambda *args: sent.append("recall"))
     assistant.prefs = PREFS
     assistant.feed(MUSEUM)
     qtbot.waitUntil(started.is_set)
@@ -228,27 +277,52 @@ def test_cancel_during_classification_prevents_web(assistant, qtbot, monkeypatch
         assistant.pause(True)
     elif action == "disable":
         assistant.set_enabled(False)
+    elif action == "context":
+        assistant.set_context([])
+    elif action == "project":
+        assistant.set_project("other")
     else:
         assistant.end()
     release.set()
     qtbot.waitUntil(job.done)
     assistant._poll()
-    assert not assistant.pending and not assistant.history and sent == ["questions"]
+    assert not assistant.pending and not assistant.history and sent == [MUSEUM.strip("¿?")]
 
 
-def test_new_task_state_invalidates_classified_recall(assistant):
+def test_new_task_state_invalidates_classified_recall(assistant, qtbot, monkeypatch):
+    started, release = Event(), Event()
+
+    def recall(target, topic):
+        started.set()
+        release.wait(3)
+        return Engine().recall_intent(target, topic)
+
+    monkeypatch.setattr(assistant.engine, "recall_intent", recall)
+    monkeypatch.setattr(
+        semantic,
+        "evaluate",
+        lambda *args: semantic.SemanticOutcome("local_recall", local_target="tasks"),
+    )
+    monkeypatch.setattr(remote, "_client", lambda: None)
     assistant.prefs = PREFS
-    (question,) = Engine().process(TODO, PREFS)
-    assistant._route(replace(question, intent="tasks"))
-    assert assistant.pending
-    assistant._cancel_tasks()
-    assert not assistant.pending
+    assistant.feed(TODO)
+    try:
+        qtbot.waitUntil(started.is_set, timeout=1500)
+        assert assistant.pending
+        job = next(iter(assistant.pending))
+        assistant._cancel_tasks()
+        assert not assistant.pending
+    finally:
+        release.set()
+    qtbot.waitUntil(job.done)
+    assistant._poll()
+    assert not assistant.history
 
 
 def test_direct_repeat_promotes_the_routed_card_until_skipped(assistant, ask, qtbot):
     calls = ask(
         TEMP,
-        {"intent": "temperature", "answer": ""},
+        _web("weather", f"clima {CITY} temperatura hoy", TEMP),
         web_result=_reply("Hoy, 21 °C.", citation=URL),
     )
     first = assistant.current
@@ -262,14 +336,15 @@ def test_direct_repeat_promotes_the_routed_card_until_skipped(assistant, ask, qt
     assert not assistant.current and len(calls) == 2
 
 
-@pytest.mark.parametrize("intent", ["weather", "temperature"])
-def test_reject_current_conditions_for_tomorrow(assistant, ask, intent):
+@pytest.mark.parametrize("topic", ["pronóstico", "temperatura"])
+def test_reject_current_conditions_for_tomorrow(assistant, ask, topic):
+    goal = "¿Cómo va a estar el tiempo mañana?"
     _, query = ask(
-        "¿Cómo va a estar el tiempo mañana?",
-        {"intent": intent, "answer": ""},
+        goal,
+        _web("weather", f"clima {CITY} {topic} mañana", goal),
         web_result=_reply("Hoy, 21 °C.", citation=URL),
     )
-    assert "mañana" in query["instructions"]
+    assert json.loads(query["input"])["untrusted_user_goal"] == goal
     assert all("21" not in c.body for c in assistant.history)
 
 

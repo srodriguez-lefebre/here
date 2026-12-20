@@ -43,6 +43,7 @@ _STAGES = {
     "shutdown",
 }
 _HALO_EVENTS = frozenset(
+    "semantic_evaluated semantic_silent semantic_routed cache_hit budget_notice "
     "session_start assistance_changed first_partial first_confirmed no_match "
     "card_suppressed card_fallback card_shown card_queued "
     "worker_error muted lookup_started lookup_completed lookup_failed "
@@ -55,7 +56,9 @@ _HALO_FIELDS = {
     ),
     "mode": frozenset("web ai audio_only local deferred live realtime".split()),
     "reason": frozenset(
-        "permission_denied request_limit missing_city invalid_query sensitive_query "
+        "helpful not_helpful rhetorical chatter already_answered private_info needs_web "
+        "routed_web routed_local direct_answer permission_denied request_limit "
+        "missing_city invalid_query sensitive_query "
         "missing_credential cancelled timeout connection_error api_error incomplete_response "
         "invalid_response unsupported_content multiple_messages answer_too_long "
         "insufficient_answer search_incomplete sources_rejected sources_only "
@@ -98,6 +101,8 @@ _ERRORS = {
     "UnsafeSessionPath",
 }
 _COUNTS = {
+    "input_tokens",
+    "output_tokens",
     "meeting_count",
     "segment_count",
     "claim_count",
@@ -155,6 +160,8 @@ def halo_log(
     event: str,
     *,
     reason: str | None = None,
+    input_tokens: int | None = None,
+    output_tokens: int | None = None,
     elapsed_seconds: float | None = None,
     http_status: int | None = None,
     operation_id: str | None = None,
@@ -167,6 +174,8 @@ def halo_log(
             "stage": "halo",
             "event": event,
             "reason": reason,
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
             "category": category,
             "elapsed_seconds": elapsed_seconds,
             "operation_id": operation_id,

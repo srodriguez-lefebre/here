@@ -133,7 +133,7 @@ def _cards(payload: SemanticInput, prefs: Preferences) -> list[tuple[str, str]]:
     return [
         (category, summary)
         for category, summary in payload.recent_cards[-5:]
-        if category in remote._WEB | {"calculation", "conversion"}
+        if category in remote._WEB | {"calculation", "conversion", "questions"}
         and category in prefs.categories
         and _safe(summary, 160)
     ]

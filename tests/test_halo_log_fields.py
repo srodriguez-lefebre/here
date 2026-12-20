@@ -202,3 +202,16 @@ def test_cancel_during_connection_log_does_not_open_socket(wire, create, monkeyp
     worker.wait_closed()
     assert observed == ["realtime_connecting"]
     assert not wire.calls
+
+
+def test_semantic_usage_only_exports_bounded_integer_counts(product_log):
+    for bad in (True, -1, 2.0, "synthetic-secret", 10**12 + 1):
+        logs.halo_log("semantic_evaluated", reason="helpful", input_tokens=bad, output_tokens=bad)
+    logs.halo_log("semantic_evaluated", reason="helpful", input_tokens=100, output_tokens=0)
+    valid, *invalid = logs.recent_halo_events(product_log)
+    assert valid["input_tokens"] == 100 and valid["output_tokens"] == 0
+    assert len(invalid) == 5
+    assert all("input_tokens" not in row and "output_tokens" not in row for row in invalid)
+    raw = (product_log / "logs/here.log").read_bytes()
+    assert b"synthetic-secret" not in raw
+    assert logs.sanitized_log_members(product_log) == {"logs/here.log": raw}

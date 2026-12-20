@@ -40,6 +40,8 @@ def _assert_lookup(events, reason=None, status=None, *, category="weather", mode
         expected["http_status"] = status
     if reason:
         expected["reason"] = reason
+    else:
+        expected.update(input_tokens=0, output_tokens=0)
     elapsed = finish["elapsed_seconds"]
     assert 0 <= elapsed < float("inf")
     assert finish == dict(expected, elapsed_seconds=elapsed)

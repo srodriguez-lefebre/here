@@ -77,6 +77,16 @@ def is_urgent(text: str, prefs: Preferences) -> bool:
     )
 
 
+def _candidate(raw: str, trigger: bool) -> Card | None:
+    # Never send a preceding comment captured before an opening question mark.
+    question = raw.rsplit("¿", 1)[-1].strip()
+    if not question or _SENSITIVE.search(_norm(question)):
+        return None
+    if trigger and (len(question) > 220 or not re.fullmatch(r"[\w ,+%'-]+", question)):
+        return None
+    return Card("questions", "Pregunta abierta", "", query=question, intent="classify")
+
+
 def _price(sentence: str, *indexes: dict) -> tuple[tuple[str, str, str], Decimal] | None:
     if len(sentence) > 240:
         return None
@@ -208,14 +218,16 @@ class Engine:
                 updated |= self._memory.apply(change, self._notes)
         return [self._notes._pending()] if updated and refresh else [], updated
 
-    def process_update(self, text: str, prefs: Preferences) -> tuple[list[Card], bool]:
+    def process_update(
+        self, text: str, prefs: Preferences, *, include_unresolved: bool = False
+    ) -> tuple[list[Card], bool]:
         """Tell the UI about silent changes, including completion during a lookup."""
         before = (
             tuple(self._notes.tasks),
             tuple(self._notes.candidates.values()),
             tuple(self._notes.prior),
         )
-        cards = self.process(text, prefs)
+        cards = self.process(text, prefs, include_unresolved=include_unresolved)
         after = (
             tuple(self._notes.tasks),
             tuple(self._notes.candidates.values()),
@@ -309,7 +321,9 @@ class Engine:
         }.get(intent)
         return self._memory.recall(question) if question else None
 
-    def process(self, text: str, prefs: Preferences) -> list[Card]:
+    def process(
+        self, text: str, prefs: Preferences, *, include_unresolved: bool = False
+    ) -> list[Card]:
         if not (
             prefs.enabled and prefs.ai and prefs.meeting_context and "tasks" in prefs.categories
         ):
@@ -328,7 +342,10 @@ class Engine:
                     cards.append(Card("questions", "Here", "Te escucho.", urgent=True))
                 continue
             trigger = directed or is_urgent(sentence, prefs)
-            for card in self._detect(raw, sentence, prefs, trigger):
+            detected = list(self._detect(raw, sentence, prefs, trigger))
+            if include_unresolved and not detected and (candidate := _candidate(raw, trigger)):
+                detected.append(candidate)
+            for card in detected:
                 if card.group:
                     cards = [old for old in cards if old.group != card.group]
                 cards.append(replace(card, urgent=trigger, origin=sentence))
@@ -499,15 +516,8 @@ class Engine:
         if m := re.match(r"^(?:hablemos del?|estamos hablando del?|el tema es) ", text):
             self._topic = _query(raw[m.end() :])
         if trigger:
-            # Never send a preceding comment captured before an opening question mark.
-            question = raw.rsplit("¿", 1)[-1].strip()
-            if (
-                prefs.ai
-                and 0 < len(question) <= 220
-                and not _SENSITIVE.search(_norm(question))
-                and re.fullmatch(r"[\w ,+%'-]+", question)
-            ):
-                yield Card("questions", "Pregunta abierta", "", query=question, intent="classify")
+            if prefs.ai and (candidate := _candidate(raw, True)):
+                yield candidate
         elif re.search(
             r"\b(?:no sabemos|no esta claro|nadie sabe|falta definir|no decidimos)\b", text
         ):

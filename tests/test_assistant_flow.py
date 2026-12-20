@@ -319,7 +319,11 @@ def test_failed_passive_distance_stays_quiet_and_counts_toward_budget(
         a.feed(f"No sé cuál es la distancia entre {cities}.")
         qtbot.waitUntil(lambda: not a.work and not a.pending)
         assert calls == ["search"]
-        assert not a.current and not a.history and not a.bubble.isVisible()
+        if cities.startswith("Salto"):
+            assert [c.title for c in a.history] == ["Cupo horario alcanzado"]
+            a._action("close")
+        else:
+            assert not a.current and not a.history and not a.bubble.isVisible()
 
     for cities, reason in (
         ("Tacuarembó y Montevideo", "No pude verificar"),

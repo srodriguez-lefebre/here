@@ -3,17 +3,20 @@
 import re
 from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
 from threading import Event
-from time import monotonic
+from time import monotonic, strftime
+from typing import Any
 from urllib.parse import urlsplit
 
 from here import logging_setup
 from here.config import paths
-from here.intelligence import assistant_intent
+from here.intelligence import assistant_semantic as semantic
 from here.intelligence.assistant_local import Engine, is_urgent
+from here.intelligence.assistant_notes import normalized
+from here.intelligence.assistant_remote import _SENSITIVE, _WEB
 from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
 from here.intelligence.memory_changes import Change
 from here.intelligence.memory_signals import parse, relevant
@@ -23,6 +26,35 @@ from here.ui.assistant_preferences import load, project_file, save
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QCursor, QDesktopServices
 from PySide6.QtWidgets import QMenu, QMessageBox, QWidget
+
+_DANGLING = frozenset(
+    "por mas menos dividido entre de del para con en a al si que el la los las un una sobre "
+    "hacia como o y ni sin".split()
+)
+
+
+def _unfinished(text: str) -> bool:
+    return bool(text and normalized(text.split()[-1]) in _DANGLING)
+
+
+@dataclass(frozen=True)
+class _Detection:
+    cards: list[Card]
+    changed: bool
+    hints: dict[str, bool]
+    received: float
+
+
+def _detect(engine: Engine, text: str, prefs: Preferences, received: float) -> _Detection:
+    cards, changed = engine.process_update(text, prefs, include_unresolved=True)
+    return _Detection(cards, changed, engine.project_memory_hints(), received)
+
+
+def _cache_key(card: Card) -> tuple[str, str, str]:
+    def clean(value: str) -> str:
+        return " ".join(normalized(value).split()).strip(" ¿?!;.")
+
+    return card.category, clean(card.query), clean(card.goal)
 
 
 def _lookup(card: Card, prefs: Preferences, cancelled: Event) -> Card | None:
@@ -42,6 +74,8 @@ def _key(card: Card) -> tuple[str, str]:
     if card.request_digest:
         return kind, card.request_digest
     value = " ".join((card.query or card.body).casefold().split())
+    if card.category in _WEB and card.query:
+        value = "\n".join(_cache_key(card)[1:])
     if card.context:
         value += "\n" + "\n".join((card.body, *card.context))
     return (kind, sha256(value.encode()).hexdigest())
@@ -73,9 +107,13 @@ class HaloAssistant(QObject):
         self.indexing: Future[None] | None = None
         self.active = self.paused = self.closed = self.muted = False
         self.local = ThreadPoolExecutor(1, "here-detector")
-        self.remote = ThreadPoolExecutor(2, "here-lookup")
-        self.work: deque[Future[tuple[list[Card], bool]]] = deque()
-        self.pending: dict[Future[Card | None], tuple[float, Card, Event]] = {}
+        self.remote = ThreadPoolExecutor(3, "here-lookup")
+        self.work: deque[Future[_Detection] | Future[tuple[list[Card], bool]]] = deque()
+        self.pending: dict[Future[Any], tuple[float, Card, Event]] = {}
+        self._recent_turns: deque[tuple[float, str]] = deque(maxlen=16)
+        self._recent_cards: deque[tuple[float, str, str]] = deque(maxlen=5)
+        self._web_cache: dict[tuple[str, str, str], tuple[float, Card]] = {}
+        self._reset_stats()
         self.limits: dict[str, tuple[deque[float], deque[float]]] = {}
         # For each proposed lookup remember which kinds of fact have
         # already been superseded by a later local update.
@@ -100,6 +138,56 @@ class HaloAssistant(QObject):
         self.stable = QTimer(self)
         self.stable.setSingleShot(True)
         self.stable.timeout.connect(self._flush)
+
+    def _reset_stats(self) -> None:
+        self._counts = dict.fromkeys(
+            "phrases_received local_hits semantic_calls semantic_silent web_calls cache_hits "
+            "cards_shown budget_blocked errors input_tokens output_tokens".split(),
+            0,
+        )
+        self._trace: deque[dict[str, str]] = deque(maxlen=80)
+        self._latency = 0.0
+        self._samples = 0
+        self._budget_notice_at = -1000.0
+
+    def _record(self, text: str, decision: str, detail: str = "", elapsed: float = 0) -> None:
+        self._trace.append(
+            dict(
+                time=strftime("%H:%M:%S"),
+                excerpt=text[:60],
+                decision=decision,
+                detail=detail,
+                duration=f"{elapsed * 1000:.0f} ms",
+            )
+        )
+
+    def _usage(self, result: Card | semantic.SemanticOutcome | None, elapsed: float) -> None:
+        self._latency += elapsed * 1000
+        self._samples += 1
+        if result:
+            self._counts["input_tokens"] += result.input_tokens
+            self._counts["output_tokens"] += result.output_tokens
+
+    def _limits(self) -> tuple[deque[float], deque[float]]:
+        limits = self.limits.setdefault(self.project or "", (deque(), deque()))
+        now = monotonic()
+        for queue in limits:
+            while queue and now - queue[0] >= 3600:
+                queue.popleft()
+        return limits
+
+    def telemetry_snapshot(self) -> dict:
+        self._prune()
+        counts = self._counts
+        return dict(
+            counts,
+            avg_latency_ms=self._latency / max(1, self._samples),
+            estimated_cost_usd=(counts["input_tokens"] * 0.4 + counts["output_tokens"] * 1.6) / 1e6,
+            requests_used=len(self._limits()[1]),
+            requests_limit=self.prefs.requests,
+            intensity_label=("Discreta", "Equilibrada", "Súper activa")[self.prefs.intensity],
+            trace=[row.copy() for row in self._trace],
+        )
 
     @property
     def enabled(self) -> bool:
@@ -139,7 +227,11 @@ class HaloAssistant(QObject):
         self.prefs = Preferences()
         self.muted = False
 
-    def _forget_history(self) -> None:
+    def _forget_history(self, *, reset_stats: bool = True) -> None:
+        if reset_stats:
+            self._reset_stats()
+        else:
+            self._trace.clear()
         self._hints.clear()
         if self.source_menu:
             self.source_menu.close()
@@ -151,6 +243,7 @@ class HaloAssistant(QObject):
             self.indexing = None
 
     def _apply_preferences(self, prefs: Preferences) -> None:
+        self._budget_notice_at = -1000.0
         if prefs != self.prefs:
             self._clear()
             if not (prefs.enabled and prefs.ai and prefs.live_memory):
@@ -195,7 +288,7 @@ class HaloAssistant(QObject):
             return
         self._clear()
         # Treat replacement as revocation, including for a now empty project.
-        self._forget_history()
+        self._forget_history(reset_stats=False)
         self.engine = Engine()
         self.indexing = self.local.submit(self.engine.set_context, [dict(e) for e in entries])
 
@@ -203,6 +296,7 @@ class HaloAssistant(QObject):
         if self.closed:
             return
         self._clear()
+        self._reset_stats()
         self._hints.clear()
         self.local.submit(self.engine.reset)
         self.history[:] = [replace(c, group="") for c in self.history]
@@ -218,6 +312,7 @@ class HaloAssistant(QObject):
             # Never send or retain recognition hypotheses.
             if (
                 self.buffer
+                and not _unfinished(self.buffer)
                 and is_urgent(text, self.prefs)
                 and not is_urgent(self.buffer, self.prefs)
             ):
@@ -227,15 +322,20 @@ class HaloAssistant(QObject):
             return
         # Never attach an unrelated, unpunctuated preceding fragment to
         # a relevant one when preparing the opt-in remote request.
+        self._counts["phrases_received"] += 1
         self._queue_changes(text)
-        if self.buffer and (
-            is_urgent(text, self.prefs)
-            and not is_urgent(self.buffer, self.prefs)
-            or re.match(
-                r"(?i)^(pendientes?|hay que|decidimos|acordamos|tenemos que|"
-                r"queda pendiente|marcá|ya|listo|hecho|completado|(?:el|la) [\w -]{2,60} "
-                r"(?:cuesta|sale|vale|salía|costaba))\b",
-                text.strip(),
+        if (
+            self.buffer
+            and not _unfinished(self.buffer)
+            and (
+                is_urgent(text, self.prefs)
+                and not is_urgent(self.buffer, self.prefs)
+                or re.match(
+                    r"(?i)^(pendientes?|hay que|decidimos|acordamos|tenemos que|"
+                    r"queda pendiente|marcá|ya|listo|hecho|completado|(?:el|la) [\w -]{2,60} "
+                    r"(?:cuesta|sale|vale|salía|costaba))\b",
+                    text.strip(),
+                )
             )
         ):
             self._flush()
@@ -243,12 +343,20 @@ class HaloAssistant(QObject):
         if self.buffer.endswith((".", "?", "!", ";")) or len(self.buffer) >= 500:
             self._flush()
         else:
-            self.stable.start(120 if is_urgent(self.buffer, self.prefs) else 520)
+            self.stable.start(
+                1500
+                if _unfinished(self.buffer)
+                else 120
+                if is_urgent(self.buffer, self.prefs)
+                else 520
+            )
 
     def _flush(self) -> None:
         self.stable.stop()
         if self.buffer:
-            self.work.append(self.local.submit(self.engine.process_update, self.buffer, self.prefs))
+            self.work.append(
+                self.local.submit(_detect, self.engine, self.buffer, self.prefs, monotonic())
+            )
             self.buffer = ""
             self.timer.start()
 
@@ -289,11 +397,9 @@ class HaloAssistant(QObject):
             and not self.closed
         ):
             return
-        _, requests = self.limits.setdefault(self.project or "", (deque(), deque()))
+        _, requests = self._limits()
         now = monotonic()
-        while requests and now - requests[0] >= 3600:
-            requests.popleft()
-        if len(requests) >= p.requests or len(self.pending) >= 2:
+        if len(requests) >= p.requests or len(self.pending) + bool(self._memory_job) >= 3:
             return
         requests.append(now)
         cancel = Event()
@@ -316,6 +422,9 @@ class HaloAssistant(QObject):
             self.local.submit(self.engine.forget_prompt)
 
     def _clear(self) -> None:
+        self._recent_turns.clear()
+        self._recent_cards.clear()
+        self._web_cache.clear()
         self._debounce.stop()
         self._batch.clear()
         self._inflight.clear()
@@ -379,50 +488,90 @@ class HaloAssistant(QObject):
         while self.work and self.work[0].done():
             job = self.work.popleft()
             if job.exception():
+                self._counts["errors"] += 1
                 logging_setup.halo_log("worker_error", reason="detector")
                 continue
-            cards, changed = job.result()
+            detected = job.result()
+            if isinstance(detected, _Detection):
+                cards, changed = detected.cards, detected.changed
+            else:
+                cards, changed = detected
             if changed:
                 self._cancel_tasks()
                 self.waiting = deque((c for c in self.waiting if not c.request_digest), maxlen=12)
                 if self.current and self.current.request_digest:
                     self._action("close")
-            if not cards and paths.is_development() and monotonic() >= self._next_quiet_log:
+            matched = False
+            for card in cards:
+                if card.intent == "classify":
+                    if self.prefs.ai and semantic.should_evaluate(
+                        card.query, card.origin, self.prefs, directed=card.urgent
+                    ):
+                        self._consider(
+                            card, detected.hints if isinstance(detected, _Detection) else None
+                        )
+                        matched = True
+                    else:
+                        self._record(card.origin, "Sin sugerencia")
+                else:
+                    matched = True
+                    if not card.query:
+                        self._counts["local_hits"] += 1
+                        self._record(card.origin, "Local", card.category)
+                    self._consider(card)
+                if (
+                    isinstance(detected, _Detection)
+                    and self.prefs.conversation_context
+                    and self.prefs.ai
+                ):
+                    line = " ".join(card.origin.split())
+                    if line and not _SENSITIVE.search(line):
+                        self._recent_turns.append((detected.received, line))
+            if not matched and paths.is_development() and monotonic() >= self._next_quiet_log:
                 self._next_quiet_log = monotonic() + 10
                 logging_setup.halo_log("no_match")
-            for card in cards:
-                self._consider(card)
         for future, (deadline, card, cancelled) in list(self.pending.items()):
-            if future.done() or monotonic() >= deadline:
-                del self.pending[future]
-                answer = None
-                expired = monotonic() >= deadline
-                if not expired and future.done() and not future.exception():
-                    answer = future.result()
-                    if answer and card.category == "questions" and card.query:
-                        words = re.findall(r"\w+", answer.body.casefold())
-                        if words == re.findall(r"\w+", card.query.casefold()):
-                            answer = None
-                    if answer is None:
-                        _card_log("card_fallback", card, "no_result")
-                else:
-                    cancelled.set()
-                    future.cancel()
-                    _card_log("card_fallback", card, "timeout" if expired else "worker_error")
-                if answer:
-                    if card.intent:
-                        # Resolve the original question to the final history/skip key.
-                        self.routes[_key(card)] = _key(answer)
-                    if card.intent == "classify" and (
-                        answer.intent == "web" or answer.intent in assistant_intent.LOCAL
-                    ):
-                        self._route(answer)
-                        continue
-                    if card.context:
-                        answer = replace(answer, context=(), query="", request_digest=_key(card)[1])
-                    self._deliver(replace(answer, urgent=card.urgent))
-                else:
+            now = monotonic()
+            if not future.done() and now < deadline:
+                continue
+            del self.pending[future]
+            if cancelled.is_set() or future.cancelled():
+                continue
+            elapsed = max(0.0, now - deadline + 15)
+            if now >= deadline or future.exception():
+                cancelled.set()
+                future.cancel()
+                self._counts["errors"] += 1
+                reason = "timeout" if now >= deadline else "worker_error"
+                self._record(card.query, "Error", reason, elapsed)
+                _card_log("card_fallback", card, reason)
+                self._fallback(card)
+                continue
+            answer = future.result()
+            if isinstance(answer, semantic.SemanticOutcome):
+                self._route(card, answer, cancelled)
+                continue
+            local = card.intent not in ("", "web", "classify")
+            if not local:
+                self._usage(answer, elapsed)
+            if not answer:
+                self._record(card.query, "Sin resultado", card.category, elapsed)
+                if not local:
+                    self._counts["errors"] += 1
+                    _card_log("card_fallback", card, "no_result")
                     self._fallback(card)
+                continue
+            if local:
+                self.routes[_key(card)] = _key(answer)
+            if card.context:
+                answer = replace(answer, context=(), query="", request_digest=_key(card)[1])
+            if card.category in _WEB and (answer.url or answer.consulted_urls):
+                key = _cache_key(card)
+                self._web_cache[key] = (now, answer)
+                if len(self._web_cache) > 24:
+                    del self._web_cache[next(iter(self._web_cache))]
+            self._record(card.query, "Local" if local else "Consulta", answer.category, elapsed)
+            self._accept(replace(answer, urgent=card.urgent))
         if not self.work and not self.pending and not self._memory_job:
             self.timer.stop()
 
@@ -438,7 +587,7 @@ class HaloAssistant(QObject):
                 del self.pending[future]
                 self.seen.pop(_key(pending), None)
 
-    def _consider(self, card: Card) -> None:
+    def _consider(self, card: Card, hints: dict[str, bool] | None = None) -> None:
         p = self.prefs
         key = _key(card)
         if card.category not in p.categories:
@@ -466,6 +615,8 @@ class HaloAssistant(QObject):
                         self.waiting = deque(
                             (c for c in self.waiting if _key(c) != target), maxlen=12
                         )
+                        if previous.category in _WEB and _cache_key(previous) in self._web_cache:
+                            self._cache_hit(previous)
                         self._present(previous)
                         return
                 _card_log("card_suppressed", card, "duplicate")
@@ -473,64 +624,184 @@ class HaloAssistant(QObject):
             if not card.group:
                 _card_log("card_suppressed", card, "duplicate")
                 return
-        shown, requests = self.limits.setdefault(self.project or "", (deque(), deque()))
-        for queue in (shown, requests):
-            while queue and now - queue[0] >= 3600:
-                queue.popleft()
-        update = bool(
-            card.group and any(c and c.group == card.group for c in [self.current, *self.waiting])
-        )
-        if not update:
-            if len(shown) >= p.hourly:
+        if card.intent == "classify":
+            if len(self._limits()[0]) >= p.hourly:
                 _card_log("card_suppressed", card, "card_limit")
                 return
-            if not card.urgent and now - self.last < (90, 25, 0)[p.intensity] and not card.group:
-                _card_log("card_suppressed", card, "cooldown")
-                return
-            shown.append(now)
-            self.last = now
+        elif not self._available(card, reserve=not card.query):
+            return
         self.seen[key] = (now, "")
         self.routes.pop(key, None)
         if len(self.seen) > 256:
             oldest = next(iter(self.seen))
             self.routes.pop(oldest, None)
             del self.seen[oldest]
-        if card.query:
+        if card.intent == "classify":
+            self._prune()
+            payload = semantic.SemanticInput(
+                card.query,
+                tuple(line for _, line in self._recent_turns) if p.conversation_context else (),
+                tuple((kind, summary) for _, kind, summary in self._recent_cards),
+                **(hints or {}),
+            )
+            self._request(card, payload)
+        elif card.query:
             self._request(card)
-            return
-        self._deliver(card)
+        else:
+            self._deliver(card)
 
-    def _route(self, result: Card) -> None:
-        """Continue one intervention without consuming another card or reclassifying."""
-        p = self.prefs
-        if not (self.active and p.enabled and p.ai and "questions" in p.categories):
-            return
-        card = replace(result, intent="")
-        if result.intent == "web":
-            if p.web and card.category in p.categories and _key(card) not in self.skipped:
-                self._request(card)
-        elif assistant_intent.LOCAL.get(result.intent) in p.categories:
-            future = self.local.submit(self.engine.recall_intent, result.intent)
-            self.pending[future] = (monotonic() + 15, result, Event())
-
-    def _request(self, card: Card) -> None:
+    def _prune(self) -> None:
         now = monotonic()
-        requests = self.limits[self.project or ""][1]
-        while requests and now - requests[0] >= 3600:
-            requests.popleft()
-        if len(requests) < self.prefs.requests and len(self.pending) + bool(self._memory_job) < 2:
-            requests.append(now)
-            cancelled = Event()
-            future = self.remote.submit(_lookup, card, self.prefs, cancelled)
-            self.pending[future] = (now + 15, card, cancelled)
-            self.timer.start()
+        if not self.prefs.conversation_context:
+            self._recent_turns.clear()
+        while self._recent_turns and now - self._recent_turns[0][0] >= 90:
+            self._recent_turns.popleft()
+        while self._recent_cards and now - self._recent_cards[0][0] >= 600:
+            self._recent_cards.popleft()
+        for key, (stamp, _) in list(self._web_cache.items()):
+            if now - stamp >= 600:
+                del self._web_cache[key]
+
+    def _available(self, card: Card, *, reserve: bool = False) -> bool:
+        shown, _ = self._limits()
+        now = monotonic()
+        if card.category not in self.prefs.categories:
+            _card_log("card_suppressed", card, "category_disabled")
+            return False
+        if _key(card) in self.skipped:
+            _card_log("card_suppressed", card, "skipped")
+            return False
+        if card.group and any(c and c.group == card.group for c in [self.current, *self.waiting]):
+            return True
+        if len(shown) >= self.prefs.hourly:
+            _card_log("card_suppressed", card, "card_limit")
+            return False
+        if (
+            not card.group
+            and not card.urgent
+            and now - self.last < (45, 15, 0)[self.prefs.intensity]
+        ):
+            _card_log("card_suppressed", card, "cooldown")
+            return False
+        if reserve:
+            shown.append(now)
+            self.last = now
+        return True
+
+    def _accept(self, card: Card) -> None:
+        if self._available(card, reserve=True):
+            self._deliver(card)
+
+    def _route(self, marker: Card, result: semantic.SemanticOutcome, cancel: Event) -> None:
+        p = self.prefs
+        if (
+            cancel.is_set()
+            or not (self.active and self.enabled and p.ai and "questions" in p.categories)
+            or self.paused
+            or self.muted
+        ):
             return
-        _card_log(
-            "card_fallback",
-            card,
-            "request_limit" if len(requests) >= self.prefs.requests else "busy",
+        self._usage(result, result.elapsed_seconds)
+        logging_setup.halo_log(
+            "semantic_evaluated",
+            reason=result.reason,
+            input_tokens=result.input_tokens,
+            output_tokens=result.output_tokens,
+            elapsed_seconds=result.elapsed_seconds,
         )
-        self._fallback(card, unavailable=True)
+        self._record(marker.query, result.action, result.reason, result.elapsed_seconds)
+        if result.action == "silent":
+            self._counts["semantic_silent"] += 1
+            if result.reason in ("api_error", "invalid_response", "timeout"):
+                self._counts["errors"] += 1
+            logging_setup.halo_log("semantic_silent", reason=result.reason)
+            return
+        if result.action == "local_recall":
+            logging_setup.halo_log("semantic_routed", reason="routed_local")
+            job = self.local.submit(
+                self.engine.recall_intent, result.local_target, result.local_topic
+            )
+            self.pending[job] = (
+                monotonic() + 15,
+                replace(marker, intent=result.local_target),
+                cancel,
+            )
+            return
+        if not result.card:
+            return
+        card = replace(result.card, urgent=marker.urgent or result.card.urgent)
+        self.routes[_key(marker)] = _key(card)
+        if result.action == "web_search":
+            logging_setup.halo_log("semantic_routed", reason="routed_web")
+            if p.web and self._available(card):
+                self._request(card)
+        elif result.action == "direct_answer":
+            logging_setup.halo_log("semantic_routed", reason="direct_answer")
+            if re.findall(r"\w+", normalized(card.body)) != re.findall(
+                r"\w+", normalized(marker.query)
+            ):
+                self._accept(card)
+
+    def _blocked(self, card: Card) -> None:
+        now = monotonic()
+        _card_log("card_fallback", card, "request_limit")
+        self._counts["budget_blocked"] += 1
+        self._record(card.query, "Bloqueada", "Cupo horario")
+        if self.prefs.requests and now - self._budget_notice_at >= 900:
+            self._budget_notice_at = now
+            logging_setup.halo_log("budget_notice", reason="request_limit")
+            self._deliver(
+                Card(
+                    "questions",
+                    "Cupo horario alcanzado",
+                    f"Límite de {self.prefs.requests} consultas por hora alcanzado. "
+                    "Halo sigue activo en modo local.",
+                    urgent=True,
+                )
+            )
+        if not self.prefs.requests or card.context or card.category == "suggestions":
+            self._fallback(card, unavailable=True)
+        elif not card.urgent and card.category in ("concepts", "search"):
+            self._fallback(card, unavailable=True)
+
+    def _cache_hit(self, card: Card) -> None:
+        self._counts["cache_hits"] += 1
+        _card_log("cache_hit", card)
+        self._record(card.query, "Caché", card.category)
+
+    def _request(self, card: Card, payload: semantic.SemanticInput | None = None) -> None:
+        self._prune()
+        if card.category in _WEB:
+            for job, (deadline, pending, cancel) in self.pending.items():
+                if _cache_key(pending) == _cache_key(card):
+                    if card.urgent:
+                        self.pending[job] = (deadline, replace(pending, urgent=True), cancel)
+                    return
+        if card.category in _WEB and (cached := self._web_cache.get(_cache_key(card))):
+            self._cache_hit(card)
+            self._accept(replace(cached[1], urgent=card.urgent, origin=card.origin))
+            return
+        _, requests = self._limits()
+        if len(requests) >= self.prefs.requests:
+            self._blocked(card)
+            return
+        if len(self.pending) + bool(self._memory_job) >= 3:
+            _card_log("card_fallback", card, "busy")
+            self._fallback(card, unavailable=True)
+            return
+        now = monotonic()
+        requests.append(now)
+        cancelled = Event()
+        future: Future[Any]
+        if payload:
+            self._counts["semantic_calls"] += 1
+            future = self.remote.submit(semantic.evaluate, payload, self.prefs, cancelled)
+        else:
+            if card.category in _WEB:
+                self._counts["web_calls"] += 1
+            future = self.remote.submit(_lookup, card, self.prefs, cancelled)
+        self.pending[future] = (now + 15, card, cancelled)
+        self.timer.start()
 
     def _fallback(self, card: Card, *, unavailable: bool = False) -> None:
         if card.category == "questions" and card.query:
@@ -549,7 +820,7 @@ class HaloAssistant(QObject):
             card = replace(card, context=(), query="", request_digest=digest)
         elif unavailable and card.category not in ("suggestions", "questions"):
             card = replace(card, body="Sin consulta disponible. Revisá el límite por hora.")
-        self._deliver(card)
+        self._accept(card)
 
     def _deliver(self, card: Card) -> None:
         if _key(card) in self.skipped:
@@ -570,6 +841,23 @@ class HaloAssistant(QObject):
     def _present(self, card: Card) -> None:
         self._close_bubble_sources()
         self.current = card
+        self._counts["cards_shown"] += 1
+        if (
+            not card.meeting_id
+            and not card.quote
+            and not card.context
+            and (
+                card.category in ("calculation", "conversion")
+                or card.category in _WEB
+                and (card.url or card.consulted_urls)
+                or card.category == "questions"
+                and card.origin == "OpenAI"
+            )
+            and not _SENSITIVE.search(card.body)
+        ):
+            self._recent_cards.append(
+                (monotonic(), card.category, " ".join(card.body.split())[:140])
+            )
         self.bubble.present(card, self.prefs)
         _card_log("card_shown", card)
 

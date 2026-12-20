@@ -250,8 +250,8 @@ def test_lookup_fallback_preserves_card_and_omits_query_and_exception(assistant,
     if reason in {"busy", "request_limit"}:
         halo.prefs = replace(halo.prefs, requests=0 if reason == "request_limit" else 4)
         if reason == "busy":
-            for _ in range(2):
-                halo.pending[Future()] = (float("inf"), card, Event())
+            for i in range(3):
+                halo.pending[Future()] = (float("inf"), replace(card, query=f"other {i}"), Event())
         halo._consider(card)
     else:
         future: Future[Card | None] = Future()
@@ -279,13 +279,15 @@ def test_open_question_never_repeats_the_input(assistant, qtbot, monkeypatch, ev
     reply = "Separá la revisión en dos etapas."
     calls = []
 
-    def fake_lookup(card, prefs, cancelled):
-        calls.append(card.query)
+    def fake_evaluate(payload, prefs, cancelled):
+        calls.append(payload.utterance)
         if case == "failed":
-            return None
-        return replace(card, body=question if case == "echo" else reply)
+            return assistant_halo.semantic.SemanticOutcome("silent", reason="api_error")
+        return assistant_halo.semantic.SemanticOutcome(
+            "direct_answer", Card("questions", "Respuesta", question if case == "echo" else reply)
+        )
 
-    monkeypatch.setattr(assistant_halo, "_lookup", fake_lookup)
+    monkeypatch.setattr(assistant_halo.semantic, "evaluate", fake_evaluate)
     assistant.feed(question)
     qtbot.waitUntil(lambda: not assistant.work and not assistant.pending)
     assert len(calls) == (0 if case in ("offline", "limit") else 1)
