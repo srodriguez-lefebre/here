@@ -62,12 +62,12 @@ def test_interventions(assistant, qtbot, dark, record_property):
         assert len(a.history) == 1
         assert a.bubble.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus
         assert a.bubble.area.height() > 64
-        a.bubble.pin.click()
+        a.bubble.pin.trigger()
         assert not a.bubble.expiry.isActive()
         a.feed("El monitor cuesta 140 USD.")
         qtbot.waitUntil(lambda: len(a.history) == 2)
         assert a.current.category == "tasks"
-        a.bubble.yes.click()
+        a.bubble.yes.trigger()
         assert a.history[0].feedback == 1
         if path := os.getenv("HERE_ASSISTANT_SCREENSHOTS"):
             qtbot.wait(260)
@@ -84,7 +84,7 @@ def test_interventions(assistant, qtbot, dark, record_property):
             dialog.close()
         a._action("close")
         with qtbot.waitSignal(a.evidenceRequested) as signal:
-            a.bubble.source.click()
+            a.bubble.source.trigger()
         assert signal.args == ["id", "El monitor cuesta 120 USD."]
         a._action("mute")
         a.feed("¿Cuánto es 34 + 10?")
@@ -177,7 +177,7 @@ def test_budget_counts_one_queued_list(assistant, qtbot):
     a.prefs = replace(a.prefs, hourly=2)
     a.feed("¿Cuánto es 2 + 4?")
     qtbot.waitUntil(lambda: bool(a.current))
-    a.bubble.pin.click()
+    a.bubble.pin.trigger()
     for i in range(5):
         a.feed(f"Hay que revisar el plano {i}.")
     qtbot.waitUntil(lambda: not a.work)
