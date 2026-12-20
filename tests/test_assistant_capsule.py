@@ -1,5 +1,7 @@
 """Local, synthetic interactions with the floating Halo response."""
 
+from dataclasses import replace
+
 import pytest
 from here.application import ApplicationSnapshot, ApplicationState
 from here.intelligence.assistant_types import Card, Preferences
@@ -49,12 +51,14 @@ def test_compact_response_opens_to_the_right_and_avoids_halo_at_screen_edge(halo
     assert not any(b.isVisible() for b in bubble.findChildren(QPushButton))
     assert bubble.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
     assert bubble.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus
-    assert bubble.expiry.isActive() and bubble.expiry.interval() == 5000
+    assert bubble.expiry.isActive() and bubble.expiry.interval() == 8000
 
-    bubble.overlay.move(bounds.bottomRight() - QPoint(95, 95))
+    destination = bounds.bottomRight() - QPoint(95, 95)
+    bubble.overlay.move(destination)
     qtbot.waitUntil(lambda: bubble.pos() == bubble.anchor())
+    assert bubble.overlay.pos() == destination
     assert bounds.contains(bubble.frameGeometry())
-    assert not bubble.frameGeometry().intersects(bubble.overlay.frameGeometry())
+    assert 0 < destination.x() - bubble.frameGeometry().right() <= 20
 
 
 def test_second_tap_advances_queue_and_clears_final_text(halo, qtbot):
@@ -122,25 +126,72 @@ def test_group_grows_to_five_visible_items_and_pin_survives(halo, qtbot):
     assert bubble.pin.isChecked() and not bubble.expiry.isActive()
     assert len(halo.history) == 1
     bubble.pin.trigger()
-    assert bubble.expiry.isActive() and bubble.expiry.interval() > 5000
+    assert bubble.expiry.isActive() and bubble.expiry.interval() >= 8000
 
 
-def test_assisted_capture_reserves_room_before_the_first_response(halo, qtbot):
+@pytest.mark.parametrize(
+    "body", ["\n".join(["Precio"] * 15), "Revisar la cotización. " * 12], ids=["lines", "words"]
+)
+def test_reading_multiplier_scales_only_extra_time_for_long_replies(halo, body):
+    def duration(multiplier):
+        halo.end()
+        halo.prefs = replace(halo.prefs, duration_seconds=6, reading_multiplier=multiplier)
+        halo.begin()
+        halo._deliver(Card("tasks", "Pendientes", body))
+        assert halo.bubble.expiry.isActive()
+        return halo.bubble.expiry.interval()
+
+    fixed = duration(0.0)
+    assert fixed == 6000
+    extra = duration(1.0) - fixed
+    assert extra > 0
+    assert duration(1.5) == pytest.approx(fixed + 1.5 * extra, abs=1)
+    assert duration(2.0) == pytest.approx(fixed + 2 * extra, abs=1)
+
+
+@pytest.mark.parametrize("on_right", [False, True], ids=["left-half", "right-half"])
+def test_capsule_unfolds_toward_center_and_resizes_without_moving_ring(halo, qtbot, on_right):
     halo.end()
     bubble = halo.bubble
-    bounds = bubble.overlay.screen().availableGeometry()
-    bubble.overlay.move(bounds.bottomRight() - QPoint(95, 95))
-    edge = bubble.overlay.frameGeometry()
+    overlay = bubble.overlay
+    bounds = overlay.screen().availableGeometry()
+    # Both sides fit a short reply. Screen half, not collision, decides the side.
+    offset = bounds.width() // 10
+    center = bounds.center() + QPoint(offset if on_right else -offset, 0)
+    overlay.move(center - overlay.rect().center())
+    ring = overlay.frameGeometry()
     halo.begin()
-    qtbot.waitUntil(lambda: bubble.overlay.frameGeometry().left() < edge.left(), timeout=1000)
-    reserved = bubble.overlay.frameGeometry()
-    assert bounds.contains(reserved)
-    assert not bubble.isVisible()
-    halo._deliver(Card("calculation", "Cálculo", "3 × 5 = 15"))
-    qtbot.waitUntil(lambda: bubble.pos() == bubble.anchor())
-    assert bubble.overlay.frameGeometry() == reserved
-    assert 0 < bubble.frameGeometry().left() - reserved.right() <= 20
-    assert bounds.contains(bubble.frameGeometry())
+    assert overlay.frameGeometry() == ring and not bubble.isVisible()
+
+    def gap():
+        assert overlay.frameGeometry() == ring
+        rect = bubble.frameGeometry()
+        assert bounds.contains(rect)
+        return ring.left() - rect.right() if on_right else rect.left() - ring.right()
+
+    halo._deliver(Card("tasks", "Pendientes", "Precio", group="tasks"))
+    spacing = gap()
+    assert 0 < spacing <= 20
+    bubble.slide.setCurrentTime(bubble.slide.duration() // 3)
+    assert 0 < bubble.panel.width() < bubble.width()
+    if on_right:
+        assert bubble.panel.geometry().right() == bubble.rect().right()
+    else:
+        assert bubble.panel.x() == 0
+    qtbot.waitUntil(lambda: bubble.panel.size() == bubble.size())
+    assert gap() == spacing
+    compact = bubble.width()
+    text_origin = bubble.content.mapToGlobal(QPoint())
+    qtbot.mouseClick(bubble.content, Qt.MouseButton.LeftButton)
+    assert bubble.width() > compact and gap() == spacing
+    assert bubble.content.mapToGlobal(QPoint()) == text_origin
+    assert bubble.panel.rect().contains(bubble.up.geometry())
+    assert bubble.panel.rect().contains(bubble.down.geometry())
+    qtbot.mouseClick(bubble.up, Qt.MouseButton.LeftButton)
+    assert bubble.width() == compact and gap() == spacing
+    assert bubble.content.mapToGlobal(QPoint()) == text_origin
+    halo._deliver(Card("tasks", "Pendientes", "Precio\nFecha de entrega del pedido", group="tasks"))
+    assert bubble.width() > compact and gap() == spacing
 
 
 def test_halo_stays_live_while_capsule_unfolds_and_retracts(qtbot, tmp_path):
@@ -156,8 +207,9 @@ def test_halo_stays_live_while_capsule_unfolds_and_retracts(qtbot, tmp_path):
     bubble = assistant.bubble
     try:
         overlay.set_snapshot(ApplicationSnapshot(state=ApplicationState.RECORDING))
-        assistant.begin()
         stationary = overlay.geometry()
+        assistant.begin()
+        assert overlay.geometry() == stationary
         assistant._deliver(Card("calculation", "Cálculo", "3 × 5 = 15", origin="3 por 5"))
         assert bubble.source not in visible_tools(bubble)
         assert bubble.slide.state() == QAbstractAnimation.State.Running
@@ -165,17 +217,38 @@ def test_halo_stays_live_while_capsule_unfolds_and_retracts(qtbot, tmp_path):
         edge = bubble.pos()
         bubble.slide.setCurrentTime(bubble.slide.duration() // 3)
         assert start < bubble.panel.width() < bubble.width()
-        assert bubble.panel.x() == 0 and bubble.pos() == edge
+        assert bubble.frameGeometry().right() < stationary.left()
+        assert bubble.panel.geometry().right() == bubble.rect().right() and bubble.pos() == edge
         quiet = overlay.grab().toImage()
         overlay.set_audio_level(0.85)
         overlay.animation_timer.timeout.emit()
         assert overlay.grab().toImage() != quiet
         qtbot.waitUntil(lambda: bubble.panel.size() == bubble.size())
         assert bubble.pos() == edge and overlay.geometry() == stationary
+
+        # Drag the real ring across the monitor. The attached reply changes side.
+        grab = overlay.rect().center()
+        target = overlay.screen().availableGeometry().left() + 24
+        delta = QPoint(target - stationary.left(), 0)
+        qtbot.mousePress(overlay, Qt.MouseButton.LeftButton, pos=grab)
+        move = QMouseEvent(
+            QEvent.Type.MouseMove,
+            QPointF(grab + delta),
+            QPointF(overlay.mapToGlobal(grab) + delta),
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        QApplication.sendEvent(overlay, move)
+        qtbot.mouseRelease(overlay, Qt.MouseButton.LeftButton, pos=grab)
+        dragged = stationary.translated(delta)
+        qtbot.waitUntil(lambda: 0 < bubble.frameGeometry().left() - dragged.right() <= 20)
+        assert overlay.geometry() == dragged
+        assert bubble.isVisible() and bubble.panel.size() == bubble.size()
         bubble.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, False)
         bubble.expiry.start(10)
         qtbot.waitUntil(lambda: not bubble.isVisible(), timeout=1500)
-        assert overlay.geometry() == stationary and overlay.isVisible()
+        assert overlay.geometry() == dragged and overlay.isVisible()
         assert assistant.current is None and not bubble.content.text()
     finally:
         assistant.shutdown()
@@ -218,7 +291,13 @@ def underlined(content, word):
     )
 
 
-def test_price_keeps_product_and_links_prior_amount_without_changing_history(halo, qtbot):
+@pytest.mark.parametrize("on_right", [False, True])
+def test_price_keeps_product_and_links_prior_amount_without_changing_history(halo, qtbot, on_right):
+    bubble = halo.bubble
+    if on_right:
+        bubble.overlay.move(
+            bubble.overlay.screen().availableGeometry().bottomRight() - QPoint(95, 95)
+        )
     card = Card(
         "prices",
         "Monitor · ¿Cambió el precio?",
@@ -227,7 +306,7 @@ def test_price_keeps_product_and_links_prior_amount_without_changing_history(hal
         meeting_id="meeting",
     )
     halo._deliver(card)
-    bubble = halo.bubble
+    qtbot.waitUntil(lambda: bubble.panel.size() == bubble.size())
     content = bubble.content
     assert content.text() == "Monitor · 100 USD → 150 USD"
     assert bubble.source not in visible_tools(bubble)

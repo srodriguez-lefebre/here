@@ -1,7 +1,9 @@
 """Synthetic GUI flow with no device, library or network."""
 
+import json
 import os
-from dataclasses import replace
+import re
+from dataclasses import asdict, replace
 from pathlib import Path
 from threading import Event, get_ident
 from time import monotonic
@@ -11,9 +13,10 @@ from here.intelligence.assistant_types import Preferences
 from here.ui.assistant_dialog import AssistantDialog
 from here.ui.assistant_halo import HaloAssistant
 from here.ui.assistant_preferences import load, project_file, save
+from here.ui.theme import ChoiceBox
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import QApplication, QTabWidget, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QSlider, QTabWidget, QWidget
 
 
 @pytest.fixture
@@ -113,6 +116,100 @@ def test_consent_and_project(assistant, qtbot, tmp_path):
     path.write_text(path.read_text().replace("true", '"false"'))
     assert not load(path).enabled
     assert save(path, Preferences())
+
+
+def test_hourly_slider_shows_keyboard_changes_and_saves_for_project(assistant, qtbot, tmp_path):
+    prefs = replace(assistant.prefs, hourly=37, requests=9)
+    dialog = AssistantDialog(assistant.host, prefs, [], assistant._source, assistant._vote)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    slider = dialog.hourly
+    assert isinstance(slider, QSlider) and slider.isVisible()
+    assert slider.orientation() == Qt.Orientation.Horizontal
+    assert (slider.minimum(), slider.maximum()) == (1, 60)
+    assert slider.accessibleName() == "Tarjetas por hora"
+    assert slider.focusPolicy() != Qt.FocusPolicy.NoFocus
+
+    def check_value(value):
+        assert slider.value() == value
+        assert any(
+            label.isVisible() and re.search(rf"\b{value}\b", label.text())
+            for label in dialog.findChildren(QLabel)
+        )
+
+    check_value(37)
+    for key, value in [(Qt.Key.Key_Home, 1), (Qt.Key.Key_End, 60), (Qt.Key.Key_Left, 59)]:
+        qtbot.keyClick(slider, key)
+        check_value(value)
+    path = project_file(tmp_path, "demo")
+    assert save(path, dialog.preferences())
+    assert load(path) == replace(prefs, hourly=59)
+
+
+def test_duration_slider_and_reading_multiplier_round_trip(assistant, qtbot, tmp_path):
+    prefs = assistant.prefs
+    dialog = AssistantDialog(assistant.host, prefs, [], assistant._source, assistant._vote)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    slider = dialog.duration
+    assert isinstance(slider, QSlider) and slider.isVisible()
+    assert slider.orientation() == Qt.Orientation.Horizontal
+    assert (slider.minimum(), slider.maximum(), slider.value()) == (3, 30, 8)
+    assert slider.accessibleName()
+    assert isinstance(dialog.reading, ChoiceBox)
+    assert dialog.reading.currentData() == 1.0
+    assert {dialog.reading.itemData(i) for i in range(dialog.reading.count())} == {0, 1, 1.5, 2}
+    slider.setValue(17)
+    assert any(
+        label.isVisible() and re.search(r"\b17\b", label.text())
+        for label in dialog.findChildren(QLabel)
+    )
+    for multiplier in (0.0, 1.0, 1.5, 2.0):
+        dialog.reading.setCurrentIndex(dialog.reading.findData(multiplier))
+        path = project_file(tmp_path, "demo")
+        assert save(path, dialog.preferences())
+        assert load(path) == replace(prefs, duration_seconds=17, reading_multiplier=multiplier)
+
+
+@pytest.mark.parametrize("legacy", [37, 61, 95, 120])
+def test_legacy_hourly_limit_preserves_other_project_preferences(tmp_path, legacy):
+    expected = Preferences(
+        enabled=True,
+        wake="Halo",
+        city="Rosario",
+        web=True,
+        ai=False,
+        categories=("calculation", "weather"),
+        intensity=2,
+        hourly=min(legacy, 60),
+        requests=7,
+    )
+    path = project_file(tmp_path, "legacy")
+    data = asdict(expected)
+    data.pop("duration_seconds", None)
+    data.pop("reading_multiplier", None)
+    data["hourly"] = legacy
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert load(path) == expected
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("duration_seconds", 2),
+        ("duration_seconds", 31),
+        ("duration_seconds", 8.5),
+        ("reading_multiplier", True),
+        ("reading_multiplier", 2.5),
+        ("hourly", 121),
+    ],
+)
+def test_invalid_display_preferences_do_not_restore_consent(tmp_path, field, value):
+    path = project_file(tmp_path, "invalid")
+    data = asdict(Preferences(enabled=True, web=True, ai=True))
+    data[field] = value
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert load(path) == Preferences()
 
 
 def test_worker_and_budget(assistant, qtbot, monkeypatch):
