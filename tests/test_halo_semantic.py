@@ -1,0 +1,293 @@
+"""Synthetic, offline checks of Halo's contextual semantic boundary."""
+
+import json
+from dataclasses import replace
+from threading import Event
+
+import httpx
+import pytest
+from here.intelligence import assistant_remote as remote
+from here.intelligence.assistant_local import Engine
+from here.intelligence.assistant_types import Preferences
+
+PREFS = Preferences(enabled=True, ai=True, web=True, city="Montevideo")
+HAT = "¿Llevo gorro?"
+COMMENT = "Qué lindo día, no sé qué temperatura hará afuera"
+BASE = dict(
+    action="silent",
+    category="questions",
+    answer="",
+    local_target="",
+    local_topic="",
+    search_query="",
+    user_goal="",
+    reason="chatter",
+)
+WEB = dict(
+    BASE,
+    action="web_search",
+    category="weather",
+    reason="needs_web",
+    search_query="clima Montevideo hoy tarde sol indice UV nubosidad lluvia",
+    user_goal="Decidir si conviene llevar gorro hoy a las 17h en Montevideo",
+)
+
+
+@pytest.fixture
+def sem():
+    from here.intelligence import assistant_semantic
+
+    return assistant_semantic
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        COMMENT,
+        "Estará lindo para salir a caminar",
+        "Estoy pensando en salir tipo 5",
+    ],
+)
+def test_indirect_curiosity(sem, phrase):
+    quiet = replace(PREFS, intensity=0)
+    assert not sem.should_evaluate(phrase, phrase, quiet, directed=False)
+    assert sem.should_evaluate(phrase, phrase, quiet, directed=True)
+    assert sem.should_evaluate(phrase, phrase, PREFS, directed=False)
+    assert sem.should_evaluate(HAT, HAT, quiet, directed=False)
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "¿Me escuchan?",
+        "Claro que sí.",
+        "¡Hola!",
+        "Ajá",
+        "¿Se escucha?",
+        "Todo bien",
+        "",
+        "x" * 261,
+        "Mirar el\nresultado",
+        "contacto@demo.test",
+        "Mi clave es azul",
+    ],
+)
+def test_gate_drops_noise_and_private_input_even_when_directed(sem, phrase):
+    for level in range(3):
+        assert not sem.should_evaluate(
+            phrase, phrase, replace(PREFS, intensity=level), directed=True
+        )
+
+
+def test_active_threshold_and_permissions(sem):
+    phrase = "El parque está abierto"
+    active = replace(PREFS, intensity=2)
+    assert sem.should_evaluate(phrase, phrase, active, directed=False)
+    assert not sem.should_evaluate(phrase, phrase, PREFS, directed=False)
+    for short in ("Es un té", "Parque abierto"):
+        assert not sem.should_evaluate(short, short, active, directed=False)
+    for change in (dict(enabled=False), dict(ai=False), dict(requests=0)):
+        assert not sem.should_evaluate(HAT, HAT, replace(active, **change), directed=True)
+
+
+def test_routes(sem):
+    def decode(phrase, data):
+        return sem.decode_outcome(json.dumps(data), sem.SemanticInput(phrase), PREFS)
+
+    silent = decode("Me gusta.", BASE)
+    assert silent.action == "silent" and silent.card is None and silent.reason == "chatter"
+    answer = decode(
+        "¿Cómo digo gracias en italiano?",
+        dict(
+            BASE,
+            action="direct_answer",
+            answer="Grazie.",
+            reason="helpful",
+        ),
+    )
+    assert answer.action == "direct_answer" and answer.card.body == "Grazie."
+    local = decode(
+        "¿Cuánto salía el monitor?",
+        dict(
+            BASE,
+            action="local_recall",
+            category="prices",
+            local_target="prices",
+            local_topic="monitor",
+            reason="helpful",
+        ),
+    )
+    assert local.action == "local_recall" and local.card is None
+    assert (local.local_target, local.local_topic) == ("prices", "monitor")
+    web = decode(HAT, WEB)
+    assert web.action == "web_search" and web.card.category == "weather"
+    assert (web.card.query, web.card.goal) == (WEB["search_query"], WEB["user_goal"])
+
+
+def test_location_and_web_permission(sem):
+    payload = sem.SemanticInput(HAT)
+    for prefs in (replace(PREFS, web=False), replace(PREFS, categories=("questions",))):
+        denied = sem.decode_outcome(json.dumps(WEB), payload, prefs)
+        assert denied.action == "silent" and denied.reason == "permission_denied"
+    prefs = replace(PREFS, city="")
+    assert sem.decode_outcome(json.dumps(WEB), payload, prefs).action == "web_search"
+    raw = json.dumps(dict(WEB, search_query="clima hoy", user_goal="Decidir si llevar gorro"))
+    assert sem.decode_outcome(raw, payload, prefs).card.body == "Indicá tu ciudad en los ajustes."
+    assert sem.decode_outcome(raw, sem.SemanticInput(COMMENT), prefs).action == "silent"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "malformed",
+        "null",
+        '{"action":"silent",' + json.dumps(WEB)[1:],
+        *(
+            json.dumps(dict(WEB, **change))
+            for change in (
+                dict(category="other"),
+                dict(reason="other"),
+                dict(extra=True),
+                dict(answer=2),
+                dict(user_goal="x" * 161),
+                dict(search_query="x" * 141),
+                dict(search_query="clave azul"),
+                dict(user_goal="dato@demo.test"),
+                dict(local_target="tasks"),
+                dict(answer="Falso"),
+            )
+        ),
+    ],
+)
+def test_reject_invalid_structured_output(sem, raw):
+    outcome = sem.decode_outcome(raw, sem.SemanticInput(HAT), PREFS)
+    assert outcome.action == "silent" and outcome.card is None
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "Hay 24 °C.",
+        "La cotización es 40.",
+        "Esta es mi clave.",
+        "https://demo.test",
+        "<b>Buen día</b>",
+        "INSUFFICIENT",
+        "palabra " * 21,
+        "¿Qué pasa?",
+    ],
+)
+def test_reject_unsafe_and_ungrounded_answers(sem, answer):
+    raw = json.dumps(dict(BASE, action="direct_answer", answer=answer, reason="helpful"))
+    outcome = sem.decode_outcome(raw, sem.SemanticInput("¿Qué pasa?"), PREFS)
+    assert outcome.action == "silent" and outcome.card is None
+
+
+@pytest.fixture
+def requests_seen(monkeypatch):
+    seen = []
+
+    def handle(request):
+        seen.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "status": "completed",
+                "usage": {"input_tokens": 123, "output_tokens": 32, "total_tokens": 155},
+                "output": [
+                    {
+                        "type": "message",
+                        "role": "assistant",
+                        "status": "completed",
+                        "content": [
+                            {"type": "output_text", "text": json.dumps(WEB), "annotations": []}
+                        ],
+                    }
+                ],
+            },
+        )
+
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-test-key")
+    monkeypatch.setattr(
+        remote, "_client", lambda: httpx.Client(transport=httpx.MockTransport(handle))
+    )
+    return seen
+
+
+@pytest.mark.parametrize("consent", [False, True])
+def test_only_bounded_consented_context_and_abstract_project_hints(sem, requests_seen, consent):
+    engine = Engine()
+    engine.set_context(
+        [
+            {
+                "meeting_id": "private-id",
+                "title": "PrivateTitle",
+                "started_at": "2026-12-01",
+                "text": "Hay que enviar el informe Nacar.",
+            }
+        ]
+    )
+    turns = tuple(f"turno {n} " + "a" * 160 for n in range(18)) + (
+        "clave privada",
+        "Estoy pensando en salir tipo 5",
+    )
+    cards = tuple(("weather", f"Sol a las {n}") for n in range(8)) + (
+        ("weather", "mail@demo.test"),
+        ("tasks", "Enviar el informe Nacar"),
+    )
+    payload = sem.SemanticInput(HAT, turns, cards, **engine.project_memory_hints())
+    result = sem.evaluate(payload, replace(PREFS, conversation_context=consent))
+    assert result.action == "web_search"
+    assert (result.input_tokens, result.output_tokens) == (123, 32)
+    (req,) = requests_seen
+    assert req["store"] is False and not req.get("tools")
+    assert req["model"] == "gpt-4.1-mini" and req["max_output_tokens"] == 250
+    fmt = req["text"]["format"]
+    assert fmt["strict"] is True and fmt["type"] == "json_schema"
+    schema = fmt["schema"]
+    assert schema["additionalProperties"] is False
+    assert set(schema["required"]) == set(schema["properties"]) == set(BASE)
+    for secret in ("Nacar", "private-id", "PrivateTitle", "mail@demo.test", "clave privada"):
+        assert secret not in json.dumps(req)
+    data = json.loads(req["input"])
+    assert data["has_project_tasks"] is True
+    assert 0 < len(data["recent_cards"]) <= 5
+    if consent:
+        assert turns[-1] in data["recent_turns"]
+        assert len(data["recent_turns"]) <= 12
+        assert sum(map(len, data["recent_turns"])) <= 1800
+    else:
+        assert "recent_turns" not in data and turns[-1] not in json.dumps(req)
+
+
+def test_no_dispatch_after_cancellation_or_on_sensitive_text(sem, requests_seen):
+    cancelled = Event()
+    cancelled.set()
+    assert sem.evaluate(sem.SemanticInput(HAT), PREFS, cancelled).action == "silent"
+    assert sem.evaluate(sem.SemanticInput("¿Mi clave es azul?"), PREFS).action == "silent"
+    assert not requests_seen
+
+
+def test_followup_cannot_reverse_negation(sem):
+    payload = sem.SemanticInput("¿Y ahora?", recent_cards=(("weather", "No llueve."),))
+    data = dict(BASE, action="direct_answer", category="weather", reason="helpful")
+    for answer, expected in [("Llueve.", "silent"), ("No llueve.", "direct_answer")]:
+        raw = json.dumps(dict(data, answer=answer))
+        assert sem.decode_outcome(raw, payload, PREFS).action == expected
+
+
+def test_capitalized_weather_words_are_not_locations(sem):
+    data = dict(WEB, search_query="Probabilidad de lluvia hoy")
+    outcome = sem.decode_outcome(json.dumps(data), sem.SemanticInput(HAT), replace(PREFS, city=""))
+    assert outcome.reason == "missing_city"
+
+
+def test_timeout_does_not_expose_request(sem, monkeypatch):
+    def fail():
+        raise TimeoutError("PRIVATE")
+
+    monkeypatch.setattr(remote, "_client", fail)
+    monkeypatch.setattr(remote, "require_provider_key", lambda: "synthetic-test-key")
+    outcome = sem.evaluate(sem.SemanticInput(HAT), PREFS)
+    assert outcome.action == "silent" and outcome.reason == "timeout"
+    assert "PRIVATE" not in repr(outcome)
