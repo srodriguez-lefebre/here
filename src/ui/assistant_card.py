@@ -71,6 +71,11 @@ class _Message(QLabel):
         elif card.category == "calculation":
             emphasis.start = max(text.rfind("≈"), text.rfind("=")) + 1
             emphasis.length = len(text) - emphasis.start
+        elif card.category == "prices":
+            product, _, _ = card.title.rpartition(" · ")
+            before, arrow, after = text.partition("  →  Ahora ")
+            if product and arrow and before.startswith("Antes "):
+                text = f"{product} · {before.removeprefix('Antes ')} → {after}"
         self.setText(text)
         self.lines = QTextLayout(text.replace("\n", "\u2028"), self.font())
         option = QTextOption()
@@ -107,6 +112,7 @@ class Bubble(QWidget):
             | Qt.WindowType.WindowDoesNotAcceptFocus,
         )
         self.overlay = overlay
+        self._pressed = Qt.MouseButton.NoButton
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -206,6 +212,7 @@ class Bubble(QWidget):
     def dismiss(self) -> None:
         self.slide.stop()
         self.follow.stop()
+        self._cancel_press()
         self.menu.close()
         self.pin.setChecked(False)
         self.expiry.stop()
@@ -213,7 +220,20 @@ class Bubble(QWidget):
         self.content.clear()
         self.source.setToolTip("Fuente")
 
+    def _cancel_press(self) -> None:
+        # A new urgent response can reuse these controls before the user releases.
+        self._pressed = Qt.MouseButton.NoButton
+        for tool in (self.link, self.up, self.down):
+            tool.setDown(False)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        self._pressed = event.button()
+        event.accept()
+
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        pressed, self._pressed = self._pressed, Qt.MouseButton.NoButton
+        if pressed != event.button() or not self.rect().contains(event.position().toPoint()):
+            return
         if event.button() == Qt.MouseButton.LeftButton:
             self.action.emit("close")
         elif event.button() == Qt.MouseButton.RightButton:
@@ -280,6 +300,7 @@ class Bubble(QWidget):
         self.setFixedSize(x + 8, height + 2 * _PADDING)
 
     def present(self, card: Card) -> None:
+        self._cancel_press()
         self.menu.close()
         self.menu.setStyleSheet(stylesheet(desktop_theme()))
         if card.url:

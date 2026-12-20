@@ -191,6 +191,20 @@ def test_long_answer_scrolls_and_next_short_one_shrinks(halo, qtbot):
     assert bubble.width() < 240
 
 
+def test_price_keeps_product_and_both_amounts_without_changing_history(halo):
+    card = Card(
+        "prices",
+        "Monitor · ¿Cambió el precio?",
+        "Antes 100 USD  →  Ahora 150 USD",
+        quote="El monitor cuesta 100 USD.",
+        meeting_id="meeting",
+    )
+    halo._deliver(card)
+    assert halo.bubble.content.text() == "Monitor · 100 USD → 150 USD"
+    assert halo.bubble.link.isVisible()
+    assert halo.history == [card]
+
+
 def visible_tools(bubble):
     return {b.defaultAction(): b for b in bubble.findChildren(QToolButton) if b.isVisible()}
 
@@ -236,3 +250,33 @@ def test_only_explicit_source_opens_a_link(halo, qtbot, monkeypatch):
     assert bubble.source not in visible_tools(bubble)
     assert not bubble.source.isVisible()
     assert opened == [url]
+
+
+@pytest.mark.parametrize("target", ["link", "up", "content"])
+def test_press_on_replaced_card_cannot_act_on_new_response(halo, qtbot, monkeypatch, target):
+    opened = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()))
+    bubble = halo.bubble
+    first = Card("concepts", "Consulta", "Precio 10", url="https://example.com/a")
+    second = Card("concepts", "Consulta", "Precio 20", url="https://example.com/b", urgent=True)
+    halo._deliver(first)
+    qtbot.waitUntil(lambda: bubble.panel.size() == bubble.size())
+    control = getattr(bubble, target)
+    assert control.isVisible()
+    qtbot.mousePress(control, Qt.MouseButton.LeftButton)
+    halo._deliver(second)
+    assert halo.current == second
+    qtbot.mouseRelease(control, Qt.MouseButton.LeftButton)
+    assert not opened
+    assert halo.history == [first, second]
+    assert bubble.isVisible() and halo.current == second
+    assert not bubble.up.isChecked() and not bubble.down.isChecked()
+
+    qtbot.mouseClick(control, Qt.MouseButton.LeftButton)
+    if target == "link":
+        assert opened == [second.url]
+    elif target == "up":
+        assert halo.history[-1].feedback == 1 and bubble.up.isChecked()
+    else:
+        qtbot.waitUntil(lambda: not bubble.isVisible(), timeout=1000)
+        assert halo.current is None
