@@ -1,9 +1,14 @@
 """Local, synthetic interactions with the floating Halo response."""
 
 import pytest
+from here.application import ApplicationSnapshot, ApplicationState
 from here.intelligence.assistant_types import Card, Preferences
 from here.ui.assistant_halo import HaloAssistant
-from PySide6.QtCore import QPoint, Qt
+from here.ui.contract import ApplicationUiAdapter
+from here.ui.fake_controller import FakeApplicationController
+from here.ui.overlay import LiveLogoOverlay
+from here.ui.preferences import VisualPreferences
+from PySide6.QtCore import QAbstractAnimation, QPoint, QSettings, Qt
 from PySide6.QtGui import QDesktopServices, QFontDatabase
 from PySide6.QtWidgets import QPushButton, QToolButton, QWidget
 
@@ -133,6 +138,59 @@ def test_assisted_capture_reserves_room_before_the_first_response(halo, qtbot):
     assert bounds.contains(bubble.frameGeometry())
 
 
+def test_halo_stays_live_while_capsule_unfolds_and_retracts(qtbot, tmp_path):
+    host = QWidget()
+    qtbot.addWidget(host)
+    preferences = VisualPreferences(QSettings(str(tmp_path / "synthetic.ini"), QSettings.IniFormat))
+    adapter = ApplicationUiAdapter(FakeApplicationController(), tmp_path)
+    overlay = LiveLogoOverlay(adapter, preferences)
+    qtbot.addWidget(overlay)
+    assistant = HaloAssistant(host, overlay, tmp_path)
+    assistant.set_project("sample")
+    assistant.prefs = Preferences(enabled=True)
+    bubble = assistant.bubble
+    try:
+        overlay.set_snapshot(ApplicationSnapshot(state=ApplicationState.RECORDING))
+        assistant.begin()
+        stationary = overlay.geometry()
+        assistant._deliver(Card("calculation", "Cálculo", "3 × 5 = 15", origin="3 por 5"))
+        assert not bubble.link.isVisible()
+        assert bubble.slide.state() == QAbstractAnimation.State.Running
+        start = bubble.panel.width()
+        edge = bubble.pos()
+        bubble.slide.setCurrentTime(bubble.slide.duration() // 3)
+        assert start < bubble.panel.width() < bubble.width()
+        assert bubble.panel.x() == 0 and bubble.pos() == edge
+        quiet = overlay.grab().toImage()
+        overlay.set_audio_level(0.85)
+        overlay.animation_timer.timeout.emit()
+        assert overlay.grab().toImage() != quiet
+        qtbot.waitUntil(lambda: bubble.panel.size() == bubble.size())
+        assert bubble.pos() == edge and overlay.geometry() == stationary
+        bubble.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, False)
+        bubble.expiry.start(10)
+        qtbot.waitUntil(lambda: not bubble.isVisible(), timeout=1500)
+        assert overlay.geometry() == stationary and overlay.isVisible()
+        assert assistant.current is None and not bubble.content.text()
+    finally:
+        assistant.shutdown()
+        overlay.set_snapshot(ApplicationSnapshot())
+
+
+def test_long_answer_scrolls_and_next_short_one_shrinks(halo, qtbot):
+    bubble = halo.bubble
+    halo._deliver(Card("tasks", "Pendientes", "• " + "x" * 1800, group="tasks"))
+    bar = bubble.area.verticalScrollBar()
+    qtbot.waitUntil(lambda: bar.maximum() > 0)
+    assert bubble.area.horizontalScrollBar().maximum() == 0
+    assert bubble.overlay.screen().availableGeometry().contains(bubble.frameGeometry())
+    bar.setValue(bar.maximum())
+    halo._deliver(Card("tasks", "Pendientes", "• Envío", group="tasks"))
+    qtbot.waitUntil(lambda: bar.maximum() == 0)
+    assert bar.value() == 0 and bubble.area.height() == bubble.content.height()
+    assert bubble.width() < 240
+
+
 def visible_tools(bubble):
     return {b.defaultAction(): b for b in bubble.findChildren(QToolButton) if b.isVisible()}
 
@@ -148,6 +206,7 @@ def test_thumb_icons_switch_votes_in_place(halo, qtbot):
     for choice, other, feedback in ((up, down, 1), (down, up, -1)):
         qtbot.mouseClick(choice, Qt.MouseButton.LeftButton)
         assert choice.isChecked() and not other.isChecked()
+        assert not choice.icon().isNull() and not other.icon().isNull()
         assert bubble.isVisible() and halo.current == halo.history[-1]
         assert len(halo.history) == 1 and halo.history[-1].feedback == feedback
 
@@ -168,5 +227,12 @@ def test_only_explicit_source_opens_a_link(halo, qtbot, monkeypatch):
     halo._deliver(Card("concepts", "Consulta", body, url=url))
     tools = visible_tools(bubble)
     assert bubble.source in tools
+    assert not tools[bubble.source].icon().isNull()
     qtbot.mouseClick(tools[bubble.source], Qt.MouseButton.LeftButton)
+    assert opened == [url]
+    assert bubble.isVisible()
+    halo._action("close")
+    halo._deliver(Card("concepts", "Consulta", body, url="https://["))
+    assert bubble.source not in visible_tools(bubble)
+    assert not bubble.source.isVisible()
     assert opened == [url]

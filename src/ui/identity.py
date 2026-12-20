@@ -5,7 +5,7 @@ from __future__ import annotations
 from math import cos, pi, sin
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 
 
 def draw_mark(painter: QPainter, color: QColor, level: float = 0) -> None:
@@ -39,6 +39,33 @@ def _draw(p: QPainter, name: str, color: QColor) -> None:
         draw_mark(p, QColor("white"))
     elif name == "wave":
         draw_mark(p, color)
+    elif name in ("thumb-up", "thumb-down"):
+        if name == "thumb-down":
+            p.translate(24, 24)
+            p.rotate(180)
+        p.drawRoundedRect(QRectF(2, 10, 5, 11), 1.3, 1.3)
+        hand = QPainterPath(QPointF(7, 11))
+        hand.cubicTo(10, 9, 11, 6, 11.5, 3)
+        hand.cubicTo(12, 1, 16, 2, 15, 7)
+        hand.lineTo(14.5, 9)
+        hand.lineTo(19.5, 9)
+        hand.quadTo(22.5, 9, 21.6, 12.5)
+        hand.lineTo(20, 19)
+        hand.quadTo(19.6, 21, 17.5, 21)
+        hand.lineTo(7, 20)
+        p.drawPath(hand)
+    elif name == "open-source":
+        p.drawPolyline([QPointF(14, 3), QPointF(21, 3), QPointF(21, 10)])
+        line(10, 14, 21, 3)
+        box = QPainterPath(QPointF(10, 5))
+        box.lineTo(5, 5)
+        box.quadTo(3, 5, 3, 7)
+        box.lineTo(3, 19)
+        box.quadTo(3, 21, 5, 21)
+        box.lineTo(17, 21)
+        box.quadTo(19, 21, 19, 19)
+        box.lineTo(19, 14)
+        p.drawPath(box)
     elif name in ("monitor", "both"):
         p.drawRoundedRect(QRectF(2, 4, 20, 13), 2, 2)
         line(8, 21, 16, 21)

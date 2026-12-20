@@ -1,17 +1,40 @@
-"""Non-activating companion window anchored to Halo."""
+"""The non-activating response that opens to the right of the live Halo."""
+
+from __future__ import annotations
+
+from math import ceil
+from urllib.parse import urlsplit
 
 from here.intelligence.assistant_types import Card
+from here.ui.identity import icon
 from here.ui.theme import desktop_theme, stylesheet
-from PySide6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, Qt, QTimer, Signal
-from PySide6.QtWidgets import (
-    QFrame,
-    QHBoxLayout,
-    QLabel,
-    QPushButton,
-    QScrollArea,
-    QVBoxLayout,
-    QWidget,
+from PySide6.QtCore import (
+    QAbstractAnimation,
+    QEasingCurve,
+    QPoint,
+    QPointF,
+    QPropertyAnimation,
+    QSize,
+    Qt,
+    QTimer,
+    Signal,
 )
+from PySide6.QtGui import (
+    QAction,
+    QFont,
+    QMouseEvent,
+    QPainter,
+    QTextLayout,
+    QTextOption,
+)
+from PySide6.QtWidgets import QFrame, QLabel, QMenu, QScrollArea, QToolButton, QWidget
+
+_MARGIN = 16
+_GAP = 5
+_MAX_WIDTH = 312
+_TEXT_LEFT = 34
+_BUTTON = 24
+_PADDING = 7
 
 
 def label(text: str, role: str = "") -> QLabel:
@@ -21,6 +44,55 @@ def label(text: str, role: str = "") -> QLabel:
     widget.setWordWrap(True)
     widget.setProperty("role", role)
     return widget
+
+
+class _Message(QLabel):
+    """Use the same wrapped lines for measurement and paint, even for unbroken text."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        font = QFont("Segoe UI")
+        font.setPixelSize(14)
+        self.setFont(font)
+        self.lines = QTextLayout()
+
+    def clear(self) -> None:
+        self.lines = QTextLayout()
+        super().clear()
+
+    def display(self, card: Card, width: int) -> None:
+        text = card.body
+        emphasis = QTextLayout.FormatRange()
+        emphasis.format.setFontWeight(QFont.Weight.DemiBold)
+        if card.category in ("tasks", "decisions"):
+            text = f"{card.title}\n{text}"
+            emphasis.length = len(card.title)
+        elif card.category == "calculation":
+            emphasis.start = max(text.rfind("≈"), text.rfind("=")) + 1
+            emphasis.length = len(text) - emphasis.start
+        self.setText(text)
+        self.lines = QTextLayout(text.replace("\n", "\u2028"), self.font())
+        option = QTextOption()
+        option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        self.lines.setTextOption(option)
+        self.lines.setFormats([emphasis])
+        self.lines.beginLayout()
+        height = 0
+        longest = 0.0
+        while (line := self.lines.createLine()).isValid():
+            line.setLineWidth(width)
+            line.setPosition(QPointF(0, height))
+            height += ceil(line.height())
+            longest = max(longest, line.naturalTextWidth())
+        self.lines.endLayout()
+        self.setFixedSize(min(width, ceil(longest) + 1), max(20, height))
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        with QPainter(self) as painter:
+            painter.setPen(Qt.GlobalColor.white)
+            self.lines.draw(painter, QPointF(0, 0))
 
 
 class Bubble(QWidget):
@@ -37,57 +109,79 @@ class Bubble(QWidget):
         self.overlay = overlay
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        frame = QFrame()
-        frame.setProperty("role", "panel")
-        layout.addWidget(frame)
-        stack = QVBoxLayout(frame)
-        stack.setContentsMargins(16, 12, 16, 12)
-        stack.setSpacing(6)
-        header = QHBoxLayout()
-        self.brand = label("here   /   En vivo")
-        header.addWidget(self.brand, 1)
-        stack.addLayout(header)
-        self.pin = self.button(header, "Fijar", "pin")
-        self.pin.setCheckable(True)
-        self.button(header, "Silenciar", "mute").setToolTip("Hasta la próxima grabación")
-        self.button(header, "×", "close").setAccessibleName("Cerrar tarjeta")
-        self.title = label("", "heading")
-        stack.addWidget(self.title)
-        self.area = QScrollArea()
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAccessibleName("Respuesta de Halo")
+        self.setToolTip("Clic para cerrar · Clic derecho para más acciones")
+        self.panel = QFrame(self)
+        self.panel.setObjectName("capsule")
+        self.panel.setStyleSheet("""
+            QFrame#capsule {
+                background: #1c192f; border: 1px solid #48445e; border-radius: 17px;
+            }
+            QToolButton { background: transparent; border: none; border-radius: 8px; }
+            QToolButton:hover { background: #3b3652; }
+            QToolButton:checked { background: #6146bf; }
+            QScrollArea, QScrollArea QWidget { background: transparent; border: none; }
+            QScrollBar:vertical { width: 8px; background: transparent; }
+            QScrollBar::handle:vertical {
+                background: #89849e; min-height: 20px; border-radius: 4px;
+            }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+        """)
+        self.mark = QLabel(self.panel)
+        self.mark.setPixmap(icon("wave", "#bcaaff").pixmap(16))
+        self.mark.setGeometry(11, 9, 16, 16)
+        self.area = QScrollArea(self.panel)
         self.area.setFrameShape(QFrame.Shape.NoFrame)
-        self.area.setWidgetResizable(True)
+        self.area.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.content = label("")
-        self.content.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self.content = _Message()
         self.area.setWidget(self.content)
-        stack.addWidget(self.area)
-        footer = QHBoxLayout()
-        self.source = self.button(footer, "Fuente", "source")
-        footer.addStretch()
-        self.yes = self.button(footer, "Útil", "yes")
-        self.no = self.button(footer, "No útil", "no")
-        self.button(footer, "No repetir", "skip").setToolTip(
-            "Ocultá esta respuesta o consulta hasta cambiar de proyecto o cerrar Here. "
-            "Las listas pueden volver cuando cambien."
-        )
-        stack.addLayout(footer)
-        self.slide = QPropertyAnimation(self, b"pos", self)
-        self.slide.setDuration(220)
+
+        self.menu = QMenu(self)
+        self.pin = self._action("Fijar", "pin", checkable=True)
+        self.pin.toggled.connect(self.toggle)
+        self.source = self._action("Fuente", "source")
+        self.menu.addSeparator()
+        self.yes = self._action("Útil", "yes", checkable=True)
+        self.no = self._action("No útil", "no", checkable=True)
+        self.menu.addSeparator()
+        self._action("No repetir", "skip")
+        self._action("Silenciar", "mute").setToolTip("Hasta la próxima grabación")
+        self._action("Cerrar", "close")
+        self.link = self._tool(self.source, "open-source", "#bcacff")
+        self.up = self._tool(self.yes, "thumb-up", "#ccc8df")
+        self.down = self._tool(self.no, "thumb-down", "#ccc8df")
+
+        # Reveal a fixed text layout from the left, without moving or scaling Halo.
+        self.slide = QPropertyAnimation(self.panel, b"size", self)
+        self.slide.setDuration(230)
         self.slide.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.slide.finished.connect(self._slide_finished)
         self.expiry = QTimer(self)
         self.expiry.setSingleShot(True)
         self.expiry.timeout.connect(self.expire)
-        self.pin.toggled.connect(self.toggle)
         self.duration = 0
+        self.follow = QTimer(self)
+        self.follow.setSingleShot(True)
+        self.follow.timeout.connect(self.reposition)
 
-    def button(self, row: QHBoxLayout, text: str, key: str) -> QPushButton:
-        button = QPushButton(text)
-        button.setProperty("role", "quiet")
-        button.clicked.connect(lambda: self.action.emit(key))
-        row.addWidget(button)
-        return button
+    def _action(self, title: str, key: str, *, checkable: bool = False) -> QAction:
+        action = self.menu.addAction(title)
+        action.setCheckable(checkable)
+        action.triggered.connect(lambda: self.action.emit(key))
+        return action
+
+    def _tool(self, action: QAction, glyph: str, color: str) -> QToolButton:
+        action.setIcon(icon(glyph, color))
+        action.setIconVisibleInMenu(False)
+        tool = QToolButton(self.panel)
+        tool.setDefaultAction(action)
+        tool.setIconSize(QSize(16, 16))
+        tool.setFixedSize(_BUTTON, _BUTTON)
+        tool.setAccessibleName(action.text())
+        tool.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        return tool
 
     def toggle(self, pinned: bool) -> None:
         self.pin.setText("Soltar" if pinned else "Fijar")
@@ -97,75 +191,124 @@ class Bubble(QWidget):
             self.expiry.start(self.duration)
 
     def expire(self) -> None:
-        if self.underMouse():
+        if self.pin.isChecked():
+            return
+        if self.underMouse() or self.menu.isVisible():
             self.expiry.start(1500)
-        elif not self.pin.isChecked():
+            return
+        self.slide.setDirection(QAbstractAnimation.Direction.Backward)
+        self.slide.start()
+
+    def _slide_finished(self) -> None:
+        if self.slide.direction() == QAbstractAnimation.Direction.Backward:
             self.action.emit("close")
 
     def dismiss(self) -> None:
         self.slide.stop()
+        self.follow.stop()
+        self.menu.close()
         self.pin.setChecked(False)
         self.expiry.stop()
         self.hide()
         self.content.clear()
-        self.title.clear()
+        self.source.setToolTip("Fuente")
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.action.emit("close")
+        elif event.button() == Qt.MouseButton.RightButton:
+            self.slide.stop()
+            self.panel.resize(self.size())
+            self.expiry.stop()
+            if not self.pin.isChecked():
+                self.expiry.start(self.duration)
+            self.menu.popup(event.globalPosition().toPoint())
+        else:
+            super().mouseReleaseEvent(event)
+
+    def _max_width(self) -> int:
+        available = self.overlay.screen().availableGeometry().width()
+        return min(_MAX_WIDTH, available - self.overlay.width() - _GAP - 2 * _MARGIN)
+
+    def reserve_space(self) -> None:
+        """Leave a lane for messages on the work area of the indicator's screen."""
+        bounds = self.overlay.screen().availableGeometry()
+        rect = self.overlay.frameGeometry()
+        limit = bounds.right() - _MARGIN - _GAP - self._max_width()
+        if rect.right() > limit:
+            self.overlay.move(self.overlay.pos() - QPoint(rect.right() - limit, 0))
 
     def anchor(self) -> QPoint:
         bounds = self.overlay.screen().availableGeometry()
         rect = self.overlay.frameGeometry()
-        x = rect.center().x() - self.width() // 2
-        y = rect.top() - self.height() - 10
-        if y < bounds.top():
-            y = rect.bottom() + 10
+        x = rect.right() + 1 + _GAP
+        y = rect.center().y() - (self.height() - 1) // 2
         return QPoint(
             max(bounds.left(), min(x, bounds.right() - self.width() + 1)),
             max(bounds.top(), min(y, bounds.bottom() - self.height() + 1)),
         )
 
+    def reposition(self) -> None:
+        # Run after Qt finishes moving the parent, not inside its move event.
+        self.reserve_space()
+        if self.isVisible():
+            self.move(self.anchor())
+
+    def _layout_card(self, card: Card) -> None:
+        tools = [self.up, self.down]
+        # Local matches also have an origin (the utterance). Keep that in the menu.
+        linked = self.source.isVisible() and bool(card.url or card.meeting_id)
+        if linked:
+            tools.insert(0, self.link)
+        self.link.setVisible(linked)
+        overhead = _TEXT_LEFT + 14 + len(tools) * _BUTTON
+        width = max(1, self._max_width() - overhead)
+        height_limit = self.overlay.screen().availableGeometry().height() // 2
+        self.content.display(card, width)
+        bar = self.area.verticalScrollBar()
+        scroll = self.content.height() > height_limit
+        extra = bar.sizeHint().width() if scroll else 0
+        if scroll:
+            self.content.display(card, max(1, width - extra))
+        height = min(self.content.height(), height_limit)
+        self.area.setGeometry(_TEXT_LEFT, _PADDING, self.content.width() + extra, height)
+        bar.setValue(0)
+        x = self.area.geometry().right() + 7
+        for tool in tools:
+            tool.move(x, 5)
+            x += _BUTTON
+        self.setFixedSize(x + 8, height + 2 * _PADDING)
+
     def present(self, card: Card) -> None:
-        t = desktop_theme()
-        self.setStyleSheet(
-            stylesheet(t)
-            + f"""
-            QScrollArea,QScrollArea QWidget {{background:{t.surface};}}
-            QPushButton[role="quiet"] {{padding:2px 5px;}}
-            QPushButton:checked {{background:{t.soft}; color:{t.accent};}}
-        """
-        )
-        self.brand.setStyleSheet(f"color:{t.accent}; font-weight:700; font-size:13px;")
-        bounds = self.overlay.screen().availableGeometry()
-        width = min(402, bounds.width() - 12)
-        self.setFixedWidth(width)
-        self.title.setText(card.title)
-        self.content.setText(card.body)
-        self.source.setVisible(bool(card.quote or card.url or card.origin))
-        self.yes.setEnabled(card.feedback != 1)
-        self.no.setEnabled(card.feedback != -1)
-        self.yes.setStyleSheet(
-            f"color:{t.accent}; background:{t.soft}" if card.feedback == 1 else ""
-        )
-        self.no.setStyleSheet(
-            f"color:{t.accent}; background:{t.soft}" if card.feedback == -1 else ""
-        )
-        self.ensurePolished()
-        height = self.content.heightForWidth(width - 56) + 6
-        self.area.setFixedHeight(min(max(32, height), max(60, bounds.height() // 2)))
-        self.content.setMinimumHeight(max(24, height - 6))
-        self.area.verticalScrollBar().setValue(0)
-        if layout := self.layout():
-            layout.invalidate()
-        self.adjustSize()
-        point = self.anchor()
+        self.menu.close()
+        self.menu.setStyleSheet(stylesheet(desktop_theme()))
+        if card.url:
+            from here.intelligence.assistant_remote import valid_url
+
+            self.source.setVisible(valid_url(card.url))
+            if self.source.isVisible():
+                self.source.setToolTip(f"Abrir {urlsplit(card.url).hostname}")
+        else:
+            self.source.setVisible(bool(card.quote or card.origin))
+            self.source.setToolTip("Ver fuente")
+        self.yes.setChecked(card.feedback == 1)
+        self.no.setChecked(card.feedback == -1)
         self.slide.stop()
+        self.slide.setDirection(QAbstractAnimation.Direction.Forward)
+        self._layout_card(card)
+        self.reserve_space()
+        self.move(self.anchor())
+        self.slide.setStartValue(QSize(34, self.height()))
+        self.slide.setEndValue(self.size())
         if not self.isVisible():
-            start = point + QPoint(0, 14)
-            self.move(start)
+            self.panel.resize(34, self.height())
             self.show()
-            self.slide.setStartValue(start)
-            self.slide.setEndValue(point)
             self.slide.start()
         else:
-            self.move(point)
-        self.duration = min(120000, 6000 + 360 * len(card.body.split()))
+            self.panel.resize(self.size())
+        words = len(card.body.split())
+        self.duration = min(
+            120000, max(5000, 2000 + 400 * words, 1000 * self.content.lines.lineCount())
+        )
         if not self.pin.isChecked():
             self.expiry.start(self.duration)
