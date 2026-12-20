@@ -32,7 +32,24 @@ MODEL = "gpt-live-transcribe"
 _URL = "wss://api.openai.com/v1/realtime?intent=transcription"
 _RATE = 24000
 _PACKET = _RATE // 10
-_TURN_FRAMES = 8 * _RATE
+_MIN_TURN_FRAMES = int(0.7 * _RATE)
+_PAUSE_COMMIT_FRAMES = int(0.55 * _RATE)
+_SOFT_TURN_FRAMES = 10 * _RATE
+_SOFT_PAUSE_FRAMES = int(0.20 * _RATE)
+_TURN_FRAMES = 18 * _RATE
+_PRE_ROLL_PACKETS = 3
+_MIN_SPEECH_RMS = 0.0075
+_NOISE_MARGIN = 2.5
+# ISO 639-1 codes. Reject placeholders and region tags before starting the worker.
+_LANGUAGES = frozenset(
+    """aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn bo br bs ca ce ch co cr cs cu
+    cv cy da de dv dz ee el en eo es et eu fa ff fi fj fo fr fy ga gd gl gn gu gv ha he hi ho
+    hr ht hu hy hz ia id ie ig ii ik io is it iu ja jv ka kg ki kj kk kl km kn ko kr ks ku kv
+    kw ky la lb lg li ln lo lt lu lv mg mh mi mk ml mn mr ms mt my na nb nd ne ng nl nn no nr
+    nv ny oc oj om or os pa pi pl ps pt qu rm rn ro ru rw sa sc sd se sg si sk sl sm sn so sq
+    sr ss st su sv sw ta te tg th ti tk tl tn to tr ts tt tw ty ug uk ur uz ve vi vo wa wo xh
+    yi yo za zh zu""".split()
+)
 _PAUSE_SECONDS = 0.45
 _RESPONSE_TIMEOUT = 15.0
 _ROTATE_SECONDS = 45 * 60
@@ -187,6 +204,8 @@ class _Stream:
         self.turn_start = 0
         self.started_at = _now()
         self.quiet = 0
+        self.noise_floor = 0.006
+        self.pre_roll: deque[np.ndarray] = deque(maxlen=_PRE_ROLL_PACKETS)
         self.voiced = False
         self.has_signal = False
         self.opened = 0.0
@@ -249,6 +268,8 @@ class _Stream:
         self.opened = time.monotonic()
         self._expect("session.created")
         transcription: dict[str, object] = {"model": MODEL}
+        if self.owner._language:
+            transcription["language"] = self.owner._language
         if self.owner._keywords:
             transcription["keywords"] = self.owner._keywords
         settings = {
@@ -266,6 +287,10 @@ class _Stream:
             or accepted["format"]["type"] != "audio/pcm"
             or accepted["format"]["rate"] != _RATE
             or accepted["transcription"]["model"] != MODEL
+            or (
+                self.owner._language
+                and accepted["transcription"].get("language") != self.owner._language
+            )
             or accepted.get("turn_detection") is not None
         ):
             raise ValueError("Unexpected Realtime session")
@@ -274,31 +299,59 @@ class _Stream:
                 "realtime_ready", mode="realtime", elapsed_seconds=time.monotonic() - started
             )
 
+    def _speech(self, samples: np.ndarray) -> bool:
+        peak = float(np.max(np.abs(samples)))
+        rms = math.sqrt(float(np.mean(np.square(samples, dtype=np.float64))))
+        # Lower the release threshold inside a turn. A lone click can have
+        # substantial RMS but a much higher peak-to-RMS ratio than speech.
+        margin = _NOISE_MARGIN if not self.voiced else 1.8
+        threshold = max(_MIN_SPEECH_RMS, self.noise_floor * margin)
+        if rms >= threshold and peak <= 16 * rms:
+            return True
+        # Learn only from quiet packets. Bound sensitivity after digital silence
+        # and prevent a rising floor from suppressing ordinary speech.
+        self.noise_floor = min(0.01, max(0.001, 0.9 * self.noise_floor + 0.1 * rms))
+        return False
+
+    def _send_audio(self, samples: np.ndarray) -> None:
+        pcm = np.clip(np.rint(samples * 32768), -32768, 32767).astype("<i2")
+        self._send("input_audio_buffer.append", audio=base64.b64encode(pcm).decode("ascii"))
+
     def append(self, samples: np.ndarray) -> None:
         if self.owner._connection is None:
             self._open()
         # Let an initial backlog drain before restoring steady-state backpressure.
         if not self.owner._streaming.is_set() and self.owner._blocks.qsize() <= _BLOCK_LIMIT // 2:
             self.owner._streaming.set()
-        if self.frames == self.turn_start:
+        speech = self._speech(samples)
+        if not self.voiced:
+            if not speech:
+                self.pre_roll.append(samples)
+                self.frames += len(samples)
+                self.poll()
+                return
             self.started_at = _now()
-        pcm = np.clip(np.rint(samples * 32768), -32768, 32767).astype("<i2")
-        self._send("input_audio_buffer.append", audio=base64.b64encode(pcm).decode("ascii"))
+            # Only unsent packets enter the ring, including partial idle packets.
+            self.turn_start = self.frames - sum(map(len, self.pre_roll))
+            for packet in self.pre_roll:
+                self._send_audio(packet)
+            self.pre_roll.clear()
+            self.voiced = self.has_signal = True
+        self._send_audio(samples)
         self.frames += len(samples)
-        if np.max(np.abs(samples)) < 0.005:
-            self.quiet += len(samples)
-        else:
-            self.voiced = True
-            self.has_signal = True
-            self.quiet = 0
+        self.quiet = 0 if speech else self.quiet + len(samples)
         length = self.frames - self.turn_start
-        if length >= _TURN_FRAMES or (self.voiced and length >= _RATE and self.quiet >= _RATE // 2):
+        if (
+            (length >= _MIN_TURN_FRAMES and self.quiet >= _PAUSE_COMMIT_FRAMES)
+            or (length >= _SOFT_TURN_FRAMES and self.quiet >= _SOFT_PAUSE_FRAMES)
+            or length >= _TURN_FRAMES
+        ):
             self.commit()
         self.poll()
 
     def commit(self) -> None:
         length = self.frames - self.turn_start
-        if not length:
+        if not self.voiced:
             return
         if len(self.pending) >= _PENDING_LIMIT:
             raise RuntimeError("Too many unconfirmed Realtime turns")
@@ -364,7 +417,7 @@ class _Stream:
         # only the next draft, including when a final just made it displayable.
         if self.pending:
             current = self.pending[0].item
-        elif self.frames > self.turn_start and len(self.deltas) == 1:
+        elif self.voiced and len(self.deltas) == 1:
             current = next(iter(self.deltas))
         else:
             current = None
@@ -434,11 +487,18 @@ class RealtimeTranscriber:
     """Bounded, lossy-on-failure side channel. The primary WAV remains authoritative."""
 
     def __init__(
-        self, expected_source_count: int, on_text: Callable[[str, bool], None], glossary: str = ""
+        self,
+        expected_source_count: int,
+        on_text: Callable[[str, bool], None],
+        glossary: str = "",
+        language: str = "",
     ):
         if expected_source_count not in (1, 2):
             raise ValueError("Expected one or two sources")
+        if not isinstance(language, str) or (language and language not in _LANGUAGES):
+            raise ValueError("Expected a lowercase ISO 639-1 language code")
         key = require_provider_key()
+        self._language = language
         self.expected_source_count = expected_source_count
         self._on_text = on_text
         self._keywords = _keywords(glossary)
