@@ -69,16 +69,45 @@ def test_quiet_speech_after_hum_does_not_train_the_floor(stream):
     assert stream.voiced and stream.noise_floor == floor
 
 
+def _changing_speech(speech_rms, depth):
+    # Continuous pitch sweep with a changing syllabic envelope across packet boundaries.
+    t = np.arange(3 * 24000) / 24000
+    carrier = np.sin(2 * np.pi * (160 * t + 12 * t**2))
+    speech = carrier * (1 + depth * np.sin(2 * np.pi * 10 * t + np.sin(4 * t)))
+    return speech * speech_rms / np.sqrt(np.mean(speech**2))
+
+
+@pytest.mark.parametrize(
+    ("speech_rms", "depth", "lead_seconds"),
+    [(0.008, 0.20, 0), (0.008, 0.55, 0), (0.009, 0.55, 0), (0.009, 0.55, 5)],
+)
+def test_quiet_speech_in_gaussian_noise_commits_on_pause(stream, speech_rms, depth, lead_seconds):
+    start = lead_seconds * 24000
+    speech = _changing_speech(speech_rms, depth)
+    end = start + speech.size
+    audio = np.random.default_rng(42).standard_normal(end + 6 * 2400)
+    audio *= 0.002 / np.sqrt(np.mean(audio**2))
+    audio[start:end] += speech
+    packets = audio.astype(np.float32).reshape(-1, 2400)
+    for packet in packets[: start // 2400]:
+        stream.append(packet)
+    stream.owner._connection.send.assert_not_called()
+    for packet in packets[start // 2400 : -6]:
+        stream.append(packet)
+    assert stream.voiced and not stream.pending
+    for packet in packets[-6:]:
+        stream.append(packet)
+    assert len(stream.pending) == 1 and not stream.voiced
+    assert stream.pending[0].start <= start
+    assert stream.pending[0].end >= end
+
+
 @pytest.mark.parametrize(("speech_rms", "depth"), [(0.008, 0.20), (0.008, 0.55), (0.009, 0.55)])
 def test_quiet_changing_speech_just_above_hum_commits(stream, speech_rms, depth):
     for _ in range(50):
         stream.append(_tone(0.0079))
     stream.owner._connection.send.assert_not_called()
-    # Continuous pitch sweep with a changing syllabic envelope across packet boundaries.
-    t = np.arange(3 * 24000) / 24000
-    carrier = np.sin(2 * np.pi * (160 * t + 12 * t**2))
-    speech = carrier * (1 + depth * np.sin(2 * np.pi * 10 * t + np.sin(4 * t)))
-    speech *= speech_rms / np.sqrt(np.mean(speech**2))
+    speech = _changing_speech(speech_rms, depth)
     for packet in speech.astype(np.float32).reshape(-1, 2400):
         stream.append(packet)
     assert stream.voiced

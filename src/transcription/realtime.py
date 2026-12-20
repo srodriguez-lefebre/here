@@ -40,9 +40,9 @@ _TURN_FRAMES = 18 * _RATE
 _PRE_ROLL_PACKETS = 3
 _MIN_SPEECH_RMS = 0.006
 _HANN = np.hanning(_PACKET)
-_BAND_STARTS = np.searchsorted(
-    np.fft.rfftfreq(_PACKET, 1 / _RATE), [0, 150, 300, 600, 1200, 2400, 4000, 6000]
-)
+_FREQUENCIES = np.fft.rfftfreq(_PACKET, 1 / _RATE)
+_VOICE_BAND = (_FREQUENCIES >= 150) & (_FREQUENCIES <= 3400)
+_BAND_STARTS = np.searchsorted(_FREQUENCIES, [0, 150, 300, 600, 1200, 2400, 4000, 6000])
 _LOUD_RMS = 0.025
 _ENVELOPE_FRAMES = _RATE // 50  # 20 ms
 # ISO 639-1 codes. Reject placeholders and region tags before starting the worker.
@@ -333,38 +333,29 @@ class _Stream:
             magnitude = np.abs(np.fft.rfft(ac * _HANN))
             spec = np.sqrt(np.add.reduceat(magnitude**2, _BAND_STARTS))
             spec /= max(float(np.linalg.norm(spec)), 1e-12)
-            env = np.sqrt(np.mean(ac.reshape(-1, _ENVELOPE_FRAMES) ** 2, axis=1))
-            # Pre-emphasis keeps very low frequency rumble from masquerading
-            # as syllable-level energy changes in broadband noise.
-            emphasized = ac.copy()
-            emphasized[1:] -= 0.97 * ac[:-1]
-            emphasized[0] = emphasized[1]
-            energy = np.sqrt(np.mean(emphasized.reshape(-1, _ENVELOPE_FRAMES) ** 2, axis=1))
-            modulated = bool(np.std(energy) > 0.16 * np.mean(energy))
+            # Measure syllables without rumble or high-frequency hiss. Use the
+            # untapered packet so the Hann window cannot introduce modulation.
+            voice = np.fft.irfft(np.fft.rfft(ac) * _VOICE_BAND)
+            energy = np.sqrt(np.mean(voice.reshape(-1, _ENVELOPE_FRAMES) ** 2, axis=1))
+            voice_fraction = float(np.mean(energy**2)) / level**2
+            modulation = float(np.std(energy)) / max(float(np.mean(energy)), 1e-12)
+            modulated = voice_fraction > 0.65 and modulation > 0.09
             # A modulated tone may shift phase without leaving its band.
             # Continuous beats retain smooth transitions across packet edges.
             step = abs(float(samples[0]) - previous)
-            phase_change = modulated and bool(step > 5 * np.sqrt(np.mean(np.diff(ac) ** 2)))
+            phase_change = bool(spec[0] > 0.9 and step > 5 * np.sqrt(np.mean(np.diff(ac) ** 2)))
             self.spectra.append((level, spec, modulated, phase_change))
             moving = False
             if len(self.spectra) >= 3:
                 levels, bands, bursts, shifts = zip(*self.spectra, strict=True)
                 matrix = np.stack(bands)
-                moving = all(bursts) and (
-                    float((matrix @ matrix.T).min()) < 0.92
-                    or float(np.ptp(levels)) > 0.25 * level
-                    or sum(shifts) >= 2
+                # Weak modulation needs persistence or a changing sound profile.
+                changed = (
+                    float((matrix @ matrix.T).min()) < 0.92 or float(np.ptp(levels)) > 0.25 * level
                 )
-            # A sustained voiced carrier may keep the same spectrum. Require
-            # both syllabic modulation and strong pitch-period correlation.
-            peak_bin = int(np.argmax(magnitude))
-            pitched = False
-            if peak_bin > 1 and float(np.ptp(env)) > 0.25 * level:
-                lag = round(_PACKET / peak_bin)
-                a, b = ac[:-lag], ac[lag:]
-                pitched = bool(a @ b > 0.98 * np.linalg.norm(a) * np.linalg.norm(b))
+                moving = sum(shifts) >= 2 or all(bursts) or (modulated and changed)
             novel = self.noise_spec is not None and float(spec @ self.noise_spec) < 0.90
-            if moving or pitched:
+            if moving or (modulated and modulation > 0.20):
                 margin = 1.0 if self.voiced or novel else 1.25
                 return level >= min(0.0075, self.noise_floor * margin)
             if self.noise_spec is None:
