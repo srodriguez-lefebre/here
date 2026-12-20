@@ -38,6 +38,11 @@ Para investigar un fallo, comparar la hora con los eventos de **Logs**.
 La [prueba de Clima](development/ACCEPTANCE.md#here-dev-weather-citations)
 agotó las tres consultas autorizadas con una ciudad de prueba. Su alcance
 fue la validación de la cita.
+La [consulta adicional de clima](development/ACCEPTANCE.md#here-dev-web-sources)
+devolvió ocho páginas sin cita directa. Probar con respuestas simuladas
+que **Fuentes** permita elegir una página, que la cita directa conserve
+su enlace y que Halo descarte respuestas web sin fuentes válidas.
+
 La [prueba de arranque](development/ACCEPTANCE.md#here-dev-realtime-startup)
 cubre dos fuentes, una conexión demorada y capturas consecutivas.
 La [evidencia local](development/ACCEPTANCE.md#here-dev-local-preview)

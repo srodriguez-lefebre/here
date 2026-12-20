@@ -103,8 +103,12 @@ before merging them with local tasks. History omits the request excerpts.
 The optional judge in `tests/halo_judge.py` runs only in tests.
 
 Halo suppresses unanswered general questions and repeated question text.
-Weather summaries retain source access after citation validation. The
-capsule scales the project's reading preset to the rendered text.
+The capsule scales the project's reading preset to the rendered text.
+For web answers, `Card.url` and `source_spans` represent a direct citation.
+Without one, only low-risk weather and dining lookups can populate
+`consulted_urls` with up to eight distinct HTTPS pages from the search.
+The capsule presents those pages in **Fuentes**. Missing valid pages or
+invalid citations fail validation before weather compaction.
 
 Build DLL discovery uses owned Python and wheel paths and Windows system paths.
 The onedir bundle contains the audited Qt Multimedia runtime and playback plugins

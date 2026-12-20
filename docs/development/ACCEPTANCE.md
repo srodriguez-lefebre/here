@@ -3077,3 +3077,23 @@ An added heuristic checks names, weekdays and numbers. Offline replay
 matched 7/7 controls and 4/4 answers. No further live calls were made.
 This work excluded CI, real audio and installation. Stable 0.5.0 was
 unchanged.
+
+## Here Dev web sources
+
+2026-12-20 · R19. One additional authorized live request used synthetic
+text for Montevideo, Uruguay, without audio or library data. HTTP 200,
+`gpt-4.1-mini-2025-04-14`, 8,713 input and 291 output tokens (9,004
+total). The provider reported no cost figure. The lookup took 2.77 s.
+Halo returned one line (25 characters, three words) with eight HTTPS
+pages and no direct citation (`sources_only`). Forecast accuracy
+remains unverified. One test passed in 4.44 s
+(`build/halo-dev-controls/halo-weather-evidence.xml`).
+
+Initial synthetic selections had 6, 3 and 1 failures. Review exposed
+nine more. Only synthetic tests ran after the final filter and menu
+lifecycle fixes. At `4503d32`, 133 passed and one skipped in 4.44 s.
+The expanded selection had 557 passes and two skips in 65.54 s
+(`build/halo-dev-controls/halo-web-final.xml`). Both live tests
+(weather and judge) require opt-in. Ruff passed on 11 files and mypy
+on seven modules. Here Dev restarted on **Testeo** without recording.
+No CI run, stable installation change or merge to `main`.

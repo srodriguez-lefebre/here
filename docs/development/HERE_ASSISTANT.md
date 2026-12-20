@@ -45,6 +45,8 @@ numbering supplied by the model. Local lists use bullets. The renderer
 underlines cited words using `Card.source_spans`. All web spans in one
 reply must refer to the same validated HTTPS URL in the search results.
 When a citation has no useful label, the capsule adds **Saber más**.
+For pages consulted without a direct citation, **Fuentes** opens a
+chooser. The same list appears under **Ver fuentes** in history.
 URLs and HTML in free text remain inert.
 
 An underlined previous price or quote requests the cited meeting through
@@ -116,19 +118,30 @@ up to 1,400 characters including the newlines that join them. Only weather
 requests with a recognized forecast block at the start allow up to 8,192
 characters before compaction. Each citation range must fit its own part
 before conversion to a position in the answer.
-A web reply requires one completed search. All citations must use the
-same validated HTTPS URL from that search's sources. Missing or
-inconsistent evidence suppresses the reply.
 The contextual path requests a suggestion without a search tool.
+
+Web replies require one completed search. Halo distinguishes three cases.
+
+1. **Direct citation.** All annotations must cite the same valid HTTPS
+   page in the search results. The card stores the URL and visible spans.
+2. **Consulted pages.** Without annotations, only routine weather and
+   dining queries qualify. Heuristics check the query and reply for risk
+   cues such as allergies or emergency alerts. The first eight distinct
+   valid HTTPS pages in search order go into `Card.consulted_urls`.
+   `url` and `source_spans` stay empty. These pages establish no direct
+   link between a particular claim and a source.
+3. **Rejected answer.** Missing valid pages, malformed or conflicting
+   citations, or a missing required citation suppress the web answer.
+   Invalid citations never qualify for the consulted-pages path.
 
 For weather, the prompt requests a public hourly forecast, one HTTPS citation
 and a Spanish sentence under 20 words and 120 visible characters. After
 validating every citation, Halo keeps one logical line of at most 30 words
-and 140 characters. For a forecast block it prefers the short cited closing
+and 140 characters. For a forecast block it prefers the short closing
 summary, then a single identifiable current condition in Celsius. Ambiguous
 blocks and feed-only results fail validation. Daily tables and Fahrenheit
-readings stay out of the capsule. The source remains accessible through
-the retained citation or **Saber más**.
+readings stay out of the capsule. The capsule preserves access to the
+citation or consulted pages.
 
 ## Halo diagnostics
 
@@ -158,8 +171,10 @@ reply, transcript, URLs, credentials and raw exceptions.
 Dev distinguishes multiple messages, unsupported content and an answer
 over the character limit. Multiple text parts within one message are allowed.
 
-For web replies, **Logs** distinguishes a missing citation (`citation_missing`),
-an unsupported annotation (`citation_type`), an invalid link (`citation_url`)
+**Con fuentes** (`sources_only`) marks a successful lookup with consulted
+pages and no direct citation. **Logs** distinguishes a missing required
+citation (`citation_missing`), an unsupported annotation (`citation_type`),
+an invalid link (`citation_url`)
 and a range outside its text part (`citation_bounds`). For weather,
 `weather_feed_only` indicates a forecast feed with no valid page URL.
 The earlier `citation_rejected` code cannot distinguish these cases.
@@ -200,6 +215,11 @@ first 50,000 characters of each. The detector retains up to 500 excerpts,
 was found within those bounds. Exchange queries use the stated region or the configured city or region. Without either, Here asks for clarification.
 
 ## Focused verification
+
+`tests/test_halo_weather_smoke.py` uses a simulated response by default.
+The optional live check requires both `HERE_RUN_HALO_WEATHER=1` and
+`HERE_PROVIDER_SMOKE_KEY`. It makes one billable lookup for “clima
+Montevideo Uruguay” and checks the summary limits and HTTPS evidence.
 
 `tests/halo_judge.py` evaluates synthetic answers for grounding, completeness,
 relevance and brevity. Offline tests use a fake client. The separate,

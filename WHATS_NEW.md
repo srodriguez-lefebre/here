@@ -18,8 +18,13 @@ or open its settings while recording or paused. Click **×** to close a reply.
 With web access and the matching category enabled, Halo can pick up on
 indirect questions about familiar public topics and distances between
 recognized Uruguayan cities. Short answers skip offers of further help.
-Weather cards show a brief summary. Halo stays quiet when a general
-question goes unanswered or the reply just repeats it.
+Halo stays quiet when a general question goes unanswered or the reply
+just repeats it.
+
+Weather cards show a brief summary. For routine weather and dining
+suggestions without a direct citation, **Fuentes** lists up to eight
+pages the search consulted. Direct citations still open from the
+answer. Halo rejects invalid citations and web answers without sources.
 
 Ask “¿Hay algún pendiente?” to recall open tasks locally. To include
 less explicit commitments, enable **OpenAI para preguntas y sugerencias**

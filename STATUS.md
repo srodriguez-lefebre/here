@@ -13,6 +13,13 @@ ejecuta este árbol editable con datos separados. Después de editar,
 terminá la captura, elegí **Salir** y volvé a abrir el acceso directo.
 Conservá la instalación 0.5.0 y esperá el feedback antes de integrar.
 
+Se reinició Here Dev en `4503d32` con **Testeo** listo, sin iniciar
+una grabación. En clima y gastronomía, **Fuentes** permite elegir entre
+páginas consultadas cuando falta una cita directa. La
+[prueba de clima](docs/development/ACCEPTANCE.md#here-dev-web-sources)
+recibió ocho páginas para Montevideo. Tras los últimos ajustes pasaron
+557 pruebas locales y se omitieron las dos que usan el proveedor.
+
 En `2963e11`, probá **Tiempo de lectura** con un dato y una lista.
 Halo ajusta la duración al texto, acorta el clima y evita repetir la
 pregunta. Los pendientes se consultan localmente. El permiso para usar

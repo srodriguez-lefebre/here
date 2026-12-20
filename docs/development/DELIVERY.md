@@ -1680,6 +1680,15 @@ y volver a probar el instalador y la migración del catálogo.
      **Cost if wrong** · Un falso positivo puede ocultar una asignación
      inventada. Repetir la corrida real requiere otra autorización.
 
+126. **2026-12-20 — Fuentes web de Halo en Here Dev.**
+     **Ruling** · Conservar el enlace de una cita directa válida.
+     Si falta la cita, permitir **Fuentes** solo para consultas de
+     clima y gastronomía de bajo riesgo. Ofrecer hasta ocho páginas
+     HTTPS consultadas para elegir. Rechazar respuestas web sin fuentes
+     válidas o con citas inválidas.
+     **Cost if wrong** · El filtro de riesgo es heurístico. Una página
+     consultada puede no respaldar el dato mostrado.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4930,3 +4939,8 @@ meeting recall (`a7f62e3`) and the judge harness (`2963e11`) for local
 testing under R111. The [checks](ACCEPTANCE.md#here-dev-reading-recall-and-judge)
 exhausted the four authorized R19 calls. Live calibration failed one
 control. The additional heuristic passed the offline replay only.
+
+2026-12-20 · R126. Independent review approved `4503d32` after fixes
+for local testing under R111. The [weather check](ACCEPTANCE.md#here-dev-web-sources)
+used the single additional R19 call authorized for this change. Final
+filter and menu changes were tested offline.

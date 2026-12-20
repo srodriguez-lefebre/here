@@ -127,7 +127,14 @@ With **Buscar en la web con OpenAI** and **Búsquedas** enabled, try
 “No sé cuál es la distancia entre Salto y Paysandú.” Halo can look up
 the road distance without a wake word. With **Conceptos** enabled too,
 try “Habría que saber cuál es la composición del agua.” Weather replies
-keep to one short summary in Celsius with a link to the source.
+keep to one short summary in Celsius.
+
+For routine weather and dining suggestions without a direct citation,
+click **Fuentes** to choose from up to eight HTTPS pages the search
+consulted. **Logs** marks these replies **Con fuentes**. A page on
+this list may not support every detail. Other web answers require a
+direct citation. Halo rejects answers with invalid citations or no
+valid source pages.
 
 To try project recall, use a test project with the agreement “Decidimos
 que la instalación es el jueves.” Ask “¿Cuándo es la instalación?” in
