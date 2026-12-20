@@ -7,6 +7,8 @@ import os
 import subprocess
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -98,6 +100,25 @@ def _read_result(directory: Path) -> TranscriptionResult:
     return TranscriptionResult(raw_text=transcript, final_text=transcript, segments=segments)
 
 
+@contextmanager
+def _scratch_directory() -> Iterator[str]:
+    scratch = TemporaryDirectory(prefix="here-whisper-")
+    try:
+        yield scratch.name
+    finally:
+        # Windows can hold the child's working directory briefly after wait() returns.
+        for delay in (0.01, 0.03, 0.07, 0.15):
+            try:
+                scratch.cleanup()
+                break
+            except PermissionError as error:
+                if getattr(error, "winerror", None) not in {32, 33}:
+                    raise
+                time.sleep(delay)
+        else:
+            scratch.cleanup()
+
+
 def transcribe_local(
     audio_file: Path, *, cancel_event: threading.Event | None = None
 ) -> TranscriptionResult:
@@ -109,7 +130,7 @@ def transcribe_local(
         if audio_file.anchor.startswith(("\\\\", "//")):
             raise ValueError
         audio = session_artifact_path(audio_file.parent, audio_file.name)
-        with TemporaryDirectory(prefix="here-whisper-") as directory, audio.open("rb") as source:
+        with _scratch_directory() as directory, audio.open("rb") as source:
             # The recording path stays out of argv and the child inherits no provider keys.
             env = {"TEMP": directory, "TMP": directory, "TMPDIR": directory}
             if os.name == "nt":
