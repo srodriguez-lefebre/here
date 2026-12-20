@@ -14,8 +14,8 @@ from test_ui_settings import _activate, _isolate_settings, _visible_labels
 pytestmark = pytest.mark.usefixtures("owned_desktops")
 
 SETTINGS = r"^(ajustes|settings)(…|\.\.\.)?$"
-CANCEL = r"^(cancelar|cancel|cerrar)$"
-SAVE = r"^(guardar( ajustes)?|save( settings)?)$"
+CANCEL = r"^cancelar$"
+SAVE = r"^guardar y cerrar$"
 
 
 def _choice(dialog, title):

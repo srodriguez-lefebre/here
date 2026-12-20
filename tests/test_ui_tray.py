@@ -197,27 +197,28 @@ def test_saving_tray_preference_updates_the_running_desktop(desktop_factory, qtb
     action = next(
         action for action in desktop.main_window.menuBar().actions() if action.text() == "Ajustes"
     )
-    action.trigger()
-    editor = desktop.main_window.findChild(PreferencesEditor)
-    assert editor is not None
-    checkboxes = [
-        item for item in editor.findChildren(QCheckBox) if "bandeja" in item.text().lower()
-    ]
-    assert len(checkboxes) == 1, "Settings must expose the close-to-tray preference"
-    checkbox = checkboxes[0]
-    save = next(
-        button for button in editor.findChildren(QPushButton) if button.text() == "Guardar ajustes"
-    )
-    assert not checkbox.isChecked()
-    assert not tray_platform
 
-    checkbox.setChecked(True)
-    save.click()
+    def set_residence(enabled):
+        action.trigger()
+        dialog = QApplication.activeModalWidget()
+        assert dialog is not None
+        editor = dialog.findChild(PreferencesEditor)
+        assert editor is not None
+        (checkbox,) = [
+            item for item in editor.findChildren(QCheckBox) if "bandeja" in item.text().lower()
+        ]
+        assert checkbox.isChecked() != enabled
+        checkbox.setChecked(enabled)
+        (save,) = [b for b in dialog.findChildren(QPushButton) if b.text() == "Guardar y cerrar"]
+        save.click()
+        qtbot.waitUntil(lambda: QApplication.activeModalWidget() is None)
+
+    assert not tray_platform
+    set_residence(True)
     assert PreferencesService().load().close_to_tray
     qtbot.waitUntil(lambda: len(tray_platform) == 1)
 
-    checkbox.setChecked(False)
-    save.click()
+    set_residence(False)
     assert not PreferencesService().load().close_to_tray
     qtbot.waitUntil(lambda: not tray_platform)
     assert core.command_log == []

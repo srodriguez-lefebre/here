@@ -31,8 +31,9 @@ pytestmark = pytest.mark.usefixtures("owned_desktops")
 def _activate(qtbot, name: str) -> None:
     matching_buttons = []
     matching_actions = []
+    modal = QApplication.activeModalWidget()
     for widget in QApplication.allWidgets():
-        if not widget.isVisible():
+        if not widget.isVisible() or (modal is not None and widget.window() is not modal):
             continue
         if isinstance(widget, QAbstractButton) and widget.isEnabled():
             if re.search(name, widget.text().replace("&", ""), re.I):

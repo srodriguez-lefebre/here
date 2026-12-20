@@ -84,7 +84,8 @@ def test_settings_preferences_have_spoken_labels_and_follow_form_order(settings,
     (model,) = settings.findChildren(QLineEdit)
     mode, log_level = settings.findChildren(QComboBox)
     tray, *_ = settings.findChildren(QCheckBox)
-    save = _button(settings, "Guardar ajustes")
+    save = _button(settings, "Guardar y cerrar")
+    cancel = _button(settings, "Cancelar")
     export = _button(settings, "Exportar diagnóstico…")
 
     for control, description in (
@@ -92,7 +93,8 @@ def test_settings_preferences_have_spoken_labels_and_follow_form_order(settings,
         (model, "modelo del proveedor"),
         (log_level, "nivel de registro"),
         (tray, "bandeja"),
-        (save, "guardar ajustes"),
+        (save, "guardar y cerrar"),
+        (cancel, "cancelar"),
         (export, "exportar diagnóstico"),
     ):
         assert description in _name(control).casefold()
@@ -100,7 +102,7 @@ def test_settings_preferences_have_spoken_labels_and_follow_form_order(settings,
     _activate(settings, qtbot)
     mode.setFocus()
     qtbot.waitUntil(mode.hasFocus)
-    _tab_through(settings, qtbot, (model, log_level, tray, save, export))
+    _tab_through(settings, qtbot, (model, log_level, tray, export, cancel, save))
 
 
 def test_ask_scope_input_mode_and_submit_are_named_and_keyboard_reachable(ask, qtbot):

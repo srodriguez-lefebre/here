@@ -35,7 +35,7 @@ def _save(editor):
     [button] = [
         button
         for button in editor.findChildren(QPushButton)
-        if button.isVisible() and button.text() == "Guardar ajustes"
+        if button.isVisible() and button.text() == "Guardar y cerrar"
     ]
     button.click()
 
