@@ -1,11 +1,23 @@
-"""Recording-local action items and conservative decision comparisons."""
+"""Local action items from the current recording and its project snapshot."""
 
 import re
 from dataclasses import replace
 
 from here.intelligence.assistant_types import Card
 
-_TASK = re.compile(r"^(?:pendientes?|hay que|tenemos que|tengo que|falta|queda pendiente)[: ,]+")
+_TASK = re.compile(
+    r"^(?:pendientes?|tarea:|hay que|tenemos que|tengo que|falta|queda pendiente)[: ,]+"
+)
+_ASSIGNED = re.compile(
+    r"^(?!(?:no|si|quizas|nadie|quien|que|cuando|como|donde) )"
+    r"[a-zñ]+(?: [a-zñ]+)? (?:debe(?:ra)?|tiene que|se encarga de|se ocupa de) "
+    r"([a-zñ]+(?:ar|er|ir) .+)$"
+)
+_DONE = re.compile(
+    r"^(?:marca(?:me)? como (?:hecho|listo|completado)[: ,]+|"
+    r"(?:(?!no )[a-zñ]+ )?ya (?:se )?|listo[, :]+|hecho[: ,]+|completado[: ,]+|termine de "
+    r"|terminamos de )(.+)$"
+)
 _IMPLICIT_TASK = re.compile(
     r"^(?:(?:yo )?me (?:encargo|ocupo|comprometo) (?:de |a )|"
     r"(?:[a-zñ]+ ){1,2}se (?:encarga de|ocupa de|compromete a) |"
@@ -39,7 +51,7 @@ _RECALL_START = re.compile(
 _RECALL = re.compile(
     r"(?:(?:que|cuanto) (?:mas )?(?:nos )?(?:falta(?: cerrar| hacer| resolver)?"
     r"|(?:queda|resta)(?: pendiente| (?:por )?(?:hacer|cerrar|resolver))?)"
-    r"|(?:que |cuales son (?:las |los ))(?:tareas(?: o los pendientes)?|pendientes)"
+    r"|(?:que |cuales son (?:las |los ))(?:tareas?(?: o los pendientes)?|pendientes?)"
     r"(?: (?:que )?(?:nos )?(?:quedan?|faltan|restan|tenemos|hay)"
     r"(?: (?:por |para )?(?:trabajar|hacer|cerrar|resolver))?)?"
     r"|hay algo mas (?:para|por) (?:hacer|cerrar|resolver)"
@@ -86,6 +98,10 @@ def decision_key(item: str) -> tuple[str, str] | None:
     return None
 
 
+def _task_items(value: str) -> list[str]:
+    return [item.strip() for item in re.split(r", |\s+y\s+(?=[a-z]+(?:ar|er|ir)\b)", value)]
+
+
 def _done_forms(task: str) -> set[str]:
     verb, _, obj = normalized(task).partition(" ")
     stem = verb[:-2]
@@ -109,8 +125,9 @@ def _done_forms(task: str) -> set[str]:
 
 
 class Notes:
-    def __init__(self) -> None:
+    def __init__(self, project: "Notes | None" = None) -> None:
         self.tasks: list[str] = []
+        self.prior: dict[str, str] = project.prior.copy() if project else {}
         self.candidates: dict[str, str] = {}
         self.completed = 0
         self.decisions: dict[str, str] = {}
@@ -123,21 +140,76 @@ class Notes:
                 if len(self.previous) > 500:
                     del self.previous[next(iter(self.previous))]
 
-    def _pending(self) -> Card:
-        title = f"Pendientes · {len(self.tasks)}"
+    def _close(self, text: str, done: str) -> bool:
+        matched = []
+        for item in [*self.tasks, *self.prior]:
+            action = normalized(item)
+            if owner := _ASSIGNED.fullmatch(action):
+                action = owner[1]
+            if (
+                done in _done_forms(_DUE.sub("", action))
+                or done in _done_forms(action)
+                or (not text.startswith("ya ") and done == action)
+            ):
+                matched.append(item)
+        if len(matched) != 1:
+            return False
+        item = matched[0]
+        if item in self.prior:
+            del self.prior[item]
+        else:
+            self.tasks.remove(item)
+        return True
+
+    def index_task(self, sentence: str, source: str) -> None:
+        """Replay explicit statements in order, without treating questions as work."""
+        raw = sentence.strip(" !;.")
+        text = normalized(raw)
+        if "?" in sentence or "¿" in sentence or _RECALL.fullmatch(_RECALL_START.sub("", text)):
+            return
+        if done := _DONE.match(text):
+            self._close(text, done[1])
+            return
+        if task := _TASK.match(text):
+            items = _task_items(raw[task.end() :])
+        elif _ASSIGNED.fullmatch(text) and not re.search(r"\b(?:no|quizas|tal vez)\b", text):
+            items = [raw]
+        else:
+            return
+        for item in items:
+            if not item or len(item) > 250:
+                continue
+            previous = next((s for s in self.prior if normalized(s) == normalized(item)), None)
+            if previous:
+                del self.prior[previous]
+            self.prior[item] = source
+            if len(self.prior) > 40:
+                del self.prior[next(iter(self.prior))]
+
+    def _pending(self, *, recall: bool = False) -> Card:
+        groups: dict[str, list[str]] = {}
+        if recall:
+            for item, source in self.prior.items():
+                groups.setdefault(source, []).append(item)
+        title = f"Pendientes · {len(self.tasks) + (len(self.prior) if recall else 0)}"
         if self.completed:
             title += f"   /   {self.completed} resuelto" + ("s" if self.completed != 1 else "")
-        body = "\n".join(f"• {item}" for item in self.tasks)
-        return Card(
-            "tasks", title, body or "No tengo pendientes abiertos en esta reunión.", group="tasks"
-        )
+        lines = [f"• {item}" for item in self.tasks]
+        for source, items in groups.items():
+            lines.append(source)
+            lines.extend(f"• {item}" for item in items)
+        body = "\n".join(lines)
+        empty = "No tengo pendientes abiertos en esta reunión."
+        if recall:
+            empty = "No tengo pendientes registrados en la reunión ni en el proyecto."
+        return Card("tasks", title, body or empty, group="tasks")
 
     def process(
         self, raw: str, sentence: str, project: "Notes", *, use_context: bool = False
     ) -> Card | None:
         text = normalized(raw)
         if _RECALL.fullmatch(_RECALL_START.sub("", text, count=1)):
-            card = self._pending()
+            card = self._pending(recall=True)
             if use_context and self.candidates:
                 return replace(
                     card, query="¿Qué pendientes quedan?", context=tuple(self.candidates.values())
@@ -159,32 +231,23 @@ class Notes:
                 )
         if "?" in sentence or "¿" in sentence:
             return None
-        if m := re.match(
-            r"^(?:marca(?:me)? como (?:hecho|listo|completado)[: ,]+|"
-            r"(?:(?!no )[a-zñ]+ )?ya (?:se )?|listo[, :]+|hecho[: ,]+|completado[: ,]+|termine de "
-            r"|terminamos de )(.+)$",
-            text,
-        ):
+        if m := _DONE.match(text):
             done = m[1]
             for task in list(self.candidates):
                 if done == task or done in _done_forms(task):
                     del self.candidates[task]
-            matched = [
-                item
-                for item in self.tasks
-                if done in _done_forms(_DUE.sub("", normalized(item)))
-                or done in _done_forms(item)
-                or (not text.startswith("ya ") and done == normalized(item))
-            ]
-            if len(matched) == 1:
-                self.tasks.remove(matched[0])
+            if self._close(text, done):
                 self.completed += 1
+                # A completion is not a request to display project history.
                 return self._pending()
         if m := _TASK.match(text):
-            for item in re.split(r", |\s+y\s+(?=[a-z]+(?:ar|er|ir)\b)", raw[m.end() :]):
+            for item in _task_items(raw[m.end() :]):
                 item = item.strip()[:250]
                 if item and normalized(item) not in map(normalized, self.tasks):
                     self.candidates.pop(_DUE.sub("", normalized(item)), None)
+                    for prior in list(self.prior):
+                        if normalized(item) == normalized(prior):
+                            del self.prior[prior]
                     self.tasks.append(item)
             del self.tasks[:-40]
             return self._pending()

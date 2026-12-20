@@ -400,7 +400,7 @@ class HaloAssistant(QObject):
             return
         if card.context:
             digest = _key(card)[1]
-            if not card.body.startswith("• "):
+            if not any(line.startswith("• ") for line in card.body.splitlines()):
                 card = replace(card, title="Pendientes", body="No pude verificar los pendientes.")
             card = replace(card, context=(), query="", request_digest=digest)
         elif unavailable and card.category not in ("suggestions", "questions"):

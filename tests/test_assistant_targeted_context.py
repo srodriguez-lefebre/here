@@ -103,7 +103,9 @@ def test_recall_requests_only_the_relevant_fragment_once_without_web(opted_in, w
     assert request.context[0].rstrip(".") == ASSIGNMENT.rstrip(".")
     assert not calls
     result = lookup(request, opted_in)
-    assert result and result.body == ANSWER
+    assert result and result.body.splitlines()[0] == ANSWER
+    assert "Diego se encarga de presentar el informe" in result.body
+    assert "Informe histórico" in result.body
     (call,) = calls
     data = json.loads(call.content)
     assert not data.get("tools") and data["store"] is False

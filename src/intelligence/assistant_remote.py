@@ -430,12 +430,20 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
             for line in additions
         ):
             return _Failure("answer_rejected")
-        items.extend(line[2:].strip() for line in additions)
-        unique = {item.casefold().rstrip("."): item for item in items}
+        known = {normalized(item).rstrip(".") for item in items}
+        extra: list[str] = []
+        for line in additions:
+            item = line[2:].strip()
+            key = normalized(item).rstrip(".")
+            if key not in known:
+                extra.append(f"• {item}")
+                known.add(key)
+        if items:
+            extra.append(card.body)
         return replace(
             card,
-            title=f"Pendientes · {len(unique)}",
-            body="\n".join(f"• {item}" for item in unique.values()),
+            title=f"Pendientes · {len(known)}",
+            body="\n".join(extra),
             origin="OpenAI · Pendientes de esta reunión · " + card.origin,
             context=(),
         )

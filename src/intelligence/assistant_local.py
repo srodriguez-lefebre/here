@@ -121,7 +121,7 @@ class Engine:
     def reset(self) -> None:
         """Start a recording with the same project index but no live evidence."""
         self._live: dict[tuple[str, str, str], tuple[Decimal, str, str, str]] = {}
-        self._notes = Notes()
+        self._notes = Notes(self._project)
         self.forget_prompt()
 
     def forget_prompt(self) -> None:
@@ -138,11 +138,20 @@ class Engine:
         self._project = Notes()
         self._prices.clear()
         self._evidence.clear()
-        self.reset()
-        for entry in sorted(entries, key=lambda e: e["started_at"])[-40:]:
+        meetings = [e for e in entries if not e.get("context_file")]
+        for entry in entries:
+            if name := entry.get("context_file"):
+                for sentence in _sentences(entry["text"][:65536]):
+                    if len(sentence) <= 400:
+                        self._project.index_task(sentence, f"Archivo · {name}")
+        for entry in sorted(meetings, key=lambda e: e["started_at"])[-40:]:
+            title = " ".join(entry["title"].split())[:64] or entry["meeting_id"]
+            source = f"Proyecto · {title}"
             for sentence in _sentences(entry["text"][:50000]):
                 if "?" in sentence or "¿" in sentence:
                     continue
+                if len(sentence) <= 400:
+                    self._project.index_task(sentence, source)
                 if 0 < len(sentence) <= 400 and re.search(
                     r"\b(?:decidimos|acordamos|resolvimos|queda pendiente|hay que)\b",
                     _norm(sentence),
@@ -155,12 +164,21 @@ class Engine:
 
         self._evidence = self._evidence[-500:]
         self._prices = dict(list(self._prices.items())[-500:])
+        self.reset()
 
     def process_update(self, text: str, prefs: Preferences) -> tuple[list[Card], bool]:
         """Tell the UI about silent changes, including completion during a lookup."""
-        before = (tuple(self._notes.tasks), tuple(self._notes.candidates.values()))
+        before = (
+            tuple(self._notes.tasks),
+            tuple(self._notes.candidates.values()),
+            tuple(self._notes.prior),
+        )
         cards = self.process(text, prefs)
-        after = (tuple(self._notes.tasks), tuple(self._notes.candidates.values()))
+        after = (
+            tuple(self._notes.tasks),
+            tuple(self._notes.candidates.values()),
+            tuple(self._notes.prior),
+        )
         return cards, before != after
 
     def process(self, text: str, prefs: Preferences) -> list[Card]:
