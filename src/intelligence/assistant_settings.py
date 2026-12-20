@@ -9,6 +9,7 @@ from pathlib import Path
 from here.intelligence.assistant_types import (
     CATEGORIES,
     MAX_HOURLY_CARDS,
+    MAX_HOURLY_REQUESTS,
     READING_SECONDS,
     Preferences,
 )
@@ -34,6 +35,10 @@ def read_preferences(path: Path, *, strict_io: bool = False) -> Preferences | No
             return None
         defaults = asdict(Preferences())
         # Only an explicit, current setting can enable automatic requests.
+        if data.get("conversation_context") and data.keys() != defaults.keys():
+            return None
+        if type(data.setdefault("conversation_context", False)) is not bool:
+            return None
         if "live_memory" in data and type(data["live_memory"]) is not bool:
             return None
         if data.get("live_memory") and data.keys() != defaults.keys():
@@ -64,7 +69,7 @@ def read_preferences(path: Path, *, strict_io: bool = False) -> Preferences | No
         for key, low, high in (
             ("intensity", 0, 2),
             ("hourly", 1, 120 if legacy else MAX_HOURLY_CARDS),
-            ("requests", 0, 30),
+            ("requests", 0, MAX_HOURLY_REQUESTS),
         ):
             if type(data[key]) is not int or not low <= data[key] <= high:
                 return None

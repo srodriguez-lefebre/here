@@ -25,6 +25,7 @@ from here.intelligence.memory_state import Memory
 _PRICE = re.compile(
     r"(?:(?:el|la|un|una|precio de|precio del) )?([\w -]{2,70}?)"
     r"(?: cuesta | salia | costaba | sale | vale | esta a | a |: | se cotiza a | es de )"
+    r"(?:(?:aproximadamente|mas o menos|unos|unas|casi|alrededor de|como|tipo) )?"
     r"(?:(usd|ars|uyu|eur|dolares|pesos|euros|us\$|\$) *)?"
     r"(\d{1,12}(?:[.,]\d{1,3})?)"
     r"(?: *(usd|ars|uyu|eur|dolares|pesos|euros))?( .{1,90})?"
@@ -76,15 +77,24 @@ def is_urgent(text: str, prefs: Preferences) -> bool:
     )
 
 
-def _price(sentence: str) -> tuple[tuple[str, str, str], Decimal] | None:
+def _price(sentence: str, *indexes: dict) -> tuple[tuple[str, str, str], Decimal] | None:
     if len(sentence) > 240:
         return None
     statement = _PRICE_LEAD.sub("", _norm(sentence.strip(".! ")))
     m = _PRICE.fullmatch(spoken_numbers(statement))
-    if not m or bool(m[2]) == bool(m[4]):
+    if not m or (m[2] and m[4]):
         return None
     product, prefix, amount, suffix, context = m.groups()
     unit = prefix or suffix
+    product = product.strip()
+    if not unit:
+        # Unrecognized trailing words might themselves denote another currency.
+        if context:
+            return None
+        units = {u for index in indexes for name, u, _ in index if name == product}
+        if len(units) != 1:
+            return None
+        unit = units.pop()
     unit = {"dolares": "usd", "us$": "usd", "euros": "eur"}.get(unit, unit)
     if re.search(r"\b(?:no|quizas|antes|ayer|si|tal vez)\b", product):
         return None
@@ -186,7 +196,7 @@ class Engine:
             self._evidence.append((sentence, mid, title))
         changes = parse(sentence)
         if not any(c.kind in ("done", "cancel", "reopen") for c in changes):
-            self._project.index_task(sentence, source)
+            self._project.index_task(sentence, source, mid)
         for change in changes or hints:
             self._baseline.apply(change, self._project, source, mid)
 
@@ -213,8 +223,83 @@ class Engine:
         )
         return cards, before != after
 
-    def recall_intent(self, intent: str) -> Card | None:
+    def project_memory_hints(self) -> dict[str, bool]:
+        notes = self._notes
+        return {
+            "has_project_tasks": bool(notes.tasks or notes.prior or notes.candidates),
+            "has_project_decisions": bool(
+                notes.decisions or notes.previous or self._memory.facts or self._evidence
+            ),
+            "has_project_prices": bool(self._live or self._prices),
+        }
+
+    def _topic_card(self, intent: str, topic: str) -> Card | None:
+        ignored = set("el la los las de del en con para un una sobre".split())
+        terms = set(re.findall(r"\w+", topic)) - ignored
+        if topic and not terms:
+            return None
+
+        def matches(value: str) -> bool:
+            return terms.issubset(re.findall(r"\w+", _norm(value)))
+
+        def cited(category: str, quote: str, mid: str) -> Card:
+            title = "En el proyecto" if mid else "En esta charla"
+            return Card(category, title, quote, quote=quote, meeting_id=mid, topic=topic)
+
+        kinds = {
+            "decisions": ("decision", "date", "owner", "budget"),
+            "commitments": ("commitment",),
+            "budget": ("budget",),
+            "project_search": ("decision", "date", "owner", "budget", "commitment"),
+        }
+        for change, mid in reversed(self._memory.facts.values()):
+            if change.kind in kinds.get(intent, ()) and matches(change.quote):
+                category = {"commitment": "tasks", "budget": "questions"}.get(
+                    change.kind, "decisions"
+                )
+                return cited(category, change.quote, mid)
+        if intent in ("decisions", "project_search"):
+            for notes in (self._notes, self._project):
+                for _, quote, mid, _ in reversed(notes.previous.values()):
+                    if matches(quote):
+                        return cited("decisions", quote, mid)
+            for quote, mid, _ in reversed(self._evidence):
+                if matches(quote) and re.search(
+                    r"\b(?:decidimos|acordamos|resolvimos)\b", _norm(quote)
+                ):
+                    return cited("questions", quote, mid)
+        if intent in ("prices", "project_search"):
+            for index in (self._live, self._prices):
+                for (product, _, _), (_, quote, mid, _) in reversed(index.items()):
+                    if matches(product):
+                        return cited("prices", quote, mid)
+        if intent in ("tasks", "project_search"):
+            items = [s for s in (*self._notes.tasks, *self._notes.prior) if matches(s)]
+            if items:
+                quote = mid = ""
+                if len(items) == 1 and items[0] in self._notes.prior:
+                    quote, mid = self._project.task_sources.get(items[0], ("", ""))
+                return Card(
+                    "tasks",
+                    f"Pendientes · {len(items)}",
+                    "\n".join(f"• {s}" for s in items),
+                    topic=topic,
+                    quote=quote,
+                    meeting_id=mid,
+                )
+            if intent == "tasks" and topic in ("trabajo", "tareas", "pendientes", "proyecto"):
+                return self._notes._pending(recall=True)
+            if intent == "tasks":
+                return self._topic_card("commitments", topic)
+            for quote, mid, _ in reversed(self._evidence):
+                if matches(quote):
+                    return cited("questions", quote, mid)
+        return None
+
+    def recall_intent(self, intent: str, topic: str = "") -> Card | None:
         """Read current evidence on the local worker, without re-entering detection."""
+        if topic.strip() or intent in ("prices", "project_search"):
+            return self._topic_card(intent, _norm(topic.strip()))
         if intent == "tasks":
             return self._notes._pending(recall=True)
         question = {
@@ -311,7 +396,7 @@ class Engine:
         if card := numerical(text):
             yield card
             return
-        if not trigger and (parsed := _price(sentence)):
+        if not trigger and (parsed := _price(sentence, self._live, self._prices)):
             key, amount = parsed
             previous = self._live.get(key, self._prices.get(key))
             if not previous or amount != previous[0]:
