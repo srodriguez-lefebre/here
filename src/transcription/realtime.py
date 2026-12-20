@@ -38,8 +38,10 @@ _SOFT_TURN_FRAMES = 10 * _RATE
 _SOFT_PAUSE_FRAMES = int(0.20 * _RATE)
 _TURN_FRAMES = 18 * _RATE
 _PRE_ROLL_PACKETS = 3
-_MIN_SPEECH_RMS = 0.0075
-_NOISE_MARGIN = 2.5
+_MIN_SPEECH_RMS = 0.006
+_MAX_SPEECH_THRESHOLD = 0.0095
+_LOUD_RMS = 0.025
+_ENVELOPE_FRAMES = _RATE // 50  # 20 ms
 # ISO 639-1 codes. Reject placeholders and region tags before starting the worker.
 _LANGUAGES = frozenset(
     """aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn bo br bs ca ce ch co cr cs cu
@@ -204,7 +206,8 @@ class _Stream:
         self.turn_start = 0
         self.started_at = _now()
         self.quiet = 0
-        self.noise_floor = 0.006
+        self.noise_floor = 0.003
+        self.previous_ac = 0.0
         self.pre_roll: deque[np.ndarray] = deque(maxlen=_PRE_ROLL_PACKETS)
         self.voiced = False
         self.has_signal = False
@@ -282,6 +285,7 @@ class _Stream:
         )
         session = self._expect("session.updated")["session"]
         accepted = session["audio"]["input"]
+        language = accepted["transcription"].get("language")
         if (
             session["type"] != "transcription"
             or accepted["format"]["type"] != "audio/pcm"
@@ -289,7 +293,11 @@ class _Stream:
             or accepted["transcription"]["model"] != MODEL
             or (
                 self.owner._language
-                and accepted["transcription"].get("language") != self.owner._language
+                and language is not None
+                and (
+                    not isinstance(language, str)
+                    or language.partition("-")[0].lower() != self.owner._language
+                )
             )
             or accepted.get("turn_detection") is not None
         ):
@@ -302,14 +310,30 @@ class _Stream:
     def _speech(self, samples: np.ndarray) -> bool:
         peak = float(np.max(np.abs(samples)))
         rms = math.sqrt(float(np.mean(np.square(samples, dtype=np.float64))))
-        # Lower the release threshold inside a turn. A lone click can have
-        # substantial RMS but a much higher peak-to-RMS ratio than speech.
-        margin = _NOISE_MARGIN if not self.voiced else 1.8
-        threshold = max(_MIN_SPEECH_RMS, self.noise_floor * margin)
-        if rms >= threshold and peak <= 16 * rms:
+        # Reject isolated clicks before the loud path or noise adaptation.
+        if peak > 16 * rms:
+            return False
+        if rms >= _LOUD_RMS:
+            self.previous_ac = 0.0
             return True
-        # Learn only from quiet packets. Bound sensitivity after digital silence
-        # and prevent a rising floor from suppressing ordinary speech.
+
+        # A quiet carrier can be louder than the learned floor after silence.
+        # Look for envelope motion, ignoring DC and partial trailing windows.
+        ac = samples.astype(np.float64) - np.mean(samples, dtype=np.float64)
+        level = math.sqrt(float(np.mean(ac * ac)))
+        previous, self.previous_ac = self.previous_ac, level
+        count = len(ac) // _ENVELOPE_FRAMES
+        modulated = False
+        if count >= 2:
+            windows = ac[: count * _ENVELOPE_FRAMES].reshape(count, _ENVELOPE_FRAMES)
+            envelope = np.sqrt(np.mean(windows * windows, axis=1))
+            modulated = float(np.ptp(envelope)) > 0.25 * level
+        # Ignore the initial step from silence into a new steady hum.
+        if modulated or (previous >= _MIN_SPEECH_RMS and abs(level - previous) > 0.20 * previous):
+            # Never train the floor on a modulated packet, even if too faint.
+            margin = 1.0 if self.voiced else 1.25
+            threshold = min(_MAX_SPEECH_THRESHOLD, self.noise_floor * margin)
+            return level >= max(_MIN_SPEECH_RMS, threshold)
         self.noise_floor = min(0.01, max(0.001, 0.9 * self.noise_floor + 0.1 * rms))
         return False
 

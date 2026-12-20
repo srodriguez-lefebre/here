@@ -229,7 +229,7 @@ def test_invalid_language_fails_before_connecting(language, wire, create):
     assert not wire.calls
 
 
-@pytest.mark.parametrize("echo", [None, "en"])
+@pytest.mark.parametrize("echo", ["fr", "en"])
 def test_language_must_be_accepted_before_audio_leaves(echo, wire, create, diagnostics):
     receive = wire.receive
 
