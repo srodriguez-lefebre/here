@@ -185,6 +185,7 @@ def test_legacy_hourly_limit_preserves_other_project_preferences(tmp_path, legac
     )
     path = project_file(tmp_path, "legacy")
     data = asdict(expected)
+    data.pop("meeting_context")
     data.pop("reading_time", None)
     data.pop("duration_seconds", None)
     data.pop("reading_multiplier", None)
@@ -211,6 +212,7 @@ def test_previous_reading_controls_migrate_without_changing_consent(
     path = project_file(tmp_path, "previous")
     original = Preferences(enabled=True, ai=False, web=True, hourly=37, requests=7, city="Salto")
     data = asdict(original)
+    data.pop("meeting_context")
     data.pop("reading_time", None)
     data.update(duration_seconds=seconds, reading_multiplier=scale)
     path.write_text(json.dumps(data), encoding="utf-8")
@@ -228,6 +230,7 @@ def test_previous_reading_controls_migrate_without_changing_consent(
         dict(duration_seconds=8),
         dict(reading_multiplier=1),
         dict(duration_seconds=8, reading_multiplier=1, reading_time="medium"),
+        dict(duration_seconds=8, reading_multiplier=1, meeting_context=True),
         dict(duration_seconds=8, reading_time="medium"),
         dict(reading_time=True),
         dict(reading_time="faster"),
@@ -239,7 +242,7 @@ def test_previous_reading_controls_migrate_without_changing_consent(
 def test_invalid_display_preferences_do_not_restore_consent(tmp_path, fields):
     path = project_file(tmp_path, "invalid")
     data = asdict(Preferences(enabled=True, web=True, ai=True))
-    for field in ("duration_seconds", "reading_multiplier", "reading_time"):
+    for field in ("duration_seconds", "reading_multiplier", "reading_time", "meeting_context"):
         data.pop(field, None)
     data.update(fields)
     path.write_text(json.dumps(data), encoding="utf-8")

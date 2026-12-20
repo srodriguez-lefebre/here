@@ -168,6 +168,15 @@ def test_weather_does_not_flatten_a_short_daily_table(wire):
     assert remote.lookup(CARD, PREFS) is None
 
 
+def test_single_dated_forecast_is_not_a_daily_table(wire):
+    _, reply = wire
+    part = reply["output"][1]["content"][0]
+    part["text"] = "Domingo 20 de diciembre: 28 °C, sin lluvia."
+    part["annotations"][0].update(start_index=0, end_index=len(part["text"]))
+    result = remote.lookup(CARD, PREFS)
+    assert result and result.body == part["text"]
+
+
 @pytest.mark.parametrize(
     "text",
     [

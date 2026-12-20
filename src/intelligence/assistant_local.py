@@ -125,6 +125,10 @@ class Engine:
         self._listening = False
         self._fact_until = 0.0
 
+    def forget_context(self) -> None:
+        self.forget_prompt()
+        self._notes.candidates.clear()
+
     def set_context(self, entries: list[dict]) -> None:
         self._project = Notes()
         self._prices.clear()
@@ -147,7 +151,18 @@ class Engine:
         self._evidence = self._evidence[-500:]
         self._prices = dict(list(self._prices.items())[-500:])
 
+    def process_update(self, text: str, prefs: Preferences) -> tuple[list[Card], bool]:
+        """Tell the UI about silent changes, including completion during a lookup."""
+        before = (tuple(self._notes.tasks), tuple(self._notes.candidates.values()))
+        cards = self.process(text, prefs)
+        after = (tuple(self._notes.tasks), tuple(self._notes.candidates.values()))
+        return cards, before != after
+
     def process(self, text: str, prefs: Preferences) -> list[Card]:
+        if not (
+            prefs.enabled and prefs.ai and prefs.meeting_context and "tasks" in prefs.categories
+        ):
+            self._notes.candidates.clear()
         if not prefs.enabled:
             return []
         cards: list[Card] = []
@@ -166,7 +181,10 @@ class Engine:
                 if card.group:
                     cards = [old for old in cards if old.group != card.group]
                 cards.append(replace(card, urgent=trigger, origin=sentence))
-        return cards
+        # A later sentence in the same chunk can supersede a pending query.
+        return [
+            c for c in cards if not c.context or c.context == tuple(self._notes.candidates.values())
+        ]
 
     def _detect(self, raw: str, sentence: str, prefs: Preferences, trigger: bool) -> Iterator[Card]:
         text = _norm(raw)
@@ -186,7 +204,13 @@ class Engine:
         # Honor explicit tasks and decisions even if they quote a question.
         # "Hay que saber ..." itself can instead be the lead-in to a lookup.
         if not (text.startswith("hay que saber ") and (fact or subject == "")):
-            if note := self._notes.process(raw, sentence, self._project):
+            use_context = (
+                prefs.ai
+                and prefs.meeting_context
+                and "tasks" in prefs.categories
+                and not _SENSITIVE.search(text)
+            )
+            if note := self._notes.process(raw, sentence, self._project, use_context=use_context):
                 yield note
                 return
         if subject == "":

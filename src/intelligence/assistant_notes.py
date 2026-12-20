@@ -1,10 +1,27 @@
 """Recording-local action items and conservative decision comparisons."""
 
 import re
+from dataclasses import replace
 
 from here.intelligence.assistant_types import Card
 
 _TASK = re.compile(r"^(?:pendientes?|hay que|tenemos que|tengo que|falta|queda pendiente)[: ,]+")
+_IMPLICIT_TASK = re.compile(
+    r"^(?:(?:yo )?me (?:encargo|ocupo|comprometo) (?:de |a )|"
+    r"(?:[a-zñ]+ ){1,2}se (?:encarga de|ocupa de|compromete a) |"
+    r"(?:(?:yo )?voy a |(?:nosotros )?vamos a )(?=enviar|llamar|revisar|preparar|"
+    r"reservar|confirmar|pedir|entregar|presentar|comprar|cotizar|actualizar)|"
+    r"nos (?:queda|falta) (?:por )?|"
+    r"(?:queda|quedo) (?:por|en) )"
+    r"([a-zñ]+(?:ar|er|ir) .+)$"
+)
+_DUE = re.compile(
+    r" (?:para )?(?:hoy|ma[ñn]ana|el (?:lunes|martes|miercoles|jueves|viernes|sabado|domingo))$"
+)
+_TIME_WORDS = set(
+    "hoy mañana pasado lunes martes miercoles jueves viernes sabado domingo enero febrero marzo "
+    "abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
+)
 _DECISION = re.compile(r"^(?:decision|decidimos|acordamos|resolvimos|quedamos en)[: ,]+")
 _REMINDER = re.compile(
     r"^(?:(?:eh|bueno|bien|che|no|si),\s*)*"
@@ -13,11 +30,14 @@ _REMINDER = re.compile(
     r"(.{2,65})$"
 )
 _RECALL = re.compile(
-    r"^(?:(?:no se|no recuerdo|no me acuerdo|recordame|decime),? (?:si )?)?"
+    r"^(?:(?:che|bueno|bien),? [¿]?)?"
+    r"(?:(?:no se|no recuerdo|no me acuerdo|recordame|decime),? (?:si )?)?"
     r"(?:(?:que|cuanto) (?:nos )?(?:falta(?: cerrar| hacer| resolver)?"
     r"|queda(?: pendiente| (?:por )?(?:hacer|cerrar|resolver))?)"
     r"|(?:que|cuales son los) pendientes(?: (?:nos )?quedan?| tenemos| hay)?"
     r"|(?:hay|tenemos|nos queda) (?:algun |algo |un )?pendiente"
+    r"|que (?:tenemos|quedo|nos quedo) pendiente"
+    r"|(?:nos )?queda algo (?:pendiente|por (?:hacer|cerrar|resolver))"
     r"|(?:hay|tenemos|nos quedan) pendientes)"
     r"(?: (?:en |de |para )?(?:esta|la) (?:reunion|charla)| hoy| por esta parte)?$"
 )
@@ -25,6 +45,19 @@ _RECALL = re.compile(
 
 def normalized(text: str) -> str:
     return text.lower().translate(str.maketrans("áéíóúü", "aeiouu"))
+
+
+def task_details_supported(line: str, fragments: tuple[str, ...]) -> bool:
+    """Reject conspicuous unsupported names, calendar terms and numbers on one task.
+
+    This is a conservative precheck, not a semantic verification of attribution.
+    """
+    details = set()
+    for token in re.findall(r"\w+", line):
+        word = normalized(token)
+        if token[0].isupper() or word in _TIME_WORDS or any(c.isdigit() for c in token):
+            details.add(word)
+    return any(details.issubset(re.findall(r"\w+", normalized(s))) for s in fragments)
 
 
 def decision_key(item: str) -> tuple[str, str] | None:
@@ -70,6 +103,7 @@ def _done_forms(task: str) -> set[str]:
 class Notes:
     def __init__(self) -> None:
         self.tasks: list[str] = []
+        self.candidates: dict[str, str] = {}
         self.completed = 0
         self.decisions: dict[str, str] = {}
         self.previous: dict[str, tuple[str, str, str, str]] = {}
@@ -90,10 +124,17 @@ class Notes:
             "tasks", title, body or "No tengo pendientes abiertos en esta reunión.", group="tasks"
         )
 
-    def process(self, raw: str, sentence: str, project: "Notes") -> Card | None:
+    def process(
+        self, raw: str, sentence: str, project: "Notes", *, use_context: bool = False
+    ) -> Card | None:
         text = normalized(raw)
         if _RECALL.fullmatch(text):
-            return self._pending()
+            card = self._pending()
+            if use_context and self.candidates:
+                return replace(
+                    card, query="¿Qué pendientes quedan?", context=tuple(self.candidates.values())
+                )
+            return card
         if reminder := _REMINDER.fullmatch(text):
             # Only a decision with the requested subject can answer a reminder.
             # A newer task mentioning that subject is not a replacement agreement.
@@ -112,15 +153,19 @@ class Notes:
             return None
         if m := re.match(
             r"^(?:marca(?:me)? como (?:hecho|listo|completado)[: ,]+|"
-            r"ya |listo[, :]+|hecho[: ,]+|completado[: ,]+|termine de "
+            r"(?:(?!no )[a-zñ]+ )?ya (?:se )?|listo[, :]+|hecho[: ,]+|completado[: ,]+|termine de "
             r"|terminamos de )(.+)$",
             text,
         ):
             done = m[1]
+            for task in list(self.candidates):
+                if done == task or done in _done_forms(task):
+                    del self.candidates[task]
             matched = [
                 item
                 for item in self.tasks
-                if done in _done_forms(item)
+                if done in _done_forms(_DUE.sub("", normalized(item)))
+                or done in _done_forms(item)
                 or (not text.startswith("ya ") and done == normalized(item))
             ]
             if len(matched) == 1:
@@ -131,9 +176,22 @@ class Notes:
             for item in re.split(r", |\s+y\s+(?=[a-z]+(?:ar|er|ir)\b)", raw[m.end() :]):
                 item = item.strip()[:250]
                 if item and normalized(item) not in map(normalized, self.tasks):
+                    self.candidates.pop(_DUE.sub("", normalized(item)), None)
                     self.tasks.append(item)
             del self.tasks[:-40]
             return self._pending()
+        if (
+            use_context
+            and len(raw) <= 160
+            and raw.isprintable()
+            and not re.search(r"\b(?:no|quizas|tampoco|tal vez|si)\b", text)
+            and (match := _IMPLICIT_TASK.fullmatch(text))
+        ):
+            task = _DUE.sub("", match[1])
+            if task not in {_DUE.sub("", normalized(item)) for item in self.tasks}:
+                self.candidates[task] = raw
+                if len(self.candidates) > 8:
+                    del self.candidates[next(iter(self.candidates))]
         if m := _DECISION.match(text):
             item = raw[m.end() :][:250]
             pair = decision_key(item)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -13,6 +14,7 @@ from uuid import uuid4
 
 from here import logging_setup
 from here.config.settings import ProviderConfigurationError, require_provider_key
+from here.intelligence.assistant_notes import task_details_supported
 from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
 from openai import (
     APIConnectionError,
@@ -26,6 +28,13 @@ from openai import (
 
 _WEB = {"weather", "places", "concepts", "exchange", "search"}
 _AI = {"questions", "suggestions"}
+_TASK_PROMPT = (
+    "Answer only the pending-task question from the supplied meeting fragments. "
+    "List each distinct open commitment in Spanish, one short line starting with • per task. "
+    "Preserve the action, object, named owner and stated deadline. "
+    "Never invent owners or dates. Omit resolved tasks, speculation, headings and explanations. "
+    "If no commitment is supported, return only INSUFFICIENT."
+)
 _FORECAST_PROMPT = (
     "Find one public hourly forecast page. Run one web search with the city name and "
     "'pronóstico por hora (site:weather.com OR site:meteoblue.com OR site:accuweather.com)'. "
@@ -157,10 +166,8 @@ _WEATHER_BLOCK = re.compile(
     r"condiciones actuales:|current conditions:|pron[oó]stico meteorol[oó]gico\b)",
     re.I | re.M,
 )
-_DAILY_ROW = re.compile(
-    r"^(?:[-–—•]\s+|\d+[.)]\s+|(?:lunes|martes|miércoles|jueves|viernes|sábado|domingo)\b)",
-    re.I | re.M,
-)
+_DAILY_ROW = re.compile(r"^(?:[-–—•]\s+|\d+[.)]\s+)", re.M)
+_WEEKDAY = re.compile(r"^(?:lunes|martes|miércoles|jueves|viernes|sábado|domingo)\b", re.I | re.M)
 _CURRENT = re.compile(
     r"^Condiciones actuales: *([^:\n*#]{1,80}?), *"
     r"(?:-?\d+(?:[.,]\d+)?\s*°F\s*\()?"
@@ -180,6 +187,7 @@ def _compact_weather(
             and len(line) <= 140
             and len(line.split()) <= 30
             and not _DAILY_ROW.search(line)
+            and not ("\n" in text and _WEEKDAY.search(line))
             and not re.search(r"[#*|]|°\s*F\b|(?:mínima|máxima|descripción):", line, re.I)
         )
 
@@ -209,7 +217,7 @@ def _compact_weather(
         if not short(result):
             return _Failure("answer_rejected")
         # Map only characters actually covered by a citation on this line.
-        links = []
+        links: list[tuple[int, int]] = []
         for group, offset in ((1, 0), (2, len(condition) + 2)):
             _, ranges = excerpt(*current.span(group))
             links.extend((a + offset, b + offset) for a, b in ranges)
@@ -318,6 +326,30 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
             for start, end in spans
             if any(c.isalnum() for c in body[start:end])
         )
+    if card.context:
+        # Known tasks stay local. Merge them only after the model has interpreted
+        # the selected commitments. Do not retain request excerpts in history.
+        items = [
+            line.removeprefix("• ") for line in card.body.splitlines() if line.startswith("• ")
+        ]
+        additions = body.splitlines()
+        if len(additions) > 12 or any(
+            not line.startswith(("• ", "- "))
+            or not line[2:].strip()
+            or "?" in line
+            or not task_details_supported(line, card.context)
+            for line in additions
+        ):
+            return _Failure("answer_rejected")
+        items.extend(line[2:].strip() for line in additions)
+        unique = {item.casefold().rstrip("."): item for item in items}
+        return replace(
+            card,
+            title=f"Pendientes · {len(unique)}",
+            body="\n".join(f"• {item}" for item in unique.values()),
+            origin="OpenAI · Pendientes de esta reunión · " + card.origin,
+            context=(),
+        )
     if card.category == "weather" or (
         web and _WEATHER_BLOCK.match(body) and re.search(r"°\s*[CF]\b", body, re.I)
     ):
@@ -343,10 +375,14 @@ def _request(
 ) -> Card | _Failure:
     web = card.category in _WEB
     query = card.query.strip()
+    contextual = bool(
+        card.category == "tasks" and card.context and prefs.ai and prefs.meeting_context
+    )
     if (
         not prefs.enabled
         or card.category not in prefs.categories
-        or not ((web and prefs.web) or (card.category in _AI and prefs.ai))
+        or (card.context and not contextual)
+        or not (contextual or (web and prefs.web) or (card.category in _AI and prefs.ai))
     ):
         return _Failure("permission_denied")
     if prefs.requests <= 0:
@@ -357,7 +393,18 @@ def _request(
         return _Failure("invalid_query")
     if _SENSITIVE.search(query):
         return _Failure("sensitive_query")
-    if card.category == "weather":
+    if contextual:
+        if len(card.context) > 8 or any(
+            not isinstance(line, str)
+            or not 1 <= len(line) <= 160
+            or not line.isprintable()
+            or _SENSITIVE.search(line)
+            for line in card.context
+        ):
+            return _Failure("sensitive_query")
+        query = json.dumps({"question": query, "fragments": card.context}, ensure_ascii=False)
+        instructions = _PROMPT + _TASK_PROMPT
+    elif card.category == "weather":
         instructions = _PROMPT + _FORECAST_PROMPT
     elif web:
         instructions = _PROMPT + (
@@ -403,7 +450,7 @@ def lookup(card: Card, prefs: Preferences, cancelled: Event | None = None) -> Ca
     """Fail closed before looking up credentials; never submit card or project evidence."""
     operation = str(uuid4())
     category = card.category if card.category in CATEGORIES else None
-    mode = "web" if category in _WEB else "ai" if category in _AI else None
+    mode = "web" if category in _WEB else "ai" if category in _AI or card.context else None
     started = monotonic()
     http_status: int | None = None
 

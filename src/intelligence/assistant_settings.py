@@ -34,7 +34,7 @@ def read_preferences(path: Path, *, strict_io: bool = False) -> Preferences | No
             return None
         defaults = asdict(Preferences())
         # Accept only complete known schemas. Do not fill missing consent flags.
-        original = defaults.keys() - {"reading_time"}
+        original = defaults.keys() - {"reading_time", "meeting_context"}
         legacy = data.keys() == original
         if legacy:
             data["reading_time"] = defaults["reading_time"]
@@ -48,11 +48,12 @@ def read_preferences(path: Path, *, strict_io: bool = False) -> Preferences | No
             data["reading_time"] = (
                 "short" if seconds <= 5 else "medium" if seconds <= 10 else "long"
             )
-        elif data.keys() != defaults.keys():
+        elif data.keys() not in (defaults.keys(), defaults.keys() - {"meeting_context"}):
             return None
+        data.setdefault("meeting_context", False)
         if not isinstance(data["reading_time"], str) or data["reading_time"] not in READING_SECONDS:
             return None
-        if any(type(data[key]) is not bool for key in ("enabled", "web", "ai")):
+        if any(type(data[key]) is not bool for key in ("enabled", "web", "ai", "meeting_context")):
             return None
         for key, low, high in (
             ("intensity", 0, 2),

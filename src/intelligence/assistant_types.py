@@ -34,6 +34,7 @@ class Preferences:
     hourly: int = 24
     requests: int = 4
     reading_time: str = "medium"
+    meeting_context: bool = False
 
 
 @dataclass(frozen=True)
@@ -51,3 +52,6 @@ class Card:
     origin: str = ""
     # Half-open Python character offsets in body, all pointing to the verified url.
     source_spans: tuple[tuple[int, int], ...] = ()
+    # Only for in-flight, explicitly enabled task recall. Never persisted.
+    context: tuple[str, ...] = ()
+    request_digest: str = ""

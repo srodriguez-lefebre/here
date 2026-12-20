@@ -29,7 +29,11 @@ def _lookup(card: Card, prefs: Preferences, cancelled: Event) -> Card | None:
 
 def _key(card: Card) -> tuple[str, str]:
     kind = "web" if card.category in ("concepts", "search") and card.query else card.category
+    if card.request_digest:
+        return kind, card.request_digest
     value = " ".join((card.query or card.body).casefold().split())
+    if card.context:
+        value += "\n" + "\n".join((card.body, *card.context))
     return (kind, sha256(value.encode()).hexdigest())
 
 
@@ -59,7 +63,7 @@ class HaloAssistant(QObject):
         self.active = self.paused = self.closed = self.muted = False
         self.local = ThreadPoolExecutor(1, "here-detector")
         self.remote = ThreadPoolExecutor(2, "here-lookup")
-        self.work: deque[Future[list[Card]]] = deque()
+        self.work: deque[Future[tuple[list[Card], bool]]] = deque()
         self.pending: dict[Future[Card | None], tuple[float, Card, Event]] = {}
         self.limits: dict[str, tuple[deque[float], deque[float]]] = {}
         # Store only time and a status code alongside the digest.
@@ -128,7 +132,9 @@ class HaloAssistant(QObject):
             if prefs.enabled and not self.prefs.enabled:
                 self.muted = False
             self.prefs = prefs
-            self.local.submit(self.engine.reset if not prefs.enabled else self.engine.forget_prompt)
+            self.local.submit(
+                self.engine.reset if not prefs.enabled else self.engine.forget_context
+            )
         if not save(project_file(self.root, self.project or ""), prefs):
             QMessageBox.warning(
                 self.host,
@@ -212,7 +218,7 @@ class HaloAssistant(QObject):
     def _flush(self) -> None:
         self.stable.stop()
         if self.buffer:
-            self.work.append(self.local.submit(self.engine.process, self.buffer, self.prefs))
+            self.work.append(self.local.submit(self.engine.process_update, self.buffer, self.prefs))
             self.buffer = ""
             self.timer.start()
 
@@ -266,7 +272,12 @@ class HaloAssistant(QObject):
             if job.exception():
                 logging_setup.halo_log("worker_error", reason="detector")
                 continue
-            cards = job.result()
+            cards, changed = job.result()
+            if changed:
+                self._cancel_tasks()
+                self.waiting = deque((c for c in self.waiting if not c.request_digest), maxlen=12)
+                if self.current and self.current.request_digest:
+                    self._action("close")
             if not cards and paths.is_development() and monotonic() >= self._next_quiet_log:
                 self._next_quiet_log = monotonic() + 10
                 logging_setup.halo_log("no_match")
@@ -290,11 +301,21 @@ class HaloAssistant(QObject):
                     future.cancel()
                     _card_log("card_fallback", card, "timeout" if expired else "worker_error")
                 if answer:
+                    if card.context:
+                        answer = replace(answer, context=(), query="", request_digest=_key(card)[1])
                     self._deliver(replace(answer, urgent=card.urgent))
                 else:
                     self._fallback(card)
         if not self.work and not self.pending:
             self.timer.stop()
+
+    def _cancel_tasks(self) -> None:
+        for future, (_, pending, cancel) in list(self.pending.items()):
+            if pending.context:
+                cancel.set()
+                future.cancel()
+                del self.pending[future]
+                self.seen.pop(_key(pending), None)
 
     def _consider(self, card: Card) -> None:
         p = self.prefs
@@ -372,7 +393,12 @@ class HaloAssistant(QObject):
             if key in self.seen:
                 self.seen[key] = (self.seen[key][0], "unavailable" if unavailable else "failed")
             return
-        if unavailable and card.category not in ("suggestions", "questions"):
+        if card.context:
+            digest = _key(card)[1]
+            if not card.body.startswith("• "):
+                card = replace(card, title="Pendientes", body="No pude verificar los pendientes.")
+            card = replace(card, context=(), query="", request_digest=digest)
+        elif unavailable and card.category not in ("suggestions", "questions"):
             card = replace(card, body="Sin consulta disponible. Revisá el límite por hora.")
         self._deliver(card)
 

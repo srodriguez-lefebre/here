@@ -183,9 +183,18 @@ class AssistantDialog(QDialog):
         )
         self.ai = _Checkbox("OpenAI para preguntas y sugerencias")
         self.ai.setChecked(p.ai)
+        self.meeting_context = _Checkbox("Usar frases de esta reunión al consultar pendientes")
+        self.meeting_context.setToolTip(
+            "Solo al preguntar por pendientes, se envían a OpenAI hasta 8 frases "
+            "sobre posibles tareas. No se envía la biblioteca."
+        )
+        self.meeting_context.setChecked(p.ai and p.meeting_context)
+        self.meeting_context.setEnabled(p.ai)
+        self.ai.toggled.connect(self._toggle_context)
         self.web = _Checkbox("Buscar en la web con OpenAI")
         self.web.setChecked(p.web)
         stack.addWidget(self.ai)
+        stack.addWidget(self.meeting_context)
         stack.addWidget(self.web)
         self.requests = QSpinBox()
         self.requests.setRange(0, 30)
@@ -255,6 +264,11 @@ class AssistantDialog(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 
+    def _toggle_context(self, enabled: bool) -> None:
+        self.meeting_context.setEnabled(enabled)
+        if not enabled:
+            self.meeting_context.setChecked(False)
+
     @staticmethod
     def _slider(
         form: QFormLayout, title: str, limits: tuple[int, int], value: int, suffix: str = ""
@@ -304,6 +318,7 @@ class AssistantDialog(QDialog):
             wake=self.wake.text().strip(),
             city=self.city.text().strip(),
             ai=self.ai.isChecked(),
+            meeting_context=self.ai.isChecked() and self.meeting_context.isChecked(),
             web=self.web.isChecked(),
             categories=tuple(k for k, v in self.boxes.items() if v.isChecked()),
             intensity=self.level.currentIndex(),
