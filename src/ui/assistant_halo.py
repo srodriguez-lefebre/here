@@ -138,6 +138,11 @@ class HaloAssistant(QObject):
 
     def set_enabled(self, enabled: bool) -> None:
         if not self.closed and self.project is not None and not self.dialog:
+            if enabled and self.enabled and self.muted:
+                # Resume a session-only mute without modifying project permissions.
+                self.muted = False
+                self.local.submit(self.engine.forget_prompt)
+                return
             self._apply_preferences(replace(self.prefs, enabled=enabled))
 
     def configure(self) -> None:

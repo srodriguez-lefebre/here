@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from math import isfinite, sqrt
 
 from here.ui.capture import confirm_cancellation
 from here.ui.contract import ApplicationSnapshot, ApplicationState, VisualController
 from here.ui.halo import HALO_SIZE, draw_halo, halo_frame
+from here.ui.identity import icon
 from here.ui.preferences import VisualPreferences
+from here.ui.theme import desktop_theme
 from PySide6.QtCore import (
     QElapsedTimer,
     QMetaMethod,
@@ -53,6 +56,7 @@ class LiveLogoOverlay(QWidget):
     restoreRequested = Signal()
     highlightRequested = Signal()
     assistantRequested = Signal()
+    assistantToggleRequested = Signal(bool)
     terminalDisplayFinished = Signal()
 
     def __init__(
@@ -62,6 +66,7 @@ class LiveLogoOverlay(QWidget):
     ) -> None:
         super().__init__(None)
         self._controller = controller
+        self.assistance_active: Callable[[], bool] | None = None
         self._preferences = preferences
         self._snapshot = ApplicationSnapshot()
         self._level = 0.0
@@ -239,17 +244,34 @@ class LiveLogoOverlay(QWidget):
             cancel_action.setObjectName("cancelRecordingAction")
             cancel_action.triggered.connect(self._confirm_cancel_recording)
             menu.addAction(cancel_action)
-            for title, signal, icon in (
-                (
+            if self.isSignalConnected(QMetaMethod.fromSignal(self.highlightRequested)):
+                mark = menu.addAction(
+                    style.standardIcon(QStyle.StandardPixmap.SP_DialogApplyButton),
                     "Destacar momento",
-                    self.highlightRequested,
-                    QStyle.StandardPixmap.SP_DialogApplyButton,
-                ),
-                ("Asistencia", self.assistantRequested, QStyle.StandardPixmap.SP_DialogHelpButton),
-            ):
-                if self.isSignalConnected(QMetaMethod.fromSignal(signal)):
-                    action = menu.addAction(style.standardIcon(icon), title)
-                    action.triggered.connect(signal)
+                )
+                mark.triggered.connect(self.highlightRequested)
+            if self.assistance_active is not None:
+                active = self.assistance_active()
+                toggle = menu.addAction(
+                    icon("chat", desktop_theme().accent),
+                    "Detener asistencia" if active else "Activar asistencia",
+                )
+                toggle.setObjectName("toggleAssistanceAction")
+
+                def toggle_assistance() -> None:
+                    if self._snapshot.state in {
+                        ApplicationState.RECORDING,
+                        ApplicationState.PAUSED,
+                    }:
+                        self.assistantToggleRequested.emit(not active)
+
+                toggle.triggered.connect(toggle_assistance)
+            if self.isSignalConnected(QMetaMethod.fromSignal(self.assistantRequested)):
+                settings = menu.addAction(
+                    icon("gear", desktop_theme().secondary),
+                    "Ajustes de asistencia" if self.assistance_active is not None else "Asistencia",
+                )
+                settings.triggered.connect(self.assistantRequested)
         elif state in {ApplicationState.STOPPING, ApplicationState.PROCESSING}:
             cancel_action = QAction(
                 style.standardIcon(QStyle.StandardPixmap.SP_DialogCancelButton),

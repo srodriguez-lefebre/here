@@ -36,10 +36,10 @@ from PySide6.QtWidgets import QFrame, QLabel, QMenu, QScrollArea, QToolButton, Q
 
 _MARGIN = 16
 _GAP = 5
-_MAX_WIDTH = 312
+_MAX_WIDTH = 332
 _MARK_SPACE = 34
-_TOOL_GAP = 6
-_END_SPACE = 8
+_TOOL_GAP = 5
+_END_SPACE = 5
 _BUTTON = 24
 _PADDING = 7
 
@@ -184,7 +184,10 @@ class Bubble(QWidget):
             QFrame#capsule {
                 background: #1c192f; border: 1px solid #48445e; border-radius: 17px;
             }
-            QToolButton { background: transparent; border: none; border-radius: 8px; }
+            QToolButton {
+                background: transparent; border: none; border-radius: 8px;
+                padding: 0; min-height: 0;
+            }
             QToolButton:hover { background: #3b3652; }
             QToolButton:checked { background: #6146bf; }
             QScrollArea, QScrollArea QWidget { background: transparent; border: none; }
@@ -214,7 +217,9 @@ class Bubble(QWidget):
         self.menu.addSeparator()
         self._action("No repetir", "skip")
         self._action("Silenciar", "mute").setToolTip("Hasta la próxima grabación")
-        self._action("Cerrar", "close")
+        self.close_button = self._tool(self._action("Cerrar", "close"), "close", "#bbb6cf")
+        self.close_button.setAccessibleName("Cerrar mensaje")
+        self.close_button.setToolTip("Cerrar mensaje")
         self.up = self._tool(self.yes, "thumb-up", "#ccc8df")
         self.down = self._tool(self.no, "thumb-down", "#ccc8df")
 
@@ -301,7 +306,7 @@ class Bubble(QWidget):
         self._pressed = Qt.MouseButton.NoButton
         self._pressed_link = None
         self._pressed_tool = None
-        for tool in (self.up, self.down):
+        for tool in (self.up, self.down, self.close_button):
             tool.setDown(False)
 
     def _link_at(self, event: QMouseEvent) -> int | None:
@@ -382,19 +387,23 @@ class Bubble(QWidget):
         # Keep the mark next to Halo and the text still, including during animation.
         # The outer edge has room for votes. Reading order stays left to right.
         width = self.panel.width()
+        votes = 0 if self.up.isHidden() else 2 * _BUTTON
         if self._opens_left():
             self.panel.move(self.width() - width, 0)
             self.mark.move(width - 11 - self.mark.width(), 9)
             text_x = width - _MARK_SPACE - self.area.width()
             tools_x = text_x - _TOOL_GAP - 2 * _BUTTON
+            close_x = text_x - _TOOL_GAP - votes - _BUTTON
         else:
             self.panel.move(0, 0)
             self.mark.move(11, 9)
             text_x = _MARK_SPACE
             tools_x = text_x + self.area.width() + _TOOL_GAP
+            close_x = tools_x + votes
         self.area.move(text_x, _PADDING)
         self.up.move(tools_x, 5)
         self.down.move(tools_x + _BUTTON, 5)
+        self.close_button.move(close_x, 5)
 
     def _layout_card(self, card: Card) -> None:
         self._card = card
@@ -403,7 +412,7 @@ class Bubble(QWidget):
         # Local matches also have an origin (the utterance). Keep that in the menu.
         linked = self.source.isVisible() and bool(card.url or card.meeting_id)
         hint = self.source.toolTip() if linked else ""
-        overhead = _MARK_SPACE + _TOOL_GAP + 2 * _BUTTON + _END_SPACE
+        overhead = _MARK_SPACE + _TOOL_GAP + 3 * _BUTTON + _END_SPACE
         width = max(1, width_limit - overhead)
         self.content.display(card, width, hint)
         bar = self.area.verticalScrollBar()
@@ -427,7 +436,7 @@ class Bubble(QWidget):
         self.down.setVisible(expanded)
         hint = "cerrar" if expanded else "valorar"
         self.setToolTip(f"Clic para {hint} · Clic derecho para más acciones")
-        width = _MARK_SPACE + self.area.width() + _TOOL_GAP + _END_SPACE
+        width = _MARK_SPACE + self.area.width() + _TOOL_GAP + _BUTTON + _END_SPACE
         self.setFixedSize(
             width + (2 * _BUTTON if expanded else 0), self.area.height() + 2 * _PADDING
         )

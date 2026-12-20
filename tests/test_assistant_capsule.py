@@ -82,6 +82,50 @@ def test_second_tap_advances_queue_and_clears_final_text(halo, qtbot):
     assert halo.current is None
 
 
+@pytest.mark.parametrize("on_right", [False, True], ids=["left-half", "right-half"])
+def test_close_at_outer_edge_advances_pinned_queue_in_one_click(halo, qtbot, on_right):
+    bubble = halo.bubble
+    if on_right:
+        bubble.overlay.move(
+            bubble.overlay.screen().availableGeometry().bottomRight() - QPoint(95, 95)
+        )
+    first = Card("calculation", "Cálculo", "3 × 5 = 15")
+    second = Card("tasks", "Pendientes", "Precio\nFecha de entrega\nFirma")
+    halo._deliver(first)
+    bubble.pin.trigger()
+    halo._deliver(second)
+    qtbot.waitUntil(lambda: bubble.panel.size() == bubble.size())
+    close = bubble.close_button
+    assert isinstance(close, QToolButton)
+    assert close.defaultAction() in bubble.menu.actions()
+    assert close.defaultAction().text() == "Cerrar" and "Cerrar" in close.accessibleName()
+    assert not close.icon().isNull() and 0 < close.iconSize().width() <= 18
+
+    def check_edge(*controls):
+        assert close.isVisible() and close.isEnabled()
+        rect = close.geometry()
+        assert bubble.panel.rect().contains(rect)
+        for other in (bubble.area, *controls):
+            if on_right:
+                assert rect.right() < other.geometry().left()
+            else:
+                assert rect.left() > other.geometry().right()
+
+    check_edge()
+    assert bubble.pin.isChecked() and halo.current == first
+    qtbot.mouseClick(close, Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(lambda: halo.current == second and bubble.panel.size() == bubble.size())
+    assert not bubble.pin.isChecked() and not bubble.up.isVisible()
+    check_edge()
+    qtbot.mouseClick(bubble.content, Qt.MouseButton.LeftButton)
+    assert bubble.up.isVisible() and bubble.down.isVisible()
+    check_edge(bubble.up, bubble.down)
+    qtbot.mouseClick(close, Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(lambda: not bubble.isVisible())
+    assert not halo.current and not bubble.content.text()
+    assert halo.history == [first, second]
+
+
 def test_right_click_exposes_actions_and_project_change_closes_menu(halo, qtbot):
     bubble = halo.bubble
     halo._deliver(Card("calculation", "Cálculo", "3 × 5 = 15"))
@@ -332,7 +376,11 @@ def test_price_keeps_product_and_links_prior_amount_without_changing_history(hal
 
 
 def visible_tools(bubble):
-    return {b.defaultAction(): b for b in bubble.findChildren(QToolButton) if b.isVisible()}
+    return {
+        b.defaultAction(): b
+        for b in bubble.findChildren(QToolButton)
+        if b.isVisible() and b is not bubble.close_button
+    }
 
 
 def test_thumb_icons_expand_on_demand_and_fold_after_each_vote(halo, qtbot):
@@ -343,7 +391,7 @@ def test_thumb_icons_expand_on_demand_and_fold_after_each_vote(halo, qtbot):
     compact = bubble.frameGeometry()
     ring = bubble.overlay.frameGeometry()
     assert not visible_tools(bubble)
-    assert compact.width() - bubble.area.geometry().right() < bubble.up.width()
+    assert bubble.close_button.x() - bubble.area.geometry().right() < bubble.up.width()
     for action, opposite, feedback in ((bubble.yes, bubble.no, 1), (bubble.no, bubble.yes, -1)):
         previous = halo.current
         qtbot.mouseClick(bubble.content, Qt.MouseButton.LeftButton)
@@ -455,7 +503,7 @@ def test_source_without_an_annotated_word_has_a_plain_inline_fallback(halo, qtbo
     assert opened == [url] and halo.current == card and not visible_tools(halo.bubble)
 
 
-@pytest.mark.parametrize("target", ["link", "up", "content"])
+@pytest.mark.parametrize("target", ["link", "up", "content", "close_button"])
 @pytest.mark.parametrize("move", [False, True], ids=["still", "move"])
 def test_press_on_replaced_card_cannot_act_on_new_response(halo, qtbot, monkeypatch, target, move):
     opened = []
@@ -478,10 +526,10 @@ def test_press_on_replaced_card_cannot_act_on_new_response(halo, qtbot, monkeypa
         qtbot.mouseClick(
             bubble.content, Qt.MouseButton.LeftButton, pos=word_point(bubble.content, "10")
         )
-    control = bubble.up if target == "up" else bubble.content
+    control = bubble.content if target in ("content", "link") else getattr(bubble, target)
     pos = (
         control.rect().center()
-        if target == "up"
+        if isinstance(control, QToolButton)
         else word_point(control, "Precio" if target == "link" else "10")
     )
     assert control.isVisible()
@@ -516,6 +564,9 @@ def test_press_on_replaced_card_cannot_act_on_new_response(halo, qtbot, monkeypa
         assert opened == [second.url]
     elif target == "up":
         assert halo.history[-1].feedback == 1 and bubble.up.isChecked()
+    elif target == "close_button":
+        qtbot.waitUntil(lambda: not bubble.isVisible(), timeout=1000)
+        assert halo.current is None
     else:
         assert bubble.up.isVisible() and bubble.down.isVisible()
         qtbot.mouseClick(control, Qt.MouseButton.LeftButton, pos=pos)

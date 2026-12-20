@@ -39,6 +39,9 @@ def _draw(p: QPainter, name: str, color: QColor) -> None:
         draw_mark(p, QColor("white"))
     elif name == "wave":
         draw_mark(p, color)
+    elif name == "close":
+        line(5, 5, 19, 19)
+        line(5, 19, 19, 5)
     elif name in ("thumb-up", "thumb-down"):
         if name == "thumb-down":
             p.translate(24, 24)

@@ -80,6 +80,8 @@ class HereDesktop:
                 self._assistance = session
                 self.main_window.assistantRequested.connect(session.configure)
                 self.overlay.assistantRequested.connect(session.configure)
+                self.overlay.assistance_active = session.assistance_active
+                self.overlay.assistantToggleRequested.connect(session.set_enabled)
                 self.bridge.transcriptChanged.connect(session.transcript)
                 self.application.aboutToQuit.connect(session.shutdown)
         if self._assistance is None:

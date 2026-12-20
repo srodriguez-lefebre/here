@@ -113,7 +113,7 @@ class AssistantSession(QObject):
         assistant.evidenceRequested.connect(self._evidence)
         window.projectSelected.connect(self.select)
         window.library.assistantContextRevoked.connect(self.revoke)
-        window.capture.assistant_button.clicked.connect(self._toggle)
+        window.capture.assistant_button.clicked.connect(self.set_enabled)
         self.select(window.current_project_id)
 
     @Slot(str)
@@ -133,8 +133,11 @@ class AssistantSession(QObject):
         action = "Desactivar" if enabled else "Activar"
         button.setToolTip(f"{action} la asistencia en este proyecto")
 
+    def assistance_active(self) -> bool:
+        return self.assistant.enabled and not self.assistant.muted
+
     @Slot(bool)
-    def _toggle(self, checked: bool) -> None:
+    def set_enabled(self, checked: bool) -> None:
         self._change_preferences(checked)
 
     @Slot()
@@ -242,13 +245,13 @@ class AssistantSession(QObject):
         delta = _new_text(self.confirmed, spoken)
         if final:
             self.confirmed = spoken
-        if not self.active or not self.assistant.enabled or self.assistant.paused or not delta:
+        if not self.active or not self.assistance_active() or self.assistant.paused or not delta:
             return
         if not self._confirmation_logged:
             if final:
                 self._confirmation_logged = True
                 logging_setup.halo_log("first_confirmed", mode=self.mode)
-            elif paths.is_development() and not self._partial_logged and not self.assistant.muted:
+            elif paths.is_development() and not self._partial_logged:
                 self._partial_logged = True
                 logging_setup.halo_log("first_partial", mode=self.mode)
         if self.loading is not None:
