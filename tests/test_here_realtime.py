@@ -737,3 +737,19 @@ def test_invalidation_and_missing_or_extra_sources_reject_the_live_timeline(wire
     with pytest.raises(RuntimeError):
         unexpected.complete()
     assert not wire.calls
+
+
+def test_controller_sets_spanish_hint(monkeypatch, tmp_path):
+    from unittest.mock import Mock
+
+    from here.application import controller
+
+    factory = Mock(spec=realtime.RealtimeTranscriber)
+    monkeypatch.setattr(realtime, "RealtimeTranscriber", factory)
+    monkeypatch.setattr(controller, "require_provider_key", lambda: "synthetic-test-key")
+    core = controller.HereApplicationController(memory_service=Mock())
+    request = controller.StartRequest(tmp_path, mode="realtime", glossary="Nácar")
+    assert core._start_pipeline(request, 2) is factory.return_value
+    factory.assert_called_once_with(
+        expected_source_count=2, on_text=core._publish_text, glossary="Nácar", language="es"
+    )

@@ -324,7 +324,10 @@ class HereApplicationController:
             from here.transcription.realtime import RealtimeTranscriber
 
             return RealtimeTranscriber(
-                expected_source_count=count, on_text=self._publish_text, glossary=request.glossary
+                expected_source_count=count,
+                on_text=self._publish_text,
+                glossary=request.glossary,
+                language="es",
             )
         seconds = request.interval_seconds
         return LiveTranscriptionController(
