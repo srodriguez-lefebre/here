@@ -1,3 +1,4 @@
+import pytest
 from here.memory.models import Meeting, MeetingDetail, Segment, TranscriptRevision
 from here.memory.project_memory import (
     auto_tags,
@@ -49,6 +50,34 @@ def test_title_summary_and_tags():
     assert auto_title(text) == "Revisemos el presupuesto"
     assert "Hola" not in summarize(text)
     assert "presupuesto" in auto_tags(text)
+
+
+@pytest.mark.parametrize(
+    "opening",
+    [
+        "Eh, bueno, ta. Vamos a empezar.",
+        "Hola. Prueba de sonido. ¿Me escuchan bien?",
+        "¿Cuánto es tres por cinco? Quince.",
+    ],
+)
+def test_auto_title_follows_the_recurring_topic_after_an_empty_opening(opening):
+    text = (
+        f"{opening} Revisemos la instalación de la impresora. "
+        "El técnico confirmó la instalación para el jueves. "
+        "La impresora necesita una conexión de red."
+    )
+    title = auto_title(text).casefold()
+    assert len(title) <= 80
+    assert "instalación" in title and "impresora" in title
+    assert not any(token in title for token in ("bueno", "prueba", "escuchan", "cinco", "quince"))
+
+
+def test_auto_title_names_the_topic_of_repeated_calculations():
+    text = (
+        "Bueno, probando. ¿Cuánto es 25 por cuatro? "
+        "¿Cuánto es doce sobre tres? Revisemos los gastos de imprenta."
+    )
+    assert auto_title(text) == "Cálculos y gastos"
 
 
 def test_project_evidence_and_concepts(tmp_path):

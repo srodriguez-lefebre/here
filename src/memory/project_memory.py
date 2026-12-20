@@ -7,6 +7,9 @@ import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass
+from itertools import islice
+
+from here.intelligence.assistant_local_numbers import spoken_numbers
 
 TEMPLATES = {
     "General": "Temas\nDecisiones\nTareas\nBloqueos\nCambios",
@@ -73,9 +76,66 @@ def _sentences(text: str):
             yield sentence
 
 
+_TITLE_LEAD = re.compile(
+    r"^(?:(?:bueno|bien|eh+|este(?=,)|ta|entonces|dale|a ver|vamos a empezar|"
+    r"probando(?: otra cosa)?|prueba de (?:audio|sonido|micrófono))(?=[,.\s]|$)[,.\s]*)+",
+    re.I,
+)
+_CALCULATION = re.compile(
+    r"(?:^|\bcuanto (?:es|son|da|seria) |\bcalcula(?:me)? )"
+    r"\d+(?:[.,]\d+)?\s*(?:por|sobre|entre|mas|menos|dividido(?: por)?|[+*/x-])\s*\d"
+)
+_TOPIC_LEAD = re.compile(
+    r"^(?:no (?:se|recuerdo|me acuerdo) )?(?:cual|como|cuando|cuanto|que) "
+    r"(?:era|es|son|sera|fue) (?:(?:el|la|los|las) )?"
+)
+
+
 def auto_title(text: str) -> str:
-    sentence = next(_sentences(text), "").strip(" .!?¿¡")
-    return sentence if len(sentence) <= 80 else sentence[:79].rsplit(" ", 1)[0] + "…"
+    """Rank early topic phrases locally, including while the transcript is growing."""
+    candidates: list[tuple[str, set[str]]] = []
+    frequency: Counter[str] = Counter()
+    calculations = 0
+    # This also runs on the GUI thread for each confirmed fragment.
+    for sentence in islice(_sentences(text[:6000]), 32):
+        phrase = _TITLE_LEAD.sub("", sentence.strip(" .!?¿¡")).strip(" ,¿¡")
+        normalized = _normalize(phrase)
+        numbers = spoken_numbers(normalized)
+        if _CALCULATION.search(numbers):
+            calculations += 1
+            continue
+        if match := _TOPIC_LEAD.match(normalized):
+            phrase = phrase[match.end() :]
+            numbers = numbers[match.end() :]
+        terms = {w for w in re.findall(r"[^\W\d_]{4,}", numbers) if w not in _STOP}
+        if not terms or normalized.endswith((" y", " o", " de", " que")):
+            continue
+        candidates.append((phrase, terms))
+        frequency.update(terms)
+
+    if not candidates:
+        return "Cálculos" if calculations else ""
+
+    def score(item: tuple[str, set[str]]) -> float:
+        phrase, terms = item
+        repeated = sum(min(frequency[word] - 1, 3) for word in terms)
+        focus = 1 if _kind(phrase) in ("Decisión", "Tarea", "Bloqueo") else 0
+        lead = 0.5 if re.match(r"(?i)^(?:revisemos|hablemos|tratemos|analicemos)\b", phrase) else 0
+        return repeated / math.sqrt(len(terms)) + focus + lead - max(0, len(phrase) - 60) / 40
+
+    phrase, _ = max(candidates, key=score)
+    if calculations >= 2 and calculations * 3 >= len(candidates):
+        # Combine a recurring activity with topics actually present in the transcript.
+        subjects = "costos precios presupuesto entrega clima ventas gastos inversión plazos".split()
+        topics = sorted(subjects, key=lambda s: frequency[_normalize(s)], reverse=True)
+        topics = [s for s in topics if _normalize(s) in frequency]
+        if len(topics) >= 2:
+            return f"Cálculos, {topics[0]} y {topics[1]}"
+        if topics:
+            return "Cálculos y " + topics[0]
+        return "Cálculos y consultas"
+    title = phrase[:1].upper() + phrase[1:]
+    return title if len(title) <= 80 else title[:79].rsplit(" ", 1)[0] + "…"
 
 
 def auto_tags(text: str) -> list[str]:
