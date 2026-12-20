@@ -103,6 +103,16 @@ def test_citation_matches_visible_label_after_normalizing_whitespace(wire, cited
     assert result.source_spans == ((start, start + len(label)),)
 
 
+def test_domain_marker_does_not_break_an_otherwise_valid_answer(wire):
+    _, reply = wire
+    part = reply["output"][1]["content"][0]
+    part["text"] = f"Soleado. ([www.weather.example.com]({URL}))"
+    part["annotations"][0].update(start_index=10, end_index=len(part["text"]) - 1)
+    result = remote.lookup(CARD, PREFS)
+    assert result and result.url == URL and result.body == "Soleado."
+    assert not result.source_spans
+
+
 def test_context_no_web(wire):
     calls, reply = wire
     reply["output"].pop(0)

@@ -23,13 +23,16 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QAction,
+    QColor,
     QFont,
+    QHelpEvent,
     QMouseEvent,
     QPainter,
     QTextLayout,
+    QTextLine,
     QTextOption,
 )
-from PySide6.QtWidgets import QFrame, QLabel, QMenu, QScrollArea, QToolButton, QWidget
+from PySide6.QtWidgets import QFrame, QLabel, QMenu, QScrollArea, QToolButton, QToolTip, QWidget
 
 _MARGIN = 16
 _GAP = 5
@@ -48,6 +51,16 @@ def label(text: str, role: str = "") -> QLabel:
     return widget
 
 
+def _link_format(text: str, start: int, end: int) -> QTextLayout.FormatRange:
+    # QTextLayout counts UTF-16 code units, even for a non-BMP character before a link.
+    span = QTextLayout.FormatRange()
+    span.start = len(text[:start].encode("utf-16-le")) // 2
+    span.length = len(text[start:end].encode("utf-16-le")) // 2
+    span.format.setForeground(QColor("#c5b5ff"))
+    span.format.setFontUnderline(True)
+    return span
+
+
 class _Message(QLabel):
     """Use the same wrapped lines for measurement and paint, even for unbroken text."""
 
@@ -58,16 +71,27 @@ class _Message(QLabel):
         font.setPixelSize(14)
         self.setFont(font)
         self.lines = QTextLayout()
+        self.source_hint = ""
 
     def clear(self) -> None:
         self.lines = QTextLayout()
+        self.source_hint = ""
         super().clear()
 
-    def display(self, card: Card, width: int) -> None:
+    def display(self, card: Card, width: int, source_hint: str) -> None:
         text = card.body
+        self.source_hint = source_hint
+        spans: tuple[tuple[int, int], ...] = ()
         emphasis = QTextLayout.FormatRange()
         emphasis.format.setFontWeight(QFont.Weight.DemiBold)
-        if card.category in ("tasks", "decisions"):
+        if source_hint and card.url:
+            spans = tuple((a, b) for a, b in card.source_spans if 0 <= a < b <= len(text))
+            if not spans:
+                # A standalone citation supplies no words to underline in the answer.
+                start = len(text) + 1
+                text += " Saber más"
+                spans = ((start, len(text)),)
+        elif card.category in ("tasks", "decisions"):
             text = f"{card.title}\n{text}"
             emphasis.length = len(card.title)
         elif card.category == "calculation":
@@ -77,13 +101,22 @@ class _Message(QLabel):
             product, _, _ = card.title.rpartition(" · ")
             before, arrow, after = text.partition("  →  Ahora ")
             if product and arrow and before.startswith("Antes "):
-                text = f"{product} · {before.removeprefix('Antes ')} → {after}"
+                previous = before.removeprefix("Antes ")
+                text = f"{product} · {previous} → {after}"
+                if source_hint and card.meeting_id:
+                    start = len(product) + 3
+                    spans = ((start, start + len(previous)),)
+        if source_hint and not card.url and not spans and card.quote:
+            start = text.rfind(card.quote)
+            if start >= 0:
+                spans = ((start, start + len(card.quote)),)
         self.setText(text)
         self.lines = QTextLayout(text.replace("\n", "\u2028"), self.font())
         option = QTextOption()
         option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
         self.lines.setTextOption(option)
-        self.lines.setFormats([emphasis])
+        links = [_link_format(text, a, b) for a, b in spans]
+        self.lines.setFormats([emphasis, *links])
         self.lines.beginLayout()
         height = 0
         longest = 0.0
@@ -95,6 +128,26 @@ class _Message(QLabel):
         self.lines.endLayout()
         self.setFixedSize(min(width, ceil(longest) + 1), max(20, height))
         self.update()
+
+    def link_at(self, point: QPointF) -> int | None:
+        if not self.source_hint or not self.rect().contains(point.toPoint()):
+            return None
+        for i in range(self.lines.lineCount()):
+            line = self.lines.lineAt(i)
+            if line.naturalTextRect().contains(point):
+                pos = line.xToCursor(point.x(), QTextLine.CursorPosition.CursorOnCharacter)
+                for span in self.lines.formats():
+                    if span.format.fontUnderline() and span.start <= pos < span.start + span.length:
+                        return span.start
+                break
+        return None
+
+    def event(self, event: QEvent) -> bool:
+        if isinstance(event, QHelpEvent) and event.type() == QEvent.Type.ToolTip:
+            if self.link_at(QPointF(event.pos())) is not None:
+                QToolTip.showText(event.globalPos(), self.source_hint, self)
+                return True
+        return super().event(event)
 
     def paintEvent(self, event) -> None:  # noqa: N802
         with QPainter(self) as painter:
@@ -115,6 +168,7 @@ class Bubble(QWidget):
         )
         self.overlay = overlay
         self._pressed = Qt.MouseButton.NoButton
+        self._pressed_link: int | None = None
         self._pressed_tool: QObject | None = None
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -157,7 +211,6 @@ class Bubble(QWidget):
         self._action("No repetir", "skip")
         self._action("Silenciar", "mute").setToolTip("Hasta la próxima grabación")
         self._action("Cerrar", "close")
-        self.link = self._tool(self.source, "open-source", "#bcacff")
         self.up = self._tool(self.yes, "thumb-up", "#ccc8df")
         self.down = self._tool(self.no, "thumb-down", "#ccc8df")
 
@@ -238,20 +291,34 @@ class Bubble(QWidget):
     def _cancel_press(self) -> None:
         # A new urgent response can reuse these controls before the user releases.
         self._pressed = Qt.MouseButton.NoButton
+        self._pressed_link = None
         self._pressed_tool = None
-        for tool in (self.link, self.up, self.down):
+        for tool in (self.up, self.down):
             tool.setDown(False)
+
+    def _link_at(self, event: QMouseEvent) -> int | None:
+        viewport = self.area.viewport()
+        if not viewport.rect().contains(viewport.mapFrom(self, event.position()).toPoint()):
+            return None
+        pos = self.content.mapFrom(self, event.position())
+        return self.content.link_at(pos)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         self._pressed = event.button()
+        self._pressed_link = self._link_at(event)
         event.accept()
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         pressed, self._pressed = self._pressed, Qt.MouseButton.NoButton
+        link, self._pressed_link = self._pressed_link, None
         if pressed != event.button() or not self.rect().contains(event.position().toPoint()):
             return
         if event.button() == Qt.MouseButton.LeftButton:
-            if self.up.isHidden():
+            if link != self._link_at(event):
+                return
+            if link is not None:
+                self.source.trigger()
+            elif self.up.isHidden():
                 self._show_ratings(True)
             else:
                 self.action.emit("close")
@@ -297,18 +364,16 @@ class Bubble(QWidget):
         tools = [self.up, self.down]
         # Local matches also have an origin (the utterance). Keep that in the menu.
         linked = self.source.isVisible() and bool(card.url or card.meeting_id)
-        if linked:
-            tools.insert(0, self.link)
-        self.link.setVisible(linked)
+        hint = self.source.toolTip() if linked else ""
         overhead = _TEXT_LEFT + 14 + len(tools) * _BUTTON
         width = max(1, self._max_width() - overhead)
         height_limit = self.overlay.screen().availableGeometry().height() // 2
-        self.content.display(card, width)
+        self.content.display(card, width, hint)
         bar = self.area.verticalScrollBar()
         scroll = self.content.height() > height_limit
         extra = bar.sizeHint().width() if scroll else 0
         if scroll:
-            self.content.display(card, max(1, width - extra))
+            self.content.display(card, max(1, width - extra), hint)
         height = min(self.content.height(), height_limit)
         self.area.setGeometry(_TEXT_LEFT, _PADDING, self.content.width() + extra, height)
         bar.setValue(0)

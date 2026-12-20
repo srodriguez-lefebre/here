@@ -352,6 +352,19 @@ def test_invalid_citation_url_never_activates_a_span(halo, qtbot, monkeypatch):
     assert not opened and bubble.up.isVisible()
 
 
+def test_source_without_an_annotated_word_has_a_plain_inline_fallback(halo, qtbot, monkeypatch):
+    opened = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()))
+    url = "https://example.com/pronostico"
+    card = Card("weather", "Clima", "Soleado.", url=url)
+    halo._deliver(card)
+    content = halo.bubble.content
+    assert not visible_tools(halo.bubble)
+    assert not underlined(content, "Soleado") and underlined(content, "Saber más")
+    qtbot.mouseClick(content, Qt.MouseButton.LeftButton, pos=word_point(content, "más"))
+    assert opened == [url] and halo.current == card and not visible_tools(halo.bubble)
+
+
 @pytest.mark.parametrize("target", ["link", "up", "content"])
 @pytest.mark.parametrize("move", [False, True], ids=["still", "move"])
 def test_press_on_replaced_card_cannot_act_on_new_response(halo, qtbot, monkeypatch, target, move):

@@ -54,18 +54,6 @@ def _draw(p: QPainter, name: str, color: QColor) -> None:
         hand.quadTo(19.6, 21, 17.5, 21)
         hand.lineTo(7, 20)
         p.drawPath(hand)
-    elif name == "open-source":
-        p.drawPolyline([QPointF(14, 3), QPointF(21, 3), QPointF(21, 10)])
-        line(10, 14, 21, 3)
-        box = QPainterPath(QPointF(10, 5))
-        box.lineTo(5, 5)
-        box.quadTo(3, 5, 3, 7)
-        box.lineTo(3, 19)
-        box.quadTo(3, 21, 5, 21)
-        box.lineTo(17, 21)
-        box.quadTo(19, 21, 19, 19)
-        box.lineTo(19, 14)
-        p.drawPath(box)
     elif name in ("monitor", "both"):
         p.drawRoundedRect(QRectF(2, 4, 20, 13), 2, 2)
         line(8, 21, 16, 21)

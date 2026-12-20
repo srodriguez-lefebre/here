@@ -45,3 +45,5 @@ class Card:
     urgent: bool = False
     feedback: int = 0
     origin: str = ""
+    # Half-open Python character offsets in body, all pointing to the verified url.
+    source_spans: tuple[tuple[int, int], ...] = ()

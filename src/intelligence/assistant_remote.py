@@ -67,6 +67,55 @@ class _Failure:
     reason: str
 
 
+def _cited_text(
+    text: str, url: str, citations: list[tuple[int, int]]
+) -> tuple[str, tuple[tuple[int, int], ...]]:
+    """Keep the labels of verified links and map citations through whitespace folding."""
+    cited = {i for start, end in citations for i in range(start, end)}
+    hidden: set[int] = set()
+    # Only the URL already checked against search evidence can supply a link.
+    target = re.escape(url)
+    domain = (urlsplit(url).hostname or "").removeprefix("www.")
+    for match in re.finditer(r"\[([^\[\]\n]*)\]\(" + target + r"\)|" + target, text):
+        whole = range(*match.span())
+        hidden.update(whole)
+        label = (match[1] or "").strip()
+        if not label or label.casefold() in {"source", "fuente", "link", "enlace"}:
+            continue
+        if label.casefold().removeprefix("www.") == domain:
+            continue
+        if not cited.isdisjoint(whole):
+            visible = range(*match.span(1))
+            hidden.difference_update(visible)
+            cited.update(visible)
+
+    # Preserve original indices through removal of empty citation parentheses.
+    masked = "".join(" " if i in hidden else c for i, c in enumerate(text))
+    for empty in re.finditer(r"\(\s*\)", masked):
+        hidden.update(range(*empty.span()))
+
+    body: list[str] = []
+    spans: list[tuple[int, int]] = []
+    space = False
+    for i, char in enumerate(text):
+        if i in hidden:
+            continue
+        if char.isspace():
+            space = bool(body)
+            continue
+        if i in cited:
+            end = len(body) + int(space) + 1
+            if spans and spans[-1][1] == len(body):
+                spans[-1] = (spans[-1][0], end)
+            else:
+                spans.append((end - 1, end))
+        if space:
+            body.append(" ")
+            space = False
+        body.append(char)
+    return "".join(body), tuple(spans)
+
+
 def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Failure:
     messages = [item for item in output if item["type"] == "message"]
     (message,) = messages
@@ -83,6 +132,7 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
     if text.strip() == "INSUFFICIENT":
         return _Failure("insufficient_answer")
     url = ""
+    spans: tuple[tuple[int, int], ...] = ()
     if web:
         searches = [item for item in output if item["type"] == "web_search_call"]
         if len(searches) != 1 or searches[0]["status"] != "completed":
@@ -91,12 +141,16 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
         sources = {s["url"] for s in evidence if s["type"] == "url"}
         if not sources:
             return _Failure("sources_rejected")
+        citations = []
         for citation in part.get("annotations") or ():
             link = citation["url"]
+            start, end = citation["start_index"], citation["end_index"]
             if (
                 citation["type"] != "url_citation"
                 or not valid_url(link)
-                or not 0 <= citation["start_index"] < citation["end_index"] <= len(text)
+                or type(start) is not int
+                or type(end) is not int
+                or not 0 <= start < end <= len(text)
             ):
                 return _Failure("citation_rejected")
             if url and url != link:
@@ -104,13 +158,14 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
             if link not in sources:
                 return _Failure("sources_rejected")
             url = url or link
-            text = text.replace(link, " " * len(link))
+            citations.append((start, end))
         if not url:
             return _Failure("citation_rejected")
-        text = re.sub(r"\[[^\]]*\]\( +\)", "", text)
+        body, spans = _cited_text(text, url, citations)
     elif part.get("annotations"):
         return _Failure("citation_rejected")
-    body = " ".join(text.replace("()", "").split())
+    else:
+        body = " ".join(text.replace("()", "").split())
     if "INSUFFICIENT" in body:
         return _Failure("insufficient_answer")
     if not body or re.search(r"://|www\.|[<>]", body, re.I):
@@ -119,6 +174,7 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
         card,
         body=body,
         url=url,
+        source_spans=spans,
         origin=("OpenAI · Web" if web else "OpenAI · Sugerencia") + " · " + card.origin,
     )
 
@@ -147,7 +203,8 @@ def _request(
     if _SENSITIVE.search(query):
         return _Failure("sensitive_query")
     instructions = _PROMPT + (
-        "Search once. Cite one reliable, current source inline. Include dates for volatile data."
+        "Search once. Cite one reliable, current source inline on a relevant name or short "
+        "phrase in the answer, not a separate source label. Include dates for volatile data."
         if web
         else "Suggest a next step or clarifying question using only input. No external facts."
     )
