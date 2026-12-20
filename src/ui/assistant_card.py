@@ -120,7 +120,6 @@ class Bubble(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAccessibleName("Respuesta de Halo")
-        self.setToolTip("Clic para cerrar · Clic derecho para más acciones")
         self.panel = QFrame(self)
         self.panel.setObjectName("capsule")
         self.panel.setStyleSheet("""
@@ -252,7 +251,10 @@ class Bubble(QWidget):
         if pressed != event.button() or not self.rect().contains(event.position().toPoint()):
             return
         if event.button() == Qt.MouseButton.LeftButton:
-            self.action.emit("close")
+            if self.up.isHidden():
+                self._show_ratings(True)
+            else:
+                self.action.emit("close")
         elif event.button() == Qt.MouseButton.RightButton:
             self.slide.stop()
             self.panel.resize(self.size())
@@ -314,10 +316,28 @@ class Bubble(QWidget):
         for tool in tools:
             tool.move(x, 5)
             x += _BUTTON
-        self.setFixedSize(x + 8, height + 2 * _PADDING)
+
+    def _show_ratings(self, expanded: bool) -> None:
+        # Keep the text, scrollbar and citation stationary. Only grow the right edge.
+        self.slide.stop()
+        self.up.setVisible(expanded)
+        self.down.setVisible(expanded)
+        hint = "cerrar" if expanded else "valorar"
+        self.setToolTip(f"Clic para {hint} · Clic derecho para más acciones")
+        right = self.down.x() + _BUTTON if expanded else self.up.x()
+        self.setFixedSize(right + 8, self.area.height() + 2 * _PADDING)
+        self.slide.setEndValue(self.size())
+        self.panel.resize(self.size())
+        if not self.pin.isChecked():
+            self.expiry.start(self.duration)
+
+    def set_vote(self, feedback: int) -> None:
+        self._cancel_press()
+        self.yes.setChecked(feedback == 1)
+        self.no.setChecked(feedback == -1)
+        self._show_ratings(False)
 
     def present(self, card: Card) -> None:
-        self._cancel_press()
         self.menu.close()
         self.menu.setStyleSheet(stylesheet(desktop_theme()))
         if card.url:
@@ -329,24 +349,17 @@ class Bubble(QWidget):
         else:
             self.source.setVisible(bool(card.quote or card.origin))
             self.source.setToolTip("Ver fuente")
-        self.yes.setChecked(card.feedback == 1)
-        self.no.setChecked(card.feedback == -1)
-        self.slide.stop()
-        self.slide.setDirection(QAbstractAnimation.Direction.Forward)
         self._layout_card(card)
-        self.reserve_space()
-        self.move(self.anchor())
-        self.slide.setStartValue(QSize(34, self.height()))
-        self.slide.setEndValue(self.size())
-        if not self.isVisible():
-            self.panel.resize(34, self.height())
-            self.show()
-            self.slide.start()
-        else:
-            self.panel.resize(self.size())
         words = len(card.body.split())
         self.duration = min(
             120000, max(5000, 2000 + 400 * words, 1000 * self.content.lines.lineCount())
         )
-        if not self.pin.isChecked():
-            self.expiry.start(self.duration)
+        self.set_vote(card.feedback)
+        self.reserve_space()
+        self.move(self.anchor())
+        self.slide.setDirection(QAbstractAnimation.Direction.Forward)
+        self.slide.setStartValue(QSize(34, self.height()))
+        if not self.isVisible():
+            self.panel.resize(34, self.height())
+            self.show()
+            self.slide.start()

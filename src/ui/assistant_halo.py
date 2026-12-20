@@ -393,7 +393,7 @@ class HaloAssistant(QObject):
                 self.history[i] = updated
                 if old == self.current:
                     self.current = updated
-                    self.bubble.present(updated)
+                    self.bubble.set_vote(updated.feedback)
 
     def _action(self, key: str) -> None:
         card = self.current
