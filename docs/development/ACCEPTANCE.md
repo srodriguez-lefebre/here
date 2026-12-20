@@ -3147,3 +3147,26 @@ direct HTTPS citation. Forecast accuracy and microphone behavior remain
 unverified. Here Dev restarted on **Testeo** with **Tiempo real** and
 **Asistencia** enabled, without recording. Hourly limits, stable 0.5.0
 and `main` were unchanged. No CI run.
+
+## Here Dev project recall and live memory
+
+2026-12-20 · Local `codex/here-dev`. Initial checks for project tasks
+and the linked file failed nine and four cases respectively. `5d09f95`
+combined both sources with current tasks and recognized singular
+questions. Independent review approved local testing. Guides followed
+in `071bb40`.
+
+Dynamic recall started with 20 failures and five passes. The saved
+review module was missing and live memory consent and dispatch checks
+failed. At `5f9069d`, independent review by `echo_red` approved the
+fixes for distinct actions on the same object, casual speech, restored
+interpretations and automatic cards showing historical tasks.
+
+| Report in `build/halo-dev-controls/` | Passed | Skipped | Time | Static checks |
+| --- | --- | --- | --- | --- |
+| `halo-three-sources-final.xml` | 513 | 2 | 50.18 s | Ruff 8 files, mypy 5 modules |
+| `hybrid-confirmed.xml` | 615 | 2 | 60.83 s | Ruff check and format 19 files, mypy 13 modules |
+
+Both runs used synthetic inputs. The live weather and judge checks
+were disabled. No network calls, microphone capture or installed build
+verification were part of these checks.

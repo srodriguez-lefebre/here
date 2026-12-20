@@ -18,6 +18,14 @@ confirmación única de borrado con **Cancelar** predeterminado. Ver las
 
 ### Prueba local de Halo · 2026-12-20
 
+En **Testeo**, combinar una tarea del archivo de contexto, otra de una
+reunión anterior y una nueva. Preguntar en singular qué tarea queda y
+verificar las fuentes. Cerrar y reabrir una tarea, cambiar un presupuesto
+y comprobar el resultado al guardar y volver a consultar. Con el proveedor
+simulado, verificar que la IA en vivo requiera permiso propio y que el
+archivo y el historial sigan locales. Ver las
+[pruebas de memoria](development/ACCEPTANCE.md#here-dev-project-recall-and-live-memory).
+
 En **Testeo**, registrar dos tareas de ejemplo y dar una por resuelta.
 Preguntar de distintas maneras qué queda por hacer. Comprobar que Halo
 recupere la tarea abierta sin enviar las tareas explícitas al proveedor.

@@ -32,8 +32,10 @@ The [assistant](docs/development/HERE_ASSISTANT.md) receives new text from
 `AssistantSession`, which removes the previously confirmed prefix. Only
 confirmed text can trigger cards. Project evidence stays local and excludes
 meetings with any private mark. Optional online lookups use a detected query.
-In Here Dev, a separate opt-in lets a task recall request include up to
-eight selected phrases of 160 characters each from the current recording.
+Here Dev has separate project permissions for task recall (up to eight
+phrases of 160 characters each) and automatic live memory updates (up to
+six unresolved sentences of 240 characters each). Both share the hourly
+request budget and use only confirmed speech from the current recording.
 
 The [project store](docs/development/HERE_PROJECTS.md) adds membership in catalog
 migration 4 after the managed backup of an existing catalog. Unassigned
@@ -98,9 +100,14 @@ new permissions apply only to new speech. Live cards require `live` or
 In Here Dev, `AssistantSession` can load an explicitly linked project
 task file. The local engine indexes it before replaying eligible active
 revisions in chronological order. `Notes` keeps up to 40 earlier tasks
-across both sources, separately from the live list. Only candidates from
-the current recording can enter an opted-in task lookup. `HaloAssistant`
-invalidates stale requests when the list changes. `assistant_remote`
+across both sources, separately from the live list. `memory_state.Memory`
+applies task changes and tracks facts by kind and topic. `HaloAssistant`
+batches unresolved changes for `memory_semantic.interpret` on a worker.
+On save, `memory_review` scans the full active transcript locally and
+stores revision-bound offsets for matching evidence in project metadata.
+Invalid indexes trigger local reconstruction without AI hints.
+
+`HaloAssistant` invalidates stale requests when the list changes. `assistant_remote`
 checks permissions and input bounds, then filters proposed additions
 before merging them with local tasks. History omits the request excerpts.
 The optional judge in `tests/halo_judge.py` runs only in tests.

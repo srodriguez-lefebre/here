@@ -39,12 +39,15 @@ answer. Halo rejects invalid citations and web answers without sources.
 
 Ask “¿Qué tarea nos queda?” to see current tasks alongside earlier open
 items from this project, grouped by meeting or local context file.
-Adding or closing a task shows only this recording's list.
-To include less explicit commitments from the current recording,
-enable **OpenAI para preguntas y sugerencias**
-and **Usar frases de esta reunión al consultar pendientes**. This optional
-lookup can send OpenAI up to eight phrases from the current recording
-(160 characters each at most) when you ask about pending tasks.
+Halo tracks task changes, decisions, budgets, dates, owners and commitments
+locally. Try “¿Qué decidimos?” or “¿Quién se encarga de la entrega?”
+Saving triggers a local review of the full transcript.
+
+**Actualizar la memoria en vivo con IA** is off by default. When enabled,
+it can send OpenAI up to six confirmed sentences per batch for changes
+Halo could not interpret locally. It shares the hourly query limit with
+other lookups. **Usar frases de esta reunión al consultar pendientes**
+remains a separate [project preference](README.md#here-dev-on-windows).
 
 Replies now open toward the center of the screen so Halo stays where
 you placed it. In **Preferencias**, set the hourly limit and choose **Corto**,

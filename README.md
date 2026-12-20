@@ -120,15 +120,25 @@ closing a task shows open items from this recording. Ask “¿Qué tarea nos
 queda?” or “¿Qué pendiente nos queda?” to include open tasks from earlier
 meetings in this project and its optional [local context file](docs/development/HERE_ASSISTANT.md#local-project-tasks).
 Halo groups earlier items by source, even after the online limit is reached.
-Check the list for missed completions.
+It also tracks completions, cancellations, reopened tasks, decisions,
+budgets, dates, owners and commitments locally. Try “El presupuesto pasó
+de 1000 a 1500 pesos.” Then ask “¿En cuánto quedó el presupuesto?”
+Check the original wording if a change looks wrong.
 
-To include less explicit commitments like “Lucía se encarga de enviar el
-contrato mañana”, also enable **OpenAI para preguntas y sugerencias** and
-**Usar frases de esta reunión al consultar pendientes** before speaking.
-The second option is off by default. Only when you ask about pending tasks
-can it send OpenAI up to eight selected phrases from this recording (160
-characters each at most). This may incur charges. Earlier meetings and the
-context file stay local.
+With **Asistencia** and **OpenAI para preguntas y sugerencias** enabled,
+two independent options are available per project. Both start off and
+can incur charges.
+
+- **Actualizar la memoria en vivo con IA** automatically sends OpenAI
+  up to six confirmed sentences per batch (240 characters each at most)
+  when Halo detects possible changes it cannot interpret locally.
+- **Usar frases de esta reunión al consultar pendientes** sends up to
+  eight selected phrases (160 characters each at most) only when you
+  ask about pending tasks.
+
+Both share the hourly query limit and use only this recording. The
+library and context file stay local. When you save, Here reviews the
+full transcript locally and drops AI suggestions whose quotes changed.
 
 Halo stays quiet if a general question goes unanswered or the reply
 just repeats it.

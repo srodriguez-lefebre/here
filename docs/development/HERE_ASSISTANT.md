@@ -17,7 +17,8 @@ accepts text only. It never starts recording or opens the library.
    Check `enabled` after a settings or project change.
 2. Supply verified entries from **only the active project** with
    `set_context(entries)`. Each meeting carries string fields
-   `meeting_id`, `title`, `started_at` and `text`. Here Dev can also supply a
+   `meeting_id`, `title`, `started_at` and `text`. Here Dev adds the local
+   replay records in `memory` and can also supply a
    [task file](#local-project-tasks) with `context_file` (filename) and
    `text`. Supply an empty list when
    no evidence is available. The host is responsible for access checks and
@@ -92,8 +93,8 @@ fall back to disabled defaults. Writes use Qt's atomic save mechanism.
 hour. Only the original schema without timing fields maps 61–120 to 60
 and defaults to **Medio**. Complete settings with the old duration and
 multiplier validate both and map 3–5 seconds to `short`, 6–10 to `medium`
-and 11–30 to `long` in `reading_time`. Earlier schemas always load with
-`meeting_context` off, even when OpenAI was enabled.
+and 11–30 to `long` in `reading_time`. Missing `meeting_context` and
+`live_memory` permissions default to off, even when OpenAI was enabled.
 
 Web and contextual processing have separate switches. Responses requests
 use `store=false`. Web requests allow one tool call. Ordinary lookups send
@@ -111,6 +112,17 @@ with up to eight selected commitments from confirmed speech in this
 recording, each at most 160 printable characters. This request uses no
 web tool. Explicit tasks, prior meetings and the project file stay local.
 Changing permissions clears candidates.
+
+**Actualizar la memoria en vivo con IA** is an independent, billable
+project option. It starts off and requires `enabled`, `ai` and `live_memory`.
+Turning off **OpenAI para preguntas y sugerencias** clears this permission.
+Halo uses a 1,200 ms window to group relevant confirmed sentences that
+local rules could not interpret. Each batch holds up to six distinct
+sentences of at most 240 characters each and uses one slot in the shared
+hourly query limit. The request includes no library, context file or web
+tool. Returned changes
+must quote an entire submitted sentence and extract their subject and any
+value from that sentence. These checks cannot prove the interpretation.
 
 The OpenAI client uses a 12-second network timeout, zero retries and a
 350-token output limit. Pattern checks reject common credential markers,
@@ -233,9 +245,11 @@ Halo skips missing or invalid files, symlinks and hard links while
 keeping eligible meetings.
 
 Halo reads the file first, then replays up to 40 shareable completed
-meetings in chronological order using the first 50,000 characters of
-each active revision. It keeps up to 40 earlier tasks across both sources,
-deduplicates matching wording and applies unambiguous completions.
+meetings in chronological order. A private mark excludes the entire
+meeting from this context. Only price matching uses the first 50,000
+characters of each active revision. Halo keeps up to 40 earlier tasks
+across both sources, deduplicates matching wording and applies
+unambiguous completions.
 Recognition is heuristic. Try “Pendiente: enviar el contrato” in the file
 and “Ya envié el contrato” in a later recording.
 
@@ -243,6 +257,17 @@ Adding or closing tasks shows only the current recording's list. Ask
 “¿Qué tarea nos queda?”, “¿Qué pendiente nos queda?” or “Bien, no sé qué
 tarea nos queda.” to include earlier items grouped by source. Halo also
 recognizes “¿Qué tarea nos quedan?” in speech transcripts.
+
+Local rules track completions, cancellations, reopenings, decisions,
+budgets, dates, owners and commitments. Ask “¿Qué decidimos?” or
+“¿En cuánto quedó el presupuesto?” to recall recognized facts.
+
+On save, Here scans the full active transcript locally, skipping questions
+and sentences over 400 characters. The review index stores the revision ID,
+a digest and character offsets into the text with speaker labels removed.
+Only completed AI hints with an exact sentence match survive. A changed
+revision, transcript or invalid index triggers local replay without those
+hints. No further provider call is needed.
 
 ## Focused verification
 

@@ -1716,6 +1716,23 @@ y volver a probar el instalador y la migración del catálogo.
      **Cost if wrong** · Una frase ambigua puede activar un aviso o
      llevar a mostrar el pronóstico de otro período.
 
+130. **2026-12-20 — Pendientes del proyecto en Here Dev.**
+     **Ruling** · Al preguntar en singular o plural, reunir las tareas
+     de la grabación, las reuniones compartibles del proyecto activo
+     y el archivo de contexto vinculado. Identificar las fuentes previas
+     y mantenerlas locales. Los avisos automáticos muestran la lista actual.
+     **Cost if wrong** · Una coincidencia ambigua puede ocultar una tarea.
+
+131. **2026-12-20 — Memoria en vivo y revisión al guardar.**
+     **Ruling** · En Here Dev, aplicar primero reglas locales. Solo con
+     permiso adicional por proyecto, consultar a la IA por frases
+     relevantes ya confirmadas que las reglas no interpretaron. Cada
+     consulta consume el cupo horario. Al guardar, revisar localmente
+     la transcripción activa completa y conservar referencias al texto
+     sin modificar la fuente.
+     **Cost if wrong** · La IA puede interpretar mal una frase y generar
+     un cargo. La opción viene desactivada.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4982,3 +4999,8 @@ for local testing under R111 after corrections to forecast periods and
 multiline lists. The [checks](ACCEPTANCE.md#here-dev-task-recall-and-rain)
 include one authorized R19 request for rain in Montevideo. Only synthetic
 checks ran after the final period changes.
+
+2026-12-20 · R130–131. Independent review approved project recall
+(`5d09f95`, guides in `071bb40`) and live memory with local review
+(`5f9069d`) for Here Dev under R111. The [local checks](ACCEPTANCE.md#here-dev-project-recall-and-live-memory)
+used synthetic data and simulated provider responses.

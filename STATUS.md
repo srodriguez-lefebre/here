@@ -22,6 +22,14 @@ usaron grabaciones sintéticas y no hicieron consultas a OpenAI.
 
 ## Prueba local de Here Dev · Halo
 
+En `5d09f95`, Halo reúne los pendientes de la grabación, las reuniones
+del proyecto y su archivo de contexto opcional. En `5f9069d`, reconoce
+cambios de tareas y acuerdos y revisa localmente la transcripción al
+guardar. En **Testeo**, **Actualizar la memoria en vivo con IA** permite
+enviar solo frases relevantes de la grabación actual que Halo no pudo
+interpretar. La [verificación local](docs/development/ACCEPTANCE.md#here-dev-project-recall-and-live-memory)
+terminó con 615 pruebas aprobadas y dos omitidas, sin red ni micrófono.
+
 Se reinició Here Dev en `66b6fe4` con **Testeo**, **Tiempo real** y
 **Asistencia** activos, sin grabar. Halo reconoce más formas de preguntar
 por pendientes, distingue el período al consultar lluvia y acorta datos
