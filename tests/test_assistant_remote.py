@@ -147,6 +147,27 @@ def test_weather_widget_without_summary_keeps_only_current_condition_and_celsius
     assert all(0 <= a < b <= len(result.body) for a, b in result.source_spans)
 
 
+@pytest.mark.parametrize("category", ["weather", "search"])
+def test_cited_daily_rows_are_not_a_weather_summary(wire, category):
+    _, reply = wire
+    part = reply["output"][1]["content"][0]
+    part["text"] = (
+        "## Clima para Rosario:\nCondiciones actuales: Soleado, 22°C\n"
+        "- lunes: 24°C\n- martes: lluvia, 16°C"
+    )
+    part["annotations"][0].update(start_index=0, end_index=len(part["text"]))
+    result = remote.lookup(replace(CARD, category=category), PREFS)
+    assert result and result.body == "Soleado, 22°C." and result.url == URL
+
+
+def test_weather_does_not_flatten_a_short_daily_table(wire):
+    _, reply = wire
+    part = reply["output"][1]["content"][0]
+    part["text"] = "• lunes: 24°C\n• martes: lluvia, 16°C"
+    part["annotations"][0].update(start_index=0, end_index=len(part["text"]))
+    assert remote.lookup(CARD, PREFS) is None
+
+
 @pytest.mark.parametrize(
     "text",
     [

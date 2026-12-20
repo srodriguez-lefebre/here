@@ -157,8 +157,12 @@ _WEATHER_BLOCK = re.compile(
     r"condiciones actuales:|current conditions:|pron[oó]stico meteorol[oó]gico\b)",
     re.I | re.M,
 )
+_DAILY_ROW = re.compile(
+    r"^(?:[-–—•]\s+|\d+[.)]\s+|(?:lunes|martes|miércoles|jueves|viernes|sábado|domingo)\b)",
+    re.I | re.M,
+)
 _CURRENT = re.compile(
-    r"^Condiciones actuales:\s*([^:\n*#]{1,80}?),\s*"
+    r"^Condiciones actuales: *([^:\n*#]{1,80}?), *"
     r"(?:-?\d+(?:[.,]\d+)?\s*°F\s*\()?"
     r"(-?\d+(?:[.,]\d+)?\s*°C)\)?\.?$",
     re.I | re.M,
@@ -175,6 +179,7 @@ def _compact_weather(
             line
             and len(line) <= 140
             and len(line.split()) <= 30
+            and not _DAILY_ROW.search(line)
             and not re.search(r"[#*|]|°\s*F\b|(?:mínima|máxima|descripción):", line, re.I)
         )
 
@@ -313,7 +318,9 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
             for start, end in spans
             if any(c.isalnum() for c in body[start:end])
         )
-    if card.category == "weather":
+    if card.category == "weather" or (
+        web and _WEATHER_BLOCK.match(body) and re.search(r"°\s*[CF]\b", body, re.I)
+    ):
         compact = _compact_weather(body, spans)
         if isinstance(compact, _Failure):
             return compact
