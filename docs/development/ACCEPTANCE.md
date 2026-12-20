@@ -2967,3 +2967,17 @@ The Windows offscreen selection passed all 216 tests in 31.57 s,
 including checks for citation targets after line breaks, domain labels
 and trailing punctuation. Ruff and format passed on six Python files
 and isolated mypy passed on four source files. The same exclusions apply.
+
+2026-12-20 · Capsule placement and timing. The initial focused run
+against the previous implementation had ten failures and two passes
+in 2.58 s. Separate regressions reproduced acceptance of
+61 cards per hour in a current settings file and stale reading time
+after a change in line wrapping. Both passed at `3771589`.
+
+239 Windows Qt offscreen tests passed in 46.42 s with synthetic data.
+Coverage included the assistant, Halo, capture controls and modes, desktop
+integration, project deletion and the Dev shortcut. Screenshots covered
+both palettes. Ruff and format passed on seven Python files. Isolated
+mypy passed on five source files with `--follow-imports=silent` and
+`--ignore-missing-imports`. This local check excluded the full suite,
+CI, provider calls, real audio and installer validation.

@@ -26,10 +26,17 @@ accepts text only. It never starts recording or opens the library.
 
 ## Halo capsule in Here Dev
 
-Short replies stay visible for five seconds. Longer replies get more
-reading time based on words and wrapped lines. Hovering or opening the
-menu delays dismissal. **Fijar** keeps a reply open until released or
-dismissed. A grouped list can grow in place while pinned.
+Halo stays in place. The capsule opens toward the center of the screen
+and the thumbs appear at the far end. Hovering or opening the menu delays
+dismissal. **Fijar** keeps a reply open until released or dismissed.
+A grouped list can grow in place while pinned.
+
+**Duración base** sets a project’s timer to 3–30 seconds (default 8).
+For **Mensajes largos**, **Duración fija** uses only the base. Otherwise
+add the larger of 400 ms per word beyond eight and one second per
+rendered line beyond two, counting only excess words and lines. Multiply
+this extra time by 1 (default), 1.5 or 2. The timer caps at 120 seconds
+and recalculates when text wraps to fit a new width.
 
 Web and contextual replies preserve line breaks between items and any
 numbering supplied by the model. Local lists use bullets. The renderer
@@ -70,6 +77,11 @@ under that directory. Hashing prevents treating IDs as paths. The file is
 plain JSON, including the optional city and chosen invocation name. It contains
 no API key, history, evidence text or transcript. Missing or invalid settings
 fall back to disabled defaults. Writes use Qt's atomic save mechanism.
+
+**Tarjetas por hora** allows 1–60 interventions per project in a rolling
+hour. Complete legacy files missing both timing fields use the defaults
+and load hourly limits of 61–120 as 60. The current schema rejects limits
+above 60.
 
 Web and contextual processing have separate switches. The Responses request
 uses the detector's query, with `store=false`. Web requests allow one tool call.

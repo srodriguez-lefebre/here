@@ -88,9 +88,15 @@ The gear to the right of **Asistencia** opens **Preferencias** and
 and opens the same capture settings. These controls are available to try
 in Here Dev. The installed 0.5.0 app keeps its existing controls.
 
+In **Preferencias**, use the **Tarjetas por hora** slider to cap replies
+for this project in any 60 minutes (1–60, default 24). **Duración base**
+sets the display time (3–30 seconds, default 8). For **Mensajes largos**,
+choose **Duración fija** or add reading time at ×1 (default), ×1,5 or ×2.
+
 With live assistance on, try “¿Cuánto es tres por cinco?” while recording.
-The answer opens to the right of Halo in a small capsule. Hover to keep
-it visible. Click underlined words or **Saber más** to open the cited
+Halo stays where you put it. The capsule opens to its left on the right
+half of the screen and to its right on the left half. Hover to keep it
+visible. Click underlined words or **Saber más** to open the cited
 source. An underlined previous price takes you to the meeting that
 mentions it. Lists keep separate lines and any numbering.
 

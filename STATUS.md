@@ -1,6 +1,6 @@
 # Estado de here
 
-Actualizado el 2026-12-19. Para retomar, leé CLAUDE.md, este archivo,
+Actualizado el 2026-12-20. Para retomar, leé CLAUDE.md, este archivo,
 docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
@@ -13,9 +13,10 @@ ejecuta este árbol editable con datos separados. Después de editar,
 terminá la captura, elegí **Salir** y volvé a abrir el acceso directo.
 Conservá la instalación 0.5.0 y esperá el feedback antes de integrar.
 
-En `5d0efda`, **Cápsula** conserva los renglones de las listas. El
-texto subrayado abre la fuente y el resto permite valorar la respuesta.
-Queda probar la lectura y los enlaces con audio real. Ver las
+En `3771589`, **Cápsula** se abre hacia el centro de la pantalla sin
+mover Halo. El engranaje de **Asistencia** permite ajustar por proyecto
+el máximo por hora y el tiempo de lectura. Queda probar estos ajustes
+y los enlaces con audio real. Ver las
 [pruebas locales](docs/development/ACCEPTANCE.md#here-dev-halo-capsule).
 
 En `ba6df8b` se amplió la cola de arranque de Tiempo real y se agregaron

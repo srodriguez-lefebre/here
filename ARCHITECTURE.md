@@ -120,9 +120,10 @@ The monitor stops its redraw timer while hidden.
 The window and tray share the five-bar mark in `identity.py`. Halo is
 a transparent, frameless, always-on-top 72 × 72 Qt tool window. Its default
 position is 24 pixels from the bottom and right edges of the work area.
-When live assistance starts in Here Dev, `Bubble` moves Halo left if needed
-to reserve room on its screen. The capsule unfolds to Halo's right without
-taking focus. The ring keeps responding to audio throughout the animation.
+In Here Dev, `Bubble` compares Halo's center with the midpoint of its
+screen's work area. It opens left on the right half and right otherwise.
+The rating controls expand at the edge farthest from Halo. The capsule
+never moves Halo or takes focus. The ring keeps responding to audio.
 **Solo indicador** transfers focus for keyboard restore. Closing Halo
 during active work restores the main window without changing session state.
 

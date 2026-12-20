@@ -14,8 +14,9 @@ project. A purple check means help is enabled. Choose **Tiempo real** or
 **Asistencia** for preferences and history. The gear beside the mode
 selector opens capture settings.
 
-Replies now open in a small capsule beside Halo so you can keep watching
-the recording indicator. Lists keep their line breaks. Click underlined
+Replies now open toward the center of the screen so Halo stays where
+you placed it. Adjust the hourly limit and reading time for each project
+in **Preferencias**. Lists keep their line breaks. Click underlined
 words to check a source or the rest of the message to rate the reply.
 The thumbs fold away after you vote.
 

@@ -1604,6 +1604,15 @@ y volver a probar el instalador y la migración del catálogo.
      **Cost if wrong** · Revisar las zonas de clic al ajustar el texto
      y la separación entre elementos de una lista.
 
+117. **2026-12-20 — Posición de Halo y lectura por proyecto.**
+     **Ruling** · Reemplazar la reserva de espacio a la derecha de R114.
+     Mantener Halo en su lugar y abrir Cápsula hacia el centro de la
+     pantalla, con los pulgares en el extremo exterior. Permitir de 1 a
+     60 tarjetas en los últimos 60 minutos por proyecto, una duración base
+     de 3 a 30 segundos y tiempo extra opcional para mensajes largos.
+     **Cost if wrong** · Revisar el anclaje, la compatibilidad de los
+     límites guardados y el tiempo al cambiar de pantalla.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4823,3 +4832,8 @@ approved local testing under R111. See the [capsule checks](ACCEPTANCE.md#here-d
 `c345860` excluded standalone punctuation and `5d0efda` preserved list
 items and link positions across lines. Independent review approved
 `5d0efda` for local testing under R111. See the [capsule checks](ACCEPTANCE.md#here-dev-halo-capsule).
+
+2026-12-20 · R117. `f5eb07f` implemented placement and timing after the
+failing tests in `8c91e02`. Review led to stricter hourly limit validation
+and a timer update after text reflow. Independent review approved
+`3771589` for local testing under R111. See the [Windows checks](ACCEPTANCE.md#here-dev-halo-capsule).

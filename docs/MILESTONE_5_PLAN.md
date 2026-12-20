@@ -6,16 +6,16 @@ del contrato de ajustes en el PR #35. El diseño acordado se detalla
 en las secciones 7, 8 y 9 de
 [`PRODUCT_DESIGN.md`](development/PRODUCT_DESIGN.md) (ruling 3).
 
-### Prueba local de Halo · 2026-12-19
+### Prueba local de Halo · 2026-12-20
 
 El usuario evalúa los mensajes y la respuesta al audio real en
 [Here Dev](../README.md#here-dev-on-windows). En Captura, **Asistencia**
 guarda la elección del proyecto al hacer clic. Los dos engranajes
 separan los ajustes de captura de las preferencias de asistencia.
-Al probar [Cápsula](development/ACCEPTANCE.md#here-dev-halo-capsule),
-comprobar que Halo sigue reaccionando al audio, que las listas conservan
-sus renglones y que el clic en un enlace abre la fuente. El clic en el
-resto del texto muestra los pulgares.
+Probar [Cápsula](development/ACCEPTANCE.md#here-dev-halo-capsule) con
+Halo en cada mitad de la pantalla. Comprobar que el indicador mantiene
+su posición al responder y al mostrar los pulgares. Ajustar el límite
+por hora y el tiempo de lectura de las listas en **Preferencias**.
 La [confirmación de cancelación](development/ACCEPTANCE.md#here-dev-cancellation)
 se verificó con diálogos reales de Qt y una captura simulada.
 El acceso directo usa el árbol editable y guarda los datos en otro perfil.
