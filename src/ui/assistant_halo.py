@@ -62,7 +62,8 @@ class HaloAssistant(QObject):
         self.work: deque[Future[list[Card]]] = deque()
         self.pending: dict[Future[Card | None], tuple[float, Card, Event]] = {}
         self.limits: dict[str, tuple[deque[float], deque[float]]] = {}
-        self.seen: dict[tuple[str, str], float] = {}
+        # Store only time and a status code alongside the digest.
+        self.seen: dict[tuple[str, str], tuple[float, str]] = {}
         self.skipped: set[tuple[str, str]] = set()
         self.waiting: deque[Card] = deque(maxlen=12)
         self.last = -1000.0
@@ -279,7 +280,10 @@ class HaloAssistant(QObject):
                     cancelled.set()
                     future.cancel()
                     _card_log("card_fallback", card, "timeout" if expired else "worker_error")
-                self._deliver(replace(answer, urgent=card.urgent) if answer else card)
+                if answer:
+                    self._deliver(replace(answer, urgent=card.urgent))
+                else:
+                    self._fallback(card)
         if not self.work and not self.pending:
             self.timer.stop()
 
@@ -293,9 +297,14 @@ class HaloAssistant(QObject):
             _card_log("card_suppressed", card, "skipped")
             return
         now = monotonic()
-        if now - self.seen.get(key, -1000) < (60 if card.query else 20):
+        seen_at, fallback = self.seen.get(key, (-1000.0, ""))
+        if now - seen_at < (60 if card.query else 20):
             if card.query:
                 if card.urgent:
+                    if fallback:
+                        self.seen[key] = (seen_at, "")
+                        self._fallback(card, unavailable=fallback == "unavailable")
+                        return
                     for future, (deadline, pending, cancel) in self.pending.items():
                         if _key(pending) == key:
                             self.pending[future] = (deadline, replace(pending, urgent=True), cancel)
@@ -326,7 +335,7 @@ class HaloAssistant(QObject):
                 return
             shown.append(now)
             self.last = now
-        self.seen[key] = now
+        self.seen[key] = (now, "")
         if len(self.seen) > 256:
             del self.seen[next(iter(self.seen))]
         if card.query:
@@ -340,8 +349,20 @@ class HaloAssistant(QObject):
             _card_log(
                 "card_fallback", card, "request_limit" if len(requests) >= p.requests else "busy"
             )
-            if card.category not in ("suggestions", "questions"):
-                card = replace(card, body="Sin consulta disponible. Revisá el límite por hora.")
+            self._fallback(card, unavailable=True)
+            return
+        self._deliver(card)
+
+    def _fallback(self, card: Card, *, unavailable: bool = False) -> None:
+        # A failed guess should not interrupt the conversation. Only surface
+        # the failure if asked directly, without repeating the network call.
+        if not card.urgent and card.category in ("concepts", "search"):
+            key = _key(card)
+            if key in self.seen:
+                self.seen[key] = (self.seen[key][0], "unavailable" if unavailable else "failed")
+            return
+        if unavailable and card.category not in ("suggestions", "questions"):
+            card = replace(card, body="Sin consulta disponible. Revisá el límite por hora.")
         self._deliver(card)
 
     def _deliver(self, card: Card) -> None:

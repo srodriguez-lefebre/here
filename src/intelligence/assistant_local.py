@@ -3,12 +3,19 @@
 import re
 from dataclasses import replace
 from decimal import Decimal
+from time import monotonic
 from typing import Iterator
 
 from here.intelligence.assistant_local_numbers import numerical, spoken_numbers
 from here.intelligence.assistant_notes import Notes
 from here.intelligence.assistant_notes import normalized as _norm
-from here.intelligence.assistant_opportunities import concept, constraints_in, opportunity
+from here.intelligence.assistant_opportunities import (
+    concept,
+    constraints_in,
+    fact_subject,
+    opportunity,
+    public_fact,
+)
 from here.intelligence.assistant_types import Card, Preferences
 
 _PRICE = re.compile(
@@ -116,6 +123,7 @@ class Engine:
         self._topic = ""
         self._constraints: tuple[str, ...] = ()
         self._listening = False
+        self._fact_until = 0.0
 
     def set_context(self, entries: list[dict]) -> None:
         self._project = Notes()
@@ -149,6 +157,7 @@ class Engine:
             raw = sentence[offset:].strip(" ¿?!;.")
             self._listening = directed and not raw
             if not raw:
+                self._fact_until = 0.0
                 if directed:
                     cards.append(Card("questions", "Here", "Te escucho.", urgent=True))
                 continue
@@ -163,8 +172,32 @@ class Engine:
         text = _norm(raw)
         prior_constraints = self._constraints
         self._constraints = tuple(constraints_in(raw)) if prefs.ai else ()
-        if note := self._notes.process(raw, sentence, self._project):
-            yield note
+        # A final can end at "habría que saber cuál es la". Remember only
+        # the deadline for one continuation, never the preceding transcript.
+        now = monotonic()
+        continuing = now < self._fact_until
+        self._fact_until = 0.0
+        subject = None
+        fact = None
+        if prefs.web and not _SENSITIVE.search(text):
+            subject = fact_subject(raw, continuing)
+            if subject:
+                fact = public_fact(subject)
+        # Honor explicit tasks and decisions even if they quote a question.
+        # "Hay que saber ..." itself can instead be the lead-in to a lookup.
+        if not (text.startswith("hay que saber ") and (fact or subject == "")):
+            if note := self._notes.process(raw, sentence, self._project):
+                yield note
+                return
+        if subject == "":
+            self._fact_until = now + 5.0
+            return
+        if fact:
+            category, query = fact
+            if category in prefs.categories:
+                self._topic = query
+                title = "Distancia" if category == "search" else "Concepto"
+                yield _online(category, title, query, prefs)
             return
         if re.fullmatch(
             r"(?:como (?:andas|estas|va|te va|andan)(?: todos)?|que tal(?: todo)?|"
@@ -271,7 +304,7 @@ class Engine:
             yield Card(
                 "questions",
                 "Pregunta abierta",
-                f"¿{raw}?\nPodés dejarla como pendiente para retomarla.",
+                f"¿{raw}?",
                 query=_query(raw) if prefs.ai else "",
             )
         elif re.search(

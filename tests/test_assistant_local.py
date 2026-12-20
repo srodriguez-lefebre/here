@@ -127,6 +127,33 @@ def test_live_evidence_reset_and_questions():
     assert not card.query
 
 
+@pytest.mark.parametrize("interruption", [None, "forget", "unrelated", "timeout"])
+def test_passive_concept_across_adjacent_confirmed_fragments(monkeypatch, interruption):
+    clock = 100.0
+    monkeypatch.setattr("here.intelligence.assistant_local.monotonic", lambda: clock, raising=False)
+    engine = Engine()
+    assert not engine.process("Sí, pero para seguir trabajando hay que saber cuál es la", P)
+    if interruption == "forget":
+        engine.forget_prompt()
+    elif interruption == "unrelated":
+        assert not engine.process("Ayer pintamos la puerta del taller.", P)
+    elif interruption == "timeout":
+        clock += 6.0
+
+    cards = engine.process("Composition del agua a nivel químico", P)
+    if interruption:
+        assert not cards
+    else:
+        (hint,) = cards
+        assert hint.category == "concepts" and not hint.urgent
+        assert "composición del agua" in hint.query.casefold()
+
+
+def test_unanswered_question_does_not_propose_a_pending_task():
+    cards = Engine().process("¿En qué cajón guardé las llaves?", P)
+    assert all("pendiente" not in card.body.casefold() for card in cards)
+
+
 def test_follow_up_and_word_numbers():
     engine = Engine()
     engine.process("Hablemos de los planetas.", P)

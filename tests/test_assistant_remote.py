@@ -184,6 +184,77 @@ def test_context_no_web(wire):
     assert not json.loads(calls[0].content).get("tools")
 
 
+@pytest.mark.parametrize(
+    "ending",
+    [
+        "Si querés saber algo más preguntame.",
+        "¿Querés que te pase la ruta?",
+        "Si necesitas más información, avísame.",
+    ],
+)
+def test_short_answer_drops_conversational_ending_but_keeps_qualification(wire, ending):
+    calls, reply = wire
+    part = reply["output"][1]["content"][0]
+    fact = "Unos 42 km por carretera. El desvío puede sumar 5 km."
+    part["text"] = f"{fact} {ending}"
+    part["annotations"][0].update(start_index=5, end_index=len(part["text"]))
+    result = remote.lookup(replace(CARD, category="search", query="distancia"), PREFS)
+    assert result and result.body == fact and result.source_spans == ((5, len(fact)),)
+    assert result.url == URL and len(calls) == 1
+
+
+def test_omitted_offer_still_requires_valid_citations(wire):
+    _, reply = wire
+    part = reply["output"][1]["content"][0]
+    part["text"] = "Unos 42 km. Si querés saber algo más, preguntame."
+    part["annotations"][0].update(
+        start_index=12, end_index=len(part["text"]), url="https://unverified.example.com/"
+    )
+    assert remote.lookup(CARD, PREFS) is None
+
+
+@pytest.mark.parametrize("web", [False, True], ids=["context", "web"])
+@pytest.mark.parametrize("multipart", [False, True], ids=["single", "multipart"])
+def test_answer_drops_final_offer_preserving_list_conditions_and_citation(wire, web, multipart):
+    calls, reply = wire
+    parts = reply["output"][1]["content"]
+    part = parts[0]
+    heading = "Dos alternativas."
+    text = "1. Usá la ruta corta.\n2. Si llueve, tomá el desvío."
+    offer = (
+        "Si quieres la distancia exacta o en línea recta, por favor confirma."
+        if web
+        else "Si querés saber algo más, preguntame."
+    )
+    if multipart:
+        parts.insert(0, {"type": "output_text", "text": heading, "annotations": []})
+        part["text"] = text
+        parts.append({"type": "output_text", "text": offer, "annotations": []})
+    else:
+        part["text"] = f"{heading}\n{text} {offer}"
+    if web:
+        label = "ruta corta"
+        start = part["text"].index(label)
+        part["annotations"][0].update(start_index=start, end_index=start + len(label))
+        result = remote.lookup(
+            replace(CARD, category="search", query="distancia entre ciudades"), PREFS
+        )
+    else:
+        reply["output"].pop(0)
+        part["annotations"] = []
+        result = remote.lookup(
+            replace(CARD, category="questions", query="¿Qué opciones hay?"),
+            replace(PREFS, web=False, ai=True),
+        )
+    assert len(calls) == 1
+    assert result and result.body == heading + "\n" + text
+    if web:
+        offset = result.body.index(label)
+        assert result.url == URL and result.source_spans == ((offset, offset + len(label)),)
+    else:
+        assert not result.url and not result.source_spans
+
+
 @pytest.mark.parametrize("web", [False, True], ids=["context", "web"])
 def test_multiline_checklist_keeps_items_and_second_line_citation(wire, web):
     _, reply = wire

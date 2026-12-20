@@ -239,6 +239,62 @@ def test_worker_and_budget(assistant, qtbot, monkeypatch):
     assert not a.history and not a.current
 
 
+def test_passive_lookup_deduplicates_direct_repeat_and_respects_cooldown(
+    assistant, qtbot, monkeypatch
+):
+    a = assistant
+    a.prefs = replace(a.prefs, web=True, intensity=1, requests=2)
+    calls = []
+
+    def fake(card, prefs, cancelled):
+        calls.append((card.category, card.urgent))
+        return replace(card, body="Simulado")
+
+    monkeypatch.setattr("here.ui.assistant_halo._lookup", fake)
+    for text in (
+        "No sé cuál es la distancia entre Tacuarembó y Montevideo.",
+        "¿Cuál es la distancia entre Tacuarembó y Montevideo?",
+        "Para seguir trabajando habría que saber cuál es la composición del agua.",
+    ):
+        a.feed(text)
+        qtbot.waitUntil(lambda: not a.work and not a.pending)
+        assert calls == [("search", False)]
+        assert a.current and a.current.body == "Simulado"
+
+    a.feed("¿Cuál es la composición del agua?")
+    qtbot.waitUntil(lambda: not a.work and not a.pending)
+    assert calls == [("search", False), ("concepts", True)]
+    assert a.current and a.current.category == "concepts"
+
+
+def test_failed_passive_distance_stays_quiet_and_counts_toward_budget(
+    assistant, qtbot, monkeypatch
+):
+    a = assistant
+    a.prefs = replace(a.prefs, web=True, intensity=2, requests=1)
+    calls = []
+
+    def fake(card, prefs, cancelled):
+        calls.append(card.category)
+        return None
+
+    monkeypatch.setattr("here.ui.assistant_halo._lookup", fake)
+    for cities in ("Tacuarembó y Montevideo", "Salto y Paysandú"):
+        a.feed(f"No sé cuál es la distancia entre {cities}.")
+        qtbot.waitUntil(lambda: not a.work and not a.pending)
+        assert calls == ["search"]
+        assert not a.current and not a.history and not a.bubble.isVisible()
+
+    for cities, reason in (
+        ("Tacuarembó y Montevideo", "No pude verificar"),
+        ("Salto y Paysandú", "Sin consulta disponible"),
+    ):
+        a.feed(f"¿Cuál es la distancia entre {cities}?")
+        qtbot.waitUntil(lambda: not a.work and not a.pending)
+        assert a.current and a.current.body.startswith(reason)
+        assert calls == ["search"]
+
+
 def test_fragments_and_pause(assistant, qtbot, record_property):
     a = assistant
     a.prefs = replace(a.prefs, hourly=1)

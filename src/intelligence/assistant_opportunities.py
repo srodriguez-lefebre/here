@@ -8,6 +8,7 @@ from here.intelligence.assistant_types import Card, Preferences
 # Unlike a direct request, a casual mention is not permission to search for
 # arbitrary names, projects or addresses. Match locally against public terms.
 _TOPICS = (
+    "composición del agua",
     "botón de arrepentimiento",
     "derecho de arrepentimiento",
     "derecho de retracto",
@@ -98,6 +99,95 @@ _OBSTACLES = (
 
 def _fold(value: str) -> str:
     return normalize("NFD", value.casefold()).translate(dict.fromkeys(map(ord, "\u0301\u0308")))
+
+
+_PUBLIC_TOPICS = {_fold(topic): topic for topic in _TOPICS}
+_CITIES = {
+    _fold(city): city
+    for city in (
+        "Artigas",
+        "Canelones",
+        "Colonia del Sacramento",
+        "Durazno",
+        "Florida",
+        "Fray Bentos",
+        "Maldonado",
+        "Melo",
+        "Mercedes",
+        "Minas",
+        "Montevideo",
+        "Paysandú",
+        "Punta del Este",
+        "Rivera",
+        "Rocha",
+        "Salto",
+        "San José de Mayo",
+        "Tacuarembó",
+        "Treinta y Tres",
+        "Trinidad",
+    )
+}
+_NEED = re.compile(
+    r"\b(?:no se|no tengo claro|no me acuerdo|(?:habria que|hay que|necesito|necesitamos|"
+    r"estaria bueno|me gustaria|quiero) saber|me pregunto),? "
+)
+_NEGATED_NEED = re.compile(
+    r"\b(?:no (?:habria que|hay que|necesito|necesitamos|estaria bueno|me gustaria|"
+    r"quiero|me interesa|busques)|ya (?:se|sabemos)|no hace falta)\b"
+)
+_QUESTION_LEAD = re.compile(r"^(?:cual es|que es|que significa|como funciona) ")
+_DISTANCE = re.compile(
+    r"^(?:(?:que )?distancia(?: que)?(?: hay)?|cuantos (?:kilometros|km) hay) "
+    r"(?:(por carretera|en linea recta) )?((?:entre|de) .+)$"
+)
+
+
+def fact_subject(raw: str, continuing: bool) -> str | None:
+    """Return a possible public subject. An empty string marks an unfinished cue."""
+    text = " ".join(_fold(raw).split())
+    if len(text) > 240 or _NEGATED_NEED.search(text):
+        return None
+    if cue := _NEED.search(text):
+        text = text[cue.end() :].lstrip("¿")
+    elif (
+        not continuing
+        and not _QUESTION_LEAD.match(text)
+        and not text.startswith(
+            ("que distancia hay ", "cuantos kilometros hay ", "cuantos km hay ")
+        )
+    ):
+        return None
+    text = _QUESTION_LEAD.sub("", text)
+    return re.sub(r"^(?:el|la|un|una)(?: |$)", "", text)
+
+
+def public_fact(subject: str) -> tuple[str, str] | None:
+    """Build the entire query from known public names, never from the surrounding speech."""
+    if re.fullmatch(r"composi(?:cion|tion) (?:quimica )?del agua(?: a nivel quimico)?", subject):
+        subject = "composicion del agua"
+    if topic := _PUBLIC_TOPICS.get(subject):
+        return "concepts", topic
+    match = _DISTANCE.fullmatch(subject)
+    if not match:
+        return None
+    # A spoken correction must contain both endpoints again.
+    route = re.split(r"\b(?:perdon|quise decir|mejor dicho)[, ]+", match[2])[-1]
+    mode = match[1] or "por carretera"
+    for suffix in ("por carretera", "en linea recta"):
+        if route.endswith(" " + suffix):
+            mode = suffix
+            route = route.removesuffix(" " + suffix)
+    start, separator = ("entre ", " y ") if route.startswith("entre ") else ("de ", " a ")
+    if not route.startswith(start):
+        return None
+    # A city name may itself contain " y " (Treinta y Tres).
+    for name, city in _CITIES.items():
+        prefix = start + name + separator
+        if route.startswith(prefix) and (other := _CITIES.get(route[len(prefix) :])):
+            if city != other:
+                kind = "en línea recta" if mode == "en linea recta" else "por carretera"
+                return "search", f"distancia {kind} {city} a {other}"
+    return None
 
 
 def _mentions(text: str, phrase: str) -> bool:
