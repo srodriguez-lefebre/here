@@ -93,32 +93,46 @@ fall back to disabled defaults. Writes use Qt's atomic save mechanism.
 hour. Only the original schema without timing fields maps 61–120 to 60
 and defaults to **Medio**. Complete settings with the old duration and
 multiplier validate both and map 3–5 seconds to `short`, 6–10 to `medium`
-and 11–30 to `long` in `reading_time`. Missing `meeting_context` and
-`live_memory` permissions default to off, even when OpenAI was enabled.
+and 11–30 to `long` in `reading_time`. Missing `meeting_context`,
+`conversation_context` and `live_memory` flags default to false.
+Enabling `conversation_context` requires a boolean in the complete current schema.
+**Consultas por hora** (`requests`, integer 0–240) limits online attempts.
+Zero blocks assistant requests. Exhausting a positive allowance triggers
+one notice per project until capacity returns. Local assistance continues.
 
 Web and contextual processing have separate switches. Responses requests
 use `store=false`. Web requests allow one tool call. Ordinary lookups send
-the detector's query of up to 220 printable characters.
+the detector's query of up to 220 printable characters. Web lookups can
+also include a separate user goal of up to 160 printable characters.
 No library snapshot or project identifier belongs in a request. Even a short
 spoken query may include sensitive details. Enable these options only where
 sharing that input is appropriate. Source checks establish that a returned
 link appears in search evidence. They cannot establish the truth of an answer,
 the safety of a destination or its future availability.
 
-In Here Dev, **Preguntas** and **OpenAI para preguntas y sugerencias**
-allow Halo to classify questions that local rules did not resolve.
-One request sends only the final eligible question (up to 220 characters),
-without surrounding speech, project evidence or a web tool. The selected
-category must also be enabled. A classification can yield a short answer
-for arithmetic, fixed conversions or a self-contained request such as
-“¿Cómo digo buen día en francés?”. For tasks, commitments, decisions
-and budgets, Halo reads current memory locally without sending the library.
+With **OpenAI para preguntas y sugerencias**, `assistant_semantic.py`
+evaluates unresolved speech. **Discreta** (0) accepts directed or urgent
+speech. **Equilibrada** (1) adds conversational cues. **Súper activa** (2)
+also considers non-noise phrases of at least three words and 12 normalized
+characters. Ungrouped, nonurgent cards have respective cooldowns of 45,
+15 and zero seconds.
 
-If a classification calls for public information, Halo builds the query
-itself. A follow-up search needs **Buscar en la web con OpenAI**, the
-matching category and a second available query. The usual source checks
-apply. Both requests together use one card slot. A directly recognized
-web query skips classification.
+The evaluator sends the utterance (up to 260 characters), configured city,
+enabled categories, web permission and boolean hints for project tasks,
+decisions and prices. The library stays local. Public `recent_cards` can
+include five summaries from the last ten minutes (calculations, conversions,
+sourced web results and direct AI answers). Meeting evidence is excluded.
+**Usar contexto reciente de la charla (90 s)** (`conversation_context`)
+opts into `recent_turns` from this recording only, up to 12 turns and
+1,800 characters. Without consent, Halo can complete an open question,
+command or calculation locally. It never sends stitched speech for evaluation.
+
+The evaluator can stay silent, route to local recall, answer directly or
+propose a web search. A follow-up needs web permission, an enabled category
+and a second available request on a cache miss. Search carries the user's
+goal separately from the query. Halo caches verified web answers for ten
+minutes by category, normalized query and goal. Direct web matches skip
+evaluation.
 
 For **Pendientes**, enable **OpenAI para preguntas y sugerencias** and
 **Usar frases de esta reunión al consultar pendientes** to allow a separate
@@ -139,8 +153,9 @@ tool. Returned changes
 must quote an entire submitted sentence and extract their subject and any
 value from that sentence. These checks cannot prove the interpretation.
 
-The OpenAI client uses a 12-second network timeout, zero retries and a
-350-token output limit. Pattern checks reject common credential markers,
+Remote lookups use a 12-second network timeout, zero retries and a
+350-token output limit. Semantic evaluation allows 250 output tokens.
+Pattern checks reject common credential markers,
 email addresses and links. They are
 heuristics. The assistant does not fetch citation targets to verify them.
 One completed assistant message may contain several `output_text` parts,
@@ -169,7 +184,10 @@ a long, low-risk paragraph to its first complete sentence. Lists keep
 their items. A citation in a removed suffix remains accessible through
 **Saber más** without attaching its label to unrelated words.
 
-Weather replies keep one logical line of at most 30 words and 140 characters.
+Weather replies keep one logical line of at most 30 words and 140 characters
+(160 with a goal). For a specific decision, Halo prefers actionable advice
+around forecast tables, preserving citation offsets. Explicit Spanish clock
+times can satisfy a compatible requested part of the day.
 For general forecasts, Halo prefers a short summary and can extract current
 conditions in Celsius. Daily tables and Fahrenheit readings stay hidden.
 
@@ -200,7 +218,17 @@ If **Tiempo real** shows no text, open **Logs** and check the
 **Conexión lista** confirms session setup. **Texto confirmado** tells you
 when the enabled assistant first received confirmed speech.
 
-The panel shows up to 80 recent events from the local rotating logs.
+The KPI strip and **Sesión actual (memoria)** show in-memory counters,
+estimated token cost and up to 80 fragment/decision rows. Halo never writes
+that trace or session snapshot to disk.
+
+Separately, the panel shows up to 80 recent events from rotating logs.
+`halo_log` accepts `semantic_evaluated`, `semantic_silent`, `semantic_routed`,
+`cache_hit` and `budget_notice`, plus optional `input_tokens` and
+`output_tokens` counts. New reasons include `helpful`, `not_helpful`,
+`rhetorical`, `chatter`, `already_answered`, `private_info`, `needs_web`,
+`routed_web`, `routed_local` and `direct_answer`. The quota notice uses
+`request_limit`.
 Lookup timing includes local checks, so a failed attempt may have stopped
 before any network request. Even with HTTP 200, Halo may reject a citation
 and show a local card. Events use controlled codes and omit the query,

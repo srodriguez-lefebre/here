@@ -28,10 +28,10 @@ indirect questions about familiar public topics and distances between
 recognized Uruguayan cities. Halo favors short factual answers, keeps
 numbered lists intact and skips offers of further help.
 With **Preguntas** and **OpenAI para preguntas y sugerencias** enabled,
-Halo can classify questions it could not resolve locally. This uses one
-query and sends only the question. Project recall stays local. An
-authorized web search uses a second query and checks sources. Both
-steps share one card.
+**Tiempo real** now requests Spanish and listens for pauses while filtering
+steady noise. Try **Súper activa** for more proactive help. Opt into 90 seconds
+of recent speech so Halo can follow a change like “¿Y mañana?”. Check query
+usage and review each decision in the memory-only session view in **Logs**.
 
 Try “No sé si va a llover hoy” with **Clima**, web access and a city set.
 Halo looks for rain in the requested period and keeps the forecast's

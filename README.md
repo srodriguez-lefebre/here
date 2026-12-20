@@ -102,6 +102,13 @@ for this project in any 60 minutes (1–60, default 24). For **Tiempo de lectura
 choose **Corto** (5 seconds), **Medio** (8, default) or **Largo** (12).
 Longer replies automatically get more time, up to two minutes.
 
+Choose **Discreta** for direct or urgent requests, **Equilibrada** for
+conversational hints or **Súper activa** to let Halo consider ordinary
+statements too. Higher initiative can use more queries.
+**Consultas por hora** sets the project's online allowance (0–240). Zero blocks online
+assistance. When a positive limit runs out, Halo warns once and continues
+locally until capacity returns.
+
 With live assistance on, try “¿Cuánto es tres por cinco?” while recording.
 Halo stays where you put it. The capsule opens to its left on the right
 half of the screen and to its right on the left half. Hover to keep it
@@ -126,9 +133,11 @@ de 1000 a 1500 pesos.” Then ask “¿En cuánto quedó el presupuesto?”
 Check the original wording if a change looks wrong.
 
 With **Asistencia** and **OpenAI para preguntas y sugerencias** enabled,
-two independent options are available per project. Both start off and
+three independent options are available per project. All start off and
 can incur charges.
 
+- **Usar contexto reciente de la charla (90 s)** lets Halo send OpenAI
+  recent speech from this recording to interpret follow-ups like “¿Y mañana?”.
 - **Actualizar la memoria en vivo con IA** automatically sends OpenAI
   up to six confirmed sentences per batch (240 characters each at most)
   when Halo detects possible changes it cannot interpret locally.
@@ -136,19 +145,18 @@ can incur charges.
   eight selected phrases (160 characters each at most) only when you
   ask about pending tasks.
 
-Both share the hourly query limit and use only this recording. The
+All three share the hourly query limit and use only this recording. The
 library and context file stay local. When you save, Here reviews the
 full transcript locally and drops AI suggestions whose quotes changed.
 
-With **Preguntas** and **OpenAI para preguntas y sugerencias** enabled,
-Halo can ask OpenAI to classify a question that local rules missed.
-Only the eligible final question (up to 220 characters) goes to the
-classifier. This uses one query. Halo can answer a translation directly
-or look up tasks, commitments, decisions and budgets on your device.
+With **OpenAI para preguntas y sugerencias**, Halo can use one query to
+evaluate unresolved speech. It may include your city, enabled categories,
+web permission, recent public card summaries and flags indicating whether
+the project has tasks, decisions or prices. Project recall runs locally.
 
 A follow-up web search requires **Buscar en la web con OpenAI**, the
-matching topic and another available query. That makes two queries
-in total and at most one card. Halo checks sources before showing a
+matching topic and another available query unless Halo can reuse a
+verified result from the last ten minutes. Halo checks sources before showing a
 web answer. It stays quiet if a general question goes unanswered or
 the reply just repeats it.
 
@@ -176,9 +184,10 @@ a later recording. Halo can quote the agreement locally and link to its
 meeting. For a price comparison, try “Bueno, ahora la impresora está a
 doscientos pesos” after a different price for the same item and currency.
 
-Open **Logs** to see why Halo showed or skipped a card. The panel refreshes
-every two seconds and shows up to 80 recent events. **Abrir carpeta** opens
-the local log folder. Events omit audio, transcripts, questions and answers.
+Open **Logs** to check the KPI strip for quota use, latency, tokens and
+estimated token cost. **Sesión actual (memoria)** pairs speech fragments
+with Halo's decisions. This trace stays in memory. **Abrir carpeta** opens
+the event logs, which omit audio, transcripts, questions and answers.
 
 #### Library selection in Here Dev
 

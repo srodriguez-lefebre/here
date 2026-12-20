@@ -3185,3 +3185,18 @@ Temperature and task recall returned insufficient answers. After a prompt
 change, an isolated fourth call classified temperature in 1.39 s. This
 exhausted the four authorized calls, all using synthetic text. No follow-up
 web request ran. The web answer and microphone capture remain unverified.
+
+## Here Dev Track 3B
+
+2026-12-20 · Independent adversarial review gave **GO** on
+`b558b0122d4f7ed9f08f165adbb301bbcfaff34c`. The focused Windows run on
+that revision covered 35 files across Realtime, VAD, assistant, Halo,
+dynamic recall, Dev, desktop integration, capture options, logging,
+diagnostics and the application controller. With Qt offscreen, synthetic
+audio and mocked HTTP transport, pytest reported **825 passed, 3 skipped,
+10 warnings in 61.61s (0:01:01)**.
+
+The intent, judge and weather provider smokes were disabled. All warnings
+came from deprecated `Path.is_reserved()` calls during context-file tests.
+This is Level 2 evidence only. Real microphone capture and live OpenAI
+behavior remain uncertified.

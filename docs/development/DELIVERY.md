@@ -5017,3 +5017,7 @@ used synthetic data and simulated provider responses.
 under R111 after fixes to validation, cancellation, repeat and skip
 handling, and forecast periods. The [provider smoke](ACCEPTANCE.md#here-dev-question-classification)
 failed. An isolated temperature classification used the last authorized call.
+
+2026-12-20 · Track 3B. Independent adversarial review gave **GO** on
+`b558b01` for Here Dev. The [Level 2 regression run](ACCEPTANCE.md#here-dev-track-3b)
+used synthetic audio and mocked HTTP. Microphone and live provider checks remain open.

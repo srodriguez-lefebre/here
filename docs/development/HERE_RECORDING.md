@@ -24,6 +24,23 @@ Cloud modes require `OPENAI_API_KEY` at start. Realtime also requires
 records audio ranges per turn but supplies no speaker labels or segment
 timestamps. A successful Realtime run skips text cleanup.
 
+In Here Dev the controller sets the transcription language hint to `"es"`.
+The client accepts an omitted echo or a matching primary language (including
+a regional variant) and rejects conflicting echoes.
+
+Client VAD analyzes 100 ms packets against an adaptive RMS floor. Coarse
+and fine spectral stationarity tests and 85–3400 Hz voice-band modulation
+help reject hum, repeating beats, steady hiss and isolated spikes. Before
+onset, the client holds up to three unsent packets (300 ms) locally and
+includes them in the next turn. The normal commit thresholds are measured
+in audio frames, including pre-roll.
+
+| Turn length | Required quiet |
+|---|---|
+| From 0.7 s | 0.55 s (six full packets) |
+| From 10 s | 0.20 s (two full packets) |
+| At 18 s | None |
+
 If the live or Realtime pipeline fails, the processor can send the **entire**
 normalized recording to OpenAI after stop, including audio already submitted.
 This fallback and retries can incur additional charges. Chunk requests for

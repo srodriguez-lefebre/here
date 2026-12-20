@@ -28,6 +28,13 @@ audio after stop. `live` and `realtime` implement the same `LivePipeline`
 contract. Realtime commits 24 kHz mono PCM turns and matches finals by item ID.
 Only confirmed text replaces the capture journal's transcript checkpoint.
 
+Here Dev requests Spanish (`"es"`). Client-side voice activity detection
+combines an adaptive RMS floor, coarse and fine spectral stationarity
+checks and modulation in the 85–3400 Hz voice band to reject isolated
+spikes and steady noise. Onset releases up to 300 ms of buffered audio.
+Turns commit after a 0.55 s pause (minimum turn 0.7 s), on a shorter
+0.20 s pause after 10 s, or unconditionally at 18 s.
+
 The [assistant](docs/development/HERE_ASSISTANT.md) receives new text from
 `AssistantSession`, which removes the previously confirmed prefix. Only
 confirmed text can trigger cards. Project evidence stays local and excludes
@@ -112,20 +119,31 @@ checks permissions and input bounds, then filters proposed additions
 before merging them with local tasks. History omits the request excerpts.
 The optional judge in `tests/halo_judge.py` runs only in tests.
 
-For unresolved questions in Here Dev, `assistant_intent` validates a
-structured classification of the final question. `HaloAssistant` checks
-the destination category before accepting a short answer, calling
-`Engine.recall_intent` locally or starting a separately authorized web
-lookup. A web lookup consumes a second query within the same card budget.
+In Here Dev, `assistant_semantic.py` evaluates unresolved speech for
+silence, a direct answer, local recall or authorized web search.
+**Discreta** admits directed or urgent speech, **Equilibrada** adds
+conversational cues and **Súper activa** also considers longer statements.
+The evaluator receives only boolean availability hints from the project
+library and public summaries in `recent_cards`. Opt-in `conversation_context`
+adds a rolling 90 s of confirmed turns from this recording only. Without
+it, Halo stitches incomplete questions, commands or calculations locally
+and excludes stitched speech from semantic requests.
+
+Verified web answers are cached for ten minutes by category, query and
+goal. A follow-up search on a miss costs a second query. Halo announces
+an exhausted positive request budget once until capacity returns.
+`HaloLogDialog` keeps session metrics and the per-turn trace in memory only.
+Rotating logs may contain controlled event fields and token counts.
+
 Halo suppresses unanswered general questions and repeated question text.
 The capsule scales the project's reading preset to the rendered text.
 For web answers, `Card.url` and `source_spans` represent a direct citation.
 Without one, only low-risk weather and dining lookups can populate
 `consulted_urls` with up to eight distinct HTTPS pages from the search.
 The capsule presents those pages in **Fuentes**. Missing valid pages or
-invalid citations fail validation before compaction. Rain queries carry
-the configured city and a normalized time window. Halo extracts matching
-rain sentences and adjusts citation offsets to the retained text.
+invalid citations fail validation before compaction. Search preserves the
+user's goal through weather extraction. Halo can match explicit Spanish
+clock times to compatible dayparts and remaps citations to retained advice.
 
 Build DLL discovery uses owned Python and wheel paths and Windows system paths.
 The onedir bundle contains the audited Qt Multimedia runtime and playback plugins

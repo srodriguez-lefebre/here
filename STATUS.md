@@ -22,6 +22,14 @@ usaron grabaciones sintéticas y no hicieron consultas a OpenAI.
 
 ## Prueba local de Here Dev · Halo
 
+2026-12-20 · Track 3B. La revisión adversarial independiente dio **GO**
+en `b558b01`. [Nivel 2](docs/development/ACCEPTANCE.md#here-dev-track-3b)
+con audio sintético y transporte HTTP simulado. Pasaron 825 pruebas,
+se omitieron 3 y hubo 10 advertencias. Quedan sin certificar el micrófono
+real y OpenAI en vivo. En **Testeo**, probá **Tiempo real** con voz baja
+y pausas. Con **Súper activa** y el contexto de 90 s, preguntá por la
+lluvia de hoy y después «¿Y mañana?». Revisá las decisiones en **Logs**.
+
 Se reinició Here Dev en `fdaadd9` y se verificaron **Testeo**, **Tiempo real**
 y **Asistencia** sin grabar. Pasaron 645 pruebas locales y se omitieron tres.
 La [prueba de clasificación con OpenAI](docs/development/ACCEPTANCE.md#here-dev-question-classification)
