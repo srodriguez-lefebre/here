@@ -136,6 +136,7 @@ def test_provider_failure_logs_only_status_and_safe_reason(events, monkeypatch, 
 )
 def test_rejected_web_evidence_preserves_fallback_and_diagnoses_http_success(wire, events, reason):
     _, reply = wire
+    card = CARD
     search, message = reply["output"]
     part = message["content"][0]
     if reason == "incomplete_response":
@@ -147,7 +148,8 @@ def test_rejected_web_evidence_preserves_fallback_and_diagnoses_http_success(wir
     elif reason == "sources_rejected":
         search["action"]["sources"] = []
     elif reason == "citation_missing":
-        part["annotations"] = []
+        card = replace(CARD, category="concepts", query="eclipse")
+        part.update(text="La Luna oculta al Sol.", annotations=[])
     elif reason == "multiple_citations":
         second = "https://second.example.com/private"
         search["action"]["sources"].append({"type": "url", "url": second})
@@ -157,8 +159,8 @@ def test_rejected_web_evidence_preserves_fallback_and_diagnoses_http_success(wir
         part["annotations"] = []
     else:
         part["text"] += " https://private.example.org"
-    assert remote.lookup(CARD, PREFS) is None
-    _assert_lookup(events, reason, 200)
+    assert remote.lookup(card, PREFS) is None
+    _assert_lookup(events, reason, 200, category=card.category)
 
 
 @pytest.mark.parametrize(

@@ -236,7 +236,8 @@ class AssistantDialog(QDialog):
                 return
             card = cards[index]
             viewer.setPlainText(detail(card))
-            link.setEnabled(bool(card.url or card.meeting_id))
+            link.setText("Ver fuentes" if card.consulted_urls else "Ver fuente")
+            link.setEnabled(bool(card.url or card.meeting_id or card.consulted_urls))
             yes.setEnabled(card.feedback != 1)
             no.setEnabled(card.feedback != -1)
 

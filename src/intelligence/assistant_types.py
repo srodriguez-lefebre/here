@@ -55,3 +55,5 @@ class Card:
     # Only for in-flight, explicitly enabled task recall. Never persisted.
     context: tuple[str, ...] = ()
     request_digest: str = ""
+    # Search pages without a direct citation. Never attribute the text to one of them.
+    consulted_urls: tuple[str, ...] = ()

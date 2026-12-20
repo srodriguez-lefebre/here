@@ -94,6 +94,10 @@ class _Message(QLabel):
                 start = len(text) + 1
                 text += " Saber más"
                 spans = ((start, len(text)),)
+        elif source_hint and card.consulted_urls:
+            start = len(text) + 1
+            text += "\nFuentes"
+            spans = ((start, len(text)),)
         elif card.category in ("tasks", "decisions"):
             text = f"{card.title}\n{text}"
             emphasis.length = len(card.title)
@@ -410,7 +414,9 @@ class Bubble(QWidget):
         self._limits = self._layout_limits()
         width_limit, height_limit = self._limits
         # Local matches also have an origin (the utterance). Keep that in the menu.
-        linked = self.source.isVisible() and bool(card.url or card.meeting_id)
+        linked = self.source.isVisible() and bool(
+            card.url or card.meeting_id or card.consulted_urls
+        )
         hint = self.source.toolTip() if linked else ""
         overhead = _MARK_SPACE + _TOOL_GAP + 3 * _BUTTON + _END_SPACE
         width = max(1, width_limit - overhead)
@@ -458,12 +464,16 @@ class Bubble(QWidget):
     def present(self, card: Card, prefs: Preferences) -> None:
         self.menu.close()
         self.menu.setStyleSheet(stylesheet(desktop_theme()))
+        self.source.setText("Fuentes" if card.consulted_urls else "Fuente")
         if card.url:
             from here.intelligence.assistant_remote import valid_url
 
             self.source.setVisible(valid_url(card.url))
             if self.source.isVisible():
                 self.source.setToolTip(f"Abrir {urlsplit(card.url).hostname}")
+        elif card.consulted_urls:
+            self.source.setVisible(True)
+            self.source.setToolTip("Páginas consultadas, sin cita directa")
         else:
             self.source.setVisible(bool(card.quote or card.origin))
             self.source.setToolTip("Ver fuente")

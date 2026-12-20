@@ -58,7 +58,7 @@ _HALO_FIELDS = {
         "permission_denied request_limit missing_city invalid_query sensitive_query "
         "missing_credential cancelled timeout connection_error api_error incomplete_response "
         "invalid_response unsupported_content multiple_messages answer_too_long "
-        "insufficient_answer search_incomplete sources_rejected "
+        "insufficient_answer search_incomplete sources_rejected sources_only "
         "citation_missing citation_type citation_url citation_bounds weather_feed_only "
         "citation_rejected multiple_citations answer_rejected not_live disabled active "
         "category_disabled skipped duplicate card_limit cooldown busy worker_error "

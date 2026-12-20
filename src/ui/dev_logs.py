@@ -67,6 +67,7 @@ _REASONS = {
     "insufficient_answer": "Información insuficiente",
     "search_incomplete": "Búsqueda incompleta",
     "sources_rejected": "Fuentes no válidas",
+    "sources_only": "Páginas consultadas sin cita directa",
     "citation_rejected": "Cita ausente o inválida",
     "citation_missing": "La respuesta llegó sin cita",
     "citation_type": "Tipo de cita no compatible",
@@ -107,7 +108,7 @@ def _row(event: dict) -> tuple[str, ...]:
     return (
         time,
         _SUBJECTS.get(event.get("category") or event.get("mode", ""), "Halo"),
-        _EVENTS[event["event"]],
+        "Con fuentes" if event.get("reason") == "sources_only" else _EVENTS[event["event"]],
         detail,
         f"{elapsed:.2f} s" if elapsed is not None else "—",
     )

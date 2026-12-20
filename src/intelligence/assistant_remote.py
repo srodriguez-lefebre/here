@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from here import logging_setup
 from here.config.settings import ProviderConfigurationError, require_provider_key
-from here.intelligence.assistant_notes import task_details_supported
+from here.intelligence.assistant_notes import normalized, task_details_supported
 from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
 from openai import (
     APIConnectionError,
@@ -28,6 +28,29 @@ from openai import (
 
 _WEB = {"weather", "places", "concepts", "exchange", "search"}
 _AI = {"questions", "suggestions"}
+_DINING = re.compile(
+    r"^(?:recomendame )?(?:(?:un|una|unos|unas) )?"
+    r"(?:bares|bar|cafes?|cafeterias?|restaurantes?|pizzerias?|"
+    r"(?:donde|lugares para) (?:comer|cenar|almorzar|merendar))\b"
+)
+_REQUIRE_CITATION = re.compile(
+    r"\b(?:farmac\w*|hospital\w*|medic\w*|salud|clinica\w*|urgencia\w*|emergencia\w*|"
+    r"tratamiento\w*|alerg\w*|celiac\w*|dosis|embaraz\w*|intoxic\w*|alerta\w*|evacua\w*|"
+    r"gluten|tacc|anafil\w*|diabet\w*|contaminacion cruzada|intolerancia\w*|alergen\w*|"
+    r"abogad\w*|legal\w*|ley(?:es)?|derecho\w*|impuest\w*|judicial\w*|demanda\w*|"
+    r"financ\w*|inver\w*|cotiza\w*|banc\w*|credit\w*|prestamo\w*|acciones|dolar\w*)\b"
+)
+
+
+def _allow_consulted_pages(card: Card, text: str) -> bool:
+    query = normalized(card.query.strip())
+    if _REQUIRE_CITATION.search(query) or _REQUIRE_CITATION.search(normalized(text)):
+        return False
+    if card.category == "weather":
+        return bool(re.fullmatch(r"clima [a-zñ][a-zñ -]*", query))
+    return card.category == "places" and bool(_DINING.match(query))
+
+
 _TASK_PROMPT = (
     "Answer only the pending-task question from the supplied meeting fragments. "
     "List each distinct open commitment in Spanish, one short line starting with • per task. "
@@ -177,7 +200,7 @@ _CURRENT = re.compile(
 
 
 def _compact_weather(
-    text: str, spans: tuple[tuple[int, int], ...]
+    text: str, spans: tuple[tuple[int, int], ...], *, consulted: bool = False
 ) -> tuple[str, tuple[tuple[int, int], ...]] | _Failure:
     """Keep a cited summary or extract current conditions, never the daily table."""
 
@@ -204,7 +227,7 @@ def _compact_weather(
         if (
             short(last)
             and not _WEATHER_BLOCK.match(last)
-            and any(b > start for _, b in spans)
+            and (consulted or any(b > start for _, b in spans))
             and re.search(r"°\s*C\b|lluvia|llover|precipitaciones", last, re.I)
         ):
             return excerpt(start, len(text))
@@ -262,17 +285,20 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
         if chunk.strip() == "INSUFFICIENT":
             return _Failure("insufficient_answer")
         chunks.append(chunk)
-    sources: set[str] = set()
+    sources: dict[str, None] = {}
+    search_action = False
     if web:
         searches = [item for item in output if item["type"] == "web_search_call"]
         if len(searches) != 1 or searches[0]["status"] != "completed":
             return _Failure("search_incomplete")
-        evidence = (searches[0].get("action") or {}).get("sources") or ()
-        sources = {
+        action = searches[0].get("action") or {}
+        search_action = action.get("type") == "search"
+        evidence = action.get("sources") or ()
+        sources = dict.fromkeys(
             s["url"]
             for s in evidence
             if isinstance(s, dict) and s.get("type") == "url" and isinstance(s.get("url"), str)
-        }
+        )
         if (
             card.category == "weather"
             and not any(valid_url(s) for s in sources)
@@ -283,13 +309,16 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
             )
         ):
             return _Failure("weather_feed_only")
-        if not sources:
+        if not any(valid_url(s) for s in sources):
             return _Failure("sources_rejected")
     url = ""
     citations: list[tuple[int, int]] = []
     offset = 0
     for part, chunk in zip(parts, chunks, strict=True):
-        for citation in part.get("annotations") or ():
+        annotations = part.get("annotations", [])
+        if not isinstance(annotations, list):
+            return _Failure("citation_type")
+        for citation in annotations:
             if not web:
                 return _Failure("citation_rejected")
             if not isinstance(citation, dict) or citation.get("type") != "url_citation":
@@ -307,9 +336,28 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
             url = url or link
             citations.append((offset + start, offset + end))
         offset += len(chunk) + 1  # Each part's offsets are relative to its own text.
+    text = "\n".join(chunks)
+    consulted: tuple[str, ...] = ()
     if web and not url:
-        return _Failure("citation_missing")
-    body, spans = _answer_text("\n".join(chunks), url, citations)
+        if not search_action:
+            return _Failure("search_incomplete")
+        if not _allow_consulted_pages(card, text):
+            return _Failure("citation_missing")
+        consulted = tuple(s for s in sources if valid_url(s))[:8]
+
+        # Plain Markdown is not an annotation. Keep a matching label as text
+        # only. Never accept a URL that was supplied solely by the model.
+        def plain_label(match: re.Match[str]) -> str:
+            label, target = match.groups()
+            if target not in consulted:
+                return match[0]
+            domain = (urlsplit(target).hostname or "").removeprefix("www.")
+            if label.casefold().removeprefix("www.") in {domain, "fuente", "source", "link"}:
+                return ""
+            return label
+
+        text = re.sub(r"\[([^\[\]\n]+)\]\((https://[^\s()]+)\)", plain_label, text)
+    body, spans = _answer_text(text, url, citations)
     if "INSUFFICIENT" in body:
         return _Failure("insufficient_answer")
     if not body or re.search(r"://|www\.|[<>]", body, re.I):
@@ -353,7 +401,7 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
     if card.category == "weather" or (
         web and _WEATHER_BLOCK.match(body) and re.search(r"°\s*[CF]\b", body, re.I)
     ):
-        compact = _compact_weather(body, spans)
+        compact = _compact_weather(body, spans, consulted=bool(consulted))
         if isinstance(compact, _Failure):
             return compact
         body, spans = compact
@@ -361,8 +409,17 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
         card,
         body=body,
         url=url,
+        consulted_urls=consulted,
         source_spans=spans,
-        origin=("OpenAI · Web" if web else "OpenAI · Sugerencia") + " · " + card.origin,
+        origin=(
+            "OpenAI · Web · Sin cita directa"
+            if consulted
+            else "OpenAI · Web"
+            if web
+            else "OpenAI · Sugerencia"
+        )
+        + " · "
+        + card.origin,
     )
 
 
@@ -478,7 +535,9 @@ def lookup(card: Card, prefs: Preferences, cancelled: Event | None = None) -> Ca
     # Never send provider exceptions, headers, returned IDs or card contents to the sink.
     logging_setup.halo_log(
         "lookup_failed" if isinstance(result, _Failure) else "lookup_completed",
-        reason=result.reason if isinstance(result, _Failure) else None,
+        reason=result.reason
+        if isinstance(result, _Failure)
+        else ("sources_only" if result.consulted_urls else None),
         elapsed_seconds=monotonic() - started,
         http_status=http_status,
         operation_id=operation,

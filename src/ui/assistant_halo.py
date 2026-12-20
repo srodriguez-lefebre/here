@@ -8,6 +8,7 @@ from hashlib import sha256
 from pathlib import Path
 from threading import Event
 from time import monotonic
+from urllib.parse import urlsplit
 
 from here import logging_setup
 from here.config import paths
@@ -17,8 +18,8 @@ from here.ui.assistant_card import Bubble
 from here.ui.assistant_dialog import AssistantDialog, detail
 from here.ui.assistant_preferences import load, project_file, save
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QMessageBox, QWidget
+from PySide6.QtGui import QCursor, QDesktopServices
+from PySide6.QtWidgets import QMenu, QMessageBox, QWidget
 
 
 def _lookup(card: Card, prefs: Preferences, cancelled: Event) -> Card | None:
@@ -49,6 +50,7 @@ class HaloAssistant(QObject):
     def __init__(self, parent: QWidget, overlay: QWidget, data_dir: Path):
         super().__init__(parent)
         self.dialog: AssistantDialog | QMessageBox | None = None
+        self.source_menu: QMenu | None = None
         self.host = parent
         self.root = data_dir
         self.project: str | None = None
@@ -119,6 +121,8 @@ class HaloAssistant(QObject):
         self.muted = False
 
     def _forget_history(self) -> None:
+        if self.source_menu:
+            self.source_menu.close()
         if self.dialog:
             self.dialog.reject()
         self.history.clear()
@@ -231,6 +235,7 @@ class HaloAssistant(QObject):
             self.local.submit(self.engine.forget_prompt)
 
     def _clear(self) -> None:
+        self._close_bubble_sources()
         self.buffer = ""
         self.stable.stop()
         self.timer.stop()
@@ -416,16 +421,49 @@ class HaloAssistant(QObject):
         self._present(card)
 
     def _present(self, card: Card) -> None:
+        self._close_bubble_sources()
         self.current = card
         self.bubble.present(card, self.prefs)
         _card_log("card_shown", card)
 
-    def _source(self, card: Card) -> None:
-        if card.url:
-            from here.intelligence.assistant_remote import valid_url
+    def _close_bubble_sources(self) -> None:
+        if self.source_menu and self.source_menu.parent() is self.bubble:
+            self.source_menu.close()
 
+    def _source(self, card: Card) -> None:
+        from here.intelligence.assistant_remote import valid_url
+
+        if card.url:
             if valid_url(card.url):
                 QDesktopServices.openUrl(QUrl(card.url))
+        elif card.consulted_urls:
+            urls = [url for url in card.consulted_urls if valid_url(url)]
+            if not urls:
+                return
+            if self.source_menu:
+                self.source_menu.close()
+            menu = QMenu(self.dialog or self.bubble)
+            self.source_menu = menu
+            menu.setStyleSheet(self.bubble.menu.styleSheet())
+            menu.setToolTipsVisible(True)
+            menu.addAction("Páginas consultadas · sin cita directa").setEnabled(False)
+            menu.addSeparator().setEnabled(False)
+            for url in urls:
+                parsed = urlsplit(url)
+                label = (parsed.hostname or "") + parsed.path.rstrip("/")[:42]
+                action = menu.addAction(label.replace("&", "&&"))
+                action.setToolTip(url)
+                action.triggered.connect(
+                    lambda checked=False, link=url: QDesktopServices.openUrl(QUrl(link))
+                )
+
+            def dismiss() -> None:
+                if self.source_menu is menu:
+                    self.source_menu = None
+                menu.deleteLater()
+
+            menu.aboutToHide.connect(dismiss)
+            menu.popup(QCursor.pos())
         elif card.meeting_id and self.receivers("2evidenceRequested(QString,QString)"):
             self.evidenceRequested.emit(card.meeting_id, card.quote)
         else:
@@ -472,6 +510,7 @@ class HaloAssistant(QObject):
                     cancel.set()
                     future.cancel()
                     del self.pending[future]
+        self._close_bubble_sources()
         self.current = None
         self.bubble.dismiss()
         if self.waiting:
