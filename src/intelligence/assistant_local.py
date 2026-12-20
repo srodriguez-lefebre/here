@@ -83,6 +83,8 @@ def is_urgent(text: str, prefs: Preferences) -> bool:
         or (
             re.match(_QUESTION, _norm(text))
             and not _norm(text).startswith(("que lindo ", "que linda "))
+            # Preserve the accent distinction for declarative subordinate clauses.
+            and not re.match(r"^(?:como|cuando) (?:el|la|los|las) ", text.casefold())
         )
         or re.match(_COMMAND, _norm(text))
     )

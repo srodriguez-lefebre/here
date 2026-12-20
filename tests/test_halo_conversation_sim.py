@@ -255,13 +255,45 @@ def test_chatter_and_silent_leave_card_slots_free(assistant, speak):
         assert len(row["excerpt"]) <= 60
 
 
-def test_unpunctuated_turns_stay_separate_without_consent(assistant, speak):
+@pytest.mark.parametrize(
+    "first",
+    [
+        "El cliente es Nacar",
+        "El cliente Nacar dijo que sí",
+        "El cliente Nacar viajó con",
+        "Como el cliente Nacar viajó con",
+    ],
+)
+def test_unpunctuated_turns_stay_separate_without_consent(assistant, speak, first):
     assistant.prefs = replace(assistant.prefs, intensity=1, conversation_context=False)
-    assistant.feed("El cliente es Nacar")
+    assistant.feed(first)
     (payload,) = speak("estoy pensando en salir a caminar", SILENT)
     request = json.loads(payload["input"])
     assert request["utterance"] == "estoy pensando en salir a caminar"
     assert "recent_turns" not in request
+
+
+@pytest.mark.parametrize(
+    ("phrase", "delay"),
+    [
+        ("habría que saber cuál es la", 1500),
+        ("no sé cuál es la", 1500),
+        ("qué distancia hay entre", 1500),
+        ("¿Cuánto es tres más", 1500),
+        ("¿Dijo que sí", 120),
+        ("¿Cuál es", 1500),
+        ("tres por", 1500),
+        ("tres mas", 1500),
+        ("cuanto es tres mas", 1500),
+        ("¿", 120),
+        ("¡", 520),
+        ("El cliente viajó por", 520),
+    ],
+)
+def test_fragment_timer_for_lead_ins_and_affirmative(assistant, phrase, delay):
+    assistant.prefs = replace(assistant.prefs, intensity=1, ai=True, web=True)
+    assistant.feed(phrase)
+    assert assistant.stable.isActive() and assistant.stable.interval() == delay
 
 
 @pytest.mark.parametrize("boundary", ["end", "set_context"])

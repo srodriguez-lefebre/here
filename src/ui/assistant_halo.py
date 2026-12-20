@@ -15,6 +15,7 @@ from here import logging_setup
 from here.config import paths
 from here.intelligence import assistant_semantic as semantic
 from here.intelligence.assistant_local import Engine, is_lead_in, is_urgent
+from here.intelligence.assistant_local_numbers import spoken_numbers
 from here.intelligence.assistant_notes import normalized
 from here.intelligence.assistant_remote import _SENSITIVE, _WEB
 from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
@@ -28,13 +29,49 @@ from PySide6.QtGui import QCursor, QDesktopServices
 from PySide6.QtWidgets import QMenu, QMessageBox, QWidget
 
 _DANGLING = frozenset(
-    "por mas menos dividido entre de del para con en a al si que el la los las un una sobre "
-    "hacia como o y ni sin".split()
+    "por más menos dividido entre de del para con en a al el la los las un una sobre hacia".split()
+)
+_FACT_LEAD = re.compile(
+    r"^(?:habria que saber|no se) (?:cual es|que es|cuanto es|que distancia hay)\b"
 )
 
 
 def _unfinished(text: str, prefs: Preferences) -> bool:
-    return bool(text and (normalized(text.split()[-1]) in _DANGLING or is_lead_in(text, prefs)))
+    if not text or text.endswith((".", "?", "!", ";")):
+        return False
+    if is_lead_in(text, prefs):
+        return True
+    # A trailing preposition alone cannot authorize sending the preceding statement.
+    # Keep accents here: an affirmative “sí” is never an unfinished conditional.
+    words = text.casefold().lstrip("¿¡").split()
+    if not words:
+        return False
+    tail = words[-1]
+    if prefs.conversation_context:
+        return (
+            tail in _DANGLING
+            or tail in {"si", "que", "como", "o", "y", "ni", "sin", "mas"}
+            or " ".join(words[-2:]) in {"cuál es", "cuánto es"}
+        )
+    phrase = " ".join(words)
+    if tail in {"por", "más", "mas", "menos", "dividido", "entre"} and re.fullmatch(
+        r"(?:(?:calcula|calculame|cuanto es) )?\d+(?:[.,]\d+)? (?:por|mas|menos|dividido|entre)",
+        spoken_numbers(normalized(phrase)),
+    ):
+        return True
+    if tail not in _DANGLING and not phrase.endswith(("cuál es", "cuánto es")):
+        return False
+    # The general urgency heuristic also accepts declarative “como” and “cuando”.
+    return bool(
+        text.startswith("¿")
+        or is_lead_in(words[0], prefs)
+        or re.match(
+            r"^(?:(?:a|de|en|para|con|por|desde|hasta) )?"
+            r"(?:cuánt[oa]s?|cuándo|dónde|cómo|qué|quién(?:es)?|cuál(?:es)?)\b",
+            phrase,
+        )
+        or _FACT_LEAD.match(normalized(phrase))
+    )
 
 
 @dataclass(frozen=True)
