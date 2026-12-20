@@ -85,9 +85,9 @@ def _cited_text(
         if label.casefold().removeprefix("www.") == domain:
             continue
         if not cited.isdisjoint(whole):
-            visible = range(*match.span(1))
-            hidden.difference_update(visible)
-            cited.update(visible)
+            label_indices = range(*match.span(1))
+            hidden.difference_update(label_indices)
+            cited.update(label_indices)
 
     # Preserve original indices through removal of empty citation parentheses.
     masked = "".join(" " if i in hidden else c for i, c in enumerate(text))
@@ -113,7 +113,9 @@ def _cited_text(
             body.append(" ")
             space = False
         body.append(char)
-    return "".join(body), tuple(spans)
+    # Removing a standalone citation can leave only a period in its annotated range.
+    visible = "".join(body)
+    return visible, tuple((a, b) for a, b in spans if any(c.isalnum() for c in visible[a:b]))
 
 
 def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Failure:

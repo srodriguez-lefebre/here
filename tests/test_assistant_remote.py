@@ -113,6 +113,16 @@ def test_domain_marker_does_not_break_an_otherwise_valid_answer(wire):
     assert not result.source_spans
 
 
+def test_punctuation_after_a_generic_citation_is_not_a_click_target(wire):
+    _, reply = wire
+    part = reply["output"][1]["content"][0]
+    part["text"] = f"Soleado[Fuente]({URL})."
+    part["annotations"][0].update(start_index=7, end_index=len(part["text"]))
+    result = remote.lookup(CARD, PREFS)
+    assert result and result.url == URL and result.body == "Soleado."
+    assert result.source_spans == ()
+
+
 def test_context_no_web(wire):
     calls, reply = wire
     reply["output"].pop(0)
