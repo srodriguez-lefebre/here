@@ -4762,3 +4762,9 @@ blockers in the quick toggle, gear buttons or revocation of buffered
 text during capture. See [control checks](ACCEPTANCE.md#here-dev-capture-controls)
 for the scope of verification at `30ae801`. The installed Windows
 application and main remain unchanged under R111.
+
+2026-12-19 · R111 local feedback. `b025d30` fixes confirmation dispatch
+in Capture and Halo while keeping the existing safe default and distinct
+cancellation semantics. Independent review returned GO for local preview.
+[Qt checks](ACCEPTANCE.md#here-dev-cancellation) include the original
+failure. Launched Here Dev from its shortcut. Stable 0.5.0 is unchanged.

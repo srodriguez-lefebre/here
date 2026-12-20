@@ -2895,3 +2895,20 @@ Ruff passed for the nine changed Python files. The isolated mypy
 comparison retained one pre-existing error and found no new ones.
 Tests used temporary projects, synthetic events and no provider or
 microphone. This local iteration did not rerun the entire suite or CI.
+
+## Here Dev cancellation
+
+2026-12-19 · Windows, local preview at `b025d30`. In the editable runtime
+PySide6 6.11.2 returned integer 16384 for **Yes**. Comparing identity
+with the enum ignored the click. Real Qt dialogs and fake controllers
+reproduced eight missed confirmations across Capture and Halo. Comparing
+by value fixed all eight and exposed three stale-dialog cases. The
+shared handler checks the operation phase and start time after the dialog.
+
+217 focused tests passed. After tightening the live pipeline double, all
+12 dialog tests passed again. They exercise explicit Yes, Cancel, Enter,
+Escape, phase changes and an end-to-end cancellation with the real
+application controller, fake capture and a synthetic audio block. The
+last case verified worker abort and cleanup, no recoverable session,
+Halo hidden and Start available. Ruff and isolated mypy passed for four
+Python files. No live microphone, provider, full suite, CI or installer.

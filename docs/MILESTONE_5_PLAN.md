@@ -12,8 +12,10 @@ El usuario evalúa los mensajes y la respuesta al audio real en
 [Here Dev](../README.md#here-dev-on-windows). En Captura, **Asistencia**
 guarda la elección del proyecto al hacer clic. Los dos engranajes
 separan los ajustes de captura de las preferencias de asistencia.
-El acceso directo usa el
-árbol editable y guarda los datos en otro perfil. Para resolver un fallo,
+La [confirmación de cancelación](development/ACCEPTANCE.md#here-dev-cancellation)
+se verificó con diálogos reales de Qt y una captura simulada.
+El acceso directo usa el árbol editable y guarda los datos en otro perfil.
+Para resolver un fallo,
 comparar el momento de la prueba con los eventos de **Logs**.
 La [evidencia local](development/ACCEPTANCE.md#here-dev-local-preview)
 corresponde a esta iteración. El paso a la versión instalada queda para

@@ -13,6 +13,10 @@ ejecuta este árbol editable con datos separados. Después de editar,
 terminá la captura, elegí **Salir** y volvé a abrir el acceso directo.
 Conservá la instalación 0.5.0 y esperá el feedback antes de integrar.
 
+En `b025d30`, **Yes** vuelve a confirmar la cancelación desde Captura
+y Halo. [Las pruebas del diálogo](docs/development/ACCEPTANCE.md#here-dev-cancellation)
+incluyen el descarte de la grabación y la cancelación recuperable del procesamiento.
+
 En `30ae801`, **Asistencia** se activa o desactiva con un clic por
 proyecto. La tilde violeta indica que está habilitada. El engranaje
 contiguo abre sus preferencias e historial. El del selector de modos
