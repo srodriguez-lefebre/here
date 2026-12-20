@@ -70,6 +70,10 @@ class HereDesktop:
                 self.assistant = HaloAssistant(
                     self.main_window, self.overlay, controller.projects.root
                 )
+                if self.main_window.dev_logs is not None:
+                    self.main_window.dev_logs.set_telemetry_provider(
+                        self.assistant.telemetry_snapshot
+                    )
                 session = AssistantSession(
                     self.main_window,
                     controller,

@@ -6,6 +6,7 @@ from dataclasses import replace
 from here.intelligence.assistant_types import (
     CATEGORIES,
     MAX_HOURLY_CARDS,
+    MAX_HOURLY_REQUESTS,
     Card,
     Preferences,
 )
@@ -148,7 +149,7 @@ class AssistantDialog(QDialog):
         self.city.setPlaceholderText("Opcional")
         form.addRow("Ciudad o región", self.city)
         self.level = ChoiceBox()
-        self.level.addItems(["Discreta", "Equilibrada", "Frecuente"])
+        self.level.addItems(["Discreta", "Equilibrada", "Súper activa"])
         self.level.setCurrentIndex(p.intensity)
         form.addRow("Iniciativa", self.level)
         self.hourly = self._slider(form, "Tarjetas por hora", (1, MAX_HOURLY_CARDS), p.hourly)
@@ -183,10 +184,18 @@ class AssistantDialog(QDialog):
         )
         self.ai = _Checkbox("OpenAI para preguntas y sugerencias")
         self.ai.setToolTip(
-            "La IA clasifica las preguntas que Halo no resuelve en tu equipo. "
+            "La IA evalúa preguntas y, según la iniciativa, comentarios de la charla. "
+            "Recibe también la ciudad configurada y resúmenes de respuestas públicas. "
             "Si hace falta buscar en la web, se usan dos consultas del cupo horario."
         )
         self.ai.setChecked(p.ai)
+        self.conversation_context = _Checkbox("Usar contexto reciente de la charla (90 s)")
+        self.conversation_context.setToolTip(
+            "Envía a OpenAI frases recientes filtradas de esta grabación. "
+            "La biblioteca queda en tu equipo."
+        )
+        self.conversation_context.setChecked(p.ai and p.conversation_context)
+        self.conversation_context.setEnabled(p.ai)
         self.meeting_context = _Checkbox("Usar frases de esta reunión al consultar pendientes")
         self.meeting_context.setToolTip(
             "Solo al preguntar por pendientes, se envían a OpenAI hasta 8 frases "
@@ -201,6 +210,7 @@ class AssistantDialog(QDialog):
         self.web = _Checkbox("Buscar en la web con OpenAI")
         self.web.setChecked(p.web)
         stack.addWidget(self.ai)
+        stack.addWidget(self.conversation_context)
         stack.addWidget(self.meeting_context)
         stack.addWidget(self.live_memory)
         stack.addWidget(
@@ -213,7 +223,7 @@ class AssistantDialog(QDialog):
         )
         stack.addWidget(self.web)
         self.requests = QSpinBox()
-        self.requests.setRange(0, 30)
+        self.requests.setRange(0, MAX_HOURLY_REQUESTS)
         self.requests.setValue(p.requests)
         budget = QFormLayout()
         budget.addRow(
@@ -282,9 +292,11 @@ class AssistantDialog(QDialog):
         layout.addWidget(buttons)
 
     def _toggle_context(self, enabled: bool) -> None:
+        self.conversation_context.setEnabled(enabled)
         self.meeting_context.setEnabled(enabled)
         self.live_memory.setEnabled(enabled)
         if not enabled:
+            self.conversation_context.setChecked(False)
             self.meeting_context.setChecked(False)
             self.live_memory.setChecked(False)
 
@@ -337,6 +349,7 @@ class AssistantDialog(QDialog):
             wake=self.wake.text().strip(),
             city=self.city.text().strip(),
             ai=self.ai.isChecked(),
+            conversation_context=self.ai.isChecked() and self.conversation_context.isChecked(),
             meeting_context=self.ai.isChecked() and self.meeting_context.isChecked(),
             live_memory=self.ai.isChecked() and self.live_memory.isChecked(),
             web=self.web.isChecked(),

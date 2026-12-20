@@ -164,6 +164,7 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout(tools)
         row.setContentsMargins(4, 0, 22, 0)
         row.setSpacing(4)
+        self.dev_logs = None
         if is_development():
             from here.ui.dev_logs import HaloLogDialog
 

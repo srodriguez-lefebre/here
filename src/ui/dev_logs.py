@@ -1,5 +1,6 @@
 """Read-only, local activity viewer for the development profile."""
 
+from collections.abc import Callable
 from datetime import datetime
 
 from here.config.paths import get_data_dir
@@ -18,11 +19,17 @@ from PySide6.QtWidgets import (
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
 _EVENTS = {
+    "semantic_evaluated": "Evaluación de IA",
+    "semantic_silent": "IA en silencio",
+    "semantic_routed": "Acción de IA",
+    "cache_hit": "Respuesta en caché",
+    "budget_notice": "Aviso de cupo",
     "session_start": "Inicio",
     "assistance_changed": "Preferencias",
     "first_partial": "Texto provisional",
@@ -43,6 +50,16 @@ _EVENTS = {
     "realtime_fallback": "Transcripción al detener",
 }
 _REASONS = {
+    "helpful": "Respuesta útil",
+    "not_helpful": "Sin aporte útil",
+    "rhetorical": "Pregunta retórica",
+    "chatter": "Charla informal",
+    "already_answered": "Ya respondida",
+    "private_info": "Información privada",
+    "needs_web": "Requiere la web",
+    "routed_web": "Búsqueda web",
+    "routed_local": "Consulta local",
+    "direct_answer": "Respuesta directa",
     "not_live": "Elegí Tiempo real o Por intervalos",
     "disabled": "Asistencia desactivada",
     "active": "Asistencia activa",
@@ -117,7 +134,7 @@ def _row(event: dict) -> tuple[str, ...]:
 class HaloLogDialog(QDialog):
     ready = Signal(object)
 
-    def __init__(self, parent: QWidget):
+    def __init__(self, parent: QWidget, telemetry_provider: Callable[[], dict] | None = None):
         super().__init__(parent)
         self.setWindowTitle("Here Dev · Diagnóstico de Halo")
         self.resize(810, 460)
@@ -138,32 +155,84 @@ class HaloLogDialog(QDialog):
         )
         top.addWidget(open_folder)
         layout.addLayout(top)
+        self.kpis = QLabel()
+        self.kpis.setWordWrap(True)
+        self.kpis.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(self.kpis)
+        tabs = QTabWidget()
+        layout.addWidget(tabs)
+        disk, session = QWidget(), QWidget()
+        tabs.addTab(disk, "Eventos (disco)")
+        tabs.addTab(session, "Sesión actual (memoria)")
+        disk_layout = QVBoxLayout(disk)
+        session_layout = QVBoxLayout(session)
+        self.theme = desktop_theme()
         self.summary = QLabel("Buscando eventos…")
         self.summary.setWordWrap(True)
         self.summary.setTextFormat(Qt.TextFormat.PlainText)
-        layout.addWidget(self.summary)
-        table = self.table = QTableWidget(0, 5)
-        table.setHorizontalHeaderLabels(["Hora", "Tema", "Evento", "Detalle", "Duración"])
-        table.verticalHeader().hide()
-        table.setShowGrid(False)
-        self.theme = desktop_theme()
-        table.setStyleSheet(f"QTableWidget {{ alternate-background-color: {self.theme.canvas}; }}")
-        table.setAlternatingRowColors(True)
-        table.setAccessibleName("Eventos recientes de Halo")
-        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
-        layout.addWidget(table)
+        disk_layout.addWidget(self.summary)
+        self.table = self._table("Eventos recientes de Halo", "Tema", "Evento")
+        disk_layout.addWidget(self.table)
         hint = QLabel(
             "Hasta 80 eventos recientes · Actualización cada 2 s · Sin audio ni transcripciones"
         )
         hint.setProperty("role", "note")
         hint.setWordWrap(True)
-        layout.addWidget(hint)
+        disk_layout.addWidget(hint)
+        self.trace_table = self._table("Sesión actual de Halo", "Fragmento", "Decisión")
+        self.trace_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        session_layout.addWidget(self.trace_table)
+        note = QLabel("Solo en memoria de esta sesión · nunca se guarda en disco")
+        note.setProperty("role", "note")
+        session_layout.addWidget(note)
+        self.set_telemetry_provider(telemetry_provider)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
         self.ready.connect(self.render_events, Qt.ConnectionType.QueuedConnection)
+
+    def _table(self, name: str, subject: str, action: str) -> QTableWidget:
+        table = QTableWidget(0, 5)
+        table.setHorizontalHeaderLabels(["Hora", subject, action, "Detalle", "Duración"])
+        table.verticalHeader().hide()
+        table.setShowGrid(False)
+        table.setStyleSheet(f"QTableWidget {{ alternate-background-color: {self.theme.canvas}; }}")
+        table.setAlternatingRowColors(True)
+        table.setAccessibleName(name)
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        return table
+
+    def set_telemetry_provider(self, provider: Callable[[], dict] | None) -> None:
+        self._provider = provider
+        self.kpis.setVisible(provider is not None)
+        self.trace_table.setRowCount(0)
+
+    def _refresh_session(self, data: dict) -> None:
+        counters = (
+            ("Frases", "phrases_received"),
+            ("Local", "local_hits"),
+            ("Eval. IA", "semantic_calls"),
+            ("Web", "web_calls"),
+            ("Caché", "cache_hits"),
+            ("Mostradas", "cards_shown"),
+            ("Silencio IA", "semantic_silent"),
+            ("Bloqueadas", "budget_blocked"),
+            ("Errores", "errors"),
+        )
+        counts = " · ".join(f"{label} {data.get(key, 0)}" for label, key in counters)
+        tokens = data.get("input_tokens", 0) + data.get("output_tokens", 0)
+        self.kpis.setText(
+            f"{counts}\nCupo {data.get('requests_used', 0)}/{data.get('requests_limit', 0)}"
+            f" · Latencia media {data.get('avg_latency_ms', 0):.0f} ms"
+            f" · Tokens {tokens} · ~US$ {data.get('estimated_cost_usd', 0):.6f}"
+        )
+        trace = data.get("trace", [])
+        self.trace_table.setRowCount(len(trace))
+        for i, entry in enumerate(trace):
+            for j, key in enumerate(("time", "excerpt", "decision", "detail", "duration")):
+                self.trace_table.setItem(i, j, QTableWidgetItem(entry.get(key, "")))
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -172,10 +241,13 @@ class HaloLogDialog(QDialog):
 
     def hideEvent(self, event):
         self.timer.stop()
+        self.trace_table.setRowCount(0)
         super().hideEvent(event)
 
     @Slot()
     def refresh(self):
+        if self._provider is not None:
+            self._refresh_session(self._provider())
         if self.reading:
             return
         self.reading = True
