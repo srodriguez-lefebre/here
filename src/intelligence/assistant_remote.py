@@ -14,6 +14,7 @@ from uuid import uuid4
 
 from here import logging_setup
 from here.config.settings import ProviderConfigurationError, require_provider_key
+from here.intelligence import assistant_intent
 from here.intelligence.assistant_notes import normalized, task_details_supported
 from here.intelligence.assistant_opportunities import rain_period
 from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
@@ -67,6 +68,9 @@ _FORECAST_PROMPT = (
     "Return INSUFFICIENT if no current forecast can be cited."
 )
 _RAIN_QUERY = re.compile(r" lluvia (hoy|mañana|pasado mañana|esta mañana|esta tarde|esta noche)$")
+_FORECAST_QUERY = re.compile(
+    r" (temperatura|pronóstico) (hoy|mañana|pasado mañana|esta mañana|esta tarde|esta noche)$"
+)
 _RAIN_TERMS = re.compile(
     r"\b(?:lluvias?|llover[aá]?|llueve|llover[ií]a|lloviznas?|chubascos?|"
     r"precipitaci[oó]n|precipitaciones|aguaceros?)\b",
@@ -457,6 +461,13 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
         if isinstance(compact, _Failure):
             return compact
         body, spans = compact
+        if card.category == "weather" and (forecast := _FORECAST_QUERY.search(card.query)):
+            if forecast[1] == "temperatura" and not re.search(r"\d\s*°\s*C\b", body, re.I):
+                return _Failure("insufficient_answer")
+            if not _rain_period_matches(body, forecast[2]) or (
+                forecast[2] != "hoy" and not rain_period(normalized(body))
+            ):
+                return _Failure("insufficient_answer")
     elif (
         card.category in ("concepts", "search", "questions")
         and (len(body) > 120 or len(body.split()) > 20)
@@ -517,7 +528,11 @@ def _request(
         return _Failure("invalid_query")
     if _SENSITIVE.search(query):
         return _Failure("sensitive_query")
-    if contextual:
+    if card.intent == "classify":
+        if card.category != "questions" or card.context:
+            return _Failure("permission_denied")
+        instructions = assistant_intent.INSTRUCTIONS
+    elif contextual:
         if len(card.context) > 8 or any(
             not isinstance(line, str)
             or not 1 <= len(line) <= 160
@@ -530,7 +545,14 @@ def _request(
         instructions = _PROMPT + _TASK_PROMPT
     elif card.category == "weather":
         instructions = _PROMPT + _FORECAST_PROMPT
-        if rain := _RAIN_QUERY.search(query):
+        if forecast := _FORECAST_QUERY.search(query):
+            topic = "temperature in °C" if forecast[1] == "temperatura" else "short forecast in °C"
+            instructions += (
+                f"Return only the {topic} for {forecast[2]}, including the requested period. "
+                "For today use the current temperature. "
+                "Never substitute current conditions for a future forecast."
+            )
+        elif rain := _RAIN_QUERY.search(query):
             instructions += (
                 f"Answer only whether rain is forecast for {rain[1]} in local time. "
                 "Use the word lluvia, the requested period, probability and timing if known. "
@@ -568,6 +590,16 @@ def _request(
             model="gpt-4.1-mini",
             input=query,
             instructions=instructions,
+            text={
+                "format": {
+                    "type": "json_schema",
+                    "name": "halo_intent",
+                    "strict": True,
+                    "schema": assistant_intent.SCHEMA,
+                }
+            }
+            if card.intent == "classify"
+            else omit,
             store=False,
             max_output_tokens=350,
             tools=[{"type": "web_search"}] if web else omit,
@@ -578,7 +610,36 @@ def _request(
         if reply.status != "completed":
             return _Failure("api_error" if reply.status == "failed" else "incomplete_response")
         # Serializer warnings for unexpected tool output can echo private text.
-        return _answer(card, reply.model_dump(warnings=False)["output"], web)
+        output = reply.model_dump(warnings=False)["output"]
+        if card.intent == "classify":
+            if cancelled and cancelled.is_set():
+                return _Failure("cancelled")
+            (message,) = output
+            (part,) = message["content"]
+            if (
+                message["type"] != "message"
+                or message["role"] != "assistant"
+                or message["status"] != "completed"
+                or part["type"] != "output_text"
+                or part.get("annotations")
+                or not isinstance(part["text"], str)
+                or len(part["text"]) > 1400
+            ):
+                return _Failure("invalid_response")
+            result = assistant_intent.decode(card, part["text"], prefs)
+            if not result:
+                return _Failure("insufficient_answer")
+            if (
+                result.category in assistant_intent.DIRECT.values()
+                and result.body
+                and (
+                    _REQUIRE_CITATION.search(normalized(query + " " + result.body))
+                    or _SENSITIVE.search(result.body)
+                )
+            ):
+                return _Failure("answer_rejected")
+            return result
+        return _answer(card, output, web)
 
 
 def lookup(card: Card, prefs: Preferences, cancelled: Event | None = None) -> Card | None:

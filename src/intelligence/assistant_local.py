@@ -29,7 +29,10 @@ _PRICE = re.compile(
     r"(\d{1,12}(?:[.,]\d{1,3})?)"
     r"(?: *(usd|ars|uyu|eur|dolares|pesos|euros))?( .{1,90})?"
 )
-_QUESTION = r"^(?:cuanto[s]?|cuanta[s]?|cuando|donde|como|que|quien|por que|cual)\b"
+_QUESTION = (
+    r"^(?:(?:a|de|en|para|con|por|desde|hasta) )?"
+    r"(?:cuantos?|cuantas?|cuando|donde|como|que|quien(?:es)?|cual(?:es)?)\b"
+)
 _COMMAND = r"^(?:busca(?:me)?|averigua(?:me)?|investiga(?:me)?|consulta(?:me)?)\s+"
 _PRICE_LEAD = re.compile(r"^(?:(?:bueno|bien|eh|ahora|entonces)\b[, ]+|si,\s*)+")
 _RAIN = re.compile(
@@ -37,7 +40,7 @@ _RAIN = re.compile(
     r"(?:hay|habra|probabilidad de) lluvias?)\b"
 )
 _SENSITIVE = re.compile(
-    r"[@:/\\]|www\.|https?|clave|contrasena|token|password|secreto|privad|tarjeta|dni|\d{6}"
+    r"[@:/\\]|www\.|https?|clave|contrase[nñ]a|token|password|secreto|privad|tarjeta|dni|\d{6}"
 )
 
 
@@ -209,6 +212,17 @@ class Engine:
             tuple(self._notes.prior),
         )
         return cards, before != after
+
+    def recall_intent(self, intent: str) -> Card | None:
+        """Read current evidence on the local worker, without re-entering detection."""
+        if intent == "tasks":
+            return self._notes._pending(recall=True)
+        question = {
+            "decisions": "que decidimos",
+            "commitments": "que compromisos asumimos",
+            "budget": "cual es el presupuesto",
+        }.get(intent)
+        return self._memory.recall(question) if question else None
 
     def process(self, text: str, prefs: Preferences) -> list[Card]:
         if not (
@@ -400,9 +414,15 @@ class Engine:
         if m := re.match(r"^(?:hablemos del?|estamos hablando del?|el tema es) ", text):
             self._topic = _query(raw[m.end() :])
         if trigger:
-            if prefs.ai and (query := _query(raw)):
-                # An unanswered question has no useful local fallback.
-                yield Card("questions", "Pregunta abierta", "", query=query)
+            # Never send a preceding comment captured before an opening question mark.
+            question = raw.rsplit("¿", 1)[-1].strip()
+            if (
+                prefs.ai
+                and 0 < len(question) <= 220
+                and not _SENSITIVE.search(_norm(question))
+                and re.fullmatch(r"[\w ,+%'-]+", question)
+            ):
+                yield Card("questions", "Pregunta abierta", "", query=question, intent="classify")
         elif re.search(
             r"\b(?:no sabemos|no esta claro|nadie sabe|falta definir|no decidimos)\b", text
         ):

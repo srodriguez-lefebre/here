@@ -182,6 +182,10 @@ class AssistantDialog(QDialog):
             )
         )
         self.ai = _Checkbox("OpenAI para preguntas y sugerencias")
+        self.ai.setToolTip(
+            "La IA clasifica las preguntas que Halo no resuelve en tu equipo. "
+            "Si hace falta buscar en la web, se usan dos consultas del cupo horario."
+        )
         self.ai.setChecked(p.ai)
         self.meeting_context = _Checkbox("Usar frases de esta reunión al consultar pendientes")
         self.meeting_context.setToolTip(

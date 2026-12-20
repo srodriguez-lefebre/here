@@ -58,3 +58,5 @@ class Card:
     request_digest: str = ""
     # Search pages without a direct citation. Never attribute the text to one of them.
     consulted_urls: tuple[str, ...] = ()
+    # Internal routing only. Never render a pending classification.
+    intent: str = ""

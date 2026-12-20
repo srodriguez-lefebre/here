@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from here import logging_setup
 from here.config import paths
+from here.intelligence import assistant_intent
 from here.intelligence.assistant_local import Engine, is_urgent
 from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
 from here.intelligence.memory_changes import Change
@@ -87,6 +88,7 @@ class HaloAssistant(QObject):
         self._debounce.timeout.connect(self._send_changes)
         # Store only time and a status code alongside the digest.
         self.seen: dict[tuple[str, str], tuple[float, str]] = {}
+        self.routes: dict[tuple[str, str], tuple[str, str]] = {}
         self.skipped: set[tuple[str, str]] = set()
         self.waiting: deque[Card] = deque(maxlen=12)
         self.last = -1000.0
@@ -336,6 +338,7 @@ class HaloAssistant(QObject):
         self.pending.clear()
         self.waiting.clear()
         self.seen.clear()
+        self.routes.clear()
         self.last = -1000.0
         self.current = None
         self.bubble.dismiss()
@@ -407,6 +410,14 @@ class HaloAssistant(QObject):
                     future.cancel()
                     _card_log("card_fallback", card, "timeout" if expired else "worker_error")
                 if answer:
+                    if card.intent:
+                        # Resolve the original question to the final history/skip key.
+                        self.routes[_key(card)] = _key(answer)
+                    if card.intent == "classify" and (
+                        answer.intent == "web" or answer.intent in assistant_intent.LOCAL
+                    ):
+                        self._route(answer)
+                        continue
                     if card.context:
                         answer = replace(answer, context=(), query="", request_digest=_key(card)[1])
                     self._deliver(replace(answer, urgent=card.urgent))
@@ -416,8 +427,12 @@ class HaloAssistant(QObject):
             self.timer.stop()
 
     def _cancel_tasks(self) -> None:
+        for key, target in list(self.routes.items()):
+            if target[0] == "tasks":
+                self.routes.pop(key)
+                self.seen.pop(key, None)
         for future, (_, pending, cancel) in list(self.pending.items()):
-            if pending.context:
+            if pending.context or pending.intent in ("tasks", "commitments"):
                 cancel.set()
                 future.cancel()
                 del self.pending[future]
@@ -429,7 +444,8 @@ class HaloAssistant(QObject):
         if card.category not in p.categories:
             _card_log("card_suppressed", card, "category_disabled")
             return
-        if key in self.skipped:
+        target = self.routes.get(key, key)
+        if key in self.skipped or target in self.skipped:
             _card_log("card_suppressed", card, "skipped")
             return
         now = monotonic()
@@ -442,12 +458,14 @@ class HaloAssistant(QObject):
                         self._fallback(card, unavailable=fallback == "unavailable")
                         return
                     for future, (deadline, pending, cancel) in self.pending.items():
-                        if _key(pending) == key:
+                        if _key(pending) in (key, target):
                             self.pending[future] = (deadline, replace(pending, urgent=True), cancel)
                             return
-                    previous = next((c for c in reversed(self.history) if _key(c) == key), None)
+                    previous = next((c for c in reversed(self.history) if _key(c) == target), None)
                     if previous and not self.bubble.pin.isChecked():
-                        self.waiting = deque((c for c in self.waiting if _key(c) != key), maxlen=12)
+                        self.waiting = deque(
+                            (c for c in self.waiting if _key(c) != target), maxlen=12
+                        )
                         self._present(previous)
                         return
                 _card_log("card_suppressed", card, "duplicate")
@@ -472,22 +490,47 @@ class HaloAssistant(QObject):
             shown.append(now)
             self.last = now
         self.seen[key] = (now, "")
+        self.routes.pop(key, None)
         if len(self.seen) > 256:
-            del self.seen[next(iter(self.seen))]
+            oldest = next(iter(self.seen))
+            self.routes.pop(oldest, None)
+            del self.seen[oldest]
         if card.query:
-            if len(requests) < p.requests and len(self.pending) + bool(self._memory_job) < 2:
-                requests.append(now)
-                cancelled = Event()
-                future = self.remote.submit(_lookup, card, p, cancelled)
-                self.pending[future] = (now + 15, card, cancelled)
-                self.timer.start()
-                return
-            _card_log(
-                "card_fallback", card, "request_limit" if len(requests) >= p.requests else "busy"
-            )
-            self._fallback(card, unavailable=True)
+            self._request(card)
             return
         self._deliver(card)
+
+    def _route(self, result: Card) -> None:
+        """Continue one intervention without consuming another card or reclassifying."""
+        p = self.prefs
+        if not (self.active and p.enabled and p.ai and "questions" in p.categories):
+            return
+        card = replace(result, intent="")
+        if result.intent == "web":
+            if p.web and card.category in p.categories and _key(card) not in self.skipped:
+                self._request(card)
+        elif assistant_intent.LOCAL.get(result.intent) in p.categories:
+            future = self.local.submit(self.engine.recall_intent, result.intent)
+            self.pending[future] = (monotonic() + 15, result, Event())
+
+    def _request(self, card: Card) -> None:
+        now = monotonic()
+        requests = self.limits[self.project or ""][1]
+        while requests and now - requests[0] >= 3600:
+            requests.popleft()
+        if len(requests) < self.prefs.requests and len(self.pending) + bool(self._memory_job) < 2:
+            requests.append(now)
+            cancelled = Event()
+            future = self.remote.submit(_lookup, card, self.prefs, cancelled)
+            self.pending[future] = (now + 15, card, cancelled)
+            self.timer.start()
+            return
+        _card_log(
+            "card_fallback",
+            card,
+            "request_limit" if len(requests) >= self.prefs.requests else "busy",
+        )
+        self._fallback(card, unavailable=True)
 
     def _fallback(self, card: Card, *, unavailable: bool = False) -> None:
         if card.category == "questions" and card.query:
@@ -509,6 +552,9 @@ class HaloAssistant(QObject):
         self._deliver(card)
 
     def _deliver(self, card: Card) -> None:
+        if _key(card) in self.skipped:
+            _card_log("card_suppressed", card, "skipped")
+            return
         if card.group:
             self.history[:] = [c for c in self.history if c.group != card.group]
             self.waiting = deque((c for c in self.waiting if c.group != card.group), maxlen=12)
