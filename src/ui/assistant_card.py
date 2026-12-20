@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from math import ceil
 from urllib.parse import urlsplit
 
-from here.intelligence.assistant_types import Card, Preferences
+from here.intelligence.assistant_types import READING_SECONDS, Card, Preferences
 from here.ui.identity import icon
 from here.ui.theme import desktop_theme, stylesheet
 from PySide6.QtCore import (
@@ -232,8 +233,7 @@ class Bubble(QWidget):
         self.expiry = QTimer(self)
         self.expiry.setSingleShot(True)
         self.expiry.timeout.connect(self.expire)
-        self._base_ms = 0
-        self._reading_multiplier = 0.0
+        self._reading_time = "medium"
         self.duration = 0
         self.follow = QTimer(self)
         self.follow.setSingleShot(True)
@@ -423,12 +423,14 @@ class Bubble(QWidget):
         height = min(self.content.height(), height_limit)
         self.area.resize(self.content.width() + extra, height)
         bar.setValue(0)
-        # The base covers a short answer. Take the larger allowance to avoid
-        # counting both the words and the lines they wrap onto.
-        words = len(self.content.text().split())
+        # Scale one reading preset by the largest signal, so a long sentence
+        # wrapping onto multiple lines isn't charged twice.
+        text = self.content.text()
+        words = len(text.split())
         lines = self.content.lines.lineCount()
-        extra_ms = max(0, 400 * (words - 8), 1000 * (lines - 2))
-        self.duration = min(120000, self._base_ms + round(self._reading_multiplier * extra_ms))
+        breaks = len(re.findall(r"(?<!\d)[.!?]+\s+(?=\S)", text))
+        factor = 1 + max(0, (words - 8) / 20, (lines - 2) / 6, breaks / 4)
+        self.duration = min(120000, round(1000 * READING_SECONDS[self._reading_time] * factor))
 
     def _show_ratings(self, expanded: bool) -> None:
         self.slide.stop()
@@ -465,8 +467,7 @@ class Bubble(QWidget):
         else:
             self.source.setVisible(bool(card.quote or card.origin))
             self.source.setToolTip("Ver fuente")
-        self._base_ms = prefs.duration_seconds * 1000
-        self._reading_multiplier = prefs.reading_multiplier
+        self._reading_time = prefs.reading_time
         self._layout_card(card)
         self.set_vote(card.feedback)
         self.slide.setDirection(QAbstractAnimation.Direction.Forward)

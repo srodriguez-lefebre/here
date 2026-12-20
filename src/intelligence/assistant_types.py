@@ -3,8 +3,7 @@
 from dataclasses import dataclass
 
 MAX_HOURLY_CARDS = 60
-DURATION_RANGE = (3, 30)
-READING_MULTIPLIERS = (0.0, 1.0, 1.5, 2.0)
+READING_SECONDS = {"short": 5, "medium": 8, "long": 12}
 
 CATEGORIES = (
     "calculation",
@@ -34,8 +33,7 @@ class Preferences:
     intensity: int = 1
     hourly: int = 24
     requests: int = 4
-    duration_seconds: int = 8
-    reading_multiplier: float = 1.0
+    reading_time: str = "medium"
 
 
 @dataclass(frozen=True)

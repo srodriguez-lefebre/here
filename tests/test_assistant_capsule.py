@@ -170,27 +170,43 @@ def test_group_grows_to_five_visible_items_and_pin_survives(halo, qtbot):
     assert bubble.pin.isChecked() and not bubble.expiry.isActive()
     assert len(halo.history) == 1
     bubble.pin.trigger()
-    assert bubble.expiry.isActive() and bubble.expiry.interval() >= 8000
+    assert bubble.expiry.isActive() and bubble.expiry.interval() == bubble.duration > 8000
 
 
 @pytest.mark.parametrize(
-    "body", ["\n".join(["Precio"] * 15), "Revisar la cotización. " * 12], ids=["lines", "words"]
+    "body",
+    [
+        "Revisá la propuesta. Confirmá el precio. Acordá la entrega. Enviá el contrato.",
+        "Precio\nEntrega\nFirma\nEnvío",
+    ],
+    ids=["sentences", "lines"],
 )
-def test_reading_multiplier_scales_only_extra_time_for_long_replies(halo, body):
-    def duration(multiplier):
+def test_reading_preset_scales_automatically_with_content(halo, body):
+    def duration(preset, message):
         halo.end()
-        halo.prefs = replace(halo.prefs, duration_seconds=6, reading_multiplier=multiplier)
+        halo.prefs = replace(halo.prefs, reading_time=preset)
         halo.begin()
-        halo._deliver(Card("tasks", "Pendientes", body))
+        halo._deliver(Card("questions", "Respuesta", message))
         assert halo.bubble.expiry.isActive()
         return halo.bubble.expiry.interval()
 
-    fixed = duration(0.0)
-    assert fixed == 6000
-    extra = duration(1.0) - fixed
-    assert extra > 0
-    assert duration(1.5) == pytest.approx(fixed + 1.5 * extra, abs=1)
-    assert duration(2.0) == pytest.approx(fixed + 2 * extra, abs=1)
+    factors = []
+    for preset, normal in (("short", 5000), ("medium", 8000), ("long", 12000)):
+        assert duration(preset, "Todo listo") == normal
+        longer = duration(preset, body)
+        assert normal < longer < 120000
+        factors.append(longer / normal)
+    assert factors[0] == pytest.approx(factors[1], abs=0.0002)
+    assert factors[2] == pytest.approx(factors[1], abs=0.0002)
+
+
+def test_reading_duration_caps_at_two_minutes_and_resets_on_next_reply(halo):
+    halo._deliver(
+        Card("tasks", "Pendientes", "\n".join(f"• Revisar propuesta {i}" for i in range(400)))
+    )
+    assert halo.bubble.expiry.interval() == 120000
+    halo._deliver(Card("questions", "Respuesta", "Todo listo", urgent=True))
+    assert halo.bubble.expiry.interval() == 8000
 
 
 def test_rewrap_for_narrower_screen_increases_reading_time(halo, monkeypatch):

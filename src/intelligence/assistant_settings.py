@@ -8,9 +8,8 @@ from pathlib import Path
 
 from here.intelligence.assistant_types import (
     CATEGORIES,
-    DURATION_RANGE,
     MAX_HOURLY_CARDS,
-    READING_MULTIPLIERS,
+    READING_SECONDS,
     Preferences,
 )
 
@@ -34,11 +33,24 @@ def read_preferences(path: Path, *, strict_io: bool = False) -> Preferences | No
         if not isinstance(data, dict):
             return None
         defaults = asdict(Preferences())
-        # Only the original, complete schema may omit both display settings.
-        legacy = data.keys() == defaults.keys() - {"duration_seconds", "reading_multiplier"}
+        # Accept only complete known schemas. Do not fill missing consent flags.
+        original = defaults.keys() - {"reading_time"}
+        legacy = data.keys() == original
         if legacy:
-            data = defaults | data
-        if data.keys() != defaults.keys():
+            data["reading_time"] = defaults["reading_time"]
+        elif data.keys() == original | {"duration_seconds", "reading_multiplier"}:
+            seconds = data.pop("duration_seconds")
+            scale = data.pop("reading_multiplier")
+            if type(seconds) is not int or not 3 <= seconds <= 30:
+                return None
+            if type(scale) not in (int, float) or scale not in (0, 1, 1.5, 2):
+                return None
+            data["reading_time"] = (
+                "short" if seconds <= 5 else "medium" if seconds <= 10 else "long"
+            )
+        elif data.keys() != defaults.keys():
+            return None
+        if not isinstance(data["reading_time"], str) or data["reading_time"] not in READING_SECONDS:
             return None
         if any(type(data[key]) is not bool for key in ("enabled", "web", "ai")):
             return None
@@ -46,15 +58,10 @@ def read_preferences(path: Path, *, strict_io: bool = False) -> Preferences | No
             ("intensity", 0, 2),
             ("hourly", 1, 120 if legacy else MAX_HOURLY_CARDS),
             ("requests", 0, 30),
-            ("duration_seconds", *DURATION_RANGE),
         ):
             if type(data[key]) is not int or not low <= data[key] <= high:
                 return None
         data["hourly"] = min(data["hourly"], MAX_HOURLY_CARDS)
-        multiplier = data["reading_multiplier"]
-        if type(multiplier) not in (int, float) or multiplier not in READING_MULTIPLIERS:
-            return None
-        data["reading_multiplier"] = float(multiplier)
         if not isinstance(data["categories"], list) or any(
             name not in CATEGORIES for name in data["categories"]
         ):

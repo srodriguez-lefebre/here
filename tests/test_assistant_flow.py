@@ -146,29 +146,28 @@ def test_hourly_slider_shows_keyboard_changes_and_saves_for_project(assistant, q
     assert load(path) == replace(prefs, hourly=59)
 
 
-def test_duration_slider_and_reading_multiplier_round_trip(assistant, qtbot, tmp_path):
+def test_single_reading_time_selector_round_trips_each_preset(assistant, qtbot, tmp_path):
     prefs = assistant.prefs
     dialog = AssistantDialog(assistant.host, prefs, [], assistant._source, assistant._vote)
     qtbot.addWidget(dialog)
     dialog.show()
-    slider = dialog.duration
-    assert isinstance(slider, QSlider) and slider.isVisible()
-    assert slider.orientation() == Qt.Orientation.Horizontal
-    assert (slider.minimum(), slider.maximum(), slider.value()) == (3, 30, 8)
-    assert slider.accessibleName()
-    assert isinstance(dialog.reading, ChoiceBox)
-    assert dialog.reading.currentData() == 1.0
-    assert {dialog.reading.itemData(i) for i in range(dialog.reading.count())} == {0, 1, 1.5, 2}
-    slider.setValue(17)
-    assert any(
-        label.isVisible() and re.search(r"\b17\b", label.text())
-        for label in dialog.findChildren(QLabel)
-    )
-    for multiplier in (0.0, 1.0, 1.5, 2.0):
-        dialog.reading.setCurrentIndex(dialog.reading.findData(multiplier))
+    reading = dialog.reading
+    assert isinstance(reading, ChoiceBox) and reading.isVisible()
+    assert reading.accessibleName() == "Tiempo de lectura"
+    assert reading.currentText() == "Medio"
+    assert [reading.itemText(i) for i in range(reading.count())] == ["Corto", "Medio", "Largo"]
+    labels = {label.text() for label in dialog.findChildren(QLabel)}
+    assert "Tiempo de lectura" in labels
+    assert not labels.intersection({"Duración base", "Mensajes largos", "Tiempo extra"})
+    assert dialog.findChildren(QSlider) == [dialog.hourly]
+    for index, preset in enumerate(("short", "medium", "long")):
+        reading.setCurrentIndex(index)
         path = project_file(tmp_path, "demo")
         assert save(path, dialog.preferences())
-        assert load(path) == replace(prefs, duration_seconds=17, reading_multiplier=multiplier)
+        assert load(path) == replace(prefs, reading_time=preset)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        assert data["reading_time"] == preset
+        assert "duration_seconds" not in data and "reading_multiplier" not in data
 
 
 @pytest.mark.parametrize("legacy", [37, 61, 95, 120])
@@ -186,29 +185,63 @@ def test_legacy_hourly_limit_preserves_other_project_preferences(tmp_path, legac
     )
     path = project_file(tmp_path, "legacy")
     data = asdict(expected)
+    data.pop("reading_time", None)
     data.pop("duration_seconds", None)
     data.pop("reading_multiplier", None)
     data["hourly"] = legacy
     path.write_text(json.dumps(data), encoding="utf-8")
     assert load(path) == expected
+    assert load(path).reading_time == "medium"
 
 
 @pytest.mark.parametrize(
-    "field,value",
+    "seconds,scale,expected",
     [
-        ("duration_seconds", 2),
-        ("duration_seconds", 31),
-        ("duration_seconds", 8.5),
-        ("reading_multiplier", True),
-        ("reading_multiplier", 2.5),
-        ("hourly", 61),
-        ("hourly", 121),
+        (3, 2, "short"),
+        (5, 1, "short"),
+        (6, 1.5, "medium"),
+        (10, 0, "medium"),
+        (11, 1, "long"),
+        (30, 0, "long"),
     ],
 )
-def test_invalid_display_preferences_do_not_restore_consent(tmp_path, field, value):
+def test_previous_reading_controls_migrate_without_changing_consent(
+    tmp_path, seconds, scale, expected
+):
+    path = project_file(tmp_path, "previous")
+    original = Preferences(enabled=True, ai=False, web=True, hourly=37, requests=7, city="Salto")
+    data = asdict(original)
+    data.pop("reading_time", None)
+    data.update(duration_seconds=seconds, reading_multiplier=scale)
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert load(path) == replace(original, reading_time=expected)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        dict(duration_seconds=2, reading_multiplier=1),
+        dict(duration_seconds=31, reading_multiplier=1),
+        dict(duration_seconds=8.5, reading_multiplier=1),
+        dict(duration_seconds=8, reading_multiplier=True),
+        dict(duration_seconds=8, reading_multiplier=2.5),
+        dict(duration_seconds=8),
+        dict(reading_multiplier=1),
+        dict(duration_seconds=8, reading_multiplier=1, reading_time="medium"),
+        dict(duration_seconds=8, reading_time="medium"),
+        dict(reading_time=True),
+        dict(reading_time="faster"),
+        dict(reading_time=["short"]),
+        dict(reading_time="long", hourly=61),
+        dict(hourly=121),
+    ],
+)
+def test_invalid_display_preferences_do_not_restore_consent(tmp_path, fields):
     path = project_file(tmp_path, "invalid")
     data = asdict(Preferences(enabled=True, web=True, ai=True))
-    data[field] = value
+    for field in ("duration_seconds", "reading_multiplier", "reading_time"):
+        data.pop(field, None)
+    data.update(fields)
     path.write_text(json.dumps(data), encoding="utf-8")
     assert load(path) == Preferences()
 

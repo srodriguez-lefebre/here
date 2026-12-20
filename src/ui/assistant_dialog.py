@@ -5,9 +5,7 @@ from dataclasses import replace
 
 from here.intelligence.assistant_types import (
     CATEGORIES,
-    DURATION_RANGE,
     MAX_HOURLY_CARDS,
-    READING_MULTIPLIERS,
     Card,
     Preferences,
 )
@@ -155,18 +153,15 @@ class AssistantDialog(QDialog):
         form.addRow("Iniciativa", self.level)
         self.hourly = self._slider(form, "Tarjetas por hora", (1, MAX_HOURLY_CARDS), p.hourly)
         self.hourly.setToolTip("Máximo de tarjetas en los últimos 60 minutos.")
-        self.duration = self._slider(
-            form, "Duración base", DURATION_RANGE, p.duration_seconds, " s"
-        )
         self.reading = ChoiceBox()
-        for scale in READING_MULTIPLIERS:
-            text = f"Tiempo extra ×{scale:g}".replace(".", ",") if scale else "Duración fija"
-            self.reading.addItem(text, scale)
-        self.reading.setCurrentIndex(self.reading.findData(p.reading_multiplier))
+        self.reading.setAccessibleName("Tiempo de lectura")
+        for preset, title in (("short", "Corto"), ("medium", "Medio"), ("long", "Largo")):
+            self.reading.addItem(title, preset)
+        self.reading.setCurrentIndex(self.reading.findData(p.reading_time))
         self.reading.setToolTip(
-            "Se suma tiempo a la duración base según la cantidad de palabras y renglones."
+            "Los mensajes más largos quedan visibles más tiempo automáticamente."
         )
-        form.addRow("Mensajes largos", self.reading)
+        form.addRow("Tiempo de lectura", self.reading)
         stack.addWidget(label("Temas", "heading"))
         grid = QGridLayout()
         stack.addLayout(grid)
@@ -314,6 +309,5 @@ class AssistantDialog(QDialog):
             intensity=self.level.currentIndex(),
             hourly=self.hourly.value(),
             requests=self.requests.value(),
-            duration_seconds=self.duration.value(),
-            reading_multiplier=self.reading.currentData(),
+            reading_time=self.reading.currentData(),
         )
