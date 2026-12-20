@@ -6,6 +6,16 @@ del contrato de ajustes en el PR #35. El diseño acordado se detalla
 en las secciones 7, 8 y 9 de
 [`PRODUCT_DESIGN.md`](development/PRODUCT_DESIGN.md) (ruling 3).
 
+### Prueba local de Ajustes y Biblioteca · 2026-12-20
+
+En Here Dev, comprobar que **Guardar y cerrar** mantenga abierto el
+diálogo ante un error y que **Cancelar** descarte las preferencias en
+edición. En una biblioteca temporal, seleccionar varias reuniones y
+abrir el menú con clic derecho. Probar ZIP con y sin audio, Markdown
+numerados y un Markdown conjunto en el orden visible. Verificar la
+confirmación única de borrado con **Cancelar** predeterminado. Ver las
+[pruebas de selección](development/ACCEPTANCE.md#here-dev-settings-and-library-selection).
+
 ### Prueba local de Halo · 2026-12-20
 
 El usuario evalúa los mensajes y la respuesta al audio real en

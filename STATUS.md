@@ -5,13 +5,22 @@ docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
-## Prueba local de Here Dev · Halo
+## Prueba local de Here Dev · Ajustes y Biblioteca
 
 El usuario prueba los cambios en `codex/here-dev` antes de decidir
 si pasan a la versión instalada. [Here Dev](README.md#here-dev-on-windows)
 ejecuta este árbol editable con datos separados. Después de editar,
 terminá la captura, elegí **Salir** y volvé a abrir el acceso directo.
 Conservá la instalación 0.5.0 y esperá el feedback antes de integrar.
+
+En `44b6073`, se reinició Here Dev y se verificaron **Testeo** y los
+botones **Guardar y cerrar** y **Cancelar** de Ajustes. En Biblioteca,
+seleccioná varias reuniones y hacé clic derecho para exportar un ZIP,
+crear uno o varios Markdown o revisar la confirmación para eliminar.
+Las [pruebas locales](docs/development/ACCEPTANCE.md#here-dev-settings-and-library-selection)
+usaron grabaciones sintéticas y no hicieron consultas a OpenAI.
+
+## Prueba local de Here Dev · Halo
 
 Se reinició Here Dev en `4503d32` con **Testeo** listo, sin iniciar
 una grabación. En clima y gastronomía, **Fuentes** permite elegir entre

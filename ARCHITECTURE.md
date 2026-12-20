@@ -458,6 +458,12 @@ defaults to **Cancelar**. The same single-meeting cleanup policy applies
 from **Ajustes**, which also exposes pending retries. **Borrar mis datos…**
 has a separate confirmation and whole-library scope under R93.
 
+In Here Dev, the **Biblioteca** context menu targets meeting rows in list
+order. **Eliminar selección…** confirms the full list once with **Cancelar**
+as the default. The view rechecks the selection and list generation before
+a worker calls `delete_selected_meeting` for each ID. A partial result
+reports completed, pending and unconfirmed deletions.
+
 Deletion separates durable acceptance from cleanup. The service records a minimal
 suppression entry before destructive work. One bounded read view resolves the
 meeting UUID and exact origin aliases before rows are returned. Accepted deletion
@@ -485,6 +491,10 @@ revisions and partial transcripts. Lifecycle logic stays in the memory core,
 which has no dependency on Qt or Typer.
 
 ## Preferences and library root changes
+
+In Here Dev, **Guardar y cerrar** closes **Ajustes** after the preference
+editor signals success. **Cancelar** discards unsaved preference edits.
+Confirmed library operations have their own lifecycle.
 
 R86 keeps `%LOCALAPPDATA%\here\settings.json` fixed across library moves.
 `PreferencesService` validates the versioned non-secret preferences and serializes
@@ -816,6 +826,12 @@ background workers with progress and cooperative cancellation. Markdown export
 projects the active revision's raw transcript and metadata through the same
 guarded snapshot and destination publication.
 [Portability contract](docs/development/M5_PORTABILITY_SPEC.md)
+
+Here Dev routes selection ZIPs through the existing optional-audio export.
+`export_selection_markdown` checks sharing permissions for every meeting
+and preserves list order. It stages a combined file or numbered documents
+before publication, leaving existing files and source recordings intact.
+Separate files already published can remain after a later failure.
 
 ZIP version 1 uses a manifest of allowlisted JSON and optional revision-linked
 WAV entries with sizes and SHA-256 digests. Local origins, paths, receipts,

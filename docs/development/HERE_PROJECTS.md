@@ -21,6 +21,10 @@ answers by their source meetings. See also the
 [capture controls](HERE_PROJECTS_CAPTURE.md) and
 [audio tools](HERE_PROJECTS_AUDIO.md).
 
+In Here Dev, [right-click selected meetings](../../README.md#library-selection-in-here-dev)
+in **Biblioteca** to export or delete them. **Juntar en un Markdown…**
+saves one document in list order and leaves recordings and groups unchanged.
+
 ## Persistence and migration
 
 Catalog migration 4 adds projects and project_meetings to the existing SQLite

@@ -1689,6 +1689,24 @@ y volver a probar el instalador y la migración del catálogo.
      **Cost if wrong** · El filtro de riesgo es heurístico. Una página
      consultada puede no respaldar el dato mostrado.
 
+127. **2026-12-20 — Guardar y cerrar en Ajustes.**
+     **Ruling** · Mantener **Guardar y cerrar** y **Cancelar** juntos
+     al pie. Cerrar al guardar con éxito o si no hay cambios. Cancelar
+     descarta las preferencias en edición. Las operaciones confirmadas
+     por separado mantienen su efecto.
+     **Cost if wrong** · Revisar el reintento y la preferencia de bandeja.
+
+128. **2026-12-20 — Acciones sobre la selección en Biblioteca.**
+     **Ruling** · Ampliar R110 al menú contextual de la lista. Confirmar
+     una vez la selección, con **Cancelar** predeterminado, y aplicar
+     la protección del borrado existente por ID. Conservar los externos.
+     Ofrecer ZIP con audio opcional o Markdown en orden visible, juntos
+     o numerados. Preparar todos los documentos antes de publicar, sin
+     sobrescribir archivos. Si falta texto, cancelar la exportación
+     Markdown. Si se interrumpe la publicación, informar cuántos quedaron.
+     **Cost if wrong** · Revisar los IDs confirmados, las colisiones
+     de destino y los resultados parciales.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4944,3 +4962,8 @@ control. The additional heuristic passed the offline replay only.
 for local testing under R111. The [weather check](ACCEPTANCE.md#here-dev-web-sources)
 used the single additional R19 call authorized for this change. Final
 filter and menu changes were tested offline.
+
+2026-12-20 · R127–128. Independent review approved `f476c5a` and,
+after removal of the preliminary `lexists` check, `44b6073` for local
+testing under R111. The [checks](ACCEPTANCE.md#here-dev-settings-and-library-selection)
+covered temporary library exports, cancellation and external file retention.

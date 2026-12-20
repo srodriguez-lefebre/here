@@ -3097,3 +3097,27 @@ The expanded selection had 557 passes and two skips in 65.54 s
 (weather and judge) require opt-in. Ruff passed on 11 files and mypy
 on seven modules. Here Dev restarted on **Testeo** without recording.
 No CI run, stable installation change or merge to `main`.
+
+## Here Dev settings and library selection
+
+2026-12-20 · Local `codex/here-dev` since `45efc4a`. Settings started
+with 12 failures and four passes. All 16 passed in 3.62 s at `f476c5a`.
+Selection started with eight failures, then five failures and one pass.
+The focused checks passed 26 tests in 11.41 s. After removing the
+preliminary `lexists` check, 19 passed in 9.96 s at `44b6073`, including
+Qt with a temporary library, preservation of external files and
+cancellation after partial publication. Both changes passed review.
+
+A blocked preview interrupted the first expanded run. One failing
+message check was fixed by putting the detail on a separate line.
+The final runs overlap by one test. Reports are in `build/halo-dev-controls/`.
+
+| Report | Passed | Skipped | Time |
+| --- | --- | --- | --- |
+| `library-selection-final2.xml` | 199 | 1 (exclusive host heartbeat) | 106.24 s |
+| `library-selection-capture.xml` | 12 | 0 | 7.41 s |
+
+Ruff passed on 16 files and mypy on eight modules. After restarting
+Here Dev, the settings buttons and **Testeo** were checked. No real
+recordings were exported or deleted. No OpenAI calls, CI run, change
+to the stable installation or merge to `main`.

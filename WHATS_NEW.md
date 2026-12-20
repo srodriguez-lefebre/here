@@ -8,6 +8,14 @@ to load changes. Dev keeps a separate library and permissions. Its **Logs**
 panel shows why Halo skipped a card or a lookup failed, without saving the
 question or answer in the log.
 
+In **Biblioteca**, right-click a selected meeting to export a ZIP with
+optional audio, save numbered Markdown files or combine transcripts in
+list order. Originals stay unchanged. **Eliminar selección…** asks once
+for the whole selection and defaults to **Cancelar**.
+
+In **Ajustes**, **Guardar y cerrar** saves edited preferences.
+**Cancelar** discards unsaved edits.
+
 In **Captura**, one click on **Asistencia** turns help on or off for the
 project. A purple check means help is enabled. Choose **Tiempo real** or
 **Por intervalos** for live cards. Click the gear to the right of

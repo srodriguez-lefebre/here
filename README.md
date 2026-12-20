@@ -77,6 +77,10 @@ Here Dev keeps its library, recordings, settings and logs under
 `.env`, Dev can read `OPENAI_API_KEY` from `%LOCALAPPDATA%\here\.env` without
 copying it. Settings and permissions stay separate.
 
+In **Ajustes**, **Guardar y cerrar** saves the preferences you edited
+and closes the dialog on success. **Cancelar** discards unsaved edits.
+Library operations you already confirmed remain in effect.
+
 In **Captura**, click **Asistencia** once to turn it on or off. Here Dev
 saves the choice per project. A purple check means assistance is enabled.
 For live cards, also choose **Tiempo real** or **Por intervalos**. The
@@ -145,6 +149,23 @@ doscientos pesos” after a different price for the same item and currency.
 Open **Logs** to see why Halo showed or skipped a card. The panel refreshes
 every two seconds and shows up to 80 recent events. **Abrir carpeta** opens
 the local log folder. Events omit audio, transcripts, questions and answers.
+
+#### Library selection in Here Dev
+
+In **Biblioteca**, return to **Reuniones** and select meeting rows with
+Ctrl-click or Shift-click. Right-click a selected row to keep the selection.
+Right-clicking another meeting selects only that row. The menu is unavailable
+on transcript search hits and while reading a meeting.
+
+| Action | Result |
+| --- | --- |
+| **Exportar ZIP…** | Save a [portable package](#portable-meetings). Clear **Incluir audio** to omit WAV files. |
+| **Exportar Markdown por separado…** | Choose a folder for one numbered `.md` file per meeting. Existing files stay untouched. |
+| **Juntar en un Markdown…** | Select at least two meetings to save one document. Original recordings stay separate and unchanged. |
+| **Eliminar selección…** | Review the selected recordings and confirm once. **Cancelar** is the default. [Managed deletion](#manage-the-library) applies to each meeting. |
+
+Both Markdown options follow the order shown in the list. Choose a
+destination outside the managed library.
 
 ### Integrated Windows Preview
 
