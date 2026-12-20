@@ -7,6 +7,7 @@ from collections import deque
 from collections.abc import Callable
 
 from here import logging_setup
+from here.config import paths
 from here.memory.models import Citation, MeetingStatus
 from here.ui.assistant_halo import HaloAssistant
 from here.ui.bridge import BackgroundJobs
@@ -106,6 +107,7 @@ class AssistantSession(QObject):
         self.mode = ""
         self._start_logged = False
         self._confirmation_logged = False
+        self._partial_logged = False
         self.active = False
         self.closed = False
         jobs.finished.connect(self._finished)
@@ -201,6 +203,7 @@ class AssistantSession(QObject):
             if not self._start_logged:
                 self._start_logged = True
                 self._confirmation_logged = False
+                self._partial_logged = False
                 reason = "active" if self.assistant.enabled else "disabled"
                 if self.mode not in _LIVE_MODES:
                     reason = "not_live"
@@ -230,9 +233,13 @@ class AssistantSession(QObject):
             self.confirmed = spoken
         if not self.active or not self.assistant.enabled or self.assistant.paused or not delta:
             return
-        if final and not self._confirmation_logged:
-            self._confirmation_logged = True
-            logging_setup.halo_log("first_confirmed", mode=self.mode)
+        if not self._confirmation_logged:
+            if final:
+                self._confirmation_logged = True
+                logging_setup.halo_log("first_confirmed", mode=self.mode)
+            elif paths.is_development() and not self._partial_logged and not self.assistant.muted:
+                self._partial_logged = True
+                logging_setup.halo_log("first_partial", mode=self.mode)
         if self.loading is not None:
             if final:
                 self.pending.append(delta)

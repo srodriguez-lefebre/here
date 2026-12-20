@@ -10,6 +10,7 @@ from threading import Event
 from time import monotonic
 
 from here import logging_setup
+from here.config import paths
 from here.intelligence.assistant_local import Engine, is_urgent
 from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
 from here.ui.assistant_card import Bubble
@@ -65,6 +66,7 @@ class HaloAssistant(QObject):
         self.skipped: set[tuple[str, str]] = set()
         self.waiting: deque[Card] = deque(maxlen=12)
         self.last = -1000.0
+        self._next_quiet_log = 0.0
         self.timer = QTimer(self)
         self.timer.setInterval(40)
         self.timer.timeout.connect(self._poll)
@@ -157,6 +159,7 @@ class HaloAssistant(QObject):
         self.history[:] = [replace(c, group="") for c in self.history]
         self.active = True
         self.muted = self.paused = False
+        self._next_quiet_log = 0.0
 
     def feed(self, text: str, *, final: bool = True) -> None:
         if not self.enabled or not self.active or self.paused or self.muted:
@@ -247,7 +250,11 @@ class HaloAssistant(QObject):
             if job.exception():
                 logging_setup.halo_log("worker_error", reason="detector")
                 continue
-            for card in job.result():
+            cards = job.result()
+            if not cards and paths.is_development() and monotonic() >= self._next_quiet_log:
+                self._next_quiet_log = monotonic() + 10
+                logging_setup.halo_log("no_match")
+            for card in cards:
                 self._consider(card)
         for future, (deadline, card, cancelled) in list(self.pending.items()):
             if future.done() or monotonic() >= deadline:

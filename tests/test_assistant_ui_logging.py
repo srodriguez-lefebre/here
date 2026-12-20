@@ -7,6 +7,7 @@ from threading import Event
 import pytest
 from here import logging_setup
 from here.application import ApplicationState
+from here.config import paths
 from here.intelligence.assistant_types import Card
 from here.ui import assistant_halo
 from here.ui.fake_controller import FakeApplicationController
@@ -80,6 +81,51 @@ def test_capture_logs_only_known_modes(workspace, events, monkeypatch, mode):
         assert events == [("session_start", expected)]
     finally:
         session.shutdown()
+
+
+def test_dev_differentiates_partial_and_confirmed_text_once(workspace, events, monkeypatch):
+    _, _, show = workspace
+    desktop, _ = show(FakeApplicationController(), "realtime")
+    monkeypatch.setattr(paths, "is_development", lambda: True)
+    session, halo = desktop._assistance, desktop.assistant
+    assert session is not None and halo is not None
+    halo.prefs = replace(halo.prefs, enabled=True)
+    try:
+        for _ in range(2):
+            session.state_changed(ApplicationState.RECORDING)
+            for _ in range(5):
+                session.transcript(PRIVATE, False)
+            session.transcript(PRIVATE, True)
+            session.transcript(PRIVATE + " more", False)
+            session.state_changed(ApplicationState.COMPLETED)
+        expected = [
+            ("session_start", {"mode": "realtime", "reason": "active"}),
+            ("first_partial", {"mode": "realtime"}),
+            ("first_confirmed", {"mode": "realtime"}),
+        ]
+        assert events == expected * 2
+    finally:
+        session.shutdown()
+
+
+def test_dev_explains_quiet_detector_without_logging_every_sentence(
+    assistant, events, monkeypatch, qtbot
+):
+    monkeypatch.setattr(paths, "is_development", lambda: True)
+    now = [20.0]
+    monkeypatch.setattr(assistant_halo, "monotonic", lambda: now[0])
+    for t in (20, 21, 25, 30):
+        now[0] = t
+        assistant.feed("Hola.")
+        qtbot.waitUntil(lambda: not assistant.work)
+    assistant.feed("¿Cuánto es tres por cinco?")
+    qtbot.waitUntil(lambda: assistant.current is not None)
+    assert "15" in assistant.current.body
+    assert events == [
+        ("no_match", {}),
+        ("no_match", {}),
+        ("card_shown", {"category": "calculation"}),
+    ]
 
 
 def test_suppression_queue_and_mute_do_not_log_card_contents(assistant, events):

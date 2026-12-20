@@ -25,10 +25,10 @@ def _draw(p: QPainter, name: str, color: QColor) -> None:
     p.setPen(
         QPen(color, 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
     )
-    if name == "here":
+    if name in {"here", "here-dev"}:
         gradient = QLinearGradient(0, 0, 20, 24)
-        gradient.setColorAt(0, QColor("#8b70ff"))
-        gradient.setColorAt(1, QColor("#5037ed"))
+        gradient.setColorAt(0, QColor("#0eb9a5" if name == "here-dev" else "#8b70ff"))
+        gradient.setColorAt(1, QColor("#035477" if name == "here-dev" else "#5037ed"))
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(gradient)
         p.drawRoundedRect(QRectF(0, 0, 24, 24), 6.6, 6.6)
@@ -158,7 +158,11 @@ def _draw(p: QPainter, name: str, color: QColor) -> None:
 
 def icon(name: str, color: str = "#6354ed") -> QIcon:
     result = QIcon()
-    for size in (16, 20, 24, 32, 40, 48, 64, 96, 128, 256) if name == "here" else (20, 32, 48, 64):
+    for size in (
+        (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)
+        if name in {"here", "here-dev"}
+        else (20, 32, 48, 64)
+    ):
         image = QPixmap(size, size)
         image.fill(Qt.GlobalColor.transparent)
         with QPainter(image) as painter:

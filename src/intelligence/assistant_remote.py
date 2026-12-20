@@ -7,14 +7,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from threading import Event
 from time import monotonic
-from typing import Any
+from typing import Any, Protocol
 from urllib.parse import urlsplit
 from uuid import uuid4
 
 from here import logging_setup
 from here.config.settings import ProviderConfigurationError, require_provider_key
 from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
-from httpx import Response
 from openai import (
     APIConnectionError,
     APIStatusError,
@@ -124,8 +123,12 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
     )
 
 
+class _Response(Protocol):
+    status_code: int
+
+
 def _request(
-    card: Card, prefs: Preferences, cancelled: Event | None, observe: Callable[[Response], None]
+    card: Card, prefs: Preferences, cancelled: Event | None, observe: Callable[[_Response], None]
 ) -> Card | _Failure:
     web = card.category in _WEB
     query = card.query.strip()
@@ -184,7 +187,7 @@ def lookup(card: Card, prefs: Preferences, cancelled: Event | None = None) -> Ca
     started = monotonic()
     http_status: int | None = None
 
-    def observe(response: Response) -> None:
+    def observe(response: _Response) -> None:
         nonlocal http_status
         http_status = response.status_code
 

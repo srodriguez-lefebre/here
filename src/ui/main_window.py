@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from html import escape
 
+from here.config.paths import is_development
 from here.intelligence.store import ProductCancellation
 from here.memory.models import Citation
 from here.memory.project_memory import auto_title
@@ -89,13 +90,13 @@ class MainWindow(QMainWindow):
         self._delete_jobs: set[int] = set()
         self._jobs.settled.connect(self._deletion_settled)
 
-        self.setWindowTitle("here")
-        self.setWindowIcon(icon("here"))
+        self.setWindowTitle("Here Dev" if is_development() else "here")
+        self.setWindowIcon(icon("here-dev" if is_development() else "here"))
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
         self._theme = desktop_theme()
         self.setStyleSheet(stylesheet(self._theme))
         self.resize(900, min(650, self.screen().availableGeometry().height() - 48))
-        self.setMinimumSize(650, 430)
+        self.setMinimumSize(780 if is_development() else 650, 430)
         self.tabs = QTabWidget()
         self.tabs.setAccessibleName("Captura y biblioteca")
         self.tabs.setDocumentMode(False)
@@ -153,7 +154,7 @@ class MainWindow(QMainWindow):
         mark = QLabel()
         mark.setPixmap(self.windowIcon().pixmap(34, 34))
         name.addWidget(mark)
-        wordmark = QLabel("here")
+        wordmark = QLabel("here dev" if is_development() else "here")
         wordmark.setObjectName("wordmark")
         name.addWidget(wordmark)
         self.tabs.setCornerWidget(brand, Qt.Corner.TopLeftCorner)
@@ -162,6 +163,15 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout(tools)
         row.setContentsMargins(4, 0, 22, 0)
         row.setSpacing(4)
+        if is_development():
+            from here.ui.dev_logs import HaloLogDialog
+
+            self.dev_logs = HaloLogDialog(self)
+            logs = QPushButton("Logs")
+            logs.setObjectName("devLogs")
+            logs.setToolTip("Ver diagnóstico de Halo")
+            logs.clicked.connect(self.dev_logs.show)
+            row.addWidget(logs)
         about = QToolButton()
         about.setObjectName("aboutButton")
         about.setAccessibleName("Acerca de Here")

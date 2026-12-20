@@ -18,7 +18,7 @@ class DesktopTray(QSystemTrayIcon):
         if icon.isNull():
             icon = parent.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
         super().__init__(icon, parent)
-        self.setToolTip("Here")
+        self.setToolTip("Here Dev" if parent.windowTitle() == "Here Dev" else "Here")
         self._menu = QMenu(parent)
         self._menu.addAction("Abrir", restore)
         self._record_action = self._menu.addAction("Iniciar", record)

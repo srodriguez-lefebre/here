@@ -68,9 +68,11 @@ The contextual path requests a suggestion without a search tool.
 
 Open **Logs** in [Here Dev](../../README.md#here-dev-on-windows) with the
 default **INFO** level. Check **Inicio** for the capture mode and whether
-assistance is active. **Primer texto** marks the first confirmed fragment
-available to the enabled assistant. Drafts and pauses never repeat these
-events. **Omitida** explains why Halo skipped a card, for example because
+assistance is active. **Texto provisional** marks the first draft, if
+one arrives before **Texto confirmado**. Each appears at most once per
+session. **Sin sugerencia** means the local detector processed confirmed
+speech and returned no card. Dev reports it at most once every ten seconds.
+**Omitida** explains why Halo skipped a card, for example because
 it was a duplicate or the hourly limit was reached.
 
 The panel shows up to 80 recent events from the local rotating logs.
