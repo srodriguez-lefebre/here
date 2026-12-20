@@ -16,6 +16,11 @@ Probar [Cápsula](development/ACCEPTANCE.md#here-dev-halo-capsule) con
 Halo en cada mitad de la pantalla. Comprobar que el indicador mantiene
 su posición al responder y al mostrar los pulgares. Ajustar el límite
 por hora y el tiempo de lectura de las listas en **Preferencias**.
+Cerrar una respuesta con **×**. Desde el aro, detener y reactivar la
+asistencia en pausa. Verificar que la captura siga en pausa y que
+**Captura** refleje la preferencia del proyecto. Las
+[pruebas con web simulada](development/ACCEPTANCE.md#here-dev-indirect-questions-and-controls)
+cubren dudas indirectas y pedidos explícitos sobre el mismo tema.
 Probar el movimiento con voz y silencio. En un proyecto de prueba,
 consultar un acuerdo, seguir su cita y revisar el título sugerido
 después de una prueba de sonido.

@@ -1631,6 +1631,24 @@ y volver a probar el instalador y la migración del catálogo.
      **Cost if wrong** · Revisar la consigna y los motivos de rechazo
      con respuestas simuladas.
 
+120. **2026-12-20 — Dudas indirectas y respuestas breves en Here Dev.**
+     **Ruling** · Con permiso web y la categoría activa, consultar sin
+     urgencia conceptos públicos conocidos y distancias entre ciudades
+     uruguayas reconocidas. Admitir correcciones de las ciudades. Si la
+     frase queda incompleta, esperar hasta cinco segundos por el siguiente
+     fragmento. Evitar consultas repetidas y silenciar los fallos
+     pasivos de esas categorías. Quitar ofrecimientos finales sin perder
+     condiciones, listas ni citas.
+     **Cost if wrong** · Acotar los indicios y el recorte con casos simulados.
+
+121. **2026-12-20 — Cierre de mensajes y asistencia desde el aro.**
+     **Ruling** · Cerrar la respuesta con **×**. Tras **Destacar momento**,
+     ofrecer **Detener asistencia** o **Activar asistencia**
+     y **Ajustes de asistencia**. Compartir la preferencia del proyecto
+     con Captura sin alterar la grabación, la pausa ni los permisos.
+     **Activar asistencia** también permite salir de **Silenciar**.
+     **Cost if wrong** · Revisar la sincronización con Captura y la pausa.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4868,3 +4886,9 @@ checks for dates, ranges and offers. R111 still applies. See the
 record the synthetic regressions and all three authorized R19 requests.
 The final prompt produced one accepted citation. The historical rejection
 remains unexplained.
+
+2026-12-20 · R120–121. Independent review approved `f92e9ee` after the
+negation and list fixes to `67cc96b`, then `3f2feec` for the capsule and
+ring controls. R111 limits both approvals to local testing. The
+[synthetic checks](ACCEPTANCE.md#here-dev-indirect-questions-and-controls)
+include the mypy comparison with `3a2dfe3`.

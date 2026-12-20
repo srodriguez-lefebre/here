@@ -8,9 +8,12 @@ The host owns transcription, project selection and retrieval. The assistant
 accepts text only. It never starts recording or opens the library.
 
 1. Call `set_project(project_id)` before supplying evidence. Use stable opaque IDs.
-   In Here Dev, the **Asistencia** toggle calls `set_enabled(bool)` for the
-   current project. The gear on its right and the Halo menu call `configure()`
-   for preferences and history.
+   In Here Dev, **Asistencia** in Captura and **Detener asistencia** or
+   **Activar asistencia** on the ring share `set_enabled(bool)` for the
+   current project. The gear and **Ajustes de asistencia** call `configure()`.
+   The ring toggle preserves recording or pause state and network permissions.
+   In **Solo grabar**, the toggle only saves the preference. After **Silenciar**,
+   **Activar asistencia** resumes on new speech without replaying earlier text.
    Check `enabled` after a settings or project change.
 2. Supply verified entries from **only the active project** with
    `set_context(entries)`. Each dictionary carries string fields
@@ -28,7 +31,7 @@ accepts text only. It never starts recording or opens the library.
 
 Halo stays in place. The capsule opens toward the center of the screen
 and the thumbs appear at the far end. Hovering or opening the menu delays
-dismissal. **Fijar** keeps a reply open until released or dismissed.
+dismissal. **×** closes the current reply even when pinned with **Fijar**.
 A grouped list can grow in place while pinned.
 
 **Duración base** sets a project’s timer to 3–30 seconds (default 8).
@@ -225,10 +228,21 @@ Decision changes compare explicit assignments to the same subject, including
 choices for the same purpose and changes to agreed dates. These rules are
 conservative and cannot recognize every paraphrase.
 
-With web enabled, casual interest in a known public concept can produce
-a search before the speaker asks. “Here, averiguame esto” reuses the topic.
-The same query within 60 seconds promotes an existing result or pending
-request without a second call. Passive place recommendations use recognized
+With web and the matching category enabled, indirect questions can trigger
+a low-priority lookup for a known public concept or a distance between two
+recognized Uruguayan cities. Halo accepts a corrected pair and assumes road
+distance unless the speaker specifies a straight line. For an incomplete
+cue such as “Habría que saber cuál es la…”, only the next fragment within
+five seconds can complete it. Halo remembers a deadline for this purpose.
+Negated interest and simple mentions do not trigger these lookups.
+
+“Here, averiguame esto” reuses the topic. A direct request within 60 seconds
+promotes a matching result or pending request without a second call.
+Passive `search` and `concepts` failures stay silent. A matching direct
+request can surface the failure once. After validation, Halo trims familiar
+closing offers of help while keeping conditions, numbered items and citations.
+
+Passive place recommendations use recognized
 neighborhoods or the configured region. For example, a bar tonight in Punta
 Carretas sends “bares abiertos esta noche Punta Carretas Montevideo Uruguay”.
 The public vocabulary is bounded. Explicit requests support other terms.

@@ -3021,3 +3021,20 @@ The provider reported no monetary cost figure for any call.
 This exhausts the authorization. The checks did not verify forecast
 accuracy, user audio or results at the user's location. They cannot
 establish the cause of the historical `citation_rejected` event.
+
+## Here Dev indirect questions and controls
+
+2026-12-20 · Windows, Qt offscreen, synthetic data. The two initial
+selections for indirect questions and concise answers had 7 failures
+and 56 passes, then 4 failures and 40 passes. At `f92e9ee`, 116 passed
+in 5.91 s, including negations and numbered items. The close button
+and ring menu initially had 8 failures and 31 passes. At `3f2feec`,
+40 passed in 10.38 s, including pause and resuming after **Silenciar**.
+
+The expanded selection passed 436 tests in 61.99 s across assistant,
+desktop integration, menus, cancellation, capture, lifecycle and tray.
+Local report `build/halo-dev-controls/halo-hints-broad.xml`. Ruff and
+format checks passed. With `here` mapped, mypy on the same nine files
+reported only the existing `_requests` error at `src/ui/app.py:51` on
+both `3a2dfe3` and `3f2feec`. This check excluded the full suite, CI,
+live provider calls, real audio and installer validation.

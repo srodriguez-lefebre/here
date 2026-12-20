@@ -88,6 +88,11 @@ The gear to the right of **Asistencia** opens **Preferencias** and
 and opens the same capture settings. These controls are available to try
 in Here Dev. The installed 0.5.0 app keeps its existing controls.
 
+While recording or paused, right-click the ring. Below **Destacar momento**,
+choose **Detener asistencia**, **Activar asistencia** or **Ajustes de asistencia**.
+**Activar asistencia** also clears **Silenciar**. In **Solo grabar**, the
+toggle only saves the project preference.
+
 In **Preferencias**, use the **Tarjetas por hora** slider to cap replies
 for this project in any 60 minutes (1–60, default 24). **Duración base**
 sets the display time (3–30 seconds, default 8). For **Mensajes largos**,
@@ -100,12 +105,16 @@ visible. Click underlined words or **Saber más** to open the cited
 source. An underlined previous price takes you to the meeting that
 mentions it. Lists keep separate lines and any numbering.
 
-Click elsewhere in the capsule to show the thumbs, then choose one to
-vote. The thumbs disappear and the reply stays open. To change your vote,
-reveal the thumbs again. To dismiss the reply, click unlinked text
-while the thumbs are visible.
+Click **×** to close the reply. Click unlinked text to show the thumbs,
+then choose one to vote. The thumbs disappear and the reply stays open.
+To change your vote, reveal the thumbs again.
 Right-click for **Fijar**, **No repetir**, **Silenciar** or **Fuente**
 when the original phrase is available.
+
+With **Buscar en la web con OpenAI** and **Búsquedas** enabled, try
+“No sé cuál es la distancia entre Salto y Paysandú.” Halo can look up
+the road distance without a wake word. With **Conceptos** enabled too,
+try “Habría que saber cuál es la composición del agua.”
 
 To try project recall, use a test project with the agreement “Decidimos
 que la instalación es el jueves.” Ask “¿Cuándo es la instalación?” in

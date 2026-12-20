@@ -13,6 +13,12 @@ ejecuta este árbol editable con datos separados. Después de editar,
 terminá la captura, elegí **Salir** y volvé a abrir el acceso directo.
 Conservá la instalación 0.5.0 y esperá el feedback antes de integrar.
 
+En `3f2feec`, Halo reconoce algunas dudas indirectas con la web habilitada.
+Probá cerrar una respuesta con **×** y activar o detener la asistencia
+desde el aro durante la grabación y en pausa. Pasaron las 436 pruebas
+de la [selección ampliada](docs/development/ACCEPTANCE.md#here-dev-indirect-questions-and-controls).
+mypy mantiene el error previo de `_requests` en `src/ui/app.py:51`.
+
 En `f175e26`, Halo tiene un borde más grueso y ondas más visibles.
 Probar consultas sobre acuerdos y precios del proyecto y revisar los
 títulos sugeridos. Las [pruebas sintéticas](docs/development/ACCEPTANCE.md#here-dev-halo-and-project-recall)

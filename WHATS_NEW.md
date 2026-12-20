@@ -12,7 +12,12 @@ In **Captura**, one click on **Asistencia** turns help on or off for the
 project. A purple check means help is enabled. Choose **Tiempo real** or
 **Por intervalos** for live cards. Click the gear to the right of
 **Asistencia** for preferences and history. The gear beside the mode
-selector opens capture settings.
+selector opens capture settings. Right-click the ring to change assistance
+or open its settings while recording or paused. Click **×** to close a reply.
+
+With web access and the matching category enabled, Halo can pick up on
+indirect questions about familiar public topics and distances between
+recognized Uruguayan cities. Short answers skip offers of further help.
 
 Replies now open toward the center of the screen so Halo stays where
 you placed it. Adjust the hourly limit and reading time for each project
