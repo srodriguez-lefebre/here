@@ -128,38 +128,58 @@ def _answer_text(
 
 def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Failure:
     messages = [item for item in output if item["type"] == "message"]
-    (message,) = messages
+    if not messages:
+        return _Failure("invalid_response")
+    if len(messages) > 1:
+        return _Failure("multiple_messages")
+    message = messages[0]
     if message["role"] != "assistant":
         return _Failure("invalid_response")
     if message["status"] != "completed":
         return _Failure("incomplete_response")
-    (part,) = message["content"]
-    if part["type"] != "output_text":
-        return _Failure("invalid_response")
-    text = part["text"]
-    if not isinstance(text, str) or len(text) > 1400:
-        return _Failure("invalid_response")
-    if text.strip() == "INSUFFICIENT":
-        return _Failure("insufficient_answer")
-    url = ""
-    citations: list[tuple[int, int]] = []
+    parts = message["content"]
+    if not isinstance(parts, list) or not parts:
+        return _Failure("unsupported_content")
+    chunks: list[str] = []
+    length = 0
+    for part in parts:
+        if part.get("type") != "output_text" or not isinstance(part.get("text"), str):
+            return _Failure("unsupported_content")
+        chunk = part["text"]
+        length += len(chunk) + bool(chunks)
+        if length > 1400:
+            return _Failure("answer_too_long")
+        if chunk.strip() == "INSUFFICIENT":
+            return _Failure("insufficient_answer")
+        chunks.append(chunk)
+    sources: set[str] = set()
     if web:
         searches = [item for item in output if item["type"] == "web_search_call"]
         if len(searches) != 1 or searches[0]["status"] != "completed":
             return _Failure("search_incomplete")
         evidence = (searches[0].get("action") or {}).get("sources") or ()
-        sources = {s["url"] for s in evidence if s["type"] == "url"}
+        sources = {
+            s["url"]
+            for s in evidence
+            if isinstance(s, dict) and s.get("type") == "url" and isinstance(s.get("url"), str)
+        }
         if not sources:
             return _Failure("sources_rejected")
+    url = ""
+    citations: list[tuple[int, int]] = []
+    offset = 0
+    for part, chunk in zip(parts, chunks, strict=True):
         for citation in part.get("annotations") or ():
-            link = citation["url"]
-            start, end = citation["start_index"], citation["end_index"]
+            if not web or not isinstance(citation, dict) or citation.get("type") != "url_citation":
+                return _Failure("citation_rejected")
+            link = citation.get("url")
+            start, end = citation.get("start_index"), citation.get("end_index")
             if (
-                citation["type"] != "url_citation"
+                not isinstance(link, str)
                 or not valid_url(link)
                 or type(start) is not int
                 or type(end) is not int
-                or not 0 <= start < end <= len(text)
+                or not 0 <= start < end <= len(chunk)
             ):
                 return _Failure("citation_rejected")
             if url and url != link:
@@ -167,12 +187,11 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
             if link not in sources:
                 return _Failure("sources_rejected")
             url = url or link
-            citations.append((start, end))
-        if not url:
-            return _Failure("citation_rejected")
-    elif part.get("annotations"):
+            citations.append((offset + start, offset + end))
+        offset += len(chunk) + 1  # Each part's offsets are relative to its own text.
+    if web and not url:
         return _Failure("citation_rejected")
-    body, spans = _answer_text(text, url, citations)
+    body, spans = _answer_text("\n".join(chunks), url, citations)
     if "INSUFFICIENT" in body:
         return _Failure("insufficient_answer")
     if not body or re.search(r"://|www\.|[<>]", body, re.I):
@@ -240,7 +259,8 @@ def _request(
         )
         if reply.status != "completed":
             return _Failure("api_error" if reply.status == "failed" else "incomplete_response")
-        return _answer(card, reply.model_dump()["output"], web)
+        # Serializer warnings for unexpected tool output can echo private text.
+        return _answer(card, reply.model_dump(warnings=False)["output"], web)
 
 
 def lookup(card: Card, prefs: Preferences, cancelled: Event | None = None) -> Card | None:

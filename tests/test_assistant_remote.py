@@ -113,6 +113,38 @@ def test_domain_marker_does_not_break_an_otherwise_valid_answer(wire):
     assert not result.source_spans
 
 
+def test_multipart_message_offsets_citation_from_second_part(wire):
+    _, reply = wire
+    parts = reply["output"][1]["content"]
+    parts.insert(0, {"type": "output_text", "text": "Clima de hoy", "annotations": []})
+    parts[1]["text"] = "Se espera lluvia de tarde."
+    start = parts[1]["text"].index("lluvia")
+    parts[1]["annotations"][0].update(start_index=start, end_index=start + len("lluvia"))
+    result = remote.lookup(CARD, PREFS)
+    assert result and result.body == "Clima de hoy\nSe espera lluvia de tarde."
+    assert result.url == URL
+    offset = result.body.index("lluvia")
+    assert result.source_spans == ((offset, offset + len("lluvia")),)
+
+
+@pytest.mark.parametrize("invalid", ["past-part", "different-source", "unverified"])
+def test_multipart_message_checks_each_part_before_combining(wire, invalid):
+    _, reply = wire
+    search, message = reply["output"]
+    other = "https://other.example.com/forecast"
+    citation = dict(message["content"][0]["annotations"][0], start_index=0, end_index=5)
+    if invalid == "past-part":
+        citation["end_index"] = 7  # Within the combined text, beyond the first part.
+    else:
+        citation["url"] = other
+        if invalid == "different-source":
+            search["action"]["sources"].append({"type": "url", "url": other})
+    message["content"].insert(
+        0, {"type": "output_text", "text": "Clima", "annotations": [citation]}
+    )
+    assert remote.lookup(CARD, PREFS) is None
+
+
 def test_punctuation_after_a_generic_citation_is_not_a_click_target(wire):
     _, reply = wire
     part = reply["output"][1]["content"][0]

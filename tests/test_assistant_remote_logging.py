@@ -159,3 +159,32 @@ def test_rejected_web_evidence_preserves_fallback_and_diagnoses_http_success(wir
         part["text"] += " https://private.example.org"
     assert remote.lookup(CARD, PREFS) is None
     _assert_lookup(events, reason, 200)
+
+
+@pytest.mark.parametrize(
+    ("shape", "reason"),
+    [
+        ("refusal", "unsupported_content"),
+        ("non-text", "unsupported_content"),
+        ("long", "answer_too_long"),
+        ("long-multipart", "answer_too_long"),
+        ("extra-message", "multiple_messages"),
+    ],
+)
+def test_rejected_message_shape_logs_only_the_specific_reason(wire, events, shape, reason):
+    _, reply = wire
+    message = reply["output"][1]
+    parts = message["content"]
+    if shape == "refusal":
+        parts[:] = [{"type": "refusal", "refusal": "private refusal"}]
+    elif shape == "non-text":
+        parts.append({"type": "output_image", "image_url": "private image"})
+    elif shape == "long":
+        parts[0]["text"] = parts[0]["text"].ljust(1401, "a")
+    elif shape == "long-multipart":
+        parts[0]["text"] = parts[0]["text"].ljust(700, "a")
+        parts.append({"type": "output_text", "text": "b" * 701, "annotations": []})
+    else:
+        reply["output"].append(dict(message))
+    assert remote.lookup(CARD, PREFS) is None
+    _assert_lookup(events, reason, 200)

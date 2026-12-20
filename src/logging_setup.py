@@ -57,7 +57,8 @@ _HALO_FIELDS = {
     "reason": frozenset(
         "permission_denied request_limit missing_city invalid_query sensitive_query "
         "missing_credential cancelled timeout connection_error api_error incomplete_response "
-        "invalid_response insufficient_answer search_incomplete sources_rejected "
+        "invalid_response unsupported_content multiple_messages answer_too_long "
+        "insufficient_answer search_incomplete sources_rejected "
         "citation_rejected multiple_citations answer_rejected not_live disabled active "
         "category_disabled skipped duplicate card_limit cooldown busy worker_error "
         "no_result detector context audio_incomplete queue_overflow".split()
