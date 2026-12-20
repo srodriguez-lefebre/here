@@ -16,6 +16,13 @@ Probar [Cápsula](development/ACCEPTANCE.md#here-dev-halo-capsule) con
 Halo en cada mitad de la pantalla. Comprobar que el indicador mantiene
 su posición al responder y al mostrar los pulgares. Ajustar el límite
 por hora y el tiempo de lectura de las listas en **Preferencias**.
+Comparar **Corto**, **Medio** y **Largo**. En cada opción, una lista
+debe durar más que dos palabras. Con la IA desactivada, indicar una
+tarea, preguntar «¿Hay algún pendiente?» y volver a consultar después
+de marcarla como resuelta. Verificar que Halo responda sin repetir la
+pregunta. La [prueba de contexto y juez](development/ACCEPTANCE.md#here-dev-reading-recall-and-judge)
+agotó las cuatro consultas autorizadas. Repetir los controles sin red.
+
 Cerrar una respuesta con **×**. Desde el aro, detener y reactivar la
 asistencia en pausa. Verificar que la captura siga en pausa y que
 **Captura** refleje la preferencia del proyecto. Las

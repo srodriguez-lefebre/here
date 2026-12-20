@@ -3038,3 +3038,42 @@ format checks passed. With `here` mapped, mypy on the same nine files
 reported only the existing `_requests` error at `src/ui/app.py:51` on
 both `3a2dfe3` and `3f2feec`. This check excluded the full suite, CI,
 live provider calls, real audio and installer validation.
+
+## Here Dev reading, recall and judge
+
+2026-12-20 · Windows, Qt offscreen, synthetic inputs on `codex/here-dev`
+since `4043113`. Independent review approved these changes for local use.
+
+| Change | Initial results | Follow-up |
+| --- | --- | --- |
+| Reading time · `d1ff0ba` | 13 failures | 68 passed in 9.63 s |
+| Weather and echoes · `28b7ec1`, `a49441d` | 7 and 8 failures | 130 passed in 6.92 s and 83 in 2.84 s. The expanded selection also covered the later weekday fix |
+| Meeting recall · `a7f62e3` | 1 failure, 8 errors, 3 passes. Review added 4 and 2 failing cases | Covered stale replies, context digests, fallback and vetoes in the selections below |
+| Judge harness · `2963e11` | 11 failures | 11 passed |
+
+After adjustments, 128 passed and one skipped in 6.49 s. The final
+expanded selection at `2963e11` had 515 passes and one skip in 61.90 s
+(`build/halo-dev-controls/halo-context-final.xml`, exit 0). Both skipped
+the opt-in live judge test. Ruff passed on 18 files and mypy on eight
+modules. A manual Qt offscreen check of **Medio** gave 8 s for two words
+and 14 s for a four-sentence example with 17 words.
+
+R19 · The separate live run used all four calls authorized for this
+exercise on 2026-12-20. Only synthetic text was sent. No web, library
+or audio was used. The provider reported 1,946 tokens and no cost figure.
+
+| Call | Model | HTTP | Input | Output | Total |
+| --- | --- | --- | --- | --- | --- |
+| Answer 1 | `gpt-4.1-mini-2025-04-14` | 200 | 207 | 11 | 218 |
+| Answer 2 | `gpt-4.1-mini-2025-04-14` | 200 | 207 | 11 | 218 |
+| Calibration | `gpt-4.1-2025-04-14` | 200 | 737 | 181 | 918 |
+| Evaluation | `gpt-4.1-2025-04-14` | 200 | 486 | 106 | 592 |
+
+The live test **failed** (`build/halo-dev-controls/halo-judge.xml`).
+The judge accepted all four correct answers (two mini, two local)
+but matched only six of seven calibration controls. It missed an
+invented owner and weekday in “Nico confirma el horario el martes.”
+An added heuristic checks names, weekdays and numbers. Offline replay
+matched 7/7 controls and 4/4 answers. No further live calls were made.
+This work excluded CI, real audio and installation. Stable 0.5.0 was
+unchanged.

@@ -18,10 +18,19 @@ or open its settings while recording or paused. Click **×** to close a reply.
 With web access and the matching category enabled, Halo can pick up on
 indirect questions about familiar public topics and distances between
 recognized Uruguayan cities. Short answers skip offers of further help.
+Weather cards show a brief summary. Halo stays quiet when a general
+question goes unanswered or the reply just repeats it.
+
+Ask “¿Hay algún pendiente?” to recall open tasks locally. To include
+less explicit commitments, enable **OpenAI para preguntas y sugerencias**
+and **Usar frases de esta reunión al consultar pendientes**. This optional
+lookup can send OpenAI up to eight phrases from the current recording
+(160 characters each at most) when you ask about pending tasks.
 
 Replies now open toward the center of the screen so Halo stays where
-you placed it. Adjust the hourly limit and reading time for each project
-in **Preferencias**. Lists keep their line breaks. Click underlined
+you placed it. In **Preferencias**, set the hourly limit and choose **Corto**,
+**Medio** or **Largo** for **Tiempo de lectura**. Longer messages stay
+visible longer automatically. Lists keep their line breaks. Click underlined
 words to check a source or the rest of the message to rate the reply.
 The thumbs fold away after you vote.
 

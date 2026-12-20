@@ -31,8 +31,11 @@ Only confirmed text replaces the capture journal's transcript checkpoint.
 The [assistant](docs/development/HERE_ASSISTANT.md) receives new text from
 `AssistantSession`, which removes the previously confirmed prefix. Only
 confirmed text can trigger cards. Project evidence stays local and excludes
-meetings with any private mark. Optional online lookups use a detected query. The
-[project store](docs/development/HERE_PROJECTS.md) adds membership in catalog
+meetings with any private mark. Optional online lookups use a detected query.
+In Here Dev, a separate opt-in lets a task recall request include up to
+eight selected phrases of 160 characters each from the current recording.
+
+The [project store](docs/development/HERE_PROJECTS.md) adds membership in catalog
 migration 4 after the managed backup of an existing catalog. Unassigned
 meetings appear in General. Highlights reference the original audio timeline.
 
@@ -91,6 +94,17 @@ preferences dialog through the same project settings update. The toggle
 changes only `enabled`. A preference change clears queued fragments so
 new permissions apply only to new speech. Live cards require `live` or
 `realtime` capture.
+
+`Notes` tracks explicit tasks locally. With task context enabled, it also
+keeps possible commitments for the next recall question. `HaloAssistant`
+invalidates stale requests when the list changes. `assistant_remote`
+checks permissions and input bounds, then filters proposed additions
+before merging them with local tasks. History omits the request excerpts.
+The optional judge in `tests/halo_judge.py` runs only in tests.
+
+Halo suppresses unanswered general questions and repeated question text.
+Weather summaries retain source access after citation validation. The
+capsule scales the project's reading preset to the rendered text.
 
 Build DLL discovery uses owned Python and wheel paths and Windows system paths.
 The onedir bundle contains the audited Qt Multimedia runtime and playback plugins

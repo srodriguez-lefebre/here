@@ -34,12 +34,11 @@ and the thumbs appear at the far end. Hovering or opening the menu delays
 dismissal. **×** closes the current reply even when pinned with **Fijar**.
 A grouped list can grow in place while pinned.
 
-**Duración base** sets a project’s timer to 3–30 seconds (default 8).
-For **Mensajes largos**, **Duración fija** uses only the base. Otherwise
-add the larger of 400 ms per word beyond eight and one second per
-rendered line beyond two, counting only excess words and lines. Multiply
-this extra time by 1 (default), 1.5 or 2. The timer caps at 120 seconds
-and recalculates when text wraps to fit a new width.
+**Tiempo de lectura** selects **Corto** (5 seconds), **Medio** (8, default)
+or **Largo** (12) per project. After wrapping, the capsule multiplies that
+time by `1 + max(0, (words - 8) / 20, (lines - 2) / 6, sentence_breaks / 4)`.
+Only the largest adjustment applies. Resizing recalculates the timer,
+which caps at 120 seconds.
 
 Web and contextual replies preserve line breaks between items and any
 numbering supplied by the model. Local lists use bullets. The renderer
@@ -65,6 +64,8 @@ Enable assistance in that project. Keep network options off for local cases.
 | ¿Cuánto es 19 + 23? | A local calculation yields 42 without a wake word. |
 | Che, Here, calculá 19 + 23 | The invocation targets Here. Run in a fresh session to avoid duplicate suppression. |
 | Five successive phrases starting with “Pendiente:” | A single list grows to five items. |
+| Hay que revisar el plano. ¿Hay algún pendiente? | Halo recalls the open task locally. |
+| Lucía se encarga de enviar el contrato mañana. ¿Qué queda cerrar por esta parte? | With task context enabled, only the recall question triggers a lookup using the commitment. |
 | No me acuerdo cuándo era la instalación. | With “Decidimos que la instalación es el jueves.” in project evidence, Halo quotes Thursday even if a later task mentions Tuesday. |
 | Bueno, ahora la impresora está a doscientos pesos. | With “La impresora cuesta 140 pesos.” in project evidence, Halo compares 140 and 200 locally. |
 | El monitor cuesta 150 USD. | With “El monitor cuesta 100 USD.” in project evidence, a price card cites the prior amount. |
@@ -84,34 +85,50 @@ no API key, history, evidence text or transcript. Missing or invalid settings
 fall back to disabled defaults. Writes use Qt's atomic save mechanism.
 
 **Tarjetas por hora** allows 1–60 interventions per project in a rolling
-hour. Complete legacy files missing both timing fields use the defaults
-and load hourly limits of 61–120 as 60. The current schema rejects limits
-above 60.
+hour. Only the original schema without timing fields maps 61–120 to 60
+and defaults to **Medio**. Complete settings with the old duration and
+multiplier validate both and map 3–5 seconds to `short`, 6–10 to `medium`
+and 11–30 to `long` in `reading_time`. Earlier schemas always load with
+`meeting_context` off, even when OpenAI was enabled.
 
-Web and contextual processing have separate switches. The Responses request
-uses the detector's query, with `store=false`. Web requests allow one tool call.
+Web and contextual processing have separate switches. Responses requests
+use `store=false`. Web requests allow one tool call. Ordinary lookups send
+the detector's query of up to 220 printable characters.
 No library snapshot or project identifier belongs in a request. Even a short
 spoken query may include sensitive details. Enable these options only where
 sharing that input is appropriate. Source checks establish that a returned
 link appears in search evidence. They cannot establish the truth of an answer,
 the safety of a destination or its future availability.
 
+For **Pendientes**, enable **OpenAI para preguntas y sugerencias** and
+**Usar frases de esta reunión al consultar pendientes** to allow a separate
+billable lookup. On recall only, Halo can send “¿Qué pendientes quedan?”
+with up to eight selected commitments from confirmed speech in this
+recording, each at most 160 printable characters. This request uses no
+web tool. Explicit tasks stay local. Changing permissions clears candidates.
+
 The OpenAI client uses a 12-second network timeout, zero retries and a
-350-token output limit. Input is limited to 220 printable characters. Pattern
-checks reject common credential markers, email addresses and links. They are
+350-token output limit. Pattern checks reject common credential markers,
+email addresses and links. They are
 heuristics. The assistant does not fetch citation targets to verify them.
 One completed assistant message may contain several `output_text` parts,
-up to 1,400 characters including the newlines that join them. Each citation
-range must fit its own part before conversion to a position in the answer.
+up to 1,400 characters including the newlines that join them. Only weather
+requests with a recognized forecast block at the start allow up to 8,192
+characters before compaction. Each citation range must fit its own part
+before conversion to a position in the answer.
 A web reply requires one completed search. All citations must use the
 same validated HTTPS URL from that search's sources. Missing or
 inconsistent evidence suppresses the reply.
 The contextual path requests a suggestion without a search tool.
 
-For weather, the prompt requests one search for a public hourly forecast
-page and one inline HTTPS citation. It asks for a Spanish sentence under
-30 words with the local date, temperature in Celsius and near-term rain
-outlook. A feed alone cannot supply a verifiable page.
+For weather, the prompt requests a public hourly forecast, one HTTPS citation
+and a Spanish sentence under 20 words and 120 visible characters. After
+validating every citation, Halo keeps one logical line of at most 30 words
+and 140 characters. For a forecast block it prefers the short cited closing
+summary, then a single identifiable current condition in Celsius. Ambiguous
+blocks and feed-only results fail validation. Daily tables and Fahrenheit
+readings stay out of the capsule. The source remains accessible through
+the retained citation or **Saber más**.
 
 ## Halo diagnostics
 
@@ -184,6 +201,13 @@ was found within those bounds. Exchange queries use the stated region or the con
 
 ## Focused verification
 
+`tests/halo_judge.py` evaluates synthetic answers for grounding, completeness,
+relevance and brevity. Offline tests use a fake client. The separate,
+opt-in `tests/test_halo_judge_smoke.py` requires authorization for four
+billable calls, two to GPT-4.1 mini for answers and two to GPT-4.1 for
+controls and scoring. Deterministic checks supplement the judge. The app
+never calls the judge.
+
 Run the assistant test files using the environment above. To inspect the light
 and dark widgets, point HERE_ASSISTANT_SCREENSHOTS at a disposable directory
 before running the tests. The Windows offscreen plugin needs the test to
@@ -213,9 +237,20 @@ through to Halo and suppression on the next recording.
 
 ## Conversational acceptance and revocation
 
-The assistant distinguishes confirmed fragments from questions. Questions
-about actions or decisions do not create commitments. Ask “¿Qué falta cerrar
-esta reunión?” or “¿Qué nos queda pendiente?” to recall the current list.
+Questions about actions or decisions do not create commitments. General
+questions stay silent on lookup failure or if the reply repeats the same
+words after ignoring case and punctuation. Ask “¿Hay algún pendiente?”,
+“¿Qué falta cerrar esta reunión?” or “¿Qué nos queda pendiente?” to recall
+the current list. An empty local list gets an explicit answer.
+
+With task context enabled, Halo supplements local tasks with validated
+bullets from the lookup. Each bullet's capitalized words, recognized calendar
+terms and tokens containing digits must occur together in one selected
+phrase. This heuristic can miss attribution errors. Rejected answers leave
+the local tasks visible or show “No pude verificar los pendientes.” if
+none were recorded. History keeps the reply and a deduplication digest
+without the request excerpts. Task changes invalidate stale lookups.
+
 “Ya envié el presupuesto” closes “enviar el presupuesto”. For less predictable
 verbs use “Marcá como hecho” followed by the original task. Closures require
 an unambiguous match. The count remains visible while completed items drop

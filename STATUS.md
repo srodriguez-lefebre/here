@@ -13,6 +13,16 @@ ejecuta este árbol editable con datos separados. Después de editar,
 terminá la captura, elegí **Salir** y volvé a abrir el acceso directo.
 Conservá la instalación 0.5.0 y esperá el feedback antes de integrar.
 
+En `2963e11`, probá **Tiempo de lectura** con un dato y una lista.
+Halo ajusta la duración al texto, acorta el clima y evita repetir la
+pregunta. Los pendientes se consultan localmente. El permiso para usar
+frases de esta reunión con IA viene desactivado. En la
+[selección ampliada](docs/development/ACCEPTANCE.md#here-dev-reading-recall-and-judge)
+pasaron 515 pruebas y se omitió una. El juez acertó 6 de 7 controles
+en vivo. Al reutilizar sus veredictos con un filtro local, el conjunto
+acertó los 7 controles.
+Se agotaron las cuatro consultas autorizadas para esta prueba.
+
 En `3f2feec`, Halo reconoce algunas dudas indirectas con la web habilitada.
 Probá cerrar una respuesta con **×** y activar o detener la asistencia
 desde el aro durante la grabación y en pausa. Pasaron las 436 pruebas

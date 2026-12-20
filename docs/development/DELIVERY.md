@@ -1649,6 +1649,37 @@ y volver a probar el instalador y la migración del catálogo.
      **Activar asistencia** también permite salir de **Silenciar**.
      **Cost if wrong** · Revisar la sincronización con Captura y la pausa.
 
+122. **2026-12-20 — Tiempo de lectura en Here Dev.**
+     **Ruling** · Reemplazar solo los ajustes de duración de R117 por
+     **Corto**, **Medio** y **Largo** por proyecto. Ajustar el tiempo
+     automáticamente según la extensión del mensaje.
+     **Cost if wrong** · Revisar la migración y la lectura de listas.
+
+123. **2026-12-20 — Respuestas breves de Halo.**
+     **Ruling** · Resumir el clima en una línea de hasta 140 caracteres
+     y 30 palabras. Descartar las filas del pronóstico diario y evitar
+     devolver la propia pregunta cuando falta una respuesta.
+     **Cost if wrong** · Revisar los resúmenes que mencionan un día
+     y las listas que sí responden a la consulta.
+
+124. **2026-12-20 — Pendientes de la reunión.**
+     **Ruling** · Consultar las tareas abiertas en memoria local. Si
+     faltan datos, con Asistencia, IA, tareas y permiso específico
+     de contexto, enviar hasta ocho frases relevantes de esta reunión
+     al consultar pendientes, sin web. El permiso empieza desactivado.
+     Descartar respuestas desactualizadas y distinguir un fallo de
+     una lista vacía.
+     **Cost if wrong** · Revisar el alcance del permiso y el descarte
+     de tareas resueltas y datos de reuniones anteriores.
+
+125. **2026-12-20 — Evaluación de Halo con datos sintéticos.**
+     **Ruling** · Bajo R19, limitar esta prueba a cuatro consultas
+     autorizadas, dos respuestas y dos evaluaciones. Calibrar al juez
+     con ejemplos conocidos y comprobar localmente nombres, días y
+     números. Registrar por separado el resultado real y la repetición.
+     **Cost if wrong** · Un falso positivo puede ocultar una asignación
+     inventada. Repetir la corrida real requiere otra autorización.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4892,3 +4923,10 @@ negation and list fixes to `67cc96b`, then `3f2feec` for the capsule and
 ring controls. R111 limits both approvals to local testing. The
 [synthetic checks](ACCEPTANCE.md#here-dev-indirect-questions-and-controls)
 include the mypy comparison with `3a2dfe3`.
+
+2026-12-20 · R122–125. Independent review approved reading time
+(`d1ff0ba`), concise weather and echo handling (`28b7ec1`, `a49441d`),
+meeting recall (`a7f62e3`) and the judge harness (`2963e11`) for local
+testing under R111. The [checks](ACCEPTANCE.md#here-dev-reading-recall-and-judge)
+exhausted the four authorized R19 calls. Live calibration failed one
+control. The additional heuristic passed the offline replay only.

@@ -94,9 +94,9 @@ choose **Detener asistencia**, **Activar asistencia** or **Ajustes de asistencia
 toggle only saves the project preference.
 
 In **Preferencias**, use the **Tarjetas por hora** slider to cap replies
-for this project in any 60 minutes (1–60, default 24). **Duración base**
-sets the display time (3–30 seconds, default 8). For **Mensajes largos**,
-choose **Duración fija** or add reading time at ×1 (default), ×1,5 or ×2.
+for this project in any 60 minutes (1–60, default 24). For **Tiempo de lectura**,
+choose **Corto** (5 seconds), **Medio** (8, default) or **Largo** (12).
+Longer replies automatically get more time, up to two minutes.
 
 With live assistance on, try “¿Cuánto es tres por cinco?” while recording.
 Halo stays where you put it. The capsule opens to its left on the right
@@ -111,10 +111,23 @@ To change your vote, reveal the thumbs again.
 Right-click for **Fijar**, **No repetir**, **Silenciar** or **Fuente**
 when the original phrase is available.
 
+With **Pendientes** enabled, say “Hay que revisar el plano.” Then ask
+“¿Hay algún pendiente?” Halo recalls open tasks from this recording locally.
+Halo stays quiet if a general question goes unanswered or the reply
+just repeats it.
+
+To include less explicit commitments like “Lucía se encarga de enviar el
+contrato mañana”, also enable **OpenAI para preguntas y sugerencias** and
+**Usar frases de esta reunión al consultar pendientes** before speaking.
+The second option is off by default. Only when you ask about pending tasks
+can it send OpenAI up to eight selected phrases from this recording (160
+characters each at most). This may incur charges. The library stays local.
+
 With **Buscar en la web con OpenAI** and **Búsquedas** enabled, try
 “No sé cuál es la distancia entre Salto y Paysandú.” Halo can look up
 the road distance without a wake word. With **Conceptos** enabled too,
-try “Habría que saber cuál es la composición del agua.”
+try “Habría que saber cuál es la composición del agua.” Weather replies
+keep to one short summary in Celsius with a link to the source.
 
 To try project recall, use a test project with the agreement “Decidimos
 que la instalación es el jueves.” Ask “¿Cuándo es la instalación?” in
