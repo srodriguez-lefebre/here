@@ -115,18 +115,23 @@ To change your vote, reveal the thumbs again.
 Right-click for **Fijar**, **No repetir**, **Silenciar** or **Fuente**
 when the original phrase is available.
 
-With **Pendientes** enabled, say “Hay que revisar el plano.” Then ask
-“¿Hay algún pendiente?” or “¿Qué más nos resta?” Halo recalls explicit
-tasks from this recording locally, even after the online limit is reached.
-Halo stays quiet if a general question goes unanswered or the reply
-just repeats it.
+With **Pendientes** enabled, say “Hay que revisar el plano.” Adding or
+closing a task shows open items from this recording. Ask “¿Qué tarea nos
+queda?” or “¿Qué pendiente nos queda?” to include open tasks from earlier
+meetings in this project and its optional [local context file](docs/development/HERE_ASSISTANT.md#local-project-tasks).
+Halo groups earlier items by source, even after the online limit is reached.
+Check the list for missed completions.
 
 To include less explicit commitments like “Lucía se encarga de enviar el
 contrato mañana”, also enable **OpenAI para preguntas y sugerencias** and
 **Usar frases de esta reunión al consultar pendientes** before speaking.
 The second option is off by default. Only when you ask about pending tasks
 can it send OpenAI up to eight selected phrases from this recording (160
-characters each at most). This may incur charges. The library stays local.
+characters each at most). This may incur charges. Earlier meetings and the
+context file stay local.
+
+Halo stays quiet if a general question goes unanswered or the reply
+just repeats it.
 
 With **Buscar en la web con OpenAI** and **Búsquedas** enabled, try
 “No sé cuál es la distancia entre Salto y Paysandú.” Halo can look up

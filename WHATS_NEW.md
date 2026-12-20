@@ -37,9 +37,11 @@ suggestions without a direct citation, **Fuentes** lists up to eight
 pages the search consulted. Direct citations still open from the
 answer. Halo rejects invalid citations and web answers without sources.
 
-Ask “¿Hay algún pendiente?” or “¿Qué más queda por hacer?” to recall
-open tasks from this recording locally. To include
-less explicit commitments, enable **OpenAI para preguntas y sugerencias**
+Ask “¿Qué tarea nos queda?” to see current tasks alongside earlier open
+items from this project, grouped by meeting or local context file.
+Adding or closing a task shows only this recording's list.
+To include less explicit commitments from the current recording,
+enable **OpenAI para preguntas y sugerencias**
 and **Usar frases de esta reunión al consultar pendientes**. This optional
 lookup can send OpenAI up to eight phrases from the current recording
 (160 characters each at most) when you ask about pending tasks.

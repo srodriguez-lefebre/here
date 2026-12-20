@@ -16,8 +16,10 @@ accepts text only. It never starts recording or opens the library.
    **Activar asistencia** resumes on new speech without replaying earlier text.
    Check `enabled` after a settings or project change.
 2. Supply verified entries from **only the active project** with
-   `set_context(entries)`. Each dictionary carries string fields
-   `meeting_id`, `title`, `started_at` and `text`. Supply an empty list when
+   `set_context(entries)`. Each meeting carries string fields
+   `meeting_id`, `title`, `started_at` and `text`. Here Dev can also supply a
+   [task file](#local-project-tasks) with `context_file` (filename) and
+   `text`. Supply an empty list when
    no evidence is available. The host is responsible for access checks and
    refreshing the snapshot when meetings change or disappear.
 3. Call `begin()` for each recording. Pass each confirmed fragment **once**
@@ -107,7 +109,8 @@ For **Pendientes**, enable **OpenAI para preguntas y sugerencias** and
 billable lookup. On recall only, Halo can send “¿Qué pendientes quedan?”
 with up to eight selected commitments from confirmed speech in this
 recording, each at most 160 printable characters. This request uses no
-web tool. Explicit tasks stay local. Changing permissions clears candidates.
+web tool. Explicit tasks, prior meetings and the project file stay local.
+Changing permissions clears candidates.
 
 The OpenAI client uses a 12-second network timeout, zero retries and a
 350-token output limit. Pattern checks reject common credential markers,
@@ -216,10 +219,30 @@ The initial contract run failed all six tests on missing modules. The same
 six tests passed in 1.74 seconds after implementation on the development
 worktree. This duration includes pytest overhead and does not measure latency.
 
-Local matching uses up to 40 recent meetings ordered by `started_at` and the
-first 50,000 characters of each. The detector retains up to 500 excerpts,
-500 prices and 40 items per live list. Unmatched evidence means that no match
-was found within those bounds. Exchange queries use the stated region or the configured city or region. Without either, Here asks for clarification.
+The detector retains up to 500 excerpts, 500 prices and 40 items per live
+list. Exchange queries use the stated region or the configured city or
+region. Without either, Here asks for clarification.
+
+### Local project tasks
+
+Here Dev reads one optional file explicitly linked by the project's
+`halo_context_file` field. There is no file picker. Use a relative path
+such as `Testeo/Contexto-Ejemplo.txt` under `~/Documents/Here-Dev`, matching
+`folder/Contexto-*.txt`. Use UTF-8 with an optional BOM, up to 64 KiB.
+Halo skips missing or invalid files, symlinks and hard links while
+keeping eligible meetings.
+
+Halo reads the file first, then replays up to 40 shareable completed
+meetings in chronological order using the first 50,000 characters of
+each active revision. It keeps up to 40 earlier tasks across both sources,
+deduplicates matching wording and applies unambiguous completions.
+Recognition is heuristic. Try “Pendiente: enviar el contrato” in the file
+and “Ya envié el contrato” in a later recording.
+
+Adding or closing tasks shows only the current recording's list. Ask
+“¿Qué tarea nos queda?”, “¿Qué pendiente nos queda?” or “Bien, no sé qué
+tarea nos queda.” to include earlier items grouped by source. Halo also
+recognizes “¿Qué tarea nos quedan?” in speech transcripts.
 
 ## Focused verification
 
@@ -267,11 +290,9 @@ through to Halo and suppression on the next recording.
 
 Questions about actions or decisions do not create commitments. General
 questions stay silent on lookup failure or if the reply repeats the same
-words after ignoring case and punctuation. Ask “¿Hay algún pendiente?”,
-“¿Qué tareas faltan por trabajar?” or “Después, ¿qué, qué pendientes quedan?”
-to recall the current recording's open tasks. These variants use the same
-permissions. Explicit tasks stay local even with OpenAI enabled. An empty
-local list gets an explicit answer.
+words after ignoring case and punctuation. “¿Hay algún pendiente?” and
+“Después, ¿qué, qué pendientes quedan?” also recall [project tasks](#local-project-tasks).
+An empty list gets an explicit answer.
 
 With task context enabled, Halo supplements local tasks with validated
 bullets from the lookup. Each bullet's capitalized words, recognized calendar

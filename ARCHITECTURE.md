@@ -95,8 +95,11 @@ changes only `enabled`. A preference change clears queued fragments so
 new permissions apply only to new speech. Live cards require `live` or
 `realtime` capture.
 
-`Notes` tracks explicit tasks locally. With task context enabled, it also
-keeps possible commitments for the next recall question. `HaloAssistant`
+In Here Dev, `AssistantSession` can load an explicitly linked project
+task file. The local engine indexes it before replaying eligible active
+revisions in chronological order. `Notes` keeps up to 40 earlier tasks
+across both sources, separately from the live list. Only candidates from
+the current recording can enter an opted-in task lookup. `HaloAssistant`
 invalidates stale requests when the list changes. `assistant_remote`
 checks permissions and input bounds, then filters proposed additions
 before merging them with local tasks. History omits the request excerpts.
