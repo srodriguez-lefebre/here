@@ -69,6 +69,12 @@ def test_passive_public_lookup_ignores_mentions_negations_and_private_data(phras
     assert Engine().process(phrase, PREFS) == []
 
 
+def test_declining_a_public_topic_also_skips_referential_search():
+    engine = Engine()
+    assert engine.process("No me gustaría saber la composición del agua.", PREFS) == []
+    assert not engine.process("Here, averiguame esto.", PREFS)[0].query
+
+
 def test_public_lookup_keeps_distance_mode_and_multiword_city_names():
     engine = Engine()
     (road,) = engine.process("No sé, cuántos km hay de Treinta y Tres a San José de Mayo.", PREFS)

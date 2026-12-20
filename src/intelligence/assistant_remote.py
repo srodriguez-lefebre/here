@@ -55,11 +55,11 @@ _CLOSING_OFFER = re.compile(
     r"si (?:quer[eé]s|quieres|necesit[aá]s|dese[aá]s|ten[eé]s|tienes) "
     r"[^.!?¿\n]{1,120}?,? (?:por favor,? )?"
     r"(?:confirm[aá]|conf[ií]rmame(?:lo)?|av[ií]same|decime|dime|"
-    r"preg[uú]ntame|cons[uú]ltame|hac[eé]melo saber|h[aá]zmelo saber|no dudes en preguntar)"
+    r"preg[uú]ntame|cons[uú]ltame|hac[eé]melo saber|h[aá]zmelo saber|no dudes en preguntar)[.!]?"
     r"|¿?(?:quer[eé]s|quieres|necesit[aá]s|dese[aá]s) "
-    r"(?:(?:saber )?(?:algo m[aá]s|m[aá]s (?:informaci[oó]n|detalles))|que te [^.!?¿\n]{1,120})"
-    r"|¿?(?:te puedo ayudar en algo m[aá]s|puedo ayudarte (?:con|en) algo m[aá]s)"
-    r")[.!?]?$",
+    r"(?:(?:saber )?(?:algo m[aá]s|m[aá]s (?:informaci[oó]n|detalles))|que te [^.!?¿\n]{1,120})\?"
+    r"|¿?(?:te puedo ayudar en algo m[aá]s|puedo ayudarte (?:con|en) algo m[aá]s)\?"
+    r")$",
     re.IGNORECASE,
 )
 
@@ -231,7 +231,8 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
         return _Failure("answer_rejected")
     # Validate the complete response first. Removing only a suffix keeps
     # offsets in the retained text unchanged, including multipart citations.
-    if offer := _CLOSING_OFFER.search(body):
+    offer = _CLOSING_OFFER.search(body)
+    if offer and not re.search(r"(?:^|\n)\d+\.$", body[: offer.start()]):
         body = body[: offer.start()].rstrip()
         if not body:
             return _Failure("insufficient_answer")

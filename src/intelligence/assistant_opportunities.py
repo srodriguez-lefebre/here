@@ -196,7 +196,7 @@ def _mentions(text: str, phrase: str) -> bool:
 
 def concept(raw: str) -> str:
     text = _fold(raw)
-    if not _INTEREST.search(text) or re.search(r"\bno (?:me interesa|quiero)\b", text):
+    if not _INTEREST.search(text) or _NEGATED_NEED.search(text):
         return ""
     return next((topic for topic in _TOPICS if _mentions(text, topic)), "")
 

@@ -213,6 +213,20 @@ def test_omitted_offer_still_requires_valid_citations(wire):
     assert remote.lookup(CARD, PREFS) is None
 
 
+@pytest.mark.parametrize(
+    "last", ["Necesitás que te firmen el permiso.", "¿Querés que te envíen la copia?"]
+)
+def test_numbered_requirement_is_not_a_closing_offer(wire, last):
+    _, reply = wire
+    part = reply["output"][1]["content"][0]
+    text = f"1. Llevá la cédula.\n2. {last}"
+    part["text"] = text
+    span = (text.index(last), len(text))
+    part["annotations"][0].update(start_index=span[0], end_index=span[1])
+    result = remote.lookup(CARD, PREFS)
+    assert result and result.body == text and result.source_spans == (span,)
+
+
 @pytest.mark.parametrize("web", [False, True], ids=["context", "web"])
 @pytest.mark.parametrize("multipart", [False, True], ids=["single", "multipart"])
 def test_answer_drops_final_offer_preserving_list_conditions_and_citation(wire, web, multipart):
