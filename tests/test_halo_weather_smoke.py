@@ -12,10 +12,12 @@ from here.intelligence.assistant_local import Engine
 from here.intelligence.assistant_types import Preferences
 
 
-def _weather_report(monkeypatch, key, transport):
+def _weather_report(monkeypatch, key, transport, *, rain=False):
     prefs = Preferences(enabled=True, web=True, city="Montevideo Uruguay")
-    (request_card,) = Engine().process("¿Cómo está el clima?", prefs)
-    if request_card.category != "weather" or request_card.query != "clima Montevideo Uruguay":
+    phrase = "No sé si va a llover hoy" if rain else "¿Cómo está el clima?"
+    (request_card,) = Engine().process(phrase, prefs)
+    expected = "clima Montevideo Uruguay" + (" lluvia hoy" if rain else "")
+    if request_card.category != "weather" or request_card.query != expected:
         raise ValueError("Unexpected weather detection")
     report = dict(attempts=0, http=None, evidence="none", sources=0, length=0)
 
@@ -66,6 +68,10 @@ def _weather_report(monkeypatch, key, transport):
     monkeypatch.setattr(remote, "_client", client)
     card = remote.lookup(request_card, prefs)
     if card:
+        if rain:
+            report["rain_outlook"] = bool(
+                re.search(r"lluv|llov|precipita|chubasco|aguacero", card.body, re.I)
+            )
         sources = (card.url,) if card.url else card.consulted_urls
         report.update(
             evidence="cited" if card.url else "consulted",
@@ -86,7 +92,8 @@ def _check_report(report):
     assert 0 < report["words"] <= 30 and report["lines"] == 1
 
 
-def test_weather_consulted_source_without_inline_citation(monkeypatch):
+@pytest.mark.parametrize("rain", [False, True])
+def test_weather_consulted_source_without_inline_citation(monkeypatch, rain):
     text = "Montevideo, 20 de diciembre, 28 °C y sin lluvia próxima."
     source = {"type": "url", "url": "https://weather.example.com/montevideo"}
     reply = {
@@ -107,25 +114,32 @@ def test_weather_consulted_source_without_inline_citation(monkeypatch):
         ],
     }
     wire = httpx.MockTransport(lambda request: httpx.Response(200, json=reply))
-    report = _weather_report(monkeypatch, "synthetic-test-key", wire)
+    report = _weather_report(monkeypatch, "synthetic-test-key", wire, rain=rain)
     _check_report(report)
     assert report["evidence"] == "consulted" and report["sources"] == 1
     assert report["reason"] == "sources_only"
     assert report["length"] == len(text) and report["total_tokens"] == 120
+    if rain:
+        assert report["rain_outlook"]
 
 
 def test_halo_weather_provider_smoke(monkeypatch, record_property):
-    if os.getenv("HERE_RUN_HALO_WEATHER") != "1":
+    mode = os.getenv("HERE_RUN_HALO_WEATHER")
+    if mode not in {"1", "rain"}:
         pytest.skip("Halo weather smoke disabled")
     key = os.environ.pop("HERE_PROVIDER_SMOKE_KEY", None)
     if not key:
         pytest.skip("Dedicated smoke credential absent")
     record_property("date", datetime.now(timezone.utc).date().isoformat())
     try:
-        report = _weather_report(monkeypatch, key, httpx.HTTPTransport(trust_env=False, retries=0))
+        report = _weather_report(
+            monkeypatch, key, httpx.HTTPTransport(trust_env=False, retries=0), rain=mode == "rain"
+        )
     except Exception as exc:
         pytest.fail(f"Weather smoke failed ({type(exc).__name__})", pytrace=False)
     del key
     record_property("weather", json.dumps(report))
     print(report)
     _check_report(report)
+    if mode == "rain":
+        assert report["rain_outlook"]

@@ -15,6 +15,7 @@ from here.intelligence.assistant_opportunities import (
     fact_subject,
     opportunity,
     public_fact,
+    rain_period,
 )
 from here.intelligence.assistant_types import Card, Preferences
 
@@ -28,6 +29,10 @@ _PRICE = re.compile(
 _QUESTION = r"^(?:cuanto[s]?|cuanta[s]?|cuando|donde|como|que|quien|por que|cual)\b"
 _COMMAND = r"^(?:busca(?:me)?|averigua(?:me)?|investiga(?:me)?|consulta(?:me)?)\s+"
 _PRICE_LEAD = re.compile(r"^(?:(?:bueno|bien|eh|ahora|entonces)\b[, ]+|si,\s*)+")
+_RAIN = re.compile(
+    r"\b(?:va a llover|llovera|llueve (?:hoy|mañana|esta mañana|esta tarde|esta noche)|"
+    r"(?:hay|habra|probabilidad de) lluvias?)\b"
+)
 _SENSITIVE = re.compile(
     r"[@:/\\]|www\.|https?|clave|contrasena|token|password|secreto|privad|tarjeta|dni|\d{6}"
 )
@@ -285,9 +290,20 @@ class Engine:
                 yield hint
             return
         location = " ".join(prefs.city.replace(",", " ").split())
-        if re.search(r"\b(?:clima|pronostico|va a llover|voy a salir|salimos a caminar)\b", text):
+        rain = _RAIN.search(text)
+        if rain or re.search(r"\b(?:clima|pronostico|voy a salir|salimos a caminar)\b", text):
             if prefs.city and (prefs.web or trigger):
-                yield _online("weather", "Clima", f"clima {location}", prefs)
+                query = f"clima {location}"
+                if rain:
+                    # Send only the configured city and a fixed forecast window.
+                    when = rain_period(text)
+                    if when == "ayer":
+                        return
+                    query += " lluvia " + (when or "hoy")
+                card = _online("weather", "Clima", query, prefs)
+                if rain and card.query:
+                    card = replace(card, body="No pude confirmar si va a llover.")
+                yield card
             elif trigger:
                 yield Card("weather", "Clima", "Indicá tu ciudad en los ajustes.")
             return

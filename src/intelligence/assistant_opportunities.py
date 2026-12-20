@@ -238,6 +238,19 @@ def constraints_in(raw: str) -> list[str]:
     ]
 
 
+def rain_period(text: str) -> str:
+    """Resolve a normalized Spanish day or daypart without sharing surrounding speech."""
+    # Mask dayparts before matching “mañana” as a date, including Rioplatense
+    # “de mañana”. An explicit day takes precedence in “mañana por la tarde”.
+    part = re.compile(r"\b(?:esta|la|de) (mañana|tarde|noche)\b")
+    day = re.search(r"\b(?:pasado mañana|mañana|ayer)\b", part.sub("", text))
+    if day:
+        return day[0]
+    if period := part.search(text):
+        return "esta " + period[1]
+    return "hoy" if re.search(r"\bhoy\b", text) else ""
+
+
 def opportunity(raw: str, prefs: Preferences, previous: tuple[str, ...] = ()) -> Card | None:
     if not prefs.enabled:
         return None
