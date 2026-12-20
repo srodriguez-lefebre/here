@@ -69,15 +69,15 @@ def test_quiet_speech_after_hum_does_not_train_the_floor(stream):
     assert stream.voiced and stream.noise_floor == floor
 
 
-@pytest.mark.parametrize("speech_rms", [0.008, 0.009])
-def test_quiet_changing_speech_just_above_hum_commits(stream, speech_rms):
+@pytest.mark.parametrize(("speech_rms", "depth"), [(0.008, 0.20), (0.008, 0.55), (0.009, 0.55)])
+def test_quiet_changing_speech_just_above_hum_commits(stream, speech_rms, depth):
     for _ in range(50):
         stream.append(_tone(0.0079))
     stream.owner._connection.send.assert_not_called()
     # Continuous pitch sweep with a changing syllabic envelope across packet boundaries.
     t = np.arange(3 * 24000) / 24000
     carrier = np.sin(2 * np.pi * (160 * t + 12 * t**2))
-    speech = carrier * (1 + 0.55 * np.sin(2 * np.pi * 10 * t + np.sin(4 * t)))
+    speech = carrier * (1 + depth * np.sin(2 * np.pi * 10 * t + np.sin(4 * t)))
     speech *= speech_rms / np.sqrt(np.mean(speech**2))
     for packet in speech.astype(np.float32).reshape(-1, 2400):
         stream.append(packet)
@@ -108,6 +108,36 @@ def test_continuous_stationary_hum_stays_local(stream, frequencies):
     hum *= 0.009 / np.sqrt(np.mean(hum**2))
     for packet in hum.astype(np.float32).reshape(-1, 2400):
         stream.append(packet)
+    assert stream.owner._connection.send.call_count == 0
+    assert not stream.pending and not stream.has_signal
+
+
+@pytest.mark.parametrize("kind", ["gaussian", "pink", "pink_low", "fan"])
+def test_stationary_broadband_noise_stays_local(stream, kind):
+    noise = np.random.default_rng(3 if kind == "pink_low" else 42).standard_normal(18 * 24000)
+    if kind != "gaussian":
+        frequencies = np.fft.rfftfreq(noise.size, 1 / 24000)
+        if kind.startswith("pink"):
+            # Include slow rumble as well as a high-pass filtered variant.
+            gain = 1 / np.sqrt(np.maximum(frequencies, 1 if kind == "pink_low" else 20))
+        else:
+            # Steady air hiss with a faint motor harmonic.
+            gain = (frequencies >= 350) & (frequencies <= 4500)
+        noise = np.fft.irfft(np.fft.rfft(noise) * gain)
+        if kind == "fan":
+            noise += 0.15 * np.sin(2 * np.pi * 120 * np.arange(noise.size) / 24000)
+    noise *= 0.009 / np.sqrt(np.mean(noise**2))
+    for packet in noise.astype(np.float32).reshape(-1, 2400):
+        stream.append(packet)
+    assert stream.owner._connection.send.call_count == 0
+    assert not stream.pending and not stream.has_signal
+
+
+def test_loud_three_sample_click_stays_local(stream):
+    packet = np.zeros(2400, dtype=np.float32)
+    packet[500:503] = 0.9
+    stream.append(packet)
+    stream.commit()
     assert stream.owner._connection.send.call_count == 0
     assert not stream.pending and not stream.has_signal
 

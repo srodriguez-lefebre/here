@@ -40,6 +40,9 @@ _TURN_FRAMES = 18 * _RATE
 _PRE_ROLL_PACKETS = 3
 _MIN_SPEECH_RMS = 0.006
 _HANN = np.hanning(_PACKET)
+_BAND_STARTS = np.searchsorted(
+    np.fft.rfftfreq(_PACKET, 1 / _RATE), [0, 150, 300, 600, 1200, 2400, 4000, 6000]
+)
 _LOUD_RMS = 0.025
 _ENVELOPE_FRAMES = _RATE // 50  # 20 ms
 # ISO 639-1 codes. Reject placeholders and region tags before starting the worker.
@@ -207,7 +210,8 @@ class _Stream:
         self.started_at = _now()
         self.quiet = 0
         self.noise_floor = 0.003
-        self.spectra: deque[tuple[float, np.ndarray]] = deque(maxlen=4)
+        self.spectra: deque[tuple[float, np.ndarray, bool, bool]] = deque(maxlen=4)
+        self.last_sample = 0.0
         self.noise_spec: np.ndarray | None = None
         self.pre_roll: deque[np.ndarray] = deque(maxlen=_PRE_ROLL_PACKETS)
         self.voiced = False
@@ -311,38 +315,49 @@ class _Stream:
     def _speech(self, samples: np.ndarray) -> bool:
         peak = float(np.max(np.abs(samples)))
         rms = math.sqrt(float(np.mean(np.square(samples, dtype=np.float64))))
+        previous, self.last_sample = self.last_sample, float(samples[-1])
+        if len(samples) >= 32 and peak > 10 * rms:
+            self.spectra.clear()
+            return False
         if rms >= _LOUD_RMS:
             self.spectra.clear()
             return True
-        if peak > 16 * rms:
-            return False
 
         ac = samples.astype(np.float64) - np.mean(samples, dtype=np.float64)
         level = math.sqrt(float(np.mean(ac * ac)))
         if level < _MIN_SPEECH_RMS or len(ac) != _PACKET:
             self.spectra.clear()
         else:
-            spec = np.abs(np.fft.rfft(ac * _HANN))
+            # Compare band RMS profiles. Individual FFT bins fluctuate even
+            # when the power distribution of background hiss is stationary.
+            magnitude = np.abs(np.fft.rfft(ac * _HANN))
+            spec = np.sqrt(np.add.reduceat(magnitude**2, _BAND_STARTS))
             spec /= max(float(np.linalg.norm(spec)), 1e-12)
-            self.spectra.append((level, spec))
-            # Compare over several packets so a step between two steady sounds
-            # isn't itself an onset. Pre-roll preserves the confirmation interval.
+            env = np.sqrt(np.mean(ac.reshape(-1, _ENVELOPE_FRAMES) ** 2, axis=1))
+            # Pre-emphasis keeps very low frequency rumble from masquerading
+            # as syllable-level energy changes in broadband noise.
+            emphasized = ac.copy()
+            emphasized[1:] -= 0.97 * ac[:-1]
+            emphasized[0] = emphasized[1]
+            energy = np.sqrt(np.mean(emphasized.reshape(-1, _ENVELOPE_FRAMES) ** 2, axis=1))
+            modulated = bool(np.std(energy) > 0.16 * np.mean(energy))
+            # A modulated tone may shift phase without leaving its band.
+            # Continuous beats retain smooth transitions across packet edges.
+            step = abs(float(samples[0]) - previous)
+            phase_change = modulated and bool(step > 5 * np.sqrt(np.mean(np.diff(ac) ** 2)))
+            self.spectra.append((level, spec, modulated, phase_change))
             moving = False
             if len(self.spectra) >= 3:
-                levels, spectra = zip(*self.spectra, strict=True)
-                matrix = np.stack(spectra)
-                similarity = matrix @ matrix.T
-                steps = np.diag(similarity, 1)
-                changing = np.count_nonzero(steps < 0.9999) >= 2
-                swing = np.abs(np.diff(levels)) / level
-                moving = bool(
-                    (changing and (similarity.min() < 0.90 or (self.voiced and steps.min() < 0.97)))
-                    or (np.count_nonzero(swing > 0.05) >= 2 and np.ptp(levels) > 0.20 * level)
+                levels, bands, bursts, shifts = zip(*self.spectra, strict=True)
+                matrix = np.stack(bands)
+                moving = all(bursts) and (
+                    float((matrix @ matrix.T).min()) < 0.92
+                    or float(np.ptp(levels)) > 0.25 * level
+                    or sum(shifts) >= 2
                 )
             # A sustained voiced carrier may keep the same spectrum. Require
             # both syllabic modulation and strong pitch-period correlation.
-            env = np.sqrt(np.mean(ac.reshape(-1, _ENVELOPE_FRAMES) ** 2, axis=1))
-            peak_bin = int(np.argmax(spec))
+            peak_bin = int(np.argmax(magnitude))
             pitched = False
             if peak_bin > 1 and float(np.ptp(env)) > 0.25 * level:
                 lag = round(_PACKET / peak_bin)
