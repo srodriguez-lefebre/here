@@ -26,6 +26,14 @@ from openai import (
 
 _WEB = {"weather", "places", "concepts", "exchange", "search"}
 _AI = {"questions", "suggestions"}
+_FORECAST_PROMPT = (
+    "Find one public hourly forecast page. Run one web search with the city name and "
+    "'pronóstico por hora (site:weather.com OR site:meteoblue.com OR site:accuweather.com)'. "
+    "Use a regular HTTPS page, not a weather feed or widget. Give one sentence in Spanish "
+    "under 30 words with the local date, temperature in Celsius and near-term rain outlook. "
+    "Cite the page inline using a single web citation. No tables or lists. "
+    "Return INSUFFICIENT if no current forecast can be cited."
+)
 _SENSITIVE = re.compile(
     r"@|://|www\.|\b(?:sk-|password|token|secret|contraseña|clave|api[_ -]?key)"
     r"|(?:\d[ -]?){9}",
@@ -163,6 +171,16 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
             for s in evidence
             if isinstance(s, dict) and s.get("type") == "url" and isinstance(s.get("url"), str)
         }
+        if (
+            card.category == "weather"
+            and not any(valid_url(s) for s in sources)
+            and any(
+                isinstance(s, dict)
+                and "oai-weather" in (s.get("type"), s.get("url"), s.get("name"))
+                for s in evidence
+            )
+        ):
+            return _Failure("weather_feed_only")
         if not sources:
             return _Failure("sources_rejected")
     url = ""
@@ -170,18 +188,16 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
     offset = 0
     for part, chunk in zip(parts, chunks, strict=True):
         for citation in part.get("annotations") or ():
-            if not web or not isinstance(citation, dict) or citation.get("type") != "url_citation":
+            if not web:
                 return _Failure("citation_rejected")
+            if not isinstance(citation, dict) or citation.get("type") != "url_citation":
+                return _Failure("citation_type")
             link = citation.get("url")
             start, end = citation.get("start_index"), citation.get("end_index")
-            if (
-                not isinstance(link, str)
-                or not valid_url(link)
-                or type(start) is not int
-                or type(end) is not int
-                or not 0 <= start < end <= len(chunk)
-            ):
-                return _Failure("citation_rejected")
+            if not isinstance(link, str) or not valid_url(link):
+                return _Failure("citation_url")
+            if type(start) is not int or type(end) is not int or not 0 <= start < end <= len(chunk):
+                return _Failure("citation_bounds")
             if url and url != link:
                 return _Failure("multiple_citations")
             if link not in sources:
@@ -190,7 +206,7 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
             citations.append((offset + start, offset + end))
         offset += len(chunk) + 1  # Each part's offsets are relative to its own text.
     if web and not url:
-        return _Failure("citation_rejected")
+        return _Failure("citation_missing")
     body, spans = _answer_text("\n".join(chunks), url, citations)
     if "INSUFFICIENT" in body:
         return _Failure("insufficient_answer")
@@ -228,12 +244,18 @@ def _request(
         return _Failure("invalid_query")
     if _SENSITIVE.search(query):
         return _Failure("sensitive_query")
-    instructions = _PROMPT + (
-        "Search once. Cite one reliable, current source inline on a relevant name or short "
-        "phrase in the answer, not a separate source label. Include dates for volatile data."
-        if web
-        else "Suggest a next step or clarifying question using only input. No external facts."
-    )
+    if card.category == "weather":
+        instructions = _PROMPT + _FORECAST_PROMPT
+    elif web:
+        instructions = _PROMPT + (
+            "Search once. Cite one reliable, current source inline on a relevant name or short "
+            "phrase in the answer, not a separate source label. Include dates for volatile data."
+        )
+    else:
+        instructions = (
+            _PROMPT
+            + "Suggest a next step or clarifying question using only input. No external facts."
+        )
     key = require_provider_key()
     http_client = _client()
     http_client.event_hooks["response"].append(observe)

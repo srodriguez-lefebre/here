@@ -90,6 +90,41 @@ def test_unknown_fields_categories_and_invalid_values_never_reach_export(product
     assert sum(row.get("event") == "lookup_failed" for row in rows) == 1
 
 
+def test_weather_citation_reasons_survive_sanitized_export_and_have_spanish_details(product_log):
+    reasons = {
+        "citation_missing": ("cita", "fuente", "enlace"),
+        "citation_bounds": ("cita", "rango", "texto"),
+        "citation_url": ("url", "enlace", "dirección"),
+        "citation_type": ("cita", "tipo", "formato"),
+        "weather_feed_only": ("clima", "meteorológ", "pronóstico", "tiempo"),
+    }
+    secret = "https://private.example.com/query"
+    for reason in reasons:
+        logger.bind(
+            stage="halo",
+            event="lookup_failed",
+            category="weather",
+            mode="web",
+            http_status=200,
+            reason=reason,
+            query=secret,
+            url=secret,
+        ).warning(secret)
+    raw = (product_log / "logs/here.log").read_bytes()
+    assert secret.encode() not in raw
+    assert logs.sanitized_log_members(product_log) == {"logs/here.log": raw}
+    events = logs.recent_halo_events(product_log)
+    assert {e.get("reason") for e in events} == set(reasons)
+    details = set()
+    for event in events:
+        reason = event["reason"]
+        detail = _row(event)[3].casefold()
+        assert "http 200" in detail and reason not in detail
+        assert any(word in detail for word in reasons[reason])
+        details.add(detail)
+    assert len(details) == len(reasons)
+
+
 def test_recent_halo_events_read_across_rotation_and_ignore_untrusted_lines(product_log):
     logs.halo_log("lookup_failed", reason="timeout")
     current = product_log / "logs/here.log"

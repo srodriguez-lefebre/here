@@ -128,7 +128,7 @@ def test_provider_failure_logs_only_status_and_safe_reason(events, monkeypatch, 
         "invalid_response",
         "search_incomplete",
         "sources_rejected",
-        "citation_rejected",
+        "citation_missing",
         "multiple_citations",
         "insufficient_answer",
         "answer_rejected",
@@ -146,7 +146,7 @@ def test_rejected_web_evidence_preserves_fallback_and_diagnoses_http_success(wir
         search["status"] = "failed"
     elif reason == "sources_rejected":
         search["action"]["sources"] = []
-    elif reason == "citation_rejected":
+    elif reason == "citation_missing":
         part["annotations"] = []
     elif reason == "multiple_citations":
         second = "https://second.example.com/private"
@@ -158,6 +158,41 @@ def test_rejected_web_evidence_preserves_fallback_and_diagnoses_http_success(wir
     else:
         part["text"] += " https://private.example.org"
     assert remote.lookup(CARD, PREFS) is None
+    _assert_lookup(events, reason, 200)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [{"type": "api", "name": "oai-weather"}, {"type": "url", "url": "oai-weather"}],
+)
+def test_weather_feed_without_a_citable_page_stays_unverified(wire, events, source):
+    calls, reply = wire
+    search, message = reply["output"]
+    search["action"]["sources"] = [source]
+    message["content"][0].update(text="Lluvia por la tarde.", annotations=[])
+    assert remote.lookup(CARD, PREFS) is None
+    assert len(calls) == 1
+    _assert_lookup(events, "weather_feed_only", 200)
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({"start_index": -1}, "citation_bounds"),
+        ({"end_index": 99}, "citation_bounds"),
+        ({"start_index": None}, "citation_bounds"),
+        ({"end_index": None}, "citation_bounds"),
+        ({"url": "http://private.example.com/report"}, "citation_url"),
+        ({"type": "file_citation"}, "citation_type"),
+        ({"url": "https://unverified.example.com/report"}, "sources_rejected"),
+    ],
+)
+def test_weather_citation_errors_remain_private_and_distinct(wire, events, changes, reason):
+    calls, reply = wire
+    part = reply["output"][1]["content"][0]
+    part["annotations"][0].update(changes)
+    assert remote.lookup(CARD, PREFS) is None
+    assert len(calls) == 1
     _assert_lookup(events, reason, 200)
 
 

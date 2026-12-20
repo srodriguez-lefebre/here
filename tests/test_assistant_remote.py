@@ -86,6 +86,22 @@ def test_minimal_search(wire):
     assert data["max_tool_calls"] == 1
 
 
+def test_weather_requests_a_citable_public_forecast_page_with_one_search(wire):
+    calls, _ = wire
+    assert remote.lookup(CARD, PREFS)
+    assert remote.lookup(replace(CARD, category="concepts", query="eclipse"), PREFS)
+    weather, other = (json.loads(request.content) for request in calls)
+    assert weather["max_tool_calls"] == other["max_tool_calls"] == 1
+    assert weather["include"] == ["web_search_call.action.sources"]
+    assert other["tools"] == [{"type": "web_search"}]
+    assert weather["tools"] == other["tools"]
+    assert "site:" in weather["instructions"]
+    prompt = weather["instructions"].casefold()
+    assert all(word in prompt for word in ("public", "forecast", "page", "https", "cit"))
+    assert "feed" in prompt or "widget" in prompt
+    assert "forecast" not in other["instructions"].casefold()
+
+
 @pytest.mark.parametrize(
     ("cited", "label"),
     [("Rosario", "Rosario"), (f"[Servicio Meteorológico]({URL})", "Servicio Meteorológico")],
