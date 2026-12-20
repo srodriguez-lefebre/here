@@ -253,6 +253,7 @@ def _compact_weather(
     consulted: bool = False,
     rain: str = "",
     goal: str = "",
+    query: str = "",
 ) -> tuple[str, tuple[tuple[int, int], ...]] | _Failure:
     """Keep a cited summary or extract current conditions, never the daily table."""
 
@@ -272,14 +273,52 @@ def _compact_weather(
         )
 
     if goal:
-        start = text.rfind("\n") + 1 if _WEATHER_BLOCK.search(text) else 0
-        summary = text[start:]
-        if (
-            short(summary)
-            and summary.isprintable()
-            and not re.search(r"fahrenheit|\d\s*F\b", summary, re.I)
-        ):
-            return excerpt(start, len(text))
+        period = rain_period(normalized(goal + " " + query))
+        # A widget can bracket the answer with a current reading and a daily table.
+        # Prefer actionable advice over a standalone condition, retaining original offsets.
+        condition_span = None
+        for match in re.finditer(r"[^\n]+", text):
+            summary = match[0].strip()
+            start = match.start() + len(match[0]) - len(match[0].lstrip())
+            span = (start, start + len(summary))
+            if (
+                not short(summary)
+                or _WEEKDAY.match(summary)
+                or not summary.isprintable()
+                or _WEATHER_BLOCK.match(summary)
+                or re.search(r"fahrenheit|\d\s*F\b", summary, re.I)
+            ):
+                continue
+            plain = normalized(summary)
+            if re.search(
+                r"\b(?:gracias|de nada|con gusto|si queres|espero que|no (?:tengo|hay|dispongo de) "
+                r"(?:datos|informacion|pronostico)|no (?:pude|puedo) (?:verificar|confirmar))\b",
+                plain,
+            ):
+                continue
+            if period and not _rain_period_matches(summary, period):
+                continue
+            if period in ("mañana", "pasado mañana") and not rain_period(plain):
+                continue
+            if re.search(
+                r"^(?:si|no),|\b(?:usa|lleva|ponete|evita|conviene|recomiendo|necesitas|hace falta|"
+                r"mejor|abrigate|protegete|sali|espera)\b",
+                plain,
+            ) and (
+                _WEATHER_TERMS.search(plain)
+                or re.search(
+                    r"\b(?:gorro|paraguas|abrigo|campera|protector|sombrero|calor|frio)\b", plain
+                )
+            ):
+                return excerpt(*span)
+            if condition_span is None and re.search(
+                r"\d\s*°?\s*c\b|\b(?:soleado|nublado|despejado|llovera|llueve|"
+                r"lluvia|viento|uv|sol|calor|frio|tormentas|lloviznas)\b.+",
+                plain,
+            ):
+                condition_span = span
+        if condition_span:
+            return excerpt(*condition_span)
         return _Failure("answer_rejected")
 
     if rain:
@@ -504,7 +543,12 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
     ):
         rain = _RAIN_QUERY.search(card.query) if card.category == "weather" else None
         compact = _compact_weather(
-            body, spans, consulted=bool(consulted), rain=rain[1] if rain else "", goal=card.goal
+            body,
+            spans,
+            consulted=bool(consulted),
+            rain=rain[1] if rain else "",
+            goal=card.goal,
+            query=card.query,
         )
         if isinstance(compact, _Failure):
             return compact

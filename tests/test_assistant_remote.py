@@ -471,6 +471,44 @@ GOAL = "Decidir si conviene llevar gorro hoy en Rosario"
 ADVICE = "Sí, llevá gorro: sol fuerte y UV alto esta tarde."
 
 
+@pytest.mark.parametrize("cited", [False, True])
+@pytest.mark.parametrize("tail", ["\n- Martes 23 C", "\n- Martes 23 C\nGracias por consultar."])
+def test_weather_goal_keeps_recommendation_before_daily_table(wire, cited, tail):
+    advice = "A las 17, usá gorro por el UV alto."
+    part = wire[1]["output"][1]["content"][0]
+    part["text"] = "## Clima\n" + advice + tail
+    if cited:
+        start = part["text"].index("UV alto")
+        part["annotations"][0].update(start_index=start, end_index=start + 7)
+    else:
+        part["annotations"] = []
+    result = remote.lookup(replace(CARD, goal=GOAL), PREFS)
+    assert result and result.body == advice
+    if cited:
+        assert result.url == URL and not result.consulted_urls
+        offset = advice.index("UV alto")
+        assert result.source_spans == ((offset, offset + 7),)
+    else:
+        assert result.consulted_urls == (URL,) and not result.source_spans and not result.url
+
+
+@pytest.mark.parametrize(
+    ("text", "goal"),
+    [
+        ("## Clima\nGracias por consultar.", GOAL),
+        ("Gracias por consultar el índice UV.", GOAL),
+        ("No tengo datos de lluvia.", GOAL),
+        ("Martes 23 C", GOAL),
+        ("Mañana usá gorro por el sol.", GOAL),
+        ("Hoy, 21 °C.", "¿Llevo gorro mañana?"),
+        ("Ahora hay sol.", "¿Llevo gorro mañana?"),
+    ],
+)
+def test_weather_goal_rejects_filler_and_current_only_for_future(wire, text, goal):
+    wire[1]["output"][1]["content"][0].update(text=text, annotations=[])
+    assert remote.lookup(replace(CARD, goal=goal), PREFS) is None
+
+
 @pytest.mark.parametrize("cited", [True, False])
 def test_weather_goal_preserved_through_search_and_usage(wire, cited):
     calls, reply = wire
