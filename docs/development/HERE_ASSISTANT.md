@@ -105,6 +105,11 @@ same validated HTTPS URL from that search's sources. Missing or
 inconsistent evidence suppresses the reply.
 The contextual path requests a suggestion without a search tool.
 
+For weather, the prompt requests one search for a public hourly forecast
+page and one inline HTTPS citation. It asks for a Spanish sentence under
+30 words with the local date, temperature in Celsius and near-term rain
+outlook. A feed alone cannot supply a verifiable page.
+
 ## Halo diagnostics
 
 Open **Logs** in [Here Dev](../../README.md#here-dev-on-windows) with the
@@ -132,6 +137,12 @@ and show a local card. Events use controlled codes and omit the query,
 reply, transcript, URLs, credentials and raw exceptions.
 Dev distinguishes multiple messages, unsupported content and an answer
 over the character limit. Multiple text parts within one message are allowed.
+
+For web replies, **Logs** distinguishes a missing citation (`citation_missing`),
+an unsupported annotation (`citation_type`), an invalid link (`citation_url`)
+and a range outside its text part (`citation_bounds`). For weather,
+`weather_feed_only` indicates a forecast feed with no valid page URL.
+The earlier `citation_rejected` code cannot distinguish these cases.
 
 ## Reproducing the contract check
 

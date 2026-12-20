@@ -41,8 +41,11 @@ abre los ajustes de captura. Ver las [pruebas de los controles](docs/development
 
 El [diagnóstico de Halo](docs/development/HERE_ASSISTANT.md#halo-diagnostics)
 distingue la recepción de texto, el análisis y los motivos de descarte.
-El caso real de «No pude verificar» sigue pendiente de reproducción.
-Para retomarlo, usá la hora y el motivo de **Logs** sin pedir la grabación.
+En `52e23fc`, Clima pide una página pública de pronóstico por hora.
+El código histórico `citation_rejected` no identifica la causa exacta.
+Si vuelve a ocurrir, revisá la hora y el nuevo motivo en **Logs**.
+Se completaron las [tres consultas autorizadas](docs/development/ACCEPTANCE.md#here-dev-weather-citations).
+No hay más consultas al proveedor autorizadas para esta prueba.
 Antes de integrar, investigá el fallo intermitente de validación de una
 ruta auxiliar de SQLite en `test_ui_delete_ack.py` al eliminar una reunión.
 Ver el [registro de pruebas locales](docs/development/ACCEPTANCE.md#here-dev-local-preview)

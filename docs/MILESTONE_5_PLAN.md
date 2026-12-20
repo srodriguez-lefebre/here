@@ -22,8 +22,10 @@ después de una prueba de sonido.
 La [confirmación de cancelación](development/ACCEPTANCE.md#here-dev-cancellation)
 se verificó con diálogos reales de Qt y una captura simulada.
 El acceso directo usa el árbol editable y guarda los datos en otro perfil.
-Para resolver un fallo,
-comparar el momento de la prueba con los eventos de **Logs**.
+Para investigar un fallo, comparar la hora con los eventos de **Logs**.
+La [prueba de Clima](development/ACCEPTANCE.md#here-dev-weather-citations)
+agotó las tres consultas autorizadas con una ciudad de prueba. Su alcance
+fue la validación de la cita.
 La [prueba de arranque](development/ACCEPTANCE.md#here-dev-realtime-startup)
 cubre dos fuentes, una conexión demorada y capturas consecutivas.
 La [evidencia local](development/ACCEPTANCE.md#here-dev-local-preview)

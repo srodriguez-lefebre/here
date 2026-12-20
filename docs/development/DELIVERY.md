@@ -1622,6 +1622,15 @@ y volver a probar el instalador y la migración del catálogo.
      **Cost if wrong** · Revisar el movimiento, los criterios de selección
      local y la ubicación de las citas al unir las partes.
 
+119. **2026-12-20 — Fuentes de Clima en Here Dev.**
+     **Ruling** · Pedir una sola búsqueda de una página pública de
+     pronóstico por hora y una cita HTTPS. Mantener la verificación de
+     la fuente y distinguir los rechazos sin guardar el contenido.
+     El usuario autorizó tres consultas de prueba con una ciudad sintética.
+     Las tres se realizaron. No hay autorización para repetirlas.
+     **Cost if wrong** · Revisar la consigna y los motivos de rechazo
+     con respuestas simuladas.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4853,3 +4862,9 @@ recall and price comparisons, and `d5a791f` ranked early topics for titles.
 Independent review approved local testing at `f175e26` after the title
 checks for dates, ranges and offers. R111 still applies. See the
 [synthetic checks](ACCEPTANCE.md#here-dev-halo-and-project-recall).
+
+2026-12-20 · R119. Independent review approved `52e23fc` against
+`d883456` for local testing under R111. The [weather checks](ACCEPTANCE.md#here-dev-weather-citations)
+record the synthetic regressions and all three authorized R19 requests.
+The final prompt produced one accepted citation. The historical rejection
+remains unexplained.

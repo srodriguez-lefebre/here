@@ -2998,3 +2998,26 @@ simulated responses. They covered citation offsets within each text
 part and rejection reasons without logging response content. This
 iteration excluded the full suite, CI, real audio, provider calls and
 installer validation.
+
+## Here Dev weather citations
+
+2026-12-20 · Windows, Qt offscreen. The initial run had 11 failures,
+14 passes and 44 deselections. At `52e23fc`, all 69 focused tests passed
+in 2.82 s. An expanded synthetic selection passed 313 tests in 47.77 s.
+Ruff and format passed on six files and isolated mypy on three source
+files. No full suite, CI or installer checks ran.
+
+**R19 · Real provider, 2026-12-20.** The user authorized exactly three
+requests with a synthetic city and no session data. All requested
+`gpt-4.1-mini`. Calls 1 and 3 reported `gpt-4.1-mini-2025-04-14`.
+The provider reported no monetary cost figure for any call.
+
+| Call | HTTP | Input tokens | Output tokens | Total tokens | Result |
+| --- | --- | --- | --- | --- | --- |
+| 1 · Previous code | 200 | 8,583 | 961 | 9,544 | The 3,296-character answer exceeded the 1,400-character limit. |
+| 2 · `filters` variant | 400 | Unreported | Unreported | Unreported | Variant discarded. |
+| 3 · Current prompt | 200 | 8,656 | 76 | 8,732 | 12 HTTPS sources, one verified annotation, no weather feed. Here accepted the reply. |
+
+This exhausts the authorization. The checks did not verify forecast
+accuracy, user audio or results at the user's location. They cannot
+establish the cause of the historical `citation_rejected` event.
