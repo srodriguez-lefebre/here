@@ -11,6 +11,8 @@ from here.ui.theme import desktop_theme, stylesheet
 from PySide6.QtCore import (
     QAbstractAnimation,
     QEasingCurve,
+    QEvent,
+    QObject,
     QPoint,
     QPointF,
     QPropertyAnimation,
@@ -113,6 +115,7 @@ class Bubble(QWidget):
         )
         self.overlay = overlay
         self._pressed = Qt.MouseButton.NoButton
+        self._pressed_tool: QObject | None = None
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -187,7 +190,20 @@ class Bubble(QWidget):
         tool.setFixedSize(_BUTTON, _BUTTON)
         tool.setAccessibleName(action.text())
         tool.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        tool.installEventFilter(self)
         return tool
+
+    def eventFilter(self, obj: QObject, event: QEvent) -> bool:  # noqa: N802
+        # Qt can press a cancelled tool again on a mouse move with the button held.
+        if isinstance(event, QMouseEvent):
+            if event.type() == QEvent.Type.MouseButtonPress:
+                self._pressed_tool = obj
+            elif event.type() == QEvent.Type.MouseMove and event.buttons():
+                return self._pressed_tool is not obj
+            elif event.type() == QEvent.Type.MouseButtonRelease:
+                held, self._pressed_tool = self._pressed_tool, None
+                return held is not obj
+        return super().eventFilter(obj, event)
 
     def toggle(self, pinned: bool) -> None:
         self.pin.setText("Soltar" if pinned else "Fijar")
@@ -223,6 +239,7 @@ class Bubble(QWidget):
     def _cancel_press(self) -> None:
         # A new urgent response can reuse these controls before the user releases.
         self._pressed = Qt.MouseButton.NoButton
+        self._pressed_tool = None
         for tool in (self.link, self.up, self.down):
             tool.setDown(False)
 

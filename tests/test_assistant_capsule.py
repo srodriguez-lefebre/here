@@ -8,9 +8,9 @@ from here.ui.contract import ApplicationUiAdapter
 from here.ui.fake_controller import FakeApplicationController
 from here.ui.overlay import LiveLogoOverlay
 from here.ui.preferences import VisualPreferences
-from PySide6.QtCore import QAbstractAnimation, QPoint, QSettings, Qt
-from PySide6.QtGui import QDesktopServices, QFontDatabase
-from PySide6.QtWidgets import QPushButton, QToolButton, QWidget
+from PySide6.QtCore import QAbstractAnimation, QEvent, QPoint, QPointF, QSettings, Qt
+from PySide6.QtGui import QDesktopServices, QFontDatabase, QMouseEvent
+from PySide6.QtWidgets import QApplication, QPushButton, QToolButton, QWidget
 
 
 @pytest.fixture
@@ -253,7 +253,8 @@ def test_only_explicit_source_opens_a_link(halo, qtbot, monkeypatch):
 
 
 @pytest.mark.parametrize("target", ["link", "up", "content"])
-def test_press_on_replaced_card_cannot_act_on_new_response(halo, qtbot, monkeypatch, target):
+@pytest.mark.parametrize("move", [False, True], ids=["still", "move"])
+def test_press_on_replaced_card_cannot_act_on_new_response(halo, qtbot, monkeypatch, target, move):
     opened = []
     monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()))
     bubble = halo.bubble
@@ -266,6 +267,17 @@ def test_press_on_replaced_card_cannot_act_on_new_response(halo, qtbot, monkeypa
     qtbot.mousePress(control, Qt.MouseButton.LeftButton)
     halo._deliver(second)
     assert halo.current == second
+    if move:
+        point = control.rect().center() + QPoint(1, 0)
+        event = QMouseEvent(
+            QEvent.Type.MouseMove,
+            QPointF(point),
+            QPointF(control.mapToGlobal(point)),
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        QApplication.sendEvent(control, event)
     qtbot.mouseRelease(control, Qt.MouseButton.LeftButton)
     assert not opened
     assert halo.history == [first, second]
