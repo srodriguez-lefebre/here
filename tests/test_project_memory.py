@@ -80,6 +80,12 @@ def test_auto_title_names_the_topic_of_repeated_calculations():
     assert auto_title(text) == "Cálculos y gastos"
 
 
+@pytest.mark.parametrize("prefix", ["08/10/2026", "2026-2027", "3 por 2"])
+def test_title_keeps_the_subject_after_a_date_range_or_offer(prefix):
+    title = auto_title(f"{prefix} revisamos la estrategia comercial.")
+    assert "estrategia comercial" in title.casefold()
+
+
 def test_project_evidence_and_concepts(tmp_path):
     store = Store(tmp_path)
     rows = collect(store, "p")

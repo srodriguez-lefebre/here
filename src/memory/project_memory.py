@@ -9,7 +9,7 @@ from collections import Counter
 from dataclasses import dataclass
 from itertools import islice
 
-from here.intelligence.assistant_local_numbers import spoken_numbers
+from here.intelligence.assistant_local_numbers import numerical, spoken_numbers
 
 TEMPLATES = {
     "General": "Temas\nDecisiones\nTareas\nBloqueos\nCambios",
@@ -81,10 +81,6 @@ _TITLE_LEAD = re.compile(
     r"probando(?: otra cosa)?|prueba de (?:audio|sonido|micrófono))(?=[,.\s]|$)[,.\s]*)+",
     re.I,
 )
-_CALCULATION = re.compile(
-    r"(?:^|\bcuanto (?:es|son|da|seria) |\bcalcula(?:me)? )"
-    r"\d+(?:[.,]\d+)?\s*(?:por|sobre|entre|mas|menos|dividido(?: por)?|[+*/x-])\s*\d"
-)
 _TOPIC_LEAD = re.compile(
     r"^(?:no (?:se|recuerdo|me acuerdo) )?(?:cual|como|cuando|cuanto|que) "
     r"(?:era|es|son|sera|fue) (?:(?:el|la|los|las) )?"
@@ -100,14 +96,16 @@ def auto_title(text: str) -> str:
     for sentence in islice(_sentences(text[:6000]), 32):
         phrase = _TITLE_LEAD.sub("", sentence.strip(" .!?¿¡")).strip(" ,¿¡")
         normalized = _normalize(phrase)
-        numbers = spoken_numbers(normalized)
-        if _CALCULATION.search(numbers):
+        # Apply the same full-expression checks as Halo, including date exclusions.
+        number_card = numerical(normalized)
+        if number_card and number_card.category == "calculation":
             calculations += 1
             continue
         if match := _TOPIC_LEAD.match(normalized):
             phrase = phrase[match.end() :]
-            numbers = numbers[match.end() :]
-        terms = {w for w in re.findall(r"[^\W\d_]{4,}", numbers) if w not in _STOP}
+            normalized = normalized[match.end() :]
+        numbers = spoken_numbers(normalized)
+        terms = {w for w in re.findall(r"[^\W\d_]{3,}", numbers) if w not in _STOP}
         if not terms or normalized.endswith((" y", " o", " de", " que")):
             continue
         candidates.append((phrase, terms))
@@ -124,7 +122,7 @@ def auto_title(text: str) -> str:
         return repeated / math.sqrt(len(terms)) + focus + lead - max(0, len(phrase) - 60) / 40
 
     phrase, _ = max(candidates, key=score)
-    if calculations >= 2 and calculations * 3 >= len(candidates):
+    if calculations >= 2 and calculations * 4 >= len(candidates):
         # Combine a recurring activity with topics actually present in the transcript.
         subjects = "costos precios presupuesto entrega clima ventas gastos inversión plazos".split()
         topics = sorted(subjects, key=lambda s: frequency[_normalize(s)], reverse=True)
