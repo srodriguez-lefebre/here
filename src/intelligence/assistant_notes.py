@@ -13,10 +13,13 @@ _REMINDER = re.compile(
     r"(.{2,65})$"
 )
 _RECALL = re.compile(
-    r"^(?:(?:que|cuanto) (?:nos )?(?:falta(?: cerrar| hacer| resolver)?"
-    r"|queda(?: pendiente| por hacer| por cerrar)?)"
-    r"|(?:que|cuales son los) pendientes(?: nos quedan| tenemos)?)"
-    r"(?: (?:en |de |para )?(?:esta|la) (?:reunion|charla)| hoy)?$"
+    r"^(?:(?:no se|no recuerdo|no me acuerdo|recordame|decime),? (?:si )?)?"
+    r"(?:(?:que|cuanto) (?:nos )?(?:falta(?: cerrar| hacer| resolver)?"
+    r"|queda(?: pendiente| (?:por )?(?:hacer|cerrar|resolver))?)"
+    r"|(?:que|cuales son los) pendientes(?: (?:nos )?quedan?| tenemos| hay)?"
+    r"|(?:hay|tenemos|nos queda) (?:algun |algo |un )?pendiente"
+    r"|(?:hay|tenemos|nos quedan) pendientes)"
+    r"(?: (?:en |de |para )?(?:esta|la) (?:reunion|charla)| hoy| por esta parte)?$"
 )
 
 

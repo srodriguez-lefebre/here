@@ -9,7 +9,7 @@ import pytest
 from here import logging_setup
 from here.config.settings import ProviderConfigurationError
 from here.intelligence import assistant_remote as remote
-from test_assistant_remote import CARD, PREFS, URL
+from test_assistant_remote import CARD, PREFS, URL, WIDGET
 from test_assistant_remote import wire as wire
 
 
@@ -173,6 +173,21 @@ def test_weather_feed_without_a_citable_page_stays_unverified(wire, events, sour
     assert remote.lookup(CARD, PREFS) is None
     assert len(calls) == 1
     _assert_lookup(events, "weather_feed_only", 200)
+
+
+def test_weather_checks_even_the_citation_in_a_discarded_widget(wire, events):
+    calls, reply = wire
+    parts = reply["output"][1]["content"]
+    citation = dict(
+        parts[0]["annotations"][0],
+        start_index=0,
+        end_index=10,
+        url="https://unverified.example.com/private",
+    )
+    parts.insert(0, {"type": "output_text", "text": WIDGET, "annotations": [citation]})
+    assert remote.lookup(CARD, PREFS) is None
+    assert len(calls) == 1
+    _assert_lookup(events, "sources_rejected", 200)
 
 
 @pytest.mark.parametrize(

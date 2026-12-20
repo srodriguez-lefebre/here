@@ -301,12 +301,9 @@ class Engine:
         if m := re.match(r"^(?:hablemos del?|estamos hablando del?|el tema es) ", text):
             self._topic = _query(raw[m.end() :])
         if trigger:
-            yield Card(
-                "questions",
-                "Pregunta abierta",
-                f"¿{raw}?",
-                query=_query(raw) if prefs.ai else "",
-            )
+            if prefs.ai and (query := _query(raw)):
+                # An unanswered question has no useful local fallback.
+                yield Card("questions", "Pregunta abierta", "", query=query)
         elif re.search(
             r"\b(?:no sabemos|no esta claro|nadie sabe|falta definir|no decidimos)\b", text
         ):

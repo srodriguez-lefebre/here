@@ -24,6 +24,42 @@ def test_recall_tasks(question: str) -> None:
     assert any(all(task in card.body.lower() for task in TASKS) for card in cards)
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "¿Hay algún pendiente?",
+        "Hay algún pendiente",
+        "¿Qué queda cerrar por esta parte?",
+        "¿Tenemos algo pendiente?",
+    ],
+)
+def test_conversational_pending_questions_always_use_current_meeting(question):
+    prefs = Preferences(enabled=True, web=True, ai=True)
+    engine = with_tasks()
+    engine.process("Ya envié el presupuesto.", prefs)
+    (answer,) = engine.process(question, prefs)
+    assert answer.category == "tasks" and not answer.query
+    assert "presupuesto" not in answer.body and all(task in answer.body for task in TASKS[1:])
+
+    engine.reset()
+    (empty,) = engine.process(question, prefs)
+    assert empty.category == "tasks" and not empty.query
+    assert "no tengo pendientes" in empty.body.casefold()
+    assert not any(task in empty.body for task in TASKS)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "Hay algún pendiente que se resolvió ayer.",
+        "Tenemos algo pendiente de entrega.",
+        "Anotamos qué queda cerrar por esta parte del contrato.",
+    ],
+)
+def test_task_recall_does_not_fire_on_incidental_mentions(statement):
+    assert not with_tasks().process(statement, Preferences(enabled=True, web=True, ai=True))
+
+
 def test_completed_task() -> None:
     engine = with_tasks()
     engine.process("Ya envié el presupuesto", LOCAL)

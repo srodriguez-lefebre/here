@@ -30,8 +30,9 @@ _FORECAST_PROMPT = (
     "Find one public hourly forecast page. Run one web search with the city name and "
     "'pronóstico por hora (site:weather.com OR site:meteoblue.com OR site:accuweather.com)'. "
     "Use a regular HTTPS page, not a weather feed or widget. Give one sentence in Spanish "
-    "under 30 words with the local date, temperature in Celsius and near-term rain outlook. "
-    "Cite the page inline using a single web citation. No tables or lists. "
+    "under 20 words and 120 visible characters with the local date, temperature in Celsius "
+    "and near-term rain outlook. Cite the page inline using a single web citation. "
+    "No headings, weekly forecast, Fahrenheit, tables or lists. "
     "Return INSUFFICIENT if no current forecast can be cited."
 )
 _SENSITIVE = re.compile(
@@ -151,6 +152,73 @@ def _answer_text(
     return visible, tuple((a, b) for a, b in spans if any(c.isalnum() for c in visible[a:b]))
 
 
+_WEATHER_BLOCK = re.compile(
+    r"^(?:#+\s*(?:clima|tiempo|pron[oó]stico|weather)\b|"
+    r"condiciones actuales:|current conditions:|pron[oó]stico meteorol[oó]gico\b)",
+    re.I | re.M,
+)
+_CURRENT = re.compile(
+    r"^Condiciones actuales:\s*([^:\n*#]{1,80}?),\s*"
+    r"(?:-?\d+(?:[.,]\d+)?\s*°F\s*\()?"
+    r"(-?\d+(?:[.,]\d+)?\s*°C)\)?\.?$",
+    re.I | re.M,
+)
+
+
+def _compact_weather(
+    text: str, spans: tuple[tuple[int, int], ...]
+) -> tuple[str, tuple[tuple[int, int], ...]] | _Failure:
+    """Keep a cited summary or extract current conditions, never the daily table."""
+
+    def short(line: str) -> bool:
+        return bool(
+            line
+            and len(line) <= 140
+            and len(line.split()) <= 30
+            and not re.search(r"[#*|]|°\s*F\b|(?:mínima|máxima|descripción):", line, re.I)
+        )
+
+    def excerpt(start: int, end: int) -> tuple[str, tuple[tuple[int, int], ...]]:
+        return text[start:end].replace("\n", " "), tuple(
+            (max(a, start) - start, min(b, end) - start) for a, b in spans if a < end and b > start
+        )
+
+    if _WEATHER_BLOCK.search(text):
+        # The search tool can prepend its own forecast to a valid short answer.
+        # Text parts have already been joined and all annotations validated.
+        start = text.rfind("\n") + 1
+        last = text[start:]
+        if (
+            short(last)
+            and not _WEATHER_BLOCK.match(last)
+            and any(b > start for _, b in spans)
+            and re.search(r"°\s*C\b|lluvia|llover|precipitaciones", last, re.I)
+        ):
+            return excerpt(start, len(text))
+        conditions = list(_CURRENT.finditer(text))
+        if len(conditions) != 1:
+            return _Failure("answer_rejected")
+        current = conditions[0]
+        condition, temperature = current.groups()
+        result = f"{condition}, {temperature}."
+        if not short(result):
+            return _Failure("answer_rejected")
+        # Map only characters actually covered by a citation on this line.
+        links = []
+        for group, offset in ((1, 0), (2, len(condition) + 2)):
+            _, ranges = excerpt(*current.span(group))
+            links.extend((a + offset, b + offset) for a, b in ranges)
+        return result, tuple(links)
+    if short(text):
+        return excerpt(0, len(text))
+    first = re.match(r"[^!?\n]+?[.!?](?=\s|$)", text)
+    if first and short(first[0]) and re.search(r"°\s*C\b", first[0], re.I):
+        return excerpt(*first.span())
+    return _Failure(
+        "answer_too_long" if len(text) > 140 or len(text.split()) > 30 else "answer_rejected"
+    )
+
+
 def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Failure:
     messages = [item for item in output if item["type"] == "message"]
     if not messages:
@@ -172,7 +240,11 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
             return _Failure("unsupported_content")
         chunk = part["text"]
         length += len(chunk) + bool(chunks)
-        if length > 1400:
+        if length > 1400 and (
+            card.category != "weather"
+            or length > 8192
+            or not _WEATHER_BLOCK.match(chunks[0] if chunks else chunk)
+        ):
             return _Failure("answer_too_long")
         if chunk.strip() == "INSUFFICIENT":
             return _Failure("insufficient_answer")
@@ -241,6 +313,11 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
             for start, end in spans
             if any(c.isalnum() for c in body[start:end])
         )
+    if card.category == "weather":
+        compact = _compact_weather(body, spans)
+        if isinstance(compact, _Failure):
+            return compact
+        body, spans = compact
     return replace(
         card,
         body=body,

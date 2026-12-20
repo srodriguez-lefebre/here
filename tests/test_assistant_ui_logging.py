@@ -270,6 +270,47 @@ def test_lookup_fallback_preserves_card_and_omits_query_and_exception(assistant,
     ]
 
 
+@pytest.mark.parametrize("case", ["offline", "limit", "failed", "echo", "answer"])
+def test_open_question_never_repeats_the_input(assistant, qtbot, monkeypatch, events, case):
+    assistant.prefs = replace(
+        assistant.prefs, ai=case != "offline", requests=0 if case == "limit" else 4
+    )
+    question = "¿Cómo podemos organizar la revisión?"
+    reply = "Separá la revisión en dos etapas."
+    calls = []
+
+    def fake_lookup(card, prefs, cancelled):
+        calls.append(card.query)
+        if case == "failed":
+            return None
+        return replace(card, body=question if case == "echo" else reply)
+
+    monkeypatch.setattr(assistant_halo, "_lookup", fake_lookup)
+    assistant.feed(question)
+    qtbot.waitUntil(lambda: not assistant.work and not assistant.pending)
+    assert len(calls) == (0 if case in ("offline", "limit") else 1)
+    assert "revisión" not in repr(events)
+    if case == "answer":
+        assert assistant.current and assistant.current.body == reply
+        assert assistant.history == [assistant.current]
+    else:
+        assert assistant.current is None and not assistant.bubble.isVisible()
+        assert not assistant.history and not assistant.waiting
+        assert all(event != "card_shown" for event, _ in events)
+
+
+def test_local_project_answers_survive_open_question_suppression(assistant, qtbot, events):
+    quote = "Decidimos que la instalación es el jueves."
+    assistant.set_context(
+        [dict(meeting_id="meeting", title="Taller", started_at="2026", text=quote)]
+    )
+    assistant.feed("¿Cuándo es la instalación?")
+    qtbot.waitUntil(lambda: not assistant.work and not assistant.pending)
+    assert assistant.current and assistant.current.quote == quote
+    assert assistant.current.meeting_id == "meeting" and "jueves" in assistant.current.body
+    assert not any(event == "card_fallback" for event, _ in events)
+
+
 def test_failed_detector_and_context_leave_no_private_error_details(workspace, events):
     _, _, show = workspace
     desktop, _ = show(FakeApplicationController(), "live")

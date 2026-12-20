@@ -279,6 +279,10 @@ class HaloAssistant(QObject):
                 expired = monotonic() >= deadline
                 if not expired and future.done() and not future.exception():
                     answer = future.result()
+                    if answer and card.category == "questions" and card.query:
+                        words = re.findall(r"\w+", answer.body.casefold())
+                        if words == re.findall(r"\w+", card.query.casefold()):
+                            answer = None
                     if answer is None:
                         _card_log("card_fallback", card, "no_result")
                 else:
@@ -359,6 +363,8 @@ class HaloAssistant(QObject):
         self._deliver(card)
 
     def _fallback(self, card: Card, *, unavailable: bool = False) -> None:
+        if card.category == "questions" and card.query:
+            return
         # A failed guess should not interrupt the conversation. Only surface
         # the failure if asked directly, without repeating the network call.
         if not card.urgent and card.category in ("concepts", "search"):
