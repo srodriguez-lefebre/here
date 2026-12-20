@@ -102,6 +102,15 @@ class _PortabilityBackend(Protocol):
         self, meeting_id: str, destination: Path, cancellation: Callable[[], bool]
     ) -> MarkdownExportResult: ...
 
+    def export_selection_markdown(
+        self,
+        meeting_ids: tuple[str, ...],
+        destination: Path,
+        cancellation: Callable[[], bool],
+        *,
+        combined: bool,
+    ) -> MarkdownExportResult: ...
+
     def import_archive(
         self, source: Path, progress: Callable[[int], None], cancellation: Callable[[], bool]
     ) -> ImportReport: ...
@@ -181,6 +190,15 @@ class VisualController(Protocol):
 
     def export_meeting_markdown(
         self, meeting_id: str, destination: Path, cancellation: Callable[[], bool]
+    ) -> MarkdownExportResult: ...
+
+    def export_selection_markdown(
+        self,
+        meeting_ids: tuple[str, ...],
+        destination: Path,
+        cancellation: Callable[[], bool],
+        *,
+        combined: bool,
     ) -> MarkdownExportResult: ...
 
     def import_meetings(
@@ -463,6 +481,20 @@ class ApplicationUiAdapter:
             self._check_sharing((meeting_id,))
             return self._portability_backend().export_markdown(
                 meeting_id, destination, cancellation=cancellation
+            )
+
+    def export_selection_markdown(
+        self,
+        meeting_ids: tuple[str, ...],
+        destination: Path,
+        cancellation: Callable[[], bool],
+        *,
+        combined: bool,
+    ) -> MarkdownExportResult:
+        with self._root_work():
+            self._check_sharing(meeting_ids)
+            return self._portability_backend().export_selection_markdown(
+                meeting_ids, destination, cancellation, combined=combined
             )
 
     def import_meetings(

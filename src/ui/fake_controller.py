@@ -235,6 +235,18 @@ class FakeLibraryBackend:
         progress(len(self.segment.text.encode("utf-8")))
         return ImportReport((_PortableMeetingOutcome(self.meeting.id, "unchanged"),))
 
+    def export_selection_markdown(
+        self,
+        meeting_ids: tuple[str, ...],
+        destination: Path,
+        cancellation: Callable[[], bool],
+        *,
+        combined: bool,
+    ) -> MarkdownExportResult:
+        if meeting_ids != (self.meeting.id,):
+            raise InvalidInput("La selección no corresponde al ejemplo.")
+        return self.export_markdown(self.meeting.id, destination, cancellation)
+
     def export_markdown(
         self, meeting_id: str, destination: Path, cancellation: Callable[[], bool]
     ) -> MarkdownExportResult:

@@ -32,7 +32,20 @@ class MeetingList(QTableWidget):
         self._activate = False
         self.cellClicked.connect(self._clicked)
 
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.RightButton:
+            index = self.indexAt(event.position().toPoint())
+            if index.isValid() and not self.selectionModel().isSelected(index):
+                self.setCurrentCell(index.row(), 0)
+                self.selectRow(index.row())
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.RightButton:
+            event.accept()
+            return
         pos = event.position().toPoint()
         row = self.visualRect(self.indexAt(pos))
         arrow = row.width() >= _COMPACT_WIDTH and pos.x() >= row.right() - 40

@@ -33,6 +33,7 @@ from here.memory.portability import (
     InsufficientSpace,
     InvalidPackage,
     MarkdownExportResult,
+    PartialMarkdownExport,
 )
 from here.memory.projects import is_private
 from here.memory.search import normalize_query_text
@@ -54,7 +55,7 @@ from here.ui.library_rows import (
 from here.ui.playback_widget import PlaybackWidget
 from here.ui.project_memory import MemoryDialog
 from here.ui.projects import edit_meetings, populate
-from here.ui.recording_delete import confirm_recording
+from here.ui.recording_delete import SelectionDeletion, confirm_recording, delete_selection
 from here.ui.theme import ChoiceBox, desktop_theme, draw_chevron
 from PySide6.QtCore import QDate, QItemSelectionModel, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
@@ -74,6 +75,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMenu,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -309,7 +311,11 @@ class LibraryView(QWidget):
         self._results = MeetingList()
         self._results.setObjectName("meetingList")
         self._results.setAccessibleName("Resultados de reuniones de biblioteca")
-        self._results.setAccessibleDescription("Abrí una reunión con Enter o doble clic.")
+        self._results.setAccessibleDescription(
+            "Abrí con Enter o doble clic. Usá clic derecho o Mayús+F10 para exportar o eliminar."
+        )
+        self._results.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._results.customContextMenuRequested.connect(self._selection_menu)
         self._results.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._results.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self._results.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -1092,6 +1098,11 @@ class LibraryView(QWidget):
             self._render_page(value)
         elif kind == "library-delete-preview":
             self._confirm_delete(value, error)
+        elif kind == "library-selection-preview":
+            if error is not None or value is None:
+                self._delete_notice.setText("No se pudieron verificar las copias de la selección.")
+            else:
+                self._confirm_selection(*value)
         elif kind == "library-detail":
             if error is not None:
                 self._detail_message.setText(str(error))
@@ -1217,7 +1228,161 @@ class LibraryView(QWidget):
         return tuple(dict.fromkeys(self._meeting_id(self._items[row]) for row in rows))
 
     def _can_transfer(self) -> bool:
-        return not self._closed and not self._deletion_jobs and self._portable_job is None
+        return (
+            not self._closed
+            and not self._deletion_jobs
+            and self._portable_job is None
+            and self._delete_request is None
+        )
+
+    def _selection_current(self, ids, generation):
+        return (
+            self.isVisible()
+            and self._detail is None
+            and self._can_transfer()
+            and self._generation == generation
+            and self._selected_meeting_ids() == ids
+        )
+
+    def _selection_menu(self, point):
+        if self._closed or self._detail is not None:
+            return
+        table = self._results
+        index = table.indexAt(point)
+        if not index.isValid() or index.row() >= len(self._items):
+            return
+        if not isinstance(self._items[index.row()], MeetingSummary):
+            return
+        if not table.selectionModel().isSelected(index):
+            table.selectRow(index.row())
+        ids = self._selected_meeting_ids()
+        if not ids:
+            return
+        generation = self._generation
+        menu = QMenu(table)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        heading = "1 grabación" if len(ids) == 1 else f"{len(ids)} grabaciones"
+        menu.addAction(heading).setEnabled(False)
+        menu.addSeparator()
+
+        def add(label, glyph, callback, *, enabled=True, danger=False):
+            color = self._theme.danger if danger else self._theme.ink
+            action = menu.addAction(icon(glyph, color), label)
+            action.setEnabled(enabled and self._can_transfer())
+
+            def invoke():
+                if self._selection_current(ids, generation):
+                    callback()
+
+            action.triggered.connect(invoke)
+
+        add(
+            "Exportar Markdown por separado…",
+            "copy",
+            lambda: self._export_selection(ids, generation, combined=False),
+        )
+        add(
+            "Juntar en un Markdown…",
+            "document",
+            lambda: self._export_selection(ids, generation, combined=True),
+            enabled=len(ids) > 1,
+        )
+        add("Exportar ZIP…", "export", self._choose_export)
+        menu.addSeparator()
+        add(
+            "Eliminar selección…",
+            "trash",
+            lambda: self._prepare_selection_delete(ids),
+            enabled=self._can_delete_selection(),
+            danger=True,
+        )
+        menu.popup(table.viewport().mapToGlobal(point))
+
+    def _export_selection(self, ids, generation, *, combined):
+        if any(is_private(self._attributes.get(mid, {})) for mid in ids):
+            self._portable_progress.setText(
+                "La selección incluye fragmentos privados. Exportá un recorte desde el reproductor."
+            )
+            return
+        if combined:
+            path, _ = QFileDialog.getSaveFileName(
+                self, "Juntar en un Markdown", "reuniones.md", _EXPORT_MARKDOWN_FILTER
+            )
+        else:
+            path = QFileDialog.getExistingDirectory(self, "Guardar un Markdown por reunión")
+        if not path or not self._selection_current(ids, generation):
+            return
+        export = self._controller.export_selection_markdown
+        self._start_portable_job(
+            "portable-markdown",
+            "Exportando Markdown…",
+            lambda _, cancelled: export(ids, Path(path), cancelled, combined=combined),
+        )
+
+    def _can_delete_selection(self):
+        return self._detail is None and self._delete_allowed()
+
+    def _prepare_selection_delete(self, ids):
+        controller = self._controller
+        if not isinstance(controller, ApplicationUiAdapter) or not self._can_delete_selection():
+            return
+        self._delete_notice.clear()
+        self._start_job(
+            "library-selection-preview",
+            lambda: (ids, controller.relocation_deletion_state()),
+            self._generation,
+        )
+
+    def _confirm_selection(self, ids, state):
+        generation = self._generation
+        controller = self._controller
+        if (
+            not isinstance(controller, ApplicationUiAdapter)
+            or not self._selection_current(ids, generation)
+            or not self._can_delete_selection()
+        ):
+            return
+        meetings = {
+            item.meeting.id: item.meeting
+            for item in self._items
+            if isinstance(item, MeetingSummary)
+        }
+        if any(mid not in meetings for mid in ids):
+            return
+        rows = []
+        copies = 0
+        for mid in ids:
+            meeting = meetings[mid]
+            copies += state[0].get(mid, 0)
+            date = _date(meeting.started_at or meeting.created_at)
+            rows.append(
+                f"{meeting.title or 'Reunión sin título'}\n"
+                f"{date}   ·   {_duration(meeting.duration_ms)}   ·   {mid}"
+            )
+        dialog = confirm_recording(
+            self,
+            meetings[ids[0]].title,
+            rows[0].split("\n")[-1],
+            copies,
+            selection=tuple(rows) if len(ids) > 1 else (),
+        )
+        self._delete_dialog = dialog
+
+        def finished(result):
+            self._delete_dialog = None
+            if result != QDialog.DialogCode.Accepted or self._closed:
+                return
+            if not self._selection_current(ids, generation) or not self._can_delete_selection():
+                self._delete_notice.setText("La selección cambió o hay otra operación en curso.")
+                return
+            self._delete_request = self._jobs.submit(
+                "library-delete", lambda: delete_selection(ids, controller.delete_selected_meeting)
+            )
+            self._delete_notice.setText("Eliminando selección…")
+            self._update_portable_actions()
+
+        dialog.finished.connect(finished)
+        dialog.open()
 
     def _update_portable_actions(self):
         enabled = self._can_transfer()
@@ -1246,13 +1411,14 @@ class LibraryView(QWidget):
         self._update_delete_button()
 
     def _can_delete_recording(self):
+        return self._detail is not None and not self._historical and self._delete_allowed()
+
+    def _delete_allowed(self):
         if not isinstance(self._controller, ApplicationUiAdapter):
             return False
         snapshot = self._controller.snapshot
         return (
             self._can_transfer()
-            and self._detail is not None
-            and not self._historical
             and self._delete_dialog is None
             and not self._jobs.busy
             and not snapshot.has_active_work
@@ -1327,6 +1493,12 @@ class LibraryView(QWidget):
 
     def _finish_delete(self, result, error):
         self._delete_request = None
+        self._update_portable_actions()
+        if isinstance(result, SelectionDeletion):
+            self._delete_notice.setText(result.summary())
+            if not self._deletion_jobs:
+                self.refresh()
+            return
         if error is not None or result is None:
             self._delete_notice.setText("No se pudo eliminar la grabación. Revisá Ajustes.")
         elif result.status == "completed":
@@ -1338,6 +1510,7 @@ class LibraryView(QWidget):
 
     def _choose_export(self):
         ids = self._selected_meeting_ids()
+        generation = self._generation
         if not ids or not self._can_transfer():
             return
         dialog = QDialog(self)
@@ -1357,12 +1530,12 @@ class LibraryView(QWidget):
             include_audio = checkbox.isChecked()
         finally:
             dialog.deleteLater()
-        if not accepted or not self._can_transfer():
+        if not accepted or not self._selection_current(ids, generation):
             return
         path, _ = QFileDialog.getSaveFileName(
             self, "Exportar reuniones", "reuniones.here.zip", _EXPORT_PACKAGE_FILTER
         )
-        if path:
+        if path and self._selection_current(ids, generation):
             destination = Path(path)
             export = self._controller.export_meetings
             self._start_portable_job(
@@ -1479,6 +1652,11 @@ class LibraryView(QWidget):
 
     @staticmethod
     def _portable_error(kind, error):
+        if isinstance(error, PartialMarkdownExport):
+            return (
+                f"Se guardaron {error.published} de {error.total} archivos Markdown. "
+                "Revisá la carpeta."
+            )
         if isinstance(error, (ExportCancelled, ImportCancelled)):
             return "Transferencia cancelada."
         if isinstance(error, InsufficientSpace):
@@ -1496,7 +1674,10 @@ class LibraryView(QWidget):
                 return "No hay una transcripción disponible para exportar."
             if isinstance(error, Conflict):
                 return "La reunión cambió. Volvé a intentar la exportación."
-            return "No se pudo exportar el documento Markdown."
+            return (
+                "No se pudo exportar el documento Markdown.\n"
+                "Elegí un destino fuera de la biblioteca y sin archivos del mismo nombre."
+            )
         if isinstance(error, Conflict):
             return "La reunión cambió. Revisá la selección y volvé a intentar."
         if kind == "portable-export":

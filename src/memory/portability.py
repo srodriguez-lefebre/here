@@ -6,9 +6,10 @@ import errno
 import hashlib
 import json
 import os
+import re
 from collections import defaultdict
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager, suppress
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
@@ -409,6 +410,36 @@ def _write_audio(
     return written
 
 
+class PartialMarkdownExport(LibraryError):
+    def __init__(self, published: int, total: int) -> None:
+        super().__init__("Markdown export interrupted during publication")
+        self.published = published
+        self.total = total
+
+
+def _markdown_document(row: _PortableMeetingRows) -> str:
+    from here.memory.service import NotFound
+
+    meeting = row.meeting
+    if meeting.active_revision_id is None:
+        raise NotFound("Selected meeting has no active transcript")
+    active = [rev for rev in row.detail.revisions if rev.id == meeting.active_revision_id]
+    if len(active) != 1 or active[0].meeting_id != meeting.id:
+        raise IntegrityFailure("Selected meeting has inconsistent active transcript evidence")
+    revision = active[0]
+    if not revision.raw_text.strip():
+        raise NotFound("Selected meeting has no transcript text")
+    return render_meeting_markdown(
+        meeting_id=meeting.id,
+        title=meeting.title,
+        notes=meeting.notes,
+        status="partial" if revision.status == "partial" else meeting.status.value,
+        started_at=meeting.started_at,
+        completed_at=meeting.completed_at,
+        transcript_text=revision.raw_text,
+    )
+
+
 class PortabilityService:
     def __init__(self, memory: MemoryService) -> None:
         self._memory = memory
@@ -422,47 +453,64 @@ class PortabilityService:
         destination: Path,
         cancellation: Callable[[], bool],
     ) -> MarkdownExportResult:
-        from here.memory.service import NotFound
+        return self.export_selection_markdown(
+            (meeting_id,), destination, cancellation, combined=True
+        )
 
-        _check_cancelled(cancellation)
-        with self._memory._portable_export_view((meeting_id,)) as view:
-            selected = view.rows.meetings
-            if len(selected) != 1 or selected[0].meeting.id != meeting_id:
-                raise IntegrityFailure("Markdown export received inconsistent meeting evidence")
-            detail = selected[0].detail
-            meeting = detail.meeting
-            if meeting.active_revision_id is None:
-                raise NotFound("Selected meeting has no active transcript")
-            active = tuple(
-                revision
-                for revision in detail.revisions
-                if revision.id == meeting.active_revision_id
-            )
-            if len(active) != 1 or active[0].meeting_id != meeting_id:
-                raise IntegrityFailure(
-                    "Selected meeting has inconsistent active transcript evidence"
-                )
-            revision = active[0]
-            document = render_meeting_markdown(
-                meeting_id=meeting.id,
-                title=meeting.title,
-                notes=meeting.notes,
-                status="partial" if revision.status == "partial" else meeting.status.value,
-                started_at=meeting.started_at,
-                completed_at=meeting.completed_at,
-                transcript_text=revision.raw_text,
-            )
-            _check_cancelled(cancellation)
-            try:
-                with view._open_export_destination(destination, suffix=".md") as temporary:
+    def export_selection_markdown(
+        self,
+        meeting_ids: tuple[str, ...],
+        destination: Path,
+        cancellation: Callable[[], bool],
+        *,
+        combined: bool,
+    ) -> MarkdownExportResult:
+        from here.memory.service import InvalidInput
+
+        if not meeting_ids or len(set(meeting_ids)) != len(meeting_ids):
+            raise InvalidInput("Choose one or more distinct meetings")
+        groups = (meeting_ids,) if combined else tuple((mid,) for mid in meeting_ids)
+        staged = []
+        published = 0
+        try:
+            with ExitStack() as stack:
+                # Each view owns exactly one guarded publication. Prepare every
+                # document before exposing any of them to the destination.
+                for number, ids in enumerate(groups, 1):
+                    _check_cancelled(cancellation)
+                    view = stack.enter_context(self._memory._portable_export_view(ids))
+                    rows = {row.meeting.id: row for row in view.rows.meetings}
+                    if set(rows) != set(ids) or len(view.rows.meetings) != len(ids):
+                        raise IntegrityFailure("Inconsistent Markdown selection")
+                    target = destination
+                    if not combined:
+                        title = re.sub(r"[^\w -]+", " ", rows[ids[0]].meeting.title)
+                        name = " ".join(title.split())[:70] or "Reunión"
+                        target = destination / f"{number:02d} - {name}.md"
+                    documents = [_markdown_document(rows[mid]) for mid in ids]
+                    temporary = stack.enter_context(
+                        view._open_export_destination(target, suffix=".md")
+                    )
                     with temporary.open_stream() as stream:
-                        stream.write(document.encode("utf-8"))
+                        for i, document in enumerate(documents):
+                            _check_cancelled(cancellation)
+                            if i:
+                                stream.write(b"\n---\n\n")
+                            stream.write(document.encode("utf-8"))
+                    staged.append((view, temporary))
+                for view, temporary in staged:
                     view.publish(temporary, cancelled=cancellation)
-            except OSError as error:
+                    published += 1
+        except (LibraryError, OSError) as error:
+            if published:
+                raise PartialMarkdownExport(published, len(groups)) from error
+            if isinstance(error, OSError):
                 if error.errno == errno.ENOSPC:
                     raise InsufficientSpace("Not enough space for Markdown export") from error
                 raise LibraryError("Could not write the Markdown export") from error
-        return MarkdownExportResult(path=destination, warnings=view.warnings)
+            raise
+        warnings = tuple(w for view, _ in staged for w in view.warnings)
+        return MarkdownExportResult(path=destination, warnings=warnings)
 
     def import_archive(
         self,
