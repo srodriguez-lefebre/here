@@ -129,7 +129,26 @@ def test_stationary_two_tone_hum_stays_local(stream, first, second):
     assert not stream.pending and not stream.has_signal
 
 
-@pytest.mark.parametrize("frequencies", [(51, 61), (50, 59), (50, 60, 100)])
+@pytest.mark.parametrize("fundamental", [110, 120, 130])
+def test_low_pitched_harmonic_speech_commits_on_pause(stream, fundamental):
+    t = np.arange(3 * 24000) / 24000
+    phase = 2 * np.pi * fundamental * t
+    speech = sum(np.sin(n * phase) / n for n in range(1, 9))
+    speech *= 1 + 0.20 * np.sin(2 * np.pi * 6 * t)
+    speech *= 0.009 / np.sqrt(np.mean(speech**2))
+    for packet in speech.astype(np.float32).reshape(-1, 2400):
+        stream.append(packet)
+    assert stream.voiced and not stream.pending
+    _feed(stream, 6, 0)
+    assert len(stream.pending) == 1 and not stream.voiced
+    assert stream.pending[0].start == 0
+    assert stream.pending[0].end >= speech.size
+
+
+@pytest.mark.parametrize(
+    "frequencies",
+    [(51, 61), (50, 59), (50, 60, 100), (150, 180), (180, 200), (150, 183), (180, 203)],
+)
 def test_continuous_stationary_hum_stays_local(stream, frequencies):
     # Keep phase continuous across packet boundaries even for off-bin frequencies.
     t = np.arange(18 * 24000) / 24000
@@ -236,6 +255,9 @@ def test_natural_pause_tolerates_a_short_dip_and_commits_after_six_quiet_packets
 @pytest.mark.parametrize(("background", "expected"), [(0, True), (200, False)])
 def test_same_signal_depends_on_recent_noise_floor(stream, background, expected):
     _feed(stream, 160, background)
+    for _ in range(2):
+        stream.append(_tone(0.007, modulated=True, frequency=180))
+        stream.owner._connection.send.assert_not_called()
     stream.append(_tone(0.007, modulated=True, frequency=180))
     assert stream.voiced is expected
 

@@ -41,7 +41,7 @@ _PRE_ROLL_PACKETS = 3
 _MIN_SPEECH_RMS = 0.006
 _HANN = np.hanning(_PACKET)
 _FREQUENCIES = np.fft.rfftfreq(_PACKET, 1 / _RATE)
-_VOICE_BAND = (_FREQUENCIES >= 150) & (_FREQUENCIES <= 3400)
+_VOICE_BAND = (_FREQUENCIES >= 85) & (_FREQUENCIES <= 3400)
 _BAND_STARTS = np.searchsorted(_FREQUENCIES, [0, 150, 300, 600, 1200, 2400, 4000, 6000])
 _LOUD_RMS = 0.025
 _ENVELOPE_FRAMES = _RATE // 50  # 20 ms
@@ -210,7 +210,7 @@ class _Stream:
         self.started_at = _now()
         self.quiet = 0
         self.noise_floor = 0.003
-        self.spectra: deque[tuple[float, np.ndarray, bool, bool]] = deque(maxlen=4)
+        self.spectra: deque[tuple[float, np.ndarray, np.ndarray, bool, bool]] = deque(maxlen=3)
         self.last_sample = 0.0
         self.noise_spec: np.ndarray | None = None
         self.pre_roll: deque[np.ndarray] = deque(maxlen=_PRE_ROLL_PACKETS)
@@ -339,23 +339,36 @@ class _Stream:
             energy = np.sqrt(np.mean(voice.reshape(-1, _ENVELOPE_FRAMES) ** 2, axis=1))
             voice_fraction = float(np.mean(energy**2)) / level**2
             modulation = float(np.std(energy)) / max(float(np.mean(energy)), 1e-12)
-            modulated = voice_fraction > 0.65 and modulation > 0.09
+            modulated = voice_fraction > 0.50 and modulation > 0.09
             # A modulated tone may shift phase without leaving its band.
             # Continuous beats retain smooth transitions across packet edges.
-            step = abs(float(samples[0]) - previous)
-            phase_change = bool(spec[0] > 0.9 and step > 5 * np.sqrt(np.mean(np.diff(ac) ** 2)))
-            self.spectra.append((level, spec, modulated, phase_change))
-            moving = False
+            step = abs(float(samples[1]) - 2 * float(samples[0]) + previous)
+            phase_change = bool(step > 5 * np.sqrt(np.mean(np.diff(ac, n=2) ** 2)))
+            fine = magnitude / max(float(np.linalg.norm(magnitude)), 1e-12)
+            self.spectra.append((level, spec, fine, modulated, phase_change))
+            moving = self.voiced and modulated
             if len(self.spectra) >= 3:
-                levels, bands, bursts, shifts = zip(*self.spectra, strict=True)
+                levels, bands, spectra, bursts, shifts = zip(*self.spectra, strict=True)
                 matrix = np.stack(bands)
-                # Weak modulation needs persistence or a changing sound profile.
-                changed = (
-                    float((matrix @ matrix.T).min()) < 0.92 or float(np.ptp(levels)) > 0.25 * level
+                fine_matrix = np.stack(spectra)
+                spread = float(np.ptp(levels)) / level
+                # Off-bin beats leak into adjacent bins and vary slightly in RMS.
+                similarity = float((fine_matrix @ fine_matrix.T).min())
+                stationary = similarity >= 0.94 and spread < 0.12
+                # Pink noise can fluctuate within the voice band. Look for
+                # coherent harmonics or a change in the coarse sound profile.
+                changed = float((matrix @ matrix.T).min()) < 0.92
+                harmonic = similarity >= 0.85 and sum(bursts) >= 2
+                moving = sum(shifts) >= 2 or (
+                    not stationary and (harmonic or (changed and all(bursts) and modulation > 0.16))
                 )
-                moving = sum(shifts) >= 2 or all(bursts) or (modulated and changed)
+                if modulated and changed and not moving:
+                    return False
+            elif modulated and not self.voiced:
+                # Keep tentative speech in pre-roll without training the noise floor.
+                return False
             novel = self.noise_spec is not None and float(spec @ self.noise_spec) < 0.90
-            if moving or (modulated and modulation > 0.20):
+            if moving:
                 margin = 1.0 if self.voiced or novel else 1.25
                 return level >= min(0.0075, self.noise_floor * margin)
             if self.noise_spec is None:
