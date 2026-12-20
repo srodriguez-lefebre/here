@@ -1553,6 +1553,16 @@ y volver a probar el instalador y la migración del catálogo.
      **Cost if wrong** · Revisar selección, confirmación y reintento y
      repetir los controles de preservación y borrado.
 
+111. **2026-12-19 — Pruebas rápidas de Halo en Here Dev.**
+     **Ruling** · A pedido del usuario, probar los cambios desde el
+     código con acceso directo, perfil y biblioteca de desarrollo.
+     Permitir leer la credencial local sin copiarla. Los permisos se
+     eligen en Dev. Mostrar solo eventos técnicos de Halo con campos
+     permitidos. Esperar el feedback y la indicación de completar la
+     versión antes de integrar o reemplazar la instalación.
+     **Cost if wrong** · Revisar aislamiento, visibilidad del diagnóstico
+     y activación antes de continuar las pruebas con audio real.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4715,3 +4725,25 @@ the selected meeting. The follow-up [checks](ACCEPTANCE.md#desktop-deletion-chec
 cover a backup made before a second meeting, corrupted snapshots and the
 atomic PID test fixture at `47adf72`. The [PR record](https://github.com/srodriguez-lefebre/here/pull/40)
 identifies the final reviewed revision and its exact Windows checks.
+
+### Here Dev local preview
+
+[PR #40](https://github.com/srodriguez-lefebre/here/pull/40) integrated
+`07633c6` as the second parent of `96f7561`. The trees match. The
+independent GO, Windows CI and package checks belong to that revision.
+Copilot was omitted under R64. The installed 0.5.0 provenance matches
+`07633c6`. R109 still excludes publishing 1.0.0.
+
+2026-12-19 · R111. The local `codex/here-dev` branch adds lookup diagnostics
+in `f7a5174`, desktop decisions in `d6358c5` and Realtime failures in
+`a253151`. The editable launcher, isolated profile, log reader, production
+transport compatibility and diagnostic panel are in `be618b6`. An
+independent reviewer gave a GO for local testing at that revision after
+the isolation checks and a synthetic transport exercise. The separate
+Windows scratch cleanup fix is `706fdb6`. See [local checks](ACCEPTANCE.md#here-dev-local-preview).
+This is a feedback checkpoint. The stable installer and main remain unchanged.
+
+At `b2636e1` Dev identifies inactive assistance in live modes and records
+opt-in changes without content. Independent review returned GO for
+local testing. [Acceptance](ACCEPTANCE.md#here-dev-local-preview) records
+the remaining intermittent library check and the scope of the reruns.

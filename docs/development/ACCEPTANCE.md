@@ -2843,3 +2843,39 @@ SQLite copies remained pending. Twelve focused checks passed in two runs.
 The helper lifetime test at `47adf72` published its PID atomically.
 The prior test read an empty file twice in seven trials. Twelve consecutive
 repeats passed with the same process lifetime assertions.
+
+## Here Dev local preview
+
+2026-12-19 · Windows, level 2. Local branch `codex/here-dev` at
+`be618b6` with the status indicator follow-up `b2636e1`. The desktop
+shortcut resolves to the editable project's own Python 3.13.15 runtime.
+A live launch showed Here Dev and the installed Here 0.5.0 together.
+The welcome dialog displayed the separate sessions root and reported
+an available credential. The installed build still identifies `07633c6`.
+
+Synthetic checks covered normal and redirected storage, a separate
+desktop lock and preferences, environment precedence, lookup timing and
+response codes, malformed records, redaction, rotation, Realtime failures,
+and enabling assistance in the Qt dialog. The editable runtime exercised
+a provisional and a confirmed transcript, a quiet detector, a visible
+3 × 5 = 15 card and a simulated HTTP 200 with two distinct citations.
+The last case produced the fallback and a specific diagnostic. Neither
+the input nor the reply, URLs, key, or city appeared in the product log.
+The original installed-app failure cannot be attributed to that case.
+
+The full run began before the final changes. It reported 2,717 passed,
+126 skipped, two failures and one teardown error. A busy Windows working
+directory masked a local model timeout and broke its cleanup assertion.
+After `706fdb6`, all 20 local engine tests passed and the three cancellation,
+timeout and sharing-violation checks passed in eight consecutive runs.
+The other failure was a library deletion UI test during SQLite sidecar
+path validation (`test_ui_delete_ack.py`, page case). It passed on three
+subsequent runs. Its cause remains open. Path safeguards were retained.
+
+The final focused run passed 213 tests. A further run of the assistant
+UI logging and deletion checks passed all 19 tests. Ruff checks and format
+passed for 21 changed Python files. The isolated mypy comparison found
+the same 15 errors in two files as the baseline. There was no second full
+run. This evidence covers the local preview only. Testing used a fake
+transport and synthetic text. No microphone, provider calls, installer
+build or publication were part of this verification.

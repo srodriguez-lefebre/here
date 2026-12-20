@@ -5,14 +5,31 @@ docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
+## Prueba local de Here Dev · Halo
+
+El usuario prueba los cambios en `codex/here-dev` antes de decidir
+si pasan a la versión instalada. [Here Dev](README.md#here-dev-on-windows)
+ejecuta este árbol editable con datos separados. Después de editar,
+terminá la captura, elegí **Salir** y volvé a abrir el acceso directo.
+Conservá la instalación 0.5.0 y esperá el feedback antes de integrar.
+
+El [diagnóstico de Halo](docs/development/HERE_ASSISTANT.md#halo-diagnostics)
+distingue la recepción de texto, el análisis y los motivos de descarte.
+El caso real de «No pude verificar» sigue pendiente de reproducción.
+Para retomarlo, usá la hora y el motivo de **Logs** sin pedir la grabación.
+Antes de integrar, investigá el fallo intermitente de validación de una
+ruta auxiliar de SQLite en `test_ui_delete_ack.py` al eliminar una reunión.
+Ver el [registro de pruebas locales](docs/development/ACCEPTANCE.md#here-dev-local-preview)
+y el [plan del hito](docs/MILESTONE_5_PLAN.md).
+
 ## Integración de Windows · 0.5.0 de prueba
 
 La integración conserva **0.5.0** por pedido del usuario. No crear
 etiqueta ni publicar 1.0.0. Los PR #45, #46 y #47
 entraron con el [PR #48](https://github.com/srodriguez-lefebre/here/pull/48)
 en `bd77232`. El [PR #40](https://github.com/srodriguez-lefebre/here/pull/40)
-es el registro estable de la revisión exacta, el dictamen independiente,
-los controles de Windows y el commit de merge una vez integrado.
+integró `07633c6` en `96f7561`. Esa revisión de origen corresponde
+a la instalación de Windows.
 
 En **Biblioteca**, **Eliminar** actúa solo sobre la reunión abierta.
 El diálogo propone **Cancelar** y la limpieza pendiente se reintenta en

@@ -6,6 +6,16 @@ del contrato de ajustes en el PR #35. El diseño acordado se detalla
 en las secciones 7, 8 y 9 de
 [`PRODUCT_DESIGN.md`](development/PRODUCT_DESIGN.md) (ruling 3).
 
+### Prueba local de Halo · 2026-12-19
+
+El usuario evalúa los mensajes y la respuesta al audio real en
+[Here Dev](../README.md#here-dev-on-windows). El acceso directo usa el
+árbol editable y guarda los datos en otro perfil. Para resolver un fallo,
+comparar el momento de la prueba con los eventos de **Logs**.
+La [evidencia local](development/ACCEPTANCE.md#here-dev-local-preview)
+corresponde a esta iteración. El paso a la versión instalada queda para
+después del feedback y la indicación del usuario.
+
 ### Integración de prueba · 2026-12-19
 
 Asistencia, Proyectos y Grabación entraron en `main` por el PR #48.
