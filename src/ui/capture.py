@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from collections import deque
 
-from here.ui.contract import ApplicationState, SourceMode
+from here.ui.contract import ApplicationState, SourceMode, VisualController
 from here.ui.identity import icon
 from here.ui.theme import Theme
 from PySide6.QtCore import QElapsedTimer, QPointF, QRectF, QSize, Qt, QTimer
@@ -22,6 +22,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QProgressBar,
     QRadioButton,
     QSizePolicy,
@@ -51,6 +52,41 @@ BUSY_STATES = {
     ApplicationState.STOPPING,
     ApplicationState.PROCESSING,
 }
+
+
+def confirm_cancellation(
+    parent: QWidget, controller: VisualController, *, processing: bool
+) -> None:
+    """Use the same explicit, default-safe confirmation in Capture and Halo."""
+    if processing:
+        states = {ApplicationState.STOPPING, ApplicationState.PROCESSING}
+        title = "Cancelar procesamiento"
+        message = "Se detendrá el procesamiento. El audio y la sesión recuperable se conservarán."
+    else:
+        states = {ApplicationState.PREPARING, ApplicationState.RECORDING, ApplicationState.PAUSED}
+        title = "Cancelar grabación"
+        message = "Se perderá el audio capturado y no se creará una sesión. ¿Continuar?"
+    before = controller.snapshot
+    if before.state not in states:
+        return
+    answer = QMessageBox.question(
+        parent,
+        title,
+        message,
+        QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Yes,
+        QMessageBox.StandardButton.Cancel,
+    )
+    # PySide can return the integer value of the button instead of the enum object.
+    if answer != QMessageBox.StandardButton.Yes:
+        return
+    # The nested dialog event loop can outlive the operation the user saw.
+    current = controller.snapshot
+    if current.state not in states or current.started_at != before.started_at:
+        return
+    if processing:
+        controller.cancel_processing()
+    else:
+        controller.cancel_recording()
 
 
 class SourceChoice(QRadioButton):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from math import isfinite, sqrt
 
+from here.ui.capture import confirm_cancellation
 from here.ui.contract import ApplicationSnapshot, ApplicationState, VisualController
 from here.ui.halo import HALO_SIZE, draw_halo, halo_frame
 from here.ui.preferences import VisualPreferences
@@ -28,7 +29,7 @@ from PySide6.QtGui import (
     QPainter,
     QPen,
 )
-from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QStyle, QWidget
+from PySide6.QtWidgets import QApplication, QMenu, QStyle, QWidget
 
 TERMINAL_DURATION_MS = 3000
 CANCELLED_DURATION_MS = 1800
@@ -377,27 +378,11 @@ class LiveLogoOverlay(QWidget):
 
     @Slot()
     def _confirm_cancel_recording(self) -> None:
-        answer = QMessageBox.question(
-            self,
-            "Cancelar grabación",
-            "Se perderá el audio capturado y no se creará una sesión. ¿Continuar?",
-            QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Yes,
-            QMessageBox.StandardButton.Cancel,
-        )
-        if answer is QMessageBox.StandardButton.Yes:
-            self._controller.cancel_recording()
+        confirm_cancellation(self, self._controller, processing=False)
 
     @Slot()
     def _confirm_cancel_processing(self) -> None:
-        answer = QMessageBox.question(
-            self,
-            "Cancelar procesamiento",
-            "Se detendrá el procesamiento. El audio y la sesión recuperable se conservarán.",
-            QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Yes,
-            QMessageBox.StandardButton.Cancel,
-        )
-        if answer is QMessageBox.StandardButton.Yes:
-            self._controller.cancel_processing()
+        confirm_cancellation(self, self._controller, processing=True)
 
 
 def _is_active_overlay_state(state: ApplicationState) -> bool:

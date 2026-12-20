@@ -11,7 +11,7 @@ from here.memory.models import Citation
 from here.memory.project_memory import auto_title
 from here.ui.about import AboutDialog
 from here.ui.bridge import BackgroundJobs
-from here.ui.capture import SOURCE_LABELS, CaptureMonitor, SourceChoice
+from here.ui.capture import SOURCE_LABELS, CaptureMonitor, SourceChoice, confirm_cancellation
 from here.ui.capture_options import CaptureOptions
 from here.ui.contract import (
     ApplicationSnapshot,
@@ -35,7 +35,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
-    QMessageBox,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -880,30 +879,12 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def _confirm_cancel(self) -> None:
-        if self._snapshot.state in {
-            ApplicationState.STOPPING,
-            ApplicationState.PROCESSING,
-        }:
-            answer = QMessageBox.question(
-                self,
-                "Cancelar procesamiento",
-                "Se detendrá el procesamiento. El audio y la sesión recuperable se conservarán.",
-                QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Yes,
-                QMessageBox.StandardButton.Cancel,
-            )
-            if answer is QMessageBox.StandardButton.Yes:
-                self._controller.cancel_processing()
-            return
-
-        answer = QMessageBox.question(
+        confirm_cancellation(
             self,
-            "Cancelar grabación",
-            "Se perderá el audio capturado y no se creará una sesión. ¿Continuar?",
-            QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Yes,
-            QMessageBox.StandardButton.Cancel,
+            self._controller,
+            processing=self._snapshot.state
+            in {ApplicationState.STOPPING, ApplicationState.PROCESSING},
         )
-        if answer is QMessageBox.StandardButton.Yes:
-            self._controller.cancel_recording()
 
     @Slot()
     def _choose_accent(self) -> None:
