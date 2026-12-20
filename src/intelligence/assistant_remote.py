@@ -3,14 +3,27 @@
 from __future__ import annotations
 
 import re
-from dataclasses import replace
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from threading import Event
+from time import monotonic
 from typing import Any
 from urllib.parse import urlsplit
+from uuid import uuid4
 
-from here.config.settings import require_provider_key
-from here.intelligence.assistant_types import Card, Preferences
-from openai import DefaultHttpxClient, OpenAI, OpenAIError, omit
+from here import logging_setup
+from here.config.settings import ProviderConfigurationError, require_provider_key
+from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
+from httpx import Response
+from openai import (
+    APIConnectionError,
+    APIStatusError,
+    APITimeoutError,
+    DefaultHttpxClient,
+    OpenAI,
+    OpenAIError,
+    omit,
+)
 
 _WEB = {"weather", "places", "concepts", "exchange", "search"}
 _AI = {"questions", "suggestions"}
@@ -50,43 +63,59 @@ def _client() -> DefaultHttpxClient:
     return DefaultHttpxClient(trust_env=False, follow_redirects=False)
 
 
-def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | None:
+@dataclass(frozen=True, slots=True)
+class _Failure:
+    reason: str
+
+
+def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Failure:
     messages = [item for item in output if item["type"] == "message"]
     (message,) = messages
-    if message["role"] != "assistant" or message["status"] != "completed":
-        return None
+    if message["role"] != "assistant":
+        return _Failure("invalid_response")
+    if message["status"] != "completed":
+        return _Failure("incomplete_response")
     (part,) = message["content"]
     if part["type"] != "output_text":
-        return None
+        return _Failure("invalid_response")
     text = part["text"]
     if not isinstance(text, str) or len(text) > 1400:
-        return None
+        return _Failure("invalid_response")
+    if text.strip() == "INSUFFICIENT":
+        return _Failure("insufficient_answer")
     url = ""
     if web:
-        (search,) = [item for item in output if item["type"] == "web_search_call"]
-        if search["status"] != "completed":
-            return None
-        sources = {s["url"] for s in search["action"]["sources"] if s["type"] == "url"}
-        for citation in part["annotations"]:
+        searches = [item for item in output if item["type"] == "web_search_call"]
+        if len(searches) != 1 or searches[0]["status"] != "completed":
+            return _Failure("search_incomplete")
+        evidence = (searches[0].get("action") or {}).get("sources") or ()
+        sources = {s["url"] for s in evidence if s["type"] == "url"}
+        if not sources:
+            return _Failure("sources_rejected")
+        for citation in part.get("annotations") or ():
             link = citation["url"]
             if (
                 citation["type"] != "url_citation"
                 or not valid_url(link)
-                or (url and url != link)
-                or link not in sources
                 or not 0 <= citation["start_index"] < citation["end_index"] <= len(text)
             ):
-                return None
+                return _Failure("citation_rejected")
+            if url and url != link:
+                return _Failure("multiple_citations")
+            if link not in sources:
+                return _Failure("sources_rejected")
             url = url or link
             text = text.replace(link, " " * len(link))
         if not url:
-            return None
+            return _Failure("citation_rejected")
         text = re.sub(r"\[[^\]]*\]\( +\)", "", text)
     elif part.get("annotations"):
-        return None
+        return _Failure("citation_rejected")
     body = " ".join(text.replace("()", "").split())
-    if not body or "INSUFFICIENT" in body or re.search(r"://|www\.|[<>]", body, re.I):
-        return None
+    if "INSUFFICIENT" in body:
+        return _Failure("insufficient_answer")
+    if not body or re.search(r"://|www\.|[<>]", body, re.I):
+        return _Failure("answer_rejected")
     return replace(
         card,
         body=body,
@@ -95,52 +124,95 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | None:
     )
 
 
-def lookup(card: Card, prefs: Preferences, cancelled: Event | None = None) -> Card | None:
-    """Fail closed before looking up credentials; never submit card or project evidence."""
+def _request(
+    card: Card, prefs: Preferences, cancelled: Event | None, observe: Callable[[Response], None]
+) -> Card | _Failure:
     web = card.category in _WEB
     query = card.query.strip()
     if (
         not prefs.enabled
         or card.category not in prefs.categories
-        or prefs.requests <= 0
         or not ((web and prefs.web) or (card.category in _AI and prefs.ai))
-        or (card.category == "weather" and not prefs.city.strip())
-        or not query
-        or len(query) > 220
-        or not query.isprintable()
-        or _SENSITIVE.search(query)
     ):
-        return None
+        return _Failure("permission_denied")
+    if prefs.requests <= 0:
+        return _Failure("request_limit")
+    if card.category == "weather" and not prefs.city.strip():
+        return _Failure("missing_city")
+    if not query or len(query) > 220 or not query.isprintable():
+        return _Failure("invalid_query")
+    if _SENSITIVE.search(query):
+        return _Failure("sensitive_query")
     instructions = _PROMPT + (
         "Search once. Cite one reliable, current source inline. Include dates for volatile data."
         if web
         else "Suggest a next step or clarifying question using only input. No external facts."
     )
+    key = require_provider_key()
+    http_client = _client()
+    http_client.event_hooks["response"].append(observe)
+    with OpenAI(
+        api_key=key,
+        base_url="https://api.openai.com/v1",
+        max_retries=0,
+        timeout=12.0,
+        http_client=http_client,
+    ) as client:
+        if cancelled and cancelled.is_set():
+            return _Failure("cancelled")
+        reply = client.responses.create(
+            model="gpt-4.1-mini",
+            input=query,
+            instructions=instructions,
+            store=False,
+            max_output_tokens=350,
+            tools=[{"type": "web_search"}] if web else omit,
+            tool_choice="required" if web else omit,
+            max_tool_calls=1 if web else omit,
+            include=["web_search_call.action.sources"] if web else omit,
+        )
+        if reply.status != "completed":
+            return _Failure("api_error" if reply.status == "failed" else "incomplete_response")
+        return _answer(card, reply.model_dump()["output"], web)
+
+
+def lookup(card: Card, prefs: Preferences, cancelled: Event | None = None) -> Card | None:
+    """Fail closed before looking up credentials; never submit card or project evidence."""
+    operation = str(uuid4())
+    category = card.category if card.category in CATEGORIES else None
+    mode = "web" if category in _WEB else "ai" if category in _AI else None
+    started = monotonic()
+    http_status: int | None = None
+
+    def observe(response: Response) -> None:
+        nonlocal http_status
+        http_status = response.status_code
+
+    logging_setup.halo_log("lookup_started", operation_id=operation, category=category, mode=mode)
     try:
-        key = require_provider_key()
-        with OpenAI(
-            api_key=key,
-            base_url="https://api.openai.com/v1",
-            max_retries=0,
-            timeout=12.0,
-            http_client=_client(),
-        ) as client:
-            if cancelled and cancelled.is_set():
-                return None
-            reply = client.responses.create(
-                model="gpt-4.1-mini",
-                input=query,
-                instructions=instructions,
-                store=False,
-                max_output_tokens=350,
-                tools=[{"type": "web_search"}] if web else omit,
-                tool_choice="required" if web else omit,
-                max_tool_calls=1 if web else omit,
-                include=["web_search_call.action.sources"] if web else omit,
-            )
-            if reply.status == "completed":
-                return _answer(card, reply.model_dump()["output"], web)
-    except (OpenAIError, OSError, ValueError, TypeError, KeyError, AttributeError):
-        # Provider exceptions can contain private input. Keep the original local fallback.
-        return None
-    return None
+        result = _request(card, prefs, cancelled, observe)
+    except ProviderConfigurationError:
+        result = _Failure("missing_credential")
+    except (APITimeoutError, TimeoutError):
+        result = _Failure("timeout")
+    except (APIConnectionError, OSError):
+        result = _Failure("connection_error")
+    except APIStatusError as error:
+        http_status = error.status_code
+        result = _Failure("api_error")
+    except OpenAIError:
+        result = _Failure("api_error")
+    except (ValueError, TypeError, KeyError, AttributeError):
+        result = _Failure("invalid_response")
+
+    # Never send provider exceptions, headers, returned IDs or card contents to the sink.
+    logging_setup.halo_log(
+        "lookup_failed" if isinstance(result, _Failure) else "lookup_completed",
+        reason=result.reason if isinstance(result, _Failure) else None,
+        elapsed_seconds=monotonic() - started,
+        http_status=http_status,
+        operation_id=operation,
+        category=category,
+        mode=mode,
+    )
+    return result if isinstance(result, Card) else None
