@@ -14,6 +14,10 @@ project. A purple check means help is enabled. Choose **Tiempo real** or
 **Asistencia** for preferences and history. The gear beside the mode
 selector opens capture settings.
 
+Replies now open in a small capsule beside Halo so you can keep watching
+the recording indicator. Rate a reply with a thumb or open its source
+directly from the capsule when a citation is available.
+
 Choosing **Yes** in the cancellation dialog works again from **Captura**
 and Halo. **Cancel** remains the default. Cancelling a recording discards
 the captured audio. Cancelling processing keeps the audio for a retry.

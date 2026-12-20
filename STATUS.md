@@ -13,6 +13,10 @@ ejecuta este árbol editable con datos separados. Después de editar,
 terminá la captura, elegí **Salir** y volvé a abrir el acceso directo.
 Conservá la instalación 0.5.0 y esperá el feedback antes de integrar.
 
+En `db25b04`, la respuesta de Halo se despliega hacia la derecha.
+Queda probar con audio real si **Cápsula** da tiempo a leer, valorar
+y abrir la fuente. Ver las [pruebas locales](docs/development/ACCEPTANCE.md#here-dev-halo-capsule).
+
 En `ba6df8b` se amplió la cola de arranque de Tiempo real y se agregaron
 eventos de conexión, saturación y transcripción alternativa. Al probar
 capturas consecutivas, revisar **Logs** desde el inicio de cada una.

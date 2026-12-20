@@ -24,6 +24,19 @@ accepts text only. It never starts recording or opens the library.
    Call `shutdown()` before disposing of the UI. All host calls run on the
    GUI thread.
 
+## Halo capsule in Here Dev
+
+Short replies stay visible for five seconds. Longer replies get more
+reading time based on words and wrapped lines. Hovering or opening the
+menu delays dismissal. **Fijar** keeps a reply open until released or
+dismissed. A grouped list can grow in place while pinned.
+
+The thumbs update the vote in memory. The source icon opens a validated
+web citation or requests the cited meeting through `evidenceRequested`.
+For the triggering phrase alone, use **Fuente** in the context menu.
+The message body stays plain text, even if it contains a URL. If a new
+reply arrives during a click, the user must click again to act on it.
+
 ## Synthetic walkthrough
 
 Use a temporary data directory, an empty test project and a fake transport.

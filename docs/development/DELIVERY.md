@@ -1581,6 +1581,14 @@ y volver a probar el instalador y la migración del catálogo.
      **Cost if wrong** · Volver a medir el atraso al conectar y ajustar
      los límites sin bloquear la captura ni perder audio del archivo.
 
+114. **2026-12-19 — Cápsula a la derecha de Halo en Here Dev.**
+     **Ruling** · El usuario eligió Cápsula y pidió mantener activo el
+     indicador. Reservar espacio a su derecha, mostrar los pulgares para
+     valorar y permitir abrir la fuente cuando haya una cita. Si cambia
+     la respuesta durante un clic, exigir otro clic para actuar sobre ella.
+     **Cost if wrong** · Revisar la posición, la duración y la interacción
+     con mensajes consecutivos antes de integrar.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4784,3 +4792,10 @@ regression reproduced it. The worker rechecks cancellation immediately
 before connect. Independent follow-up gave GO for local testing.
 [Verification scope](ACCEPTANCE.md#here-dev-realtime-startup) covers
 startup and fallback. R111 continues to hold integration for feedback.
+
+2026-12-19 · R114. `3812d67` introduced the capsule after the failing
+tests in `2572a9b`. Independent review found that a held click could act
+on a replacement reply. `ea4efeb` cancelled the press and `db25b04`
+also handled pointer motion. `capsula_review` gave a static GO for local
+testing at `db25b04`. See the [Windows checks](ACCEPTANCE.md#here-dev-halo-capsule).
+R111 keeps this change in Here Dev pending feedback.

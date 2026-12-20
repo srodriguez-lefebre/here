@@ -2934,3 +2934,20 @@ check, an overlapping selection of 75 passed. Ruff and format passed on
 six Python files. The isolated type comparison retained four existing
 errors in one file. No provider requests, microphone capture, full suite,
 CI or installer validation were part of this local test.
+
+## Here Dev Halo capsule
+
+2026-12-19 · Windows, Qt offscreen at `db25b04`. Seven tests failed
+against the old card. Three further tests showed that a click started
+on one reply could open the next reply's source, rate it or dismiss it.
+Moving the pointer while holding the button reproduced two failures
+after the first fix. All six replacement cases passed after the final fix.
+
+206 focused tests passed in 30.49 s, including all 16 capsule tests.
+The selection covered assistance, Halo, desktop integration, diagnostics
+and the Dev shortcut. Synthetic audio levels exercised the ring while
+the reply opened. Tests also covered grouped lists, the context menu,
+votes and citations with browser opening simulated. Ruff and format
+checks passed on five Python files and isolated mypy passed on three
+source files. This local check excluded real audio, provider calls, the
+full suite, CI and installer validation.
