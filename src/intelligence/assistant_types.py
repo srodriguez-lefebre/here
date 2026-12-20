@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 MAX_HOURLY_CARDS = 60
+MAX_HOURLY_REQUESTS = 240
 READING_SECONDS = {"short": 5, "medium": 8, "long": 12}
 
 CATEGORIES = (
@@ -36,6 +37,7 @@ class Preferences:
     reading_time: str = "medium"
     meeting_context: bool = False
     live_memory: bool = False
+    conversation_context: bool = False
 
 
 @dataclass(frozen=True)
@@ -60,3 +62,7 @@ class Card:
     consulted_urls: tuple[str, ...] = ()
     # Internal routing only. Never render a pending classification.
     intent: str = ""
+    goal: str = ""
+    topic: str = ""
+    input_tokens: int = 0
+    output_tokens: int = 0

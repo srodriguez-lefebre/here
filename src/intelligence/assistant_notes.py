@@ -128,6 +128,7 @@ class Notes:
     def __init__(self, project: "Notes | None" = None) -> None:
         self.tasks: list[str] = []
         self.prior: dict[str, str] = project.prior.copy() if project else {}
+        self.task_sources: dict[str, tuple[str, str]] = {}
         self.candidates: dict[str, str] = {}
         self.completed = 0
         self.decisions: dict[str, str] = {}
@@ -161,7 +162,7 @@ class Notes:
             self.tasks.remove(item)
         return True
 
-    def index_task(self, sentence: str, source: str) -> None:
+    def index_task(self, sentence: str, source: str, meeting: str = "") -> None:
         """Replay explicit statements in order, without treating questions as work."""
         raw = sentence.strip(" !;.")
         text = normalized(raw)
@@ -182,9 +183,14 @@ class Notes:
             previous = next((s for s in self.prior if normalized(s) == normalized(item)), None)
             if previous:
                 del self.prior[previous]
+                self.task_sources.pop(previous, None)
+            if meeting:
+                self.task_sources[item] = (sentence, meeting)
             self.prior[item] = source
             if len(self.prior) > 40:
-                del self.prior[next(iter(self.prior))]
+                oldest = next(iter(self.prior))
+                del self.prior[oldest]
+            self.task_sources = {k: v for k, v in self.task_sources.items() if k in self.prior}
 
     def _pending(self, *, recall: bool = False) -> Card:
         groups: dict[str, list[str]] = {}

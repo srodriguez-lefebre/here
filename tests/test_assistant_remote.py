@@ -465,3 +465,45 @@ def test_web_to_halo_and_suppress(wire, qtbot, tmp_path):
         assert not a.current and len(wire[0]) == 1
     finally:
         a.shutdown()
+
+
+GOAL = "Decidir si conviene llevar gorro hoy en Rosario"
+ADVICE = "Sí, llevá gorro: sol fuerte y UV alto esta tarde."
+
+
+@pytest.mark.parametrize("cited", [True, False])
+def test_weather_goal_preserved_through_search_and_usage(wire, cited):
+    calls, reply = wire
+    reply["usage"] = {"input_tokens": 123, "output_tokens": 24}
+    part = reply["output"][1]["content"][0]
+    part["text"] = ADVICE
+    if cited:
+        part["annotations"][0].update(start_index=0, end_index=2)
+    else:
+        part["annotations"] = []
+    card = replace(CARD, query="índice UV Rosario 17h lluvia hoy", goal=GOAL)
+    result = remote.lookup(card, PREFS)
+    assert result and result.body == ADVICE
+    assert (result.url, result.consulted_urls) == ((URL, ()) if cited else ("", (URL,)))
+    assert (result.input_tokens, result.output_tokens) == (123, 24)
+    request = json.loads(calls[0].content)
+    assert GOAL in request["instructions"] + request["input"]
+    assert "PRIVATE" not in request["input"]
+
+
+@pytest.mark.parametrize("risk", ["salud", "alergia", "legal", "inversión", "emergencia"])
+def test_risky_goal_requires_direct_citation(wire, risk):
+    part = wire[1]["output"][1]["content"][0]
+    part.update(text=ADVICE, annotations=[])
+    assert remote.lookup(replace(CARD, goal=f"Evaluar {risk}"), PREFS) is None
+
+
+@pytest.mark.parametrize("bad", ["# Sol", "Sol\nLluvia", "90 °F", "a" * 161, "sol " * 31])
+def test_weather_goal_still_requires_short_plain_answer(wire, bad):
+    wire[1]["output"][1]["content"][0].update(text=bad, annotations=[])
+    assert remote.lookup(replace(CARD, goal=GOAL), PREFS) is None
+
+
+def test_goal_sensitive_rejected_before_dispatch(wire):
+    assert remote.lookup(replace(CARD, goal="token: secreto"), PREFS) is None
+    assert not wire[0]
