@@ -471,6 +471,72 @@ GOAL = "Decidir si conviene llevar gorro hoy en Rosario"
 ADVICE = "Sí, llevá gorro: sol fuerte y UV alto esta tarde."
 
 
+@pytest.mark.parametrize(
+    ("text", "valid"),
+    [
+        ("Hoy a las 17, usá gorro por el UV alto.", True),
+        ("A las 17:30, usá gorro por el UV alto.", True),
+        ("Hoy a las 22, refresca.", False),
+        ("Hoy a las 22, usá gorro por el UV alto.", False),
+        ("Mañana a las 17, usá gorro.", False),
+    ],
+)
+def test_goal_afternoon_clock_consulted_pages(wire, text, valid):
+    wire[1]["output"][1]["content"][0].update(text=text, annotations=[])
+    result = remote.lookup(
+        replace(CARD, query="clima Rosario pronóstico esta tarde", goal="Llevar gorro esta tarde"),
+        PREFS,
+    )
+    if valid:
+        assert result and result.body == text and result.consulted_urls == (URL,)
+    else:
+        assert result is None
+
+
+@pytest.mark.parametrize(
+    ("clock", "parts"),
+    [
+        ("a las 17", ["tarde"]),
+        ("a las 17:30", ["tarde"]),
+        ("17 h", ["tarde"]),
+        ("17 hs", ["tarde"]),
+        ("17:00", ["tarde"]),
+        ("5 pm", ["tarde"]),
+        ("10 am", ["mañana"]),
+        ("12 AM", ["noche"]),
+        ("00:00", ["noche"]),
+        ("04:30", ["noche"]),
+        ("05:00", ["mañana"]),
+        ("12 pm", ["mañana", "tarde"]),
+        ("19:00", ["tarde", "noche"]),
+        ("23 h", ["noche"]),
+    ],
+)
+def test_clock_daypart_boundaries(clock, parts):
+    for part in ("mañana", "tarde", "noche"):
+        for day in ("", "Hoy "):
+            assert remote._rain_period_matches(f"{day}{clock}, lluvia.", f"esta {part}") == (
+                part in parts
+            )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Hoy llueve.",
+        "Ayer a las 17.",
+        "Mañana a las 17.",
+        "Esta mañana a las 17.",
+        "Esta tarde a las 22.",
+        "A las 17 y a las 22.",
+        "A las 17 y 22.",
+        "Entre las 21 y las 23.",
+    ],
+)
+def test_clock_cannot_override_contradictions(text):
+    assert not remote._rain_period_matches(text, "esta tarde")
+
+
 @pytest.mark.parametrize("cited", [False, True])
 @pytest.mark.parametrize("tail", ["\n- Martes 23 C", "\n- Martes 23 C\nGracias por consultar."])
 def test_weather_goal_keeps_recommendation_before_daily_table(wire, cited, tail):

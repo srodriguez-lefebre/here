@@ -241,8 +241,47 @@ _CURRENT = re.compile(
 )
 
 
-def _rain_period_matches(value: str, period: str) -> bool:
-    actual = rain_period(normalized(value))
+_CLOCK = re.compile(
+    r"(?<![\w:])(?P<prefix>(?:a |entre )?las? )?(?P<hour>\d{1,2})(?P<minutes>:\d{2})?"
+    r"(?:\s*(?P<unit>hs?|am|pm))?\b"
+)
+_DAYPART_HOURS = {
+    "esta mañana": range(5, 13),
+    "esta tarde": range(12, 20),
+    "esta noche": (*range(19, 24), *range(5)),
+}
+
+
+def _rain_period_matches(value: str, period: str, *, require_period: bool = False) -> bool:
+    plain = normalized(value)
+    actual = rain_period(plain)
+    if period in _DAYPART_HOURS:
+        if actual not in ("", "hoy", period):
+            return False
+        last_end = None
+        for clock in _CLOCK.finditer(plain):
+            if not (clock["prefix"] or clock["minutes"] or clock["unit"]):
+                if last_end is None or plain[last_end : clock.start()] not in (
+                    " y ",
+                    " a ",
+                    " hasta ",
+                ):
+                    continue
+                if re.match(r"\s*(?:°|%|grados)", plain[clock.end() :]):
+                    continue
+            hour = int(clock["hour"])
+            if clock["minutes"] and int(clock["minutes"][1:]) >= 60:
+                return False
+            if clock["unit"] in ("am", "pm"):
+                if not 1 <= hour <= 12:
+                    return False
+                hour = hour % 12 + (12 if clock["unit"] == "pm" else 0)
+            if hour not in _DAYPART_HOURS[period]:
+                return False
+            last_end = clock.end()
+        return last_end is not None or actual == period or (not actual and not require_period)
+    if require_period and not actual:
+        return False
     return not actual or actual == period or (period == "hoy" and actual.startswith("esta "))
 
 
@@ -556,9 +595,7 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
         if card.category == "weather" and (forecast := _FORECAST_QUERY.search(card.query)):
             if forecast[1] == "temperatura" and not re.search(r"\d\s*°\s*C\b", body, re.I):
                 return _Failure("insufficient_answer")
-            if not _rain_period_matches(body, forecast[2]) or (
-                forecast[2] != "hoy" and not rain_period(normalized(body))
-            ):
+            if not _rain_period_matches(body, forecast[2], require_period=forecast[2] != "hoy"):
                 return _Failure("insufficient_answer")
     elif (
         card.category in ("concepts", "search", "questions")
