@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from math import cos, pi, sin
+
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen, QPixmap
 
@@ -63,6 +65,23 @@ def _draw(p: QPainter, name: str, color: QColor) -> None:
             line(3, y, x - 2, y)
             circle(x, y, 2)
             line(x + 2, y, 21, y)
+    elif name == "gear":
+        points = []
+        for tooth in range(8):
+            for offset, radius in ((-0.30, 8), (-0.16, 10.4), (0.16, 10.4), (0.30, 8)):
+                angle = (tooth + offset) * pi / 4
+                points.append(QPointF(12 + radius * cos(angle), 12 + radius * sin(angle)))
+        p.drawPolygon(points)
+        circle(12, 12, 3.2)
+    elif name in ("unchecked", "checked"):
+        if name == "checked":
+            p.setBrush(color)
+        p.drawRoundedRect(QRectF(2.6, 2.6, 18.8, 18.8), 5, 5)
+        if name == "checked":
+            p.setPen(
+                QPen(Qt.GlobalColor.white, 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+            )
+            p.drawPolyline([QPointF(7, 12), QPointF(10.5, 15.5), QPointF(17, 8.5)])
     elif name == "exit":
         line(10, 4, 4, 4)
         line(4, 4, 4, 20)

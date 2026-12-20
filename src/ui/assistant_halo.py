@@ -117,6 +117,24 @@ class HaloAssistant(QObject):
             self.indexing.cancel()
             self.indexing = None
 
+    def _apply_preferences(self, prefs: Preferences) -> None:
+        if prefs != self.prefs:
+            self._clear()
+            if prefs.enabled and not self.prefs.enabled:
+                self.muted = False
+            self.prefs = prefs
+            self.local.submit(self.engine.reset if not prefs.enabled else self.engine.forget_prompt)
+        if not save(project_file(self.root, self.project or ""), prefs):
+            QMessageBox.warning(
+                self.host,
+                "Asistente",
+                "No pude guardar los cambios. Solo valen durante esta sesión.",
+            )
+
+    def set_enabled(self, enabled: bool) -> None:
+        if not self.closed and self.project is not None and not self.dialog:
+            self._apply_preferences(replace(self.prefs, enabled=enabled))
+
     def configure(self) -> None:
         if self.closed:
             return
@@ -126,19 +144,7 @@ class HaloAssistant(QObject):
         dialog = AssistantDialog(self.host, self.prefs, self.history, self._source, self._vote)
         self.dialog = dialog
         if dialog.exec() and self.project == project and not self.closed:
-            prefs = dialog.preferences()
-            if prefs != self.prefs:
-                self._clear()
-                self.prefs = prefs
-                self.local.submit(
-                    self.engine.reset if not prefs.enabled else self.engine.forget_prompt
-                )
-            if not save(project_file(self.root, project), prefs):
-                QMessageBox.warning(
-                    self.host,
-                    "Asistente",
-                    "No pude guardar los cambios. Solo valen durante esta sesión.",
-                )
+            self._apply_preferences(dialog.preferences())
         self.dialog = None
         dialog.deleteLater()
 

@@ -84,6 +84,7 @@ class HereDesktop:
                 self.application.aboutToQuit.connect(session.shutdown)
         if self._assistance is None:
             self.main_window.capture.assistant_button.hide()
+            self.main_window.capture.assistant_settings_button.hide()
 
         self.bridge.snapshotChanged.connect(self.main_window.set_snapshot)
         self.bridge.snapshotChanged.connect(self.overlay.set_snapshot)

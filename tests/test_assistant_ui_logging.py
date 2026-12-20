@@ -11,9 +11,10 @@ from here.config import paths
 from here.intelligence.assistant_types import Card
 from here.ui import assistant_halo
 from here.ui.assistant_dialog import AssistantDialog
+from here.ui.assistant_preferences import load, project_file, save
 from here.ui.fake_controller import FakeApplicationController
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QApplication, QPushButton, QTabWidget
 from test_assistant_flow import assistant as assistant
 from test_here_desktop_integration import workspace as workspace
 
@@ -86,31 +87,83 @@ def test_capture_logs_only_known_modes(workspace, events, monkeypatch, mode):
         session.shutdown()
 
 
-def test_dev_shows_live_status_and_reports_opt_in_before_recording(workspace, events, monkeypatch):
-    _, _, show = workspace
-    desktop, _ = show(FakeApplicationController(), "realtime")
-    session = desktop._assistance
-    assert session is not None
-    session.assistant.prefs = replace(session.assistant.prefs, enabled=False)
+def test_dev_assistance_toggle_persists_only_project_opt_in(workspace, events, monkeypatch):
+    memory, project, show = workspace
     monkeypatch.setattr(paths, "is_development", lambda: True)
-    session._update_button()
-    button = session.window.capture.assistant_button
-    assert button.text() == "Asistencia · inactiva"
+    path = project_file(memory.data_dir, project)
+    initial = replace(load(path), enabled=False, city=PRIVATE)
+    assert save(path, initial)
+    desktop, _ = show(FakeApplicationController(), "realtime")
+    home = desktop.main_window
+    button = home.capture.assistant_button
+    assert button.isCheckable() and not button.isChecked()
+    opened = []
 
-    def toggle():
-        dialog = QApplication.activeModalWidget()
-        assert isinstance(dialog, AssistantDialog)
-        dialog.active.click()
-        next(b for b in dialog.findChildren(QPushButton) if b.text() == "Guardar").click()
+    def track_dialog(dialog):
+        opened.append(dialog)
+        return 0
 
-    for status in ("activa", "inactiva"):
-        QTimer.singleShot(10, toggle)
+    monkeypatch.setattr(AssistantDialog, "exec", track_dialog)
+    for enabled in (True, False):
         button.click()
-        assert button.text() == f"Asistencia · {status}"
+        assert not opened and QApplication.activeModalWidget() is None
+        assert button.text() == "Asistencia" and button.isChecked() == enabled
+        assert desktop.assistant.enabled == enabled
+        assert load(path) == replace(initial, enabled=enabled)
+        if enabled:
+            selector = home.project_bar.selector
+            selector.setCurrentIndex(selector.findData("general"))
+            assert not button.isChecked()
+            selector.setCurrentIndex(selector.findData(project))
+            assert button.isChecked()
     assert events == [
         ("assistance_changed", {"reason": "active"}),
         ("assistance_changed", {"reason": "disabled"}),
     ]
+
+
+def test_dev_assistance_settings_show_history_and_sync_toggle_on_save(
+    workspace, events, monkeypatch
+):
+    memory, project, show = workspace
+    monkeypatch.setattr(paths, "is_development", lambda: True)
+    desktop, _ = show(FakeApplicationController(), "realtime")
+    capture = desktop.main_window.capture
+    assert capture.assistant_button.isCheckable() and capture.assistant_button.isChecked()
+    settings = capture.assistant_settings_button
+    assert settings.isVisible() and settings.isEnabled()
+    assert not settings.icon().isNull() and settings.accessibleName()
+
+    def toggle():
+        dialog = QApplication.activeModalWidget()
+        assert isinstance(dialog, AssistantDialog)
+        try:
+            tabs = dialog.findChild(QTabWidget)
+            assert tabs is not None
+            assert [tabs.tabText(i) for i in range(tabs.count())] == ["Preferencias", "Historial"]
+            assert dialog.active.isChecked()
+            dialog.active.click()
+            next(b for b in dialog.findChildren(QPushButton) if b.text() == "Guardar").click()
+        finally:
+            if dialog.isVisible():
+                dialog.reject()
+
+    QTimer.singleShot(10, toggle)
+    settings.click()
+    assert not capture.assistant_button.isChecked()
+    assert not load(project_file(memory.data_dir, project)).enabled
+    assert events == [("assistance_changed", {"reason": "disabled"})]
+
+
+def test_capture_mode_chooser_keeps_modes_beside_accessible_options_icon(workspace):
+    _, _, show = workspace
+    desktop, _ = show(FakeApplicationController(), "realtime")
+    capture = desktop.main_window.capture
+    for mode in ("audio_only", "deferred", "live", "realtime"):
+        capture.mode.setCurrentIndex(capture.mode.findData(mode))
+        assert desktop.main_window.capture_options()["mode"] == mode
+    assert capture.more.isVisible() and not capture.more.icon().isNull()
+    assert not capture.more.text() and capture.more.accessibleName()
 
 
 def test_dev_differentiates_partial_and_confirmed_text_once(workspace, events, monkeypatch):

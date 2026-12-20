@@ -11,12 +11,11 @@ from here.config import paths
 from here.memory.models import Citation, MeetingStatus
 from here.ui.assistant_halo import HaloAssistant
 from here.ui.bridge import BackgroundJobs
-from here.ui.capture_options import MODES
+from here.ui.capture_options import LIVE_MODES, MODES
 from here.ui.contract import ApplicationState, ApplicationUiAdapter
 from here.ui.main_window import MainWindow
 from PySide6.QtCore import QObject, Slot
 
-_LIVE_MODES = ("live", "realtime")
 _SPEAKER = re.compile(r"(?im)^(?:(?:speaker|hablante|persona|voz)[ _-]?)?(?:[A-Z]|\d+):\s+")
 
 
@@ -114,7 +113,7 @@ class AssistantSession(QObject):
         assistant.evidenceRequested.connect(self._evidence)
         window.projectSelected.connect(self.select)
         window.library.assistantContextRevoked.connect(self.revoke)
-        window.capture.changed.connect(self._update_button)
+        window.capture.assistant_button.clicked.connect(self._toggle)
         self.select(window.current_project_id)
 
     @Slot(str)
@@ -130,25 +129,30 @@ class AssistantSession(QObject):
     def _update_button(self) -> None:
         button = self.window.capture.assistant_button
         enabled = self.assistant.enabled
-        streaming = self.window.capture.mode.currentData() in _LIVE_MODES
-        label = "Asistencia"
-        if streaming and (enabled or paths.is_development()):
-            label += " · activa" if enabled else " · inactiva"
-        button.setText(label)
-        button.setToolTip(
-            "Configurar avisos de Here y ver el historial"
-            if streaming
-            else "Para recibir avisos en vivo, elegí Tiempo real o Por intervalos."
-        )
+        button.setChecked(enabled)
+        action = "Desactivar" if enabled else "Activar"
+        button.setToolTip(f"{action} la asistencia en este proyecto")
+
+    @Slot(bool)
+    def _toggle(self, checked: bool) -> None:
+        self._change_preferences(checked)
 
     @Slot()
     def configure(self) -> None:
+        self._change_preferences(None)
+
+    def _change_preferences(self, checked: bool | None) -> None:
         if self.closed or self.assistant.dialog:
+            self._update_button()
             return
-        self.select(self.window.current_project_id)
+        if self.window.current_project_id != self.assistant.project:
+            self.select(self.window.current_project_id)
         enabled = self.assistant.enabled
         previous = self.assistant.prefs
-        self.assistant.configure()
+        if checked is None:
+            self.assistant.configure()
+        else:
+            self.assistant.set_enabled(checked)
         if paths.is_development() and not self.closed and enabled != self.assistant.enabled:
             logging_setup.halo_log(
                 "assistance_changed", reason="active" if self.assistant.enabled else "disabled"
@@ -212,13 +216,13 @@ class AssistantSession(QObject):
                 self._confirmation_logged = False
                 self._partial_logged = False
                 reason = "active" if self.assistant.enabled else "disabled"
-                if self.mode not in _LIVE_MODES:
+                if self.mode not in LIVE_MODES:
                     reason = "not_live"
                 mode = self.mode if isinstance(self.mode, str) and self.mode in MODES else None
                 logging_setup.halo_log("session_start", reason=reason, mode=mode)
             if self.active:
                 self.assistant.pause(False)
-            elif self.mode in _LIVE_MODES:
+            elif self.mode in LIVE_MODES:
                 self.active = True
                 self.assistant.begin()
                 self._load()

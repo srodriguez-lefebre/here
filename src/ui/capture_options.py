@@ -11,8 +11,9 @@ from here.application.capture_options_trial import play_trial, record_trial
 from here.ui.bridge import BackgroundJobs
 from here.ui.capture_options_keys import GlobalKeys, shortcut
 from here.ui.contract import ApplicationSnapshot, ApplicationState, SourceMode
-from here.ui.theme import ChoiceBox
-from PySide6.QtCore import Qt, QTimer, Signal
+from here.ui.identity import icon
+from here.ui.theme import ChoiceBox, desktop_theme
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QIntValidator, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
@@ -35,6 +36,7 @@ from PySide6.QtWidgets import (
 RECORDING = ApplicationState.RECORDING
 PAUSED = ApplicationState.PAUSED
 ACTIVE = {RECORDING, PAUSED}
+LIVE_MODES = ("live", "realtime")
 KEYS = {"toggle": "Iniciar o detener", "pause": "Pausar o reanudar", "mark": "Destacar"}
 MODES = {
     "audio_only": ("Solo grabar", "Solo audio. No se envía a OpenAI para transcribir."),
@@ -69,6 +71,17 @@ def _seconds(name: str, choices: tuple[int, ...]) -> QComboBox:
     box.addItems([str(n) for n in choices])
     box.setToolTip("Elegí un valor o escribí los segundos que quieras (1 a 86400).")
     return box
+
+
+def _gear(title: str, hint: str) -> QPushButton:
+    button = QPushButton()
+    button.setProperty("role", "gear")
+    button.setIcon(icon("gear", desktop_theme().secondary))
+    button.setIconSize(QSize(18, 18))
+    button.setFixedWidth(34)
+    button.setAccessibleName(title)
+    button.setToolTip(hint)
+    return button
 
 
 class CaptureOptions(QWidget):
@@ -110,6 +123,7 @@ class CaptureOptions(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
         row = QHBoxLayout()
+        row.setSpacing(6)
         layout.addLayout(row)
         self.mode = ChoiceBox()
         self.mode.setAccessibleName("Transcripción")
@@ -127,8 +141,9 @@ class CaptureOptions(QWidget):
         self.unit = QLabel("s")
         row.addWidget(self.interval)
         row.addWidget(self.unit)
-        self.more = QPushButton("Opciones")
-        self.more.setToolTip("Temporizador, destacados, atajos y prueba de 10 segundos")
+        self.more = _gear(
+            "Ajustes de captura", "Temporizador, destacados, atajos y prueba de 10 segundos"
+        )
         self.more.clicked.connect(self._advanced)
         row.addWidget(self.more)
         self.flag = QPushButton("Destacar")
@@ -136,8 +151,19 @@ class CaptureOptions(QWidget):
         row.addWidget(self.flag)
         row.addStretch()
         self.assistant_button = QPushButton("Asistencia")
-        self.assistant_button.clicked.connect(self.assistantRequested)
+        self.assistant_button.setObjectName("assistanceToggle")
+        self.assistant_button.setCheckable(True)
+        self.assistant_button.setIconSize(QSize(18, 18))
+        self._checks = (icon("unchecked", desktop_theme().secondary), icon("checked", "#6347ee"))
+        self.assistant_button.setIcon(self._checks[0])
+        self.assistant_button.toggled.connect(self._show_assistance)
         row.addWidget(self.assistant_button)
+        self.assistant_settings_button = _gear(
+            "Ajustes de asistencia", "Preferencias e historial de asistencia"
+        )
+        self.assistant_settings_button.clicked.connect(self.assistantRequested)
+        row.addWidget(self.assistant_settings_button)
+        self._status_text = ""
         self.status = QLabel()
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setProperty("role", "note")
@@ -170,8 +196,21 @@ class CaptureOptions(QWidget):
         self.interval.setVisible(live)
         self.unit.setVisible(live)
         self.mode.setToolTip(self.notice())
+        self._show_status()
         if not self._loading:
             self.changed.emit()
+
+    def _show_assistance(self, enabled: bool) -> None:
+        self.assistant_button.setIcon(self._checks[int(enabled)])
+        self._show_status()
+
+    def _show_status(self) -> None:
+        text = self._status_text
+        if self.assistant_button.isChecked() and self.mode.currentData() not in LIVE_MODES:
+            hint = "Para usar Asistencia, elegí Tiempo real o Por intervalos."
+            text = f"{text} · {hint}" if text else hint
+        self.status.setText(text)
+        self.status.setVisible(bool(text))
 
     def notice(self) -> str:
         return MODES[self.mode.currentData()][1]
@@ -320,8 +359,8 @@ class CaptureOptions(QWidget):
             parts.append(f"{reason} · quedan {max(0, int(left))} s")
         elif minutes:
             parts.append(f"Detener a los {minutes} min")
-        self.status.setText(" · ".join(filter(None, parts)))
-        self.status.setVisible(bool(self.status.text()))
+        self._status_text = " · ".join(filter(None, parts))
+        self._show_status()
 
     def _advanced(self) -> None:
         dialog = QDialog(self)

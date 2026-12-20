@@ -158,7 +158,8 @@ def test_trial_uses_separate_explicit_actions(panel, monkeypatch, qtbot):
         dialog.reject()
 
     monkeypatch.setattr(QDialog, "exec", exercise)
-    panel._advanced()
+    panel.more.click()
+    assert calls == ["both", b"audio"]
     assert panel._trial_audio is None
 
 

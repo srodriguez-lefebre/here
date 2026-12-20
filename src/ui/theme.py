@@ -99,6 +99,11 @@ def stylesheet(t: Theme) -> str:
         background: {t.soft}; border-color: {t.edge}; color: {t.accent};
     }}
     QPushButton:pressed, QToolButton:pressed {{ background: {t.edge}; }}
+    QPushButton[role="gear"] {{ padding: 6px; }}
+    QPushButton#assistanceToggle:checked {{
+        background: {t.soft}; color: {t.accent}; border-color: {t.accent};
+    }}
+    QPushButton#assistanceToggle:checked:hover {{ background: {t.surface}; }}
     QPushButton[role="primary"] {{
         color: white; background: #5b42e8; border-color: transparent; padding: 7px 16px;
     }}

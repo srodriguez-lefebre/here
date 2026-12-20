@@ -199,6 +199,49 @@ def test_cancelled_capture_drops_context_before_any_retry(workspace, qtbot):
     qtbot.waitUntil(lambda: not desktop.jobs.busy)
 
 
+def test_quick_assistance_toggle_during_capture_discards_old_speech(workspace, qtbot):
+    _, _, show = workspace
+    core = FakeApplicationController()
+    desktop, start = show(core, "realtime")
+    session, assistant = desktop._assistance, desktop.assistant
+    toggle = desktop.main_window.capture.assistant_button
+    assert toggle.isCheckable() and toggle.isChecked()
+    start.click()
+    qtbot.waitUntil(lambda: assistant.active and not desktop.jobs.busy)
+    session.loading = 812
+    session.transcript("Here, cuánto es tres por cinco?", True)
+    assert session.pending
+    toggle.click()
+    assert not assistant.enabled and not session.pending and session.loading is None
+    first = "Here, cuánto es tres por cinco? Here, cuánto es dos por dos?"
+    session.transcript(first, True)
+    toggle.click()
+    assert assistant.enabled and toggle.isChecked()
+    session._finished(812, "assistant-context", [], None)
+    qtbot.waitUntil(lambda: not desktop.jobs.busy)
+    assert not assistant.buffer and not assistant.work and not assistant.current
+    session.transcript(first + " Here, cuánto es cuatro por seis?", True)
+    qtbot.waitUntil(lambda: assistant.current is not None)
+    assert "24" in assistant.current.body
+    toggle.click()
+    assert not assistant.current and not assistant.bubble.isVisible()
+    core.cancel()
+
+
+def test_quick_assistance_toggle_does_not_change_audio_only_mode(workspace):
+    _, _, show = workspace
+    desktop, _ = show(FakeApplicationController(), "audio_only")
+    capture = desktop.main_window.capture
+    assert capture.assistant_button.isCheckable() and capture.assistant_button.isChecked()
+    assert "Tiempo real" in capture.status.text() and "Por intervalos" in capture.status.text()
+    capture.assistant_button.click()
+    assert not desktop.assistant.enabled and "Tiempo real" not in capture.status.text()
+    capture.assistant_button.click()
+    assert desktop.assistant.enabled and capture.mode.currentData() == "audio_only"
+    capture.mode.setCurrentIndex(capture.mode.findData("live"))
+    assert "Tiempo real" not in capture.status.text() and capture.assistant_button.isChecked()
+
+
 def test_queued_transcript_cannot_inherit_later_network_consent(workspace, qtbot, monkeypatch):
     from dataclasses import replace
 
