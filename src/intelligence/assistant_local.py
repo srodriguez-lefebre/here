@@ -150,6 +150,26 @@ def _online(category: str, title: str, query: str, prefs: Preferences) -> Card:
     return Card(category, title, body, query=safe if prefs.web else "")
 
 
+def resolve_completion(text: str, prefs: Preferences) -> Card | None:
+    """Resolve a split expression without ever creating a semantic candidate."""
+    if len(text) > 500 or list(_sentences(text)) != [text]:
+        return None
+    raw = text[_address(text, prefs) :].strip(" ¿?!;.")
+    clean = _norm(raw)
+    answer = numerical(re.sub(_COMMAND, "", clean))
+    if answer and answer.category in ("calculation", "conversion"):
+        return replace(answer, urgent=True, origin=text)
+    if prefs.web and not _SENSITIVE.search(clean):
+        subject = fact_subject(raw, False)
+        if subject and (fact := public_fact(subject)):
+            category, query = fact
+            title = "Distancia" if category == "search" else "Concepto"
+            return replace(
+                _online(category, title, query, prefs), urgent=is_urgent(text, prefs), origin=text
+            )
+    return None
+
+
 class Engine:
     def __init__(self) -> None:
         self._project = Notes()

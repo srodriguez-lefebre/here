@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from here import logging_setup
 from here.config import paths
 from here.intelligence import assistant_semantic as semantic
-from here.intelligence.assistant_local import Engine, is_lead_in, is_urgent
+from here.intelligence.assistant_local import Engine, is_lead_in, is_urgent, resolve_completion
 from here.intelligence.assistant_local_numbers import spoken_numbers
 from here.intelligence.assistant_notes import normalized
 from here.intelligence.assistant_remote import _SENSITIVE, _WEB
@@ -361,12 +361,23 @@ class HaloAssistant(QObject):
         # a relevant one when preparing the opt-in remote request.
         self._counts["phrases_received"] += 1
         self._queue_changes(text)
-        if (
+        if self.buffer and not self.prefs.conversation_context:
+            # Only the resolved card can cross this boundary. Never hand combined
+            # speech to the detector, even if it could also match another intent.
+            if _unfinished(self.buffer, self.prefs):
+                card = resolve_completion(self.buffer + " " + text.strip(), self.prefs)
+                if card:
+                    self.stable.stop()
+                    self.buffer = ""
+                    self.work.append(self.local.submit(_Detection, [card], False, {}, monotonic()))
+                    self.timer.start()
+                    return
+            self._flush()
+        elif (
             self.buffer
             and not _unfinished(self.buffer, self.prefs)
             and (
-                not self.prefs.conversation_context
-                or is_urgent(text, self.prefs)
+                is_urgent(text, self.prefs)
                 and not is_urgent(self.buffer, self.prefs)
                 or re.match(
                     r"(?i)^(pendientes?|hay que|decidimos|acordamos|tenemos que|"

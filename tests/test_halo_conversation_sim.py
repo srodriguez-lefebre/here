@@ -274,6 +274,39 @@ def test_unpunctuated_turns_stay_separate_without_consent(assistant, speak, firs
 
 
 @pytest.mark.parametrize(
+    "continuation",
+    [
+        "El cliente es Nacar",
+        "ochocientos clientes de Nacar. Gracias.",
+        "El cliente es Nacar. ¿Cuánto es tres por ochocientos?",
+    ],
+)
+def test_unrelated_turn_after_math_is_never_sent_merged(assistant, speak, continuation):
+    assistant.prefs = replace(assistant.prefs, intensity=1, conversation_context=False)
+    assistant.feed("¿Cuánto es tres por")
+    (payload,) = speak(continuation, SILENT)
+    request = json.loads(payload["input"])
+    assert request["utterance"].strip("¿?") == "Cuánto es tres por"
+    assert "recent_turns" not in request
+
+
+def test_split_public_fact_sends_only_canonical_query(assistant, speak):
+    assistant.prefs = replace(assistant.prefs, intensity=1, conversation_context=False)
+    assistant.feed("Habría que saber cuál es la")
+    (payload,) = speak("composición del agua?", "Agua.")
+    assert payload["input"] == "composición del agua"
+    assert assistant.telemetry_snapshot()["semantic_calls"] == 0
+
+
+def test_arithmetic_continuation_without_consent(assistant, speak):
+    assistant.prefs = replace(assistant.prefs, intensity=1, conversation_context=False)
+    assistant.feed("¿Cuánto es tres por")
+    speak("ochocientos?")
+    assert assistant.current.category == "calculation" and "2400" in assistant.current.body
+    assert assistant.telemetry_snapshot()["requests_used"] == 0
+
+
+@pytest.mark.parametrize(
     ("phrase", "delay"),
     [
         ("habría que saber cuál es la", 1500),
