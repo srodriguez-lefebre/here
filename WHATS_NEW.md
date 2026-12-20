@@ -18,6 +18,11 @@ Choosing **Yes** in the cancellation dialog works again from **Captura**
 and Halo. **Cancel** remains the default. Cancelling a recording discards
 the captured audio. Cancelling processing keeps the audio for a retry.
 
+**Tiempo real** can now handle longer connection delays when recording
+both sources. **Logs** shows how long setup took, whether the live audio
+queue filled and when Here tried to transcribe the saved recording after
+you stopped.
+
 ## Windows test build · 0.5.0
 
 Keep meetings together in a project and use **Destacar** to return to a

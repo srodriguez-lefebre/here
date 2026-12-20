@@ -81,6 +81,11 @@ speech and returned no card. Dev reports it at most once every ten seconds.
 **Omitida** explains why Halo skipped a card, for example because
 it was a duplicate or the hourly limit was reached.
 
+If **Tiempo real** shows no text, open **Logs** and check the
+[connection and fallback events](HERE_RECORDING.md#realtime-diagnostics).
+**Conexión lista** confirms session setup. **Texto confirmado** tells you
+when the enabled assistant first received confirmed speech.
+
 The panel shows up to 80 recent events from the local rotating logs.
 Lookup timing includes local checks, so a failed attempt may have stopped
 before any network request. Even with HTTP 200, Halo may reject a citation

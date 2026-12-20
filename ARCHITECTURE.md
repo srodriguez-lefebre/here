@@ -187,7 +187,8 @@ share the recording timeline. Capture completion and failure recovery atomically
 leave destructive-cancellation states; any later accepted cancellation preserves
 the session and publishes matching cancelled metadata and application state.
 
-The capture queue holds 256 blocks and the transcription queue eight pending jobs.
+In `live` mode, the capture queue holds 256 blocks and the transcription
+queue holds eight pending jobs.
 Both producers use nonblocking handoff. Overflow disables live work and requires
 offline transcription from complete saved audio, including after partial live
 success. Completion events replace queue sentinels, so full queues cannot block
@@ -197,6 +198,14 @@ request may finish later, and workspace cleanup waits for worker completion.
 Each source buffer is limited to the live chunk duration plus silence search and
 overlap. A stalled or missing source that exceeds that skew budget disables live
 work; an incomplete final source set also requires offline fallback.
+
+In `realtime` mode, capture hands off audio without waiting for the WebSocket.
+During setup and initial catch-up, the input queue accepts up to 4,096 blocks.
+Once connected, the worker restores the 256-block limit when it sees at most
+128 blocks waiting before a send. Queued PCM stays capped at 16 MiB throughout.
+The worker logs input failures off the capture thread. `SessionProcessor`
+reports the [fallback decision](docs/development/HERE_RECORDING.md#realtime-diagnostics)
+separately in Here Dev.
 
 `segments.json` has a versioned provider-evidence envelope. Segment text and
 nullable timestamps/speakers survive optional display cleanup. Chunk segments

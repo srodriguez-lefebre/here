@@ -1,7 +1,8 @@
 # Recording and transcription contracts
 
-The `codex/here-recording` branch covers the application core and Qt adapter.
-User-facing controls await integration.
+See the [Windows guide](../../README.md#integrated-windows-preview) for
+the desktop controls and [Here Dev](../../README.md#here-dev-on-windows)
+for local diagnostics.
 
 ## Start and stop
 
@@ -41,6 +42,18 @@ Local transcription requires absolute paths in `HERE_WHISPER_CLI` and
 downloads neither. The child reads WAV on stdin with a minimal environment
 and writes private temporary JSON. The engine preserves available segment
 offsets, limits execution to two hours and accepts up to 16 MiB of JSON.
+
+## Realtime diagnostics
+
+In Here Dev, **Conectando con audio** marks the first mixed packet ready
+for a new connection. **Conexión lista** includes the time to connect and
+validate the session settings. Text may arrive later.
+
+**Falló el modo en vivo** distinguishes a full input queue (`queue_overflow`)
+from incomplete audio delivery to transcription (`audio_incomplete`). Both
+leave the primary recording intact. **Transcripción al detener** marks the
+decision to try the full recording. It does not confirm a successful result
+or establish why the live attempt failed.
 
 ## Events and recovery
 
