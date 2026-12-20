@@ -3170,3 +3170,18 @@ interpretations and automatic cards showing historical tasks.
 Both runs used synthetic inputs. The live weather and judge checks
 were disabled. No network calls, microphone capture or installed build
 verification were part of these checks.
+
+## Here Dev question classification
+
+2026-12-20 · Local `codex/here-dev`, `fdaadd9`. Initial checks had 15
+failures and three passes. After fixes and independent review, 645 passed
+and three skipped in 70.94 s (`build/halo-dev-controls/intent-confirmed.xml`).
+Ruff passed on eight files and mypy on six modules. Here Dev restarted
+on **Testeo** with **Tiempo real** and **Asistencia** enabled, without recording.
+
+The live provider smoke failed (`build/halo-dev-controls/intent-provider.xml`).
+Of three synthetic questions, only the museum question routed to search.
+Temperature and task recall returned insufficient answers. After a prompt
+change, an isolated fourth call classified temperature in 1.39 s. This
+exhausted the four authorized calls, all using synthetic text. No follow-up
+web request ran. The web answer and microphone capture remain unverified.

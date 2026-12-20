@@ -112,6 +112,11 @@ checks permissions and input bounds, then filters proposed additions
 before merging them with local tasks. History omits the request excerpts.
 The optional judge in `tests/halo_judge.py` runs only in tests.
 
+For unresolved questions in Here Dev, `assistant_intent` validates a
+structured classification of the final question. `HaloAssistant` checks
+the destination category before accepting a short answer, calling
+`Engine.recall_intent` locally or starting a separately authorized web
+lookup. A web lookup consumes a second query within the same card budget.
 Halo suppresses unanswered general questions and repeated question text.
 The capsule scales the project's reading preset to the rendered text.
 For web answers, `Card.url` and `source_spans` represent a direct citation.

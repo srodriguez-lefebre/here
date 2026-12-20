@@ -1733,6 +1733,14 @@ y volver a probar el instalador y la migración del catálogo.
      **Cost if wrong** · La IA puede interpretar mal una frase y generar
      un cargo. La opción viene desactivada.
 
+132. **2026-12-20 — Clasificación de preguntas en Here Dev.**
+     **Ruling** · Con **Preguntas** y **OpenAI para preguntas y sugerencias**
+     activos, clasificar solo la pregunta final apta de hasta 220 caracteres.
+     Recuperar la memoria en el equipo. La web exige permiso, categoría
+     activa, fuentes y una segunda consulta del cupo para la misma tarjeta.
+     **Cost if wrong** · Una clasificación errónea puede consumir dos
+     consultas y dejar la pregunta sin respuesta.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -5004,3 +5012,8 @@ checks ran after the final period changes.
 (`5d09f95`, guides in `071bb40`) and live memory with local review
 (`5f9069d`) for Here Dev under R111. The [local checks](ACCEPTANCE.md#here-dev-project-recall-and-live-memory)
 used synthetic data and simulated provider responses.
+
+2026-12-20 · R132. Independent review approved `fdaadd9` for Here Dev
+under R111 after fixes to validation, cancellation, repeat and skip
+handling, and forecast periods. The [provider smoke](ACCEPTANCE.md#here-dev-question-classification)
+failed. An isolated temperature classification used the last authorized call.

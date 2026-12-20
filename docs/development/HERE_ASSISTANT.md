@@ -105,6 +105,21 @@ sharing that input is appropriate. Source checks establish that a returned
 link appears in search evidence. They cannot establish the truth of an answer,
 the safety of a destination or its future availability.
 
+In Here Dev, **Preguntas** and **OpenAI para preguntas y sugerencias**
+allow Halo to classify questions that local rules did not resolve.
+One request sends only the final eligible question (up to 220 characters),
+without surrounding speech, project evidence or a web tool. The selected
+category must also be enabled. A classification can yield a short answer
+for arithmetic, fixed conversions or a self-contained request such as
+“¿Cómo digo buen día en francés?”. For tasks, commitments, decisions
+and budgets, Halo reads current memory locally without sending the library.
+
+If a classification calls for public information, Halo builds the query
+itself. A follow-up search needs **Buscar en la web con OpenAI**, the
+matching category and a second available query. The usual source checks
+apply. Both requests together use one card slot. A directly recognized
+web query skips classification.
+
 For **Pendientes**, enable **OpenAI para preguntas y sugerencias** and
 **Usar frases de esta reunión al consultar pendientes** to allow a separate
 billable lookup. On recall only, Halo can send “¿Qué pendientes quedan?”
@@ -361,9 +376,8 @@ The public vocabulary is bounded. Explicit requests support other terms.
 With contextual assistance enabled, local signals from adjacent sentences
 can combine into a tradeoff such as time versus quality. Passive obstacle
 prompts use abstract labels, without names, amounts or transcript excerpts.
-Direct questions can include the short question itself. The feature stays
-subject to category switches, cooldown and rolling budgets. Greetings and
-common sound checks are suppressed.
+The feature stays subject to category switches, cooldown and rolling
+budgets. Greetings and common sound checks are suppressed.
 
 Closing a card advances the queue. “No repetir” also suppresses the same
 normalized query or local body until project switch or shutdown. Suppression

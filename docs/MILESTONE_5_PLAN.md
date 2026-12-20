@@ -18,6 +18,12 @@ confirmación única de borrado con **Cancelar** predeterminado. Ver las
 
 ### Prueba local de Halo · 2026-12-20
 
+Con respuestas simuladas, verificar que Halo clasifique solo la pregunta
+final y consulte la memoria local para recuperar pendientes. La búsqueda
+web requiere permiso y una segunda consulta disponible para la misma
+tarjeta. Se agotaron las cuatro consultas autorizadas para la
+[prueba con proveedor](development/ACCEPTANCE.md#here-dev-question-classification).
+
 En **Testeo**, combinar una tarea del archivo de contexto, otra de una
 reunión anterior y una nueva. Preguntar en singular qué tarea queda y
 verificar las fuentes. Cerrar y reabrir una tarea, cambiar un presupuesto

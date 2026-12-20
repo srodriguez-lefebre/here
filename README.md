@@ -140,8 +140,17 @@ Both share the hourly query limit and use only this recording. The
 library and context file stay local. When you save, Here reviews the
 full transcript locally and drops AI suggestions whose quotes changed.
 
-Halo stays quiet if a general question goes unanswered or the reply
-just repeats it.
+With **Preguntas** and **OpenAI para preguntas y sugerencias** enabled,
+Halo can ask OpenAI to classify a question that local rules missed.
+Only the eligible final question (up to 220 characters) goes to the
+classifier. This uses one query. Halo can answer a translation directly
+or look up tasks, commitments, decisions and budgets on your device.
+
+A follow-up web search requires **Buscar en la web con OpenAI**, the
+matching topic and another available query. That makes two queries
+in total and at most one card. Halo checks sources before showing a
+web answer. It stays quiet if a general question goes unanswered or
+the reply just repeats it.
 
 With **Buscar en la web con OpenAI** and **Búsquedas** enabled, try
 “No sé cuál es la distancia entre Salto y Paysandú.” Halo can look up

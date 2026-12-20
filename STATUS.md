@@ -22,6 +22,13 @@ usaron grabaciones sintéticas y no hicieron consultas a OpenAI.
 
 ## Prueba local de Here Dev · Halo
 
+Se reinició Here Dev en `fdaadd9` y se verificaron **Testeo**, **Tiempo real**
+y **Asistencia** sin grabar. Pasaron 645 pruebas locales y se omitieron tres.
+La [prueba de clasificación con OpenAI](docs/development/ACCEPTANCE.md#here-dev-question-classification)
+falló y se agotaron las cuatro consultas autorizadas. Tras ajustar las
+instrucciones, Halo reconoció la pregunta de temperatura. Quedan sin
+verificar la respuesta web y el uso del micrófono.
+
 En `5d09f95`, Halo reúne los pendientes de la grabación, las reuniones
 del proyecto y su archivo de contexto opcional. En `5f9069d`, reconoce
 cambios de tareas y acuerdos y revisa localmente la transcripción al
