@@ -57,7 +57,7 @@ def test_compact_response_opens_to_the_right_and_avoids_halo_at_screen_edge(halo
     assert not bubble.frameGeometry().intersects(bubble.overlay.frameGeometry())
 
 
-def test_tapping_message_advances_queue_and_clears_final_text(halo, qtbot):
+def test_second_tap_advances_queue_and_clears_final_text(halo, qtbot):
     bubble = halo.bubble
     first = Card("calculation", "Cálculo", "3 × 5 = 15")
     second = Card("weather", "Pronóstico", "Refresca a las 20 h")
@@ -65,8 +65,13 @@ def test_tapping_message_advances_queue_and_clears_final_text(halo, qtbot):
     halo._deliver(second)
     assert halo.current == first
     qtbot.mouseClick(bubble.content, Qt.MouseButton.LeftButton)
+    assert halo.current == first and bubble.up.isVisible() and bubble.down.isVisible()
+    qtbot.mouseClick(bubble.content, Qt.MouseButton.LeftButton)
     qtbot.waitUntil(lambda: halo.current == second, timeout=1000)
     assert bubble.isVisible() and second.body in bubble.content.text()
+    assert not bubble.up.isVisible() and not bubble.down.isVisible()
+    qtbot.mouseClick(bubble.content, Qt.MouseButton.LeftButton)
+    assert halo.current == second and bubble.up.isVisible() and bubble.down.isVisible()
     qtbot.mouseClick(bubble.content, Qt.MouseButton.LeftButton)
     qtbot.waitUntil(lambda: not bubble.isVisible())
     assert not bubble.content.text() and not bubble.expiry.isActive()
@@ -209,20 +214,51 @@ def visible_tools(bubble):
     return {b.defaultAction(): b for b in bubble.findChildren(QToolButton) if b.isVisible()}
 
 
-def test_thumb_icons_switch_votes_in_place(halo, qtbot):
+def test_thumb_icons_expand_on_demand_and_fold_after_each_vote(halo, qtbot):
     bubble = halo.bubble
-    halo._deliver(Card("calculation", "Cálculo", "3 × 5 = 15"))
-    tools = visible_tools(bubble)
-    assert bubble.yes in tools and bubble.no in tools
-    up, down = tools[bubble.yes], tools[bubble.no]
-    assert not up.icon().isNull() and not down.icon().isNull()
-    assert not up.isChecked() and not down.isChecked()
-    for choice, other, feedback in ((up, down, 1), (down, up, -1)):
+    card = Card("calculation", "Cálculo", "3 × 5 = 15")
+    halo._deliver(card)
+    qtbot.waitUntil(lambda: bubble.panel.size() == bubble.size())
+    compact = bubble.frameGeometry()
+    ring = bubble.overlay.frameGeometry()
+    assert not visible_tools(bubble)
+    assert compact.width() - bubble.area.geometry().right() < bubble.up.width()
+    for action, opposite, feedback in ((bubble.yes, bubble.no, 1), (bubble.no, bubble.yes, -1)):
+        previous = halo.current
+        qtbot.mouseClick(bubble.content, Qt.MouseButton.LeftButton)
+        assert halo.current == previous and halo.history == [previous]
+        tools = visible_tools(bubble)
+        assert bubble.yes in tools and bubble.no in tools
+        choice, other = tools[action], tools[opposite]
+        assert not choice.isChecked() and other.isChecked() == (previous.feedback != 0)
+        assert not choice.icon().isNull() and not other.icon().isNull()
+        assert bubble.width() >= compact.width() + choice.width() + other.width()
+        assert bubble.frameGeometry().left() == compact.left()
+        assert bubble.overlay.frameGeometry() == ring
         qtbot.mouseClick(choice, Qt.MouseButton.LeftButton)
         assert choice.isChecked() and not other.isChecked()
-        assert not choice.icon().isNull() and not other.icon().isNull()
         assert bubble.isVisible() and halo.current == halo.history[-1]
         assert len(halo.history) == 1 and halo.history[-1].feedback == feedback
+        assert not visible_tools(bubble) and bubble.frameGeometry() == compact
+
+
+def test_expanding_and_voting_preserve_pinned_list_scroll(halo, qtbot):
+    bubble = halo.bubble
+    tasks = "\n".join(f"• Tarea {i}" for i in range(40))
+    halo._deliver(Card("tasks", "Pendientes", tasks, group="tasks"))
+    bubble.pin.trigger()
+    bar = bubble.area.verticalScrollBar()
+    qtbot.waitUntil(lambda: bar.maximum() > 0 and bubble.panel.size() == bubble.size())
+    position = bar.maximum() // 2
+    bar.setValue(position)
+    qtbot.mouseClick(bubble.content, Qt.MouseButton.LeftButton)
+    assert bubble.up.isVisible() and bubble.down.isVisible()
+    assert bar.value() == position
+    assert bubble.pin.isChecked() and not bubble.expiry.isActive()
+    qtbot.mouseClick(bubble.up, Qt.MouseButton.LeftButton)
+    assert not bubble.up.isVisible() and not bubble.down.isVisible()
+    assert bar.value() == position
+    assert bubble.pin.isChecked() and not bubble.expiry.isActive()
 
 
 def test_only_explicit_source_opens_a_link(halo, qtbot, monkeypatch):
@@ -235,16 +271,22 @@ def test_only_explicit_source_opens_a_link(halo, qtbot, monkeypatch):
     assert bubble.content.textFormat() == Qt.TextFormat.PlainText
     assert body in bubble.content.text() and not bubble.content.openExternalLinks()
     qtbot.mouseClick(bubble.content, Qt.MouseButton.LeftButton)
+    assert bubble.up.isVisible() and not opened
+    qtbot.mouseClick(bubble.content, Qt.MouseButton.LeftButton)
     qtbot.waitUntil(lambda: not bubble.isVisible(), timeout=1000)
     assert not opened
     url = "https://example.com/fuente"
     halo._deliver(Card("concepts", "Consulta", body, url=url))
     tools = visible_tools(bubble)
-    assert bubble.source in tools
+    assert set(tools) == {bubble.source}
     assert not tools[bubble.source].icon().isNull()
     qtbot.mouseClick(tools[bubble.source], Qt.MouseButton.LeftButton)
     assert opened == [url]
     assert bubble.isVisible()
+    assert set(visible_tools(bubble)) == {bubble.source}
+    qtbot.mouseClick(bubble.content, Qt.MouseButton.LeftButton)
+    assert set(visible_tools(bubble)) == {bubble.source, bubble.yes, bubble.no}
+    assert opened == [url]
     halo._action("close")
     halo._deliver(Card("concepts", "Consulta", body, url="https://["))
     assert bubble.source not in visible_tools(bubble)
@@ -262,6 +304,8 @@ def test_press_on_replaced_card_cannot_act_on_new_response(halo, qtbot, monkeypa
     second = Card("concepts", "Consulta", "Precio 20", url="https://example.com/b", urgent=True)
     halo._deliver(first)
     qtbot.waitUntil(lambda: bubble.panel.size() == bubble.size())
+    if target == "up":
+        qtbot.mouseClick(bubble.content, Qt.MouseButton.LeftButton)
     control = getattr(bubble, target)
     assert control.isVisible()
     qtbot.mousePress(control, Qt.MouseButton.LeftButton)
@@ -283,12 +327,18 @@ def test_press_on_replaced_card_cannot_act_on_new_response(halo, qtbot, monkeypa
     assert halo.history == [first, second]
     assert bubble.isVisible() and halo.current == second
     assert not bubble.up.isChecked() and not bubble.down.isChecked()
+    assert not bubble.up.isVisible() and not bubble.down.isVisible()
 
+    if target == "up":
+        qtbot.mouseClick(bubble.content, Qt.MouseButton.LeftButton)
+        assert control.isVisible()
     qtbot.mouseClick(control, Qt.MouseButton.LeftButton)
     if target == "link":
         assert opened == [second.url]
     elif target == "up":
         assert halo.history[-1].feedback == 1 and bubble.up.isChecked()
     else:
+        assert bubble.up.isVisible() and bubble.down.isVisible()
+        qtbot.mouseClick(control, Qt.MouseButton.LeftButton)
         qtbot.waitUntil(lambda: not bubble.isVisible(), timeout=1000)
         assert halo.current is None
