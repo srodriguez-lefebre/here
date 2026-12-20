@@ -226,7 +226,7 @@ class HaloLogDialog(QDialog):
         self.kpis.setText(
             f"{counts}\nCupo {data.get('requests_used', 0)}/{data.get('requests_limit', 0)}"
             f" · Latencia media {data.get('avg_latency_ms', 0):.0f} ms"
-            f" · Tokens {tokens} · ~US$ {data.get('estimated_cost_usd', 0):.6f}"
+            f" · Tokens {tokens} · ~US${data.get('estimated_cost_usd', 0):.6f} (solo tokens)"
         )
         trace = data.get("trace", [])
         self.trace_table.setRowCount(len(trace))

@@ -62,6 +62,17 @@ def _address(text: str, prefs: Preferences) -> int:
     return match.end() if match else 0
 
 
+def is_lead_in(text: str, prefs: Preferences) -> bool:
+    """Only a wake word or a bare command can wait for its argument."""
+    offset = _address(text, prefs)
+    rest = _norm(text[offset:]).strip(" ¿¡,:")
+    return bool(
+        (offset and not rest)
+        or rest in ("cuanto es", "calcula", "calculame")
+        or re.fullmatch(_COMMAND, rest + " ")
+    )
+
+
 def is_urgent(text: str, prefs: Preferences) -> bool:
     text = text.strip()
     return bool(

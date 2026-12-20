@@ -36,6 +36,7 @@ def test_session_refresh_is_independent_of_disk(qtbot, tmp_path, monkeypatch):
     dialog.reading = True
     dialog.refresh()
     assert "Cupo 3/7" in dialog.kpis.text()
+    assert "(solo tokens)" in dialog.kpis.text()
     assert dialog.trace_table.item(0, 1).text() == "Nácar"
     assert dialog.table.rowCount() == 0
     snapshot["trace"] = []

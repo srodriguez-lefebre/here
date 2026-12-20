@@ -9,6 +9,7 @@ import pytest
 from here import logging_setup
 from here.intelligence import assistant_remote as remote
 from here.ui import assistant_halo
+from here.ui.dev_logs import HaloLogDialog
 from loguru import logger
 from test_assistant_flow import assistant as assistant
 
@@ -254,22 +255,106 @@ def test_chatter_and_silent_leave_card_slots_free(assistant, speak):
         assert len(row["excerpt"]) <= 60
 
 
+def test_unpunctuated_turns_stay_separate_without_consent(assistant, speak):
+    assistant.prefs = replace(assistant.prefs, intensity=1, conversation_context=False)
+    assistant.feed("El cliente es Nacar")
+    (payload,) = speak("estoy pensando en salir a caminar", SILENT)
+    request = json.loads(payload["input"])
+    assert request["utterance"] == "estoy pensando en salir a caminar"
+    assert "recent_turns" not in request
+
+
+@pytest.mark.parametrize("boundary", ["end", "set_context"])
+def test_session_diagnostics_reset_on_revocation(assistant, speak, monkeypatch, tmp_path, boundary):
+    monkeypatch.setattr("here.ui.dev_logs.get_data_dir", lambda: tmp_path)
+    dialog = HaloLogDialog(assistant.host, assistant.telemetry_snapshot)
+    dialog.reading = True
+    speak(HAT, SILENT)
+    dialog.show()
+    assert dialog.trace_table.rowCount() > 0
+    dialog.hide()
+    if boundary == "end":
+        assistant.end()
+    else:
+        assistant.set_context([])
+    dialog.show()
+    assert dialog.trace_table.rowCount() == 0
+    snapshot = assistant.telemetry_snapshot()
+    assert not snapshot["trace"]
+    assert snapshot["requests_used"] == 1
+    for key in (
+        "phrases_received",
+        "semantic_calls",
+        "semantic_silent",
+        "input_tokens",
+        "output_tokens",
+        "avg_latency_ms",
+        "estimated_cost_usd",
+    ):
+        assert snapshot[key] == 0
+    dialog.close()
+
+
 def test_one_notice_when_second_request_and_new_questions_blocked(assistant, speak, monkeypatch):
     now = monotonic()
     monkeypatch.setattr(assistant_halo, "monotonic", lambda: now)
     assistant.prefs = replace(assistant.prefs, requests=1)
     speak(HAT, weather("clima Montevideo UV", "¿Llevar gorro hoy?"))
+    assert assistant.current.title == "Cupo horario alcanzado"
+    assert assistant.current.urgent and assistant.bubble.isVisible()
+    assistant._action("close")
     speak("¿Cómo se dice gracias en italiano?")
     now += 899
     speak("¿A qué hora abre el museo del Prado hoy?")
-    assert [card.title for card in assistant.history] == ["Cupo horario alcanzado"]
-    assert assistant.current.urgent and not assistant.limits["demo"][0]
+    assert assistant.current is None
     stats = assistant.telemetry_snapshot()
     assert stats["budget_blocked"] == 3 and stats["requests_used"] == stats["requests_limit"] == 1
     now += 2
     speak("¿Cómo se dice gracias en francés?")
-    assert [card.title for card in assistant.history] == ["Cupo horario alcanzado"] * 2
+    assert assistant.current is None and not assistant.history
+    assert assistant.telemetry_snapshot()["cards_shown"] == 0
     assert not assistant.limits["demo"][0]
+    now += 2700
+    speak(HAT, SILENT)
+    speak("¿Cómo se dice gracias en francés?")
+    assert assistant.current.title == "Cupo horario alcanzado"
+
+
+def test_budget_latch_is_per_project_survives_preferences_and_rearms(assistant, speak):
+    prefs = replace(assistant.prefs, requests=1)
+    assistant._apply_preferences(prefs)
+    speak(HAT, SILENT)
+    speak("¿Necesito abrigo?")
+    assert assistant.current.title == "Cupo horario alcanzado"
+    assert not assistant.history and assistant.telemetry_snapshot()["cards_shown"] == 0
+    assistant._apply_preferences(replace(prefs, reading_time="long"))
+    speak(HAT)
+    assert assistant.current is None
+    assistant.set_project("other")
+    assistant._apply_preferences(prefs)
+    speak(HAT, SILENT)
+    speak("¿Necesito abrigo?")
+    assert assistant.current.title == "Cupo horario alcanzado"
+    assistant.set_project("demo")
+    speak(HAT)
+    assert assistant.current is None
+    assistant._apply_preferences(replace(prefs, requests=2))
+    speak(HAT, SILENT)
+    speak("¿Necesito abrigo?")
+    assert assistant.current.title == "Cupo horario alcanzado"
+
+
+def test_live_memory_shares_exhaustion_notice(assistant, speak):
+    assistant.prefs = replace(assistant.prefs, requests=1, live_memory=True, intensity=0)
+    speak(HAT, SILENT)
+    speak("Dimos por confirmada la reserva del hotel.")
+    assert assistant._batch and assistant.current is None
+    assistant._send_changes()
+    assert assistant.current.title == "Cupo horario alcanzado"
+    assert assistant.telemetry_snapshot()["budget_blocked"] == 1
+    assistant._action("close")
+    speak("¿Necesito abrigo?")
+    assert assistant.current is None and not assistant.history
 
 
 def test_full_card_quota_prevents_spending_and_context_refresh_preserves_notice(assistant, speak):
@@ -284,7 +369,8 @@ def test_full_card_quota_prevents_spending_and_context_refresh_preserves_notice(
     assistant.set_context([])
     speak("¿Qué hora es en París?")
     assert not assistant.history
-    assert assistant.telemetry_snapshot()["budget_blocked"] == 2
+    assert assistant.current is None
+    assert assistant.telemetry_snapshot()["budget_blocked"] == 1
 
 
 def test_concurrent_routes_share_only_the_same_goal(assistant, monkeypatch):

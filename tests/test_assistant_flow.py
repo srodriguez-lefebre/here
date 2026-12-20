@@ -267,7 +267,9 @@ def test_worker_and_budget(assistant, qtbot, monkeypatch):
     qtbot.waitUntil(lambda: bool(threads))
     a.feed("Qué lindo día, voy a salir.")
     a.feed("¿Qué es el sol?")
-    qtbot.waitUntil(lambda: bool(a.history))
+    qtbot.waitUntil(lambda: bool(a.current))
+    assert a.current.title == "Cupo horario alcanzado"
+    assert not a.history
     assert threads == [threads[0]] and threads[0] != get_ident()
     a.set_project("another")
     release.set()
@@ -320,7 +322,8 @@ def test_failed_passive_distance_stays_quiet_and_counts_toward_budget(
         qtbot.waitUntil(lambda: not a.work and not a.pending)
         assert calls == ["search"]
         if cities.startswith("Salto"):
-            assert [c.title for c in a.history] == ["Cupo horario alcanzado"]
+            assert a.current and a.current.title == "Cupo horario alcanzado"
+            assert not a.history
             a._action("close")
         else:
             assert not a.current and not a.history and not a.bubble.isVisible()
@@ -458,3 +461,42 @@ def test_explicit_followup_promotes_once_and_skip_suppresses_search(assistant, q
     a.feed("Here, averiguame esto.")
     qtbot.waitUntil(lambda: not a.work and not a.pending)
     assert not a.current and calls == ["botón de arrepentimiento"]
+
+
+@pytest.mark.parametrize("lead", ["Here", "Che, Here, buscame", "averiguá", "Che, Here, cuánto es"])
+def test_bare_lead_waits_for_continuation(assistant, lead):
+    assistant.feed(lead)
+    assert assistant.stable.interval() == 1500
+    assistant.feed("tres por cinco?")
+    assert len(assistant.work) == 1
+
+
+def test_budget_notice_respects_pinned_card(assistant, qtbot):
+    assistant.prefs = replace(assistant.prefs, web=True, requests=1)
+    assistant.feed("¿Cuánto es 4 + 5?")
+    qtbot.waitUntil(lambda: bool(assistant.current))
+    assistant.bubble.pin.setChecked(True)
+    assistant.limits["demo"][1].append(monotonic())
+    assistant.feed("¿Qué es el sol?")
+    qtbot.waitUntil(lambda: not assistant.work)
+    assert assistant.current.category == "calculation"
+    assistant._action("close")
+    assert assistant.current.title == "Cupo horario alcanzado"
+    assert len(assistant.history) == assistant.telemetry_snapshot()["cards_shown"] == 1
+
+
+def test_dismissed_queue_does_not_consume_notice(assistant, qtbot):
+    assistant.prefs = replace(assistant.prefs, web=True, requests=1)
+    assistant.feed("¿Cuánto es 4 + 5?")
+    qtbot.waitUntil(lambda: bool(assistant.current))
+    assistant.bubble.pin.setChecked(True)
+    assistant.limits["demo"][1].append(monotonic())
+    assistant.feed("¿Qué es el sol?")
+    assistant.feed("¿Qué es la luna?")
+    qtbot.waitUntil(lambda: not assistant.work)
+    assert len(assistant.waiting) == 1
+    assistant.pause(True)
+    assistant.pause(False)
+    assistant.feed("¿Qué es el sol?")
+    qtbot.waitUntil(lambda: not assistant.work)
+    assert assistant.current and assistant.current.title == "Cupo horario alcanzado"

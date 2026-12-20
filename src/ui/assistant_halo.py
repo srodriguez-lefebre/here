@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from here import logging_setup
 from here.config import paths
 from here.intelligence import assistant_semantic as semantic
-from here.intelligence.assistant_local import Engine, is_urgent
+from here.intelligence.assistant_local import Engine, is_lead_in, is_urgent
 from here.intelligence.assistant_notes import normalized
 from here.intelligence.assistant_remote import _SENSITIVE, _WEB
 from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
@@ -33,8 +33,8 @@ _DANGLING = frozenset(
 )
 
 
-def _unfinished(text: str) -> bool:
-    return bool(text and normalized(text.split()[-1]) in _DANGLING)
+def _unfinished(text: str, prefs: Preferences) -> bool:
+    return bool(text and (normalized(text.split()[-1]) in _DANGLING or is_lead_in(text, prefs)))
 
 
 @dataclass(frozen=True)
@@ -113,6 +113,7 @@ class HaloAssistant(QObject):
         self._recent_turns: deque[tuple[float, str]] = deque(maxlen=16)
         self._recent_cards: deque[tuple[float, str, str]] = deque(maxlen=5)
         self._web_cache: dict[tuple[str, str, str], tuple[float, Card]] = {}
+        self._budget_notified: set[str] = set()
         self._reset_stats()
         self.limits: dict[str, tuple[deque[float], deque[float]]] = {}
         # For each proposed lookup remember which kinds of fact have
@@ -148,7 +149,6 @@ class HaloAssistant(QObject):
         self._trace: deque[dict[str, str]] = deque(maxlen=80)
         self._latency = 0.0
         self._samples = 0
-        self._budget_notice_at = -1000.0
 
     def _record(self, text: str, decision: str, detail: str = "", elapsed: float = 0) -> None:
         self._trace.append(
@@ -174,6 +174,8 @@ class HaloAssistant(QObject):
         for queue in limits:
             while queue and now - queue[0] >= 3600:
                 queue.popleft()
+        if len(limits[1]) < self.prefs.requests:
+            self._budget_notified.discard(self.project or "")
         return limits
 
     def telemetry_snapshot(self) -> dict:
@@ -222,16 +224,14 @@ class HaloAssistant(QObject):
         self._forget_history()
         self.skipped.clear()
         self.limits.clear()
+        self._budget_notified.clear()
         self.engine = Engine()
         self.project = "general"
         self.prefs = Preferences()
         self.muted = False
 
-    def _forget_history(self, *, reset_stats: bool = True) -> None:
-        if reset_stats:
-            self._reset_stats()
-        else:
-            self._trace.clear()
+    def _forget_history(self) -> None:
+        self._reset_stats()
         self._hints.clear()
         if self.source_menu:
             self.source_menu.close()
@@ -243,7 +243,6 @@ class HaloAssistant(QObject):
             self.indexing = None
 
     def _apply_preferences(self, prefs: Preferences) -> None:
-        self._budget_notice_at = -1000.0
         if prefs != self.prefs:
             self._clear()
             if not (prefs.enabled and prefs.ai and prefs.live_memory):
@@ -251,6 +250,7 @@ class HaloAssistant(QObject):
             if prefs.enabled and not self.prefs.enabled:
                 self.muted = False
             self.prefs = prefs
+            self._limits()
             self.local.submit(
                 self.engine.reset if not prefs.enabled else self.engine.forget_context
             )
@@ -288,7 +288,7 @@ class HaloAssistant(QObject):
             return
         self._clear()
         # Treat replacement as revocation, including for a now empty project.
-        self._forget_history(reset_stats=False)
+        self._forget_history()
         self.engine = Engine()
         self.indexing = self.local.submit(self.engine.set_context, [dict(e) for e in entries])
 
@@ -312,7 +312,7 @@ class HaloAssistant(QObject):
             # Never send or retain recognition hypotheses.
             if (
                 self.buffer
-                and not _unfinished(self.buffer)
+                and not _unfinished(self.buffer, self.prefs)
                 and is_urgent(text, self.prefs)
                 and not is_urgent(self.buffer, self.prefs)
             ):
@@ -326,9 +326,10 @@ class HaloAssistant(QObject):
         self._queue_changes(text)
         if (
             self.buffer
-            and not _unfinished(self.buffer)
+            and not _unfinished(self.buffer, self.prefs)
             and (
-                is_urgent(text, self.prefs)
+                not self.prefs.conversation_context
+                or is_urgent(text, self.prefs)
                 and not is_urgent(self.buffer, self.prefs)
                 or re.match(
                     r"(?i)^(pendientes?|hay que|decidimos|acordamos|tenemos que|"
@@ -345,7 +346,7 @@ class HaloAssistant(QObject):
         else:
             self.stable.start(
                 1500
-                if _unfinished(self.buffer)
+                if _unfinished(self.buffer, self.prefs)
                 else 120
                 if is_urgent(self.buffer, self.prefs)
                 else 520
@@ -397,11 +398,8 @@ class HaloAssistant(QObject):
             and not self.closed
         ):
             return
-        _, requests = self._limits()
-        now = monotonic()
-        if len(requests) >= p.requests or len(self.pending) + bool(self._memory_job) >= 3:
+        if not self._reserve_request():
             return
-        requests.append(now)
         cancel = Event()
         self._inflight = batch
         self._memory_job = (self.remote.submit(_interpret, lines, p, cancel), cancel)
@@ -456,6 +454,7 @@ class HaloAssistant(QObject):
         if not self.closed:
             self.active = False
             self._clear()
+            self._reset_stats()
             self.local.submit(self.engine.reset)
 
     def shutdown(self) -> None:
@@ -742,23 +741,46 @@ class HaloAssistant(QObject):
             ):
                 self._accept(card)
 
-    def _blocked(self, card: Card) -> None:
-        now = monotonic()
-        _card_log("card_fallback", card, "request_limit")
+    def _reserve_request(self, card: Card | None = None) -> bool:
+        _, requests = self._limits()
+        if len(requests) >= self.prefs.requests:
+            self._blocked(card)
+            return False
+        if len(self.pending) + bool(self._memory_job) >= 3:
+            if card:
+                _card_log("card_fallback", card, "busy")
+                self._fallback(card, unavailable=True)
+            return False
+        requests.append(monotonic())
+        return True
+
+    def _blocked(self, card: Card | None) -> None:
+        if card:
+            _card_log("card_fallback", card, "request_limit")
+        else:
+            logging_setup.halo_log("card_fallback", reason="request_limit", mode="ai")
         self._counts["budget_blocked"] += 1
-        self._record(card.query, "Bloqueada", "Cupo horario")
-        if self.prefs.requests and now - self._budget_notice_at >= 900:
-            self._budget_notice_at = now
-            logging_setup.halo_log("budget_notice", reason="request_limit")
-            self._deliver(
-                Card(
-                    "questions",
-                    "Cupo horario alcanzado",
-                    f"Límite de {self.prefs.requests} consultas por hora alcanzado. "
-                    "Halo sigue activo en modo local.",
-                    urgent=True,
-                )
+        self._record(card.query if card else "Memoria en vivo", "Bloqueada", "Cupo horario")
+        project = self.project or ""
+        if (
+            self.prefs.requests
+            and project not in self._budget_notified
+            and not any(c.intent == "budget_notice" for c in self.waiting)
+        ):
+            notice = Card(
+                "questions",
+                "Cupo horario alcanzado",
+                f"Límite de {self.prefs.requests} consultas por hora alcanzado. "
+                "Halo sigue activo en modo local.",
+                urgent=True,
+                intent="budget_notice",
             )
+            if self.current and self.bubble.pin.isChecked():
+                self.waiting.appendleft(notice)
+            else:
+                self._present(notice)
+        if card is None:
+            return
         if not self.prefs.requests or card.context or card.category == "suggestions":
             self._fallback(card, unavailable=True)
         elif not card.urgent and card.category in ("concepts", "search"):
@@ -781,16 +803,9 @@ class HaloAssistant(QObject):
             self._cache_hit(card)
             self._accept(replace(cached[1], urgent=card.urgent, origin=card.origin))
             return
-        _, requests = self._limits()
-        if len(requests) >= self.prefs.requests:
-            self._blocked(card)
-            return
-        if len(self.pending) + bool(self._memory_job) >= 3:
-            _card_log("card_fallback", card, "busy")
-            self._fallback(card, unavailable=True)
+        if not self._reserve_request(card):
             return
         now = monotonic()
-        requests.append(now)
         cancelled = Event()
         future: Future[Any]
         if payload:
@@ -841,6 +856,11 @@ class HaloAssistant(QObject):
     def _present(self, card: Card) -> None:
         self._close_bubble_sources()
         self.current = card
+        if card.intent == "budget_notice":
+            self._budget_notified.add(self.project or "")
+            self.bubble.present(card, self.prefs)
+            logging_setup.halo_log("budget_notice", reason="request_limit")
+            return
         self._counts["cards_shown"] += 1
         if (
             not card.meeting_id
@@ -948,5 +968,9 @@ class HaloAssistant(QObject):
         self._close_bubble_sources()
         self.current = None
         self.bubble.dismiss()
+        # A pinned bubble may have held the notice past the rolling-hour boundary.
+        if self.waiting and self.waiting[0].intent == "budget_notice":
+            if len(self._limits()[1]) < self.prefs.requests:
+                self.waiting.popleft()
         if self.waiting:
             self._present(self.waiting.popleft())
