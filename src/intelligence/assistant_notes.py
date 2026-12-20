@@ -29,12 +29,20 @@ _REMINDER = re.compile(
     r"(?:cuando|cuanto)(?:,\s*(?:cuando|cuanto))? (?:es|era|sera|queda|quedo|va a ser) "
     r"(.{2,65})$"
 )
+# Only strip conversational starts for full task questions. Never change
+# the original wording of a commitment or search for mentions mid-sentence.
+_RECALL_START = re.compile(
+    r"^(?:(?:che|bueno|bien|despues|entonces|no,)[, ]+¿?){0,3}"
+    r"(?:(?:no se|no recuerdo|no me acuerdo|recordame|decime)[, ]+¿?(?:si )?){0,2}"
+    r"(?:que,? (?=que ))?"
+)
 _RECALL = re.compile(
-    r"^(?:(?:che|bueno|bien),? [¿]?)?"
-    r"(?:(?:no se|no recuerdo|no me acuerdo|recordame|decime),? (?:si )?)?"
-    r"(?:(?:que|cuanto) (?:nos )?(?:falta(?: cerrar| hacer| resolver)?"
-    r"|queda(?: pendiente| (?:por )?(?:hacer|cerrar|resolver))?)"
-    r"|(?:que|cuales son los) pendientes(?: (?:nos )?quedan?| tenemos| hay)?"
+    r"(?:(?:que|cuanto) (?:mas )?(?:nos )?(?:falta(?: cerrar| hacer| resolver)?"
+    r"|(?:queda|resta)(?: pendiente| (?:por )?(?:hacer|cerrar|resolver))?)"
+    r"|(?:que |cuales son (?:las |los ))(?:tareas(?: o los pendientes)?|pendientes)"
+    r"(?: (?:que )?(?:nos )?(?:quedan?|faltan|restan|tenemos|hay)"
+    r"(?: (?:por |para )?(?:trabajar|hacer|cerrar|resolver))?)?"
+    r"|hay algo mas (?:para|por) (?:hacer|cerrar|resolver)"
     r"|(?:hay|tenemos|nos queda) (?:algun |algo |un )?pendiente"
     r"|que (?:tenemos|quedo|nos quedo) pendiente"
     r"|(?:nos )?queda algo (?:pendiente|por (?:hacer|cerrar|resolver))"
@@ -128,7 +136,7 @@ class Notes:
         self, raw: str, sentence: str, project: "Notes", *, use_context: bool = False
     ) -> Card | None:
         text = normalized(raw)
-        if _RECALL.fullmatch(text):
+        if _RECALL.fullmatch(_RECALL_START.sub("", text, count=1)):
             card = self._pending()
             if use_context and self.candidates:
                 return replace(
