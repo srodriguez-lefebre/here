@@ -69,6 +69,57 @@ def test_quiet_speech_after_hum_does_not_train_the_floor(stream):
     assert stream.voiced and stream.noise_floor == floor
 
 
+def test_quiet_changing_speech_just_above_hum_commits(stream):
+    for _ in range(50):
+        stream.append(_tone(0.0079))
+    stream.owner._connection.send.assert_not_called()
+    # Continuous pitch sweep with a changing syllabic envelope across packet boundaries.
+    t = np.arange(3 * 24000) / 24000
+    carrier = np.sin(2 * np.pi * (160 * t + 12 * t**2))
+    speech = carrier * (1 + 0.55 * np.sin(2 * np.pi * 10 * t + np.sin(4 * t)))
+    speech *= 0.009 / np.sqrt(np.mean(speech**2))
+    for packet in speech.astype(np.float32).reshape(-1, 2400):
+        stream.append(packet)
+    assert stream.voiced
+    _feed(stream, 6, 0)
+    assert len(stream.pending) == 1 and not stream.voiced
+    assert stream.pending[0].start <= 5 * 24000
+    assert stream.pending[0].end >= 8 * 24000
+
+
+@pytest.mark.parametrize(("first", "second"), [(50, 60), (100, 120)])
+def test_stationary_two_tone_hum_stays_local(stream, first, second):
+    # Both tones complete whole cycles per packet. Their beats repeat unchanged.
+    t = np.arange(2400) / 24000
+    hum = 0.009 * (np.sin(2 * np.pi * first * t) + np.sin(2 * np.pi * second * t))
+    assert np.sqrt(np.mean(hum**2)) == pytest.approx(0.009)
+    for _ in range(180):
+        stream.append(hum.astype(np.float32))
+    stream.owner._connection.send.assert_not_called()
+    assert not stream.pending and not stream.has_signal
+
+
+def test_change_from_single_to_repeating_pair_does_not_start_a_turn(stream):
+    for _ in range(50):
+        stream.append(_tone(0.0065))
+    t = np.arange(2400) / 24000
+    hum = 0.009 * (np.sin(2 * np.pi * 50 * t) + np.sin(2 * np.pi * 60 * t))
+    for _ in range(30):
+        stream.append(hum.astype(np.float32))
+    assert not stream.has_signal
+
+
+def test_tonal_envelope_that_changes_between_packets_is_not_a_stationary_beat(stream):
+    t = np.arange(2400) / 24000
+    for i in range(30):
+        # Same RMS and frequencies as the hum, but a shifting envelope.
+        packet = 0.009 * (np.sin(2 * np.pi * 100 * t) + np.sin(2 * np.pi * 120 * t + i))
+        stream.append(packet.astype(np.float32))
+    assert stream.voiced
+    _feed(stream, 6, 0)
+    assert len(stream.pending) == 1
+
+
 @pytest.mark.parametrize("echo", ["es-419", "ES", None, "omitted"])
 def test_optional_language_echo(wire, create, echo):
     receive = wire.receive

@@ -39,7 +39,7 @@ _SOFT_PAUSE_FRAMES = int(0.20 * _RATE)
 _TURN_FRAMES = 18 * _RATE
 _PRE_ROLL_PACKETS = 3
 _MIN_SPEECH_RMS = 0.006
-_MAX_SPEECH_THRESHOLD = 0.0095
+_MAX_SPEECH_THRESHOLD = 0.0085
 _LOUD_RMS = 0.025
 _ENVELOPE_FRAMES = _RATE // 50  # 20 ms
 # ISO 639-1 codes. Reject placeholders and region tags before starting the worker.
@@ -207,6 +207,7 @@ class _Stream:
         self.started_at = _now()
         self.quiet = 0
         self.noise_floor = 0.003
+        self.previous_envelope: tuple[float, np.ndarray] | None = None
         self.previous_ac = 0.0
         self.pre_roll: deque[np.ndarray] = deque(maxlen=_PRE_ROLL_PACKETS)
         self.voiced = False
@@ -311,6 +312,7 @@ class _Stream:
         peak = float(np.max(np.abs(samples)))
         rms = math.sqrt(float(np.mean(np.square(samples, dtype=np.float64))))
         # Reject isolated clicks before the loud path or noise adaptation.
+        last_envelope, self.previous_envelope = self.previous_envelope, None
         if peak > 16 * rms:
             return False
         if rms >= _LOUD_RMS:
@@ -328,8 +330,27 @@ class _Stream:
             windows = ac[: count * _ENVELOPE_FRAMES].reshape(count, _ENVELOPE_FRAMES)
             envelope = np.sqrt(np.mean(windows * windows, axis=1))
             modulated = float(np.ptp(envelope)) > 0.25 * level
+            if modulated and len(ac) == _PACKET:
+                # A pair of steady tones beats within a packet. Defer onset for
+                # narrow-band candidates until the envelope or level moves.
+                # Broadband modulation still activates on its very first packet.
+                power = np.abs(np.fft.rfft(ac)) ** 2
+                strongest = np.partition(power, -2)[-2:].sum()
+                if strongest >= 0.98 * power.sum():
+                    self.previous_envelope = (level, envelope)
+                    modulated = False
+                    if last_envelope is not None:
+                        last_level, last_shape = last_envelope
+                        modulated = (
+                            abs(level - last_level) > 0.05 * level
+                            or float(np.max(np.abs(envelope - last_shape))) > 0.10 * level
+                        )
         # Ignore the initial step from silence into a new steady hum.
-        if modulated or (previous >= _MIN_SPEECH_RMS and abs(level - previous) > 0.20 * previous):
+        if modulated or (
+            self.previous_envelope is None
+            and previous >= _MIN_SPEECH_RMS
+            and abs(level - previous) > 0.20 * previous
+        ):
             # Never train the floor on a modulated packet, even if too faint.
             margin = 1.0 if self.voiced else 1.25
             threshold = min(_MAX_SPEECH_THRESHOLD, self.noise_floor * margin)
