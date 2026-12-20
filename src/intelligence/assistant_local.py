@@ -20,6 +20,7 @@ _PRICE = re.compile(
 )
 _QUESTION = r"^(?:cuanto[s]?|cuanta[s]?|cuando|donde|como|que|quien|por que|cual)\b"
 _COMMAND = r"^(?:busca(?:me)?|averigua(?:me)?|investiga(?:me)?|consulta(?:me)?)\s+"
+_PRICE_LEAD = re.compile(r"^(?:(?:bueno|bien|eh|ahora|entonces)\b[, ]+|si,\s*)+")
 _SENSITIVE = re.compile(
     r"[@:/\\]|www\.|https?|clave|contrasena|token|password|secreto|privad|tarjeta|dni|\d{6}"
 )
@@ -60,7 +61,8 @@ def is_urgent(text: str, prefs: Preferences) -> bool:
 def _price(sentence: str) -> tuple[tuple[str, str, str], Decimal] | None:
     if len(sentence) > 240:
         return None
-    m = _PRICE.fullmatch(spoken_numbers(_norm(sentence.strip(".! "))))
+    statement = _PRICE_LEAD.sub("", _norm(sentence.strip(".! ")))
+    m = _PRICE.fullmatch(spoken_numbers(statement))
     if not m or bool(m[2]) == bool(m[4]):
         return None
     product, prefix, amount, suffix, context = m.groups()

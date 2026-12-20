@@ -6,6 +6,12 @@ from here.intelligence.assistant_types import Card
 
 _TASK = re.compile(r"^(?:pendientes?|hay que|tenemos que|tengo que|falta|queda pendiente)[: ,]+")
 _DECISION = re.compile(r"^(?:decision|decidimos|acordamos|resolvimos|quedamos en)[: ,]+")
+_REMINDER = re.compile(
+    r"^(?:(?:eh|bueno|bien|che|no|si),\s*)*"
+    r"(?:(?:no (?:me acuerdo|recuerdo)|recordame|decime) (?:de )?)?"
+    r"(?:cuando|cuanto)(?:,\s*(?:cuando|cuanto))? (?:es|era|sera|queda|quedo|va a ser) "
+    r"(.{2,65})$"
+)
 _RECALL = re.compile(
     r"^(?:(?:que|cuanto) (?:nos )?(?:falta(?: cerrar| hacer| resolver)?"
     r"|queda(?: pendiente| por hacer| por cerrar)?)"
@@ -85,6 +91,20 @@ class Notes:
         text = normalized(raw)
         if _RECALL.fullmatch(text):
             return self._pending()
+        if reminder := _REMINDER.fullmatch(text):
+            # Only a decision with the requested subject can answer a reminder.
+            # A newer task mentioning that subject is not a replacement agreement.
+            topic = reminder[1]
+            previous = self.previous.get(topic) or project.previous.get(topic)
+            if previous:
+                _, quote, meeting, source = previous
+                return Card(
+                    "questions",
+                    "En el proyecto" if meeting else "En esta charla",
+                    f"{source} · «{quote}»",
+                    quote=quote,
+                    meeting_id=meeting,
+                )
         if "?" in sentence or "¿" in sentence:
             return None
         if m := re.match(

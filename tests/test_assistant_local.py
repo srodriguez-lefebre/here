@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 
+import pytest
 from here.intelligence.assistant_local import Engine, is_urgent
 from here.intelligence.assistant_types import Preferences
 
@@ -42,6 +43,54 @@ def test_project_context():
     card = engine.process("El monitor cuesta 180 USD por unidad", P)[0]
     assert card.quote == quote
     assert card.meeting_id == "m"
+
+
+@pytest.mark.parametrize("lead", ["Bueno, ahora", "Sí, ahora", "Eh, entonces"])
+def test_conversational_price_change_uses_prior_quote_without_a_lookup(lead):
+    engine = Engine()
+    quote = "La impresora cuesta 140 pesos."
+    engine.set_context([dict(meeting_id="q", title="Cotización", text=quote, started_at="2026")])
+    for uncertain in (
+        "Bueno, antes la impresora estaba a 160 pesos.",
+        "Ayer la impresora costaba 160 pesos.",
+        "Bueno, quizás la impresora está a 160 pesos.",
+        "¿La impresora está a 160 pesos?",
+    ):
+        assert not any(c.category == "prices" for c in engine.process(uncertain, P))
+    cards = engine.process(f"{lead} la impresora está a doscientos pesos.", P)
+    assert cards and all(not c.query for c in cards)
+    (price,) = [c for c in cards if c.category == "prices"]
+    assert price.meeting_id == "q" and price.quote == quote
+    assert "140" in price.body and "200" in price.body
+
+
+@pytest.mark.parametrize(
+    ("prompt", "expected", "answer"),
+    [
+        ("No me acuerdo cuándo era la instalación", "date", "jueves"),
+        ("Eh, no recuerdo cuándo, cuánto era el anticipo", "amount", "230"),
+        ("No, no me acuerdo cuándo, cuánto era el anticipo.", "amount", "230"),
+        ("¿Cuándo es la instalación?", "date", "jueves"),
+    ],
+)
+def test_conversational_project_recall_prefers_decisions_to_later_tasks(prompt, expected, answer):
+    engine = Engine()
+    evidence = {
+        "amount": "Acordamos que el anticipo es de 230 pesos.",
+        "date": "Decidimos que la instalación es el jueves.",
+        "task": "Queda pendiente preparar el material para la instalación el martes.",
+    }
+    engine.set_context(
+        [
+            dict(meeting_id=mid, title="Taller", text=text, started_at=f"2026-06-0{i}")
+            for i, (mid, text) in enumerate(evidence.items(), start=1)
+        ]
+    )
+    cards = engine.process(prompt, Preferences(enabled=True, web=True, ai=True))
+    assert cards and all(not c.query for c in cards)
+    (recall,) = cards
+    assert recall.meeting_id == expected and recall.quote == evidence[expected]
+    assert answer in recall.body.casefold() and "martes" not in recall.body.casefold()
 
 
 def test_minimized_web():
