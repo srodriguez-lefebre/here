@@ -9,8 +9,12 @@ import threading
 
 import numpy as np
 import pytest
+from here import logging_setup
 from here.config.settings import ProviderConfigurationError
 from here.transcription import realtime
+from websockets.datastructures import Headers
+from websockets.exceptions import ConnectionClosedError, InvalidStatus
+from websockets.http11 import Response
 
 _TRANSCRIPT = "conversation.item.input_audio_transcription."
 _APPEND = "input_audio_buffer.append"
@@ -85,6 +89,21 @@ def wire(monkeypatch):
     monkeypatch.setattr(realtime, "require_provider_key", lambda: "synthetic-only")
     monkeypatch.setattr(realtime, "connect", socket.connect)
     return socket
+
+
+@pytest.fixture
+def diagnostics(monkeypatch):
+    events = []
+    monkeypatch.setattr(
+        logging_setup, "halo_log", lambda event, **fields: events.append((event, fields))
+    )
+    return events
+
+
+def _assert_failure(events, reason, status=None):
+    assert events == [
+        ("realtime_failed", {"mode": "realtime", "reason": reason, "http_status": status})
+    ]
 
 
 @pytest.fixture
@@ -192,7 +211,9 @@ def test_glossary_is_optional_and_supplies_only_safe_literal_keywords(
     assert result.final_text == "Confirmado" and "Runaris" not in repr(result.chunks)
 
 
-def test_session_must_accept_manual_transcription_before_any_audio_leaves(wire, create):
+def test_session_must_accept_manual_transcription_before_any_audio_leaves(
+    wire, create, diagnostics
+):
     sent = []
 
     def mismatch(text):
@@ -209,6 +230,7 @@ def test_session_must_accept_manual_transcription_before_any_audio_leaves(wire, 
     with pytest.raises(RuntimeError):
         worker.complete()
     assert wire.closed.is_set() and sent == ["session.update"]
+    _assert_failure(diagnostics, "invalid_response")
 
 
 def test_observer_error_does_not_retry_an_already_transcribed_recording(wire, create):
@@ -391,9 +413,46 @@ def test_idle_and_silence_commit_while_capture_is_open(wire, create, monkeypatch
     assert sum(c.duration_seconds for c in result.chunks) == pytest.approx(2.25)
 
 
+@pytest.mark.parametrize("status", [403, 429, 99, 600, "private-id"])
+def test_handshake_failure_logs_only_a_valid_http_status(create, diagnostics, monkeypatch, status):
+    def connect(*args, **kwargs):
+        headers = Headers({"x-request-id": "private-id"})
+        raise InvalidStatus(Response(status, "private reason", headers, b"private response"))
+
+    monkeypatch.setattr(realtime, "connect", connect)
+    worker = create()
+    _feed(worker)
+    with pytest.raises(RuntimeError, match="Live transcription failed"):
+        worker.complete()
+    _assert_failure(diagnostics, "api_error", status if status in (403, 429) else None)
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (TimeoutError("private endpoint"), "timeout"),
+        (ConnectionClosedError(None, None), "connection_error"),
+        (OSError("private host"), "connection_error"),
+        (RuntimeError("private context"), "worker_error"),
+    ],
+)
+def test_websocket_failure_logs_only_a_fixed_reason(
+    create, diagnostics, monkeypatch, error, reason
+):
+    def connect(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(realtime, "connect", connect)
+    worker = create()
+    _feed(worker)
+    with pytest.raises(RuntimeError, match="Live transcription failed"):
+        worker.complete()
+    _assert_failure(diagnostics, reason)
+
+
 @pytest.mark.parametrize("failure", ["server", "failed", "unknown", "empty", "no-final"])
 def test_errors_and_unacknowledged_text_force_fallback_without_leaking_payload(
-    failure, wire, create, monkeypatch
+    failure, wire, create, monkeypatch, diagnostics
 ):
     monkeypatch.setattr(realtime, "_RESPONSE_TIMEOUT", 0.15)
     updates = []
@@ -420,9 +479,13 @@ def test_errors_and_unacknowledged_text_force_fallback_without_leaking_payload(
     assert wire.closed.is_set()
     evidence = str(caught.value) + str(caught.value.__cause__) + repr(worker.chunk_metadata())
     assert "private-context" not in evidence and "synthetic-only" not in evidence
+    reason = {"server": "api_error", "failed": "api_error", "empty": "invalid_response"}
+    _assert_failure(diagnostics, reason.get(failure, "timeout"))
 
 
-def test_cancel_in_progress_does_not_wait_for_the_provider_or_publish_more_text(wire, create):
+def test_cancel_in_progress_does_not_wait_for_the_provider_or_publish_more_text(
+    wire, create, diagnostics
+):
     sent = threading.Event()
     updates = []
     wire.reply = lambda message: sent.set()
@@ -435,6 +498,7 @@ def test_cancel_in_progress_does_not_wait_for_the_provider_or_publish_more_text(
     with pytest.raises(RuntimeError):
         worker.complete()
     assert not updates
+    assert not diagnostics
 
 
 def test_backpressure_never_blocks_capture_or_accepts_incomplete_audio(wire, create):

@@ -18,11 +18,13 @@ from dataclasses import dataclass
 from datetime import datetime
 
 import numpy as np
+from here import logging_setup
 from here.audio.mix import downmix_to_mono, resample_mono_audio
 from here.config.settings import require_provider_key
 from here.output.metadata import ChunkMetadata
 from here.transcription.client import TranscriptionResult
 from here.transcription.segments import TranscriptSegment
+from websockets.exceptions import InvalidHandshake, InvalidStatus, ProtocolError, WebSocketException
 from websockets.sync.client import ClientConnection, connect
 
 MODEL = "gpt-live-transcribe"
@@ -38,6 +40,31 @@ _BLOCK_LIMIT = 256
 _MAX_QUEUED_BYTES = 16 * 1024 * 1024
 _PENDING_LIMIT = 8
 _Block = tuple[str, np.ndarray, int, int]
+
+
+class _Rejected(RuntimeError):
+    """A provider error event on an established connection."""
+
+
+def _log_failure(error: Exception) -> None:
+    # Never copy WebSocket close reasons, headers, provider events or exception messages.
+    status = None
+    if isinstance(error, InvalidStatus):
+        code = error.response.status_code
+        if type(code) is int and 100 <= code <= 599:
+            status = code
+        reason = "api_error"
+    elif isinstance(error, _Rejected):
+        reason = "api_error"
+    elif isinstance(error, TimeoutError):
+        reason = "timeout"
+    elif isinstance(error, (ValueError, TypeError, KeyError, InvalidHandshake, ProtocolError)):
+        reason = "invalid_response"
+    elif isinstance(error, (OSError, WebSocketException)):
+        reason = "connection_error"
+    else:
+        reason = "worker_error"
+    logging_setup.halo_log("realtime_failed", mode="realtime", reason=reason, http_status=status)
 
 
 def _now() -> datetime:
@@ -185,7 +212,7 @@ class _Stream:
         self.owner._check_active()
         event: dict = json.loads(message)
         if event["type"] in {"error", _TRANSCRIPTION + "failed"}:
-            raise RuntimeError("Realtime request failed")
+            raise _Rejected("Realtime request failed")
         return event
 
     def _expect(self, kind: str) -> dict:
@@ -233,7 +260,7 @@ class _Stream:
             or accepted["transcription"]["model"] != MODEL
             or accepted.get("turn_detection") is not None
         ):
-            raise RuntimeError("Unexpected Realtime session")
+            raise ValueError("Unexpected Realtime session")
 
     def append(self, samples: np.ndarray) -> None:
         if self.owner._connection is None:
@@ -477,10 +504,10 @@ class RealtimeTranscriber:
             self._result = TranscriptionResult(
                 stream.confirmed, stream.confirmed, self.chunk_metadata(), stream.segments
             )
-        except Exception:
-            # Provider errors may contain request headers or transcript fragments.
-            # Never copy them into errors.json, logs, or a public exception chain.
-            self.request_abort()
+        except Exception as error:
+            if not self._cancel.is_set():
+                self.request_abort()
+                _log_failure(error)
         finally:
             stream.close()
             self.cleanup()
