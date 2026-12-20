@@ -149,6 +149,17 @@ def test_reading_multiplier_scales_only_extra_time_for_long_replies(halo, body):
     assert duration(2.0) == pytest.approx(fixed + 2 * extra, abs=1)
 
 
+def test_rewrap_for_narrower_screen_increases_reading_time(halo, monkeypatch):
+    bubble = halo.bubble
+    halo._deliver(Card("tasks", "Pendientes", "• Revisar la propuesta de la próxima reunión"))
+    initial = bubble.duration
+    lines = bubble.content.lines.lineCount()
+    monkeypatch.setattr(bubble, "_layout_limits", lambda: (168, 400))
+    bubble.reposition()
+    assert bubble.content.lines.lineCount() > lines
+    assert bubble.expiry.interval() > initial
+
+
 @pytest.mark.parametrize("on_right", [False, True], ids=["left-half", "right-half"])
 def test_capsule_unfolds_toward_center_and_resizes_without_moving_ring(halo, qtbot, on_right):
     halo.end()

@@ -35,7 +35,8 @@ def read_preferences(path: Path, *, strict_io: bool = False) -> Preferences | No
             return None
         defaults = asdict(Preferences())
         # Only the original, complete schema may omit both display settings.
-        if data.keys() == defaults.keys() - {"duration_seconds", "reading_multiplier"}:
+        legacy = data.keys() == defaults.keys() - {"duration_seconds", "reading_multiplier"}
+        if legacy:
             data = defaults | data
         if data.keys() != defaults.keys():
             return None
@@ -43,7 +44,7 @@ def read_preferences(path: Path, *, strict_io: bool = False) -> Preferences | No
             return None
         for key, low, high in (
             ("intensity", 0, 2),
-            ("hourly", 1, 120),  # Accept the former limit without resetting project consent.
+            ("hourly", 1, 120 if legacy else MAX_HOURLY_CARDS),
             ("requests", 0, 30),
             ("duration_seconds", *DURATION_RANGE),
         ):

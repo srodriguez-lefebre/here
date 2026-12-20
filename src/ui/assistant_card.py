@@ -227,6 +227,8 @@ class Bubble(QWidget):
         self.expiry = QTimer(self)
         self.expiry.setSingleShot(True)
         self.expiry.timeout.connect(self.expire)
+        self._base_ms = 0
+        self._reading_multiplier = 0.0
         self.duration = 0
         self.follow = QTimer(self)
         self.follow.setSingleShot(True)
@@ -412,6 +414,12 @@ class Bubble(QWidget):
         height = min(self.content.height(), height_limit)
         self.area.resize(self.content.width() + extra, height)
         bar.setValue(0)
+        # The base covers a short answer. Take the larger allowance to avoid
+        # counting both the words and the lines they wrap onto.
+        words = len(self.content.text().split())
+        lines = self.content.lines.lineCount()
+        extra_ms = max(0, 400 * (words - 8), 1000 * (lines - 2))
+        self.duration = min(120000, self._base_ms + round(self._reading_multiplier * extra_ms))
 
     def _show_ratings(self, expanded: bool) -> None:
         self.slide.stop()
@@ -448,15 +456,9 @@ class Bubble(QWidget):
         else:
             self.source.setVisible(bool(card.quote or card.origin))
             self.source.setToolTip("Ver fuente")
+        self._base_ms = prefs.duration_seconds * 1000
+        self._reading_multiplier = prefs.reading_multiplier
         self._layout_card(card)
-        # The base covers a short answer. Count the longer of the two reading costs
-        # so a wrapped sentence isn't charged twice for the same words.
-        words = len(self.content.text().split())
-        lines = self.content.lines.lineCount()
-        extra_ms = max(0, 400 * (words - 8), 1000 * (lines - 2))
-        self.duration = min(
-            120000, prefs.duration_seconds * 1000 + round(prefs.reading_multiplier * extra_ms)
-        )
         self.set_vote(card.feedback)
         self.slide.setDirection(QAbstractAnimation.Direction.Forward)
         self.slide.setStartValue(QSize(_MARK_SPACE, self.height()))

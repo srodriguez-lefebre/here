@@ -201,6 +201,7 @@ def test_legacy_hourly_limit_preserves_other_project_preferences(tmp_path, legac
         ("duration_seconds", 8.5),
         ("reading_multiplier", True),
         ("reading_multiplier", 2.5),
+        ("hourly", 61),
         ("hourly", 121),
     ],
 )
