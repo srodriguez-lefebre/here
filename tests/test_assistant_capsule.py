@@ -159,7 +159,7 @@ def test_halo_stays_live_while_capsule_unfolds_and_retracts(qtbot, tmp_path):
         assistant.begin()
         stationary = overlay.geometry()
         assistant._deliver(Card("calculation", "Cálculo", "3 × 5 = 15", origin="3 por 5"))
-        assert not bubble.link.isVisible()
+        assert bubble.source not in visible_tools(bubble)
         assert bubble.slide.state() == QAbstractAnimation.State.Running
         start = bubble.panel.width()
         edge = bubble.pos()
@@ -196,7 +196,29 @@ def test_long_answer_scrolls_and_next_short_one_shrinks(halo, qtbot):
     assert bubble.width() < 240
 
 
-def test_price_keeps_product_and_both_amounts_without_changing_history(halo):
+def _utf16_index(content, word):
+    text = content.text()
+    return len(text[: text.index(word)].encode("utf-16-le")) // 2
+
+
+def word_point(content, word):
+    """Hit a real glyph on its wrapped line, using Qt's UTF-16 cursor positions."""
+    start = _utf16_index(content, word)
+    line = content.lines.lineForTextPosition(start)
+    x, _ = line.cursorToX(start)
+    right, _ = line.cursorToX(start + 1)
+    return QPoint(round((x + right) / 2), round(line.y() + line.height() / 2))
+
+
+def underlined(content, word):
+    start = _utf16_index(content, word)
+    return any(
+        span.start <= start < span.start + span.length and span.format.fontUnderline()
+        for span in content.lines.formats()
+    )
+
+
+def test_price_keeps_product_and_links_prior_amount_without_changing_history(halo, qtbot):
     card = Card(
         "prices",
         "Monitor · ¿Cambió el precio?",
@@ -205,8 +227,17 @@ def test_price_keeps_product_and_both_amounts_without_changing_history(halo):
         meeting_id="meeting",
     )
     halo._deliver(card)
-    assert halo.bubble.content.text() == "Monitor · 100 USD → 150 USD"
-    assert halo.bubble.link.isVisible()
+    bubble = halo.bubble
+    content = bubble.content
+    assert content.text() == "Monitor · 100 USD → 150 USD"
+    assert bubble.source not in visible_tools(bubble)
+    assert underlined(content, "100") and not underlined(content, "150")
+    with qtbot.waitSignal(halo.evidenceRequested, timeout=1000) as signal:
+        qtbot.mouseClick(content, Qt.MouseButton.LeftButton, pos=word_point(content, "100"))
+    assert signal.args == [card.meeting_id, card.quote]
+    assert not visible_tools(bubble)
+    qtbot.mouseClick(content, Qt.MouseButton.LeftButton, pos=word_point(content, "150"))
+    assert bubble.up.isVisible() and bubble.down.isVisible()
     assert halo.history == [card]
 
 
@@ -261,7 +292,7 @@ def test_expanding_and_voting_preserve_pinned_list_scroll(halo, qtbot):
     assert bubble.pin.isChecked() and not bubble.expiry.isActive()
 
 
-def test_only_explicit_source_opens_a_link(halo, qtbot, monkeypatch):
+def test_free_text_urls_and_html_are_inert(halo, qtbot, monkeypatch):
     opened = []
     monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()))
     bubble = halo.bubble
@@ -270,28 +301,55 @@ def test_only_explicit_source_opens_a_link(halo, qtbot, monkeypatch):
     assert bubble.source not in visible_tools(bubble)
     assert bubble.content.textFormat() == Qt.TextFormat.PlainText
     assert body in bubble.content.text() and not bubble.content.openExternalLinks()
-    qtbot.mouseClick(bubble.content, Qt.MouseButton.LeftButton)
+    content = bubble.content
+    assert not underlined(content, "https") and not underlined(content, "texto")
+    qtbot.mouseClick(content, Qt.MouseButton.LeftButton, pos=word_point(content, "https"))
     assert bubble.up.isVisible() and not opened
-    qtbot.mouseClick(bubble.content, Qt.MouseButton.LeftButton)
+    qtbot.mouseClick(content, Qt.MouseButton.LeftButton, pos=word_point(content, "texto"))
     qtbot.waitUntil(lambda: not bubble.isVisible(), timeout=1000)
     assert not opened
+
+
+def test_only_underlined_words_in_a_wrapped_reply_open_the_web_source(halo, qtbot, monkeypatch):
+    opened = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()))
+    bubble = halo.bubble
+    prefix = "🌦️ Consultá el pronóstico de la semana en el "
+    label = "Servicio Meteorológico Nacional"
+    body = prefix + label + " de tu zona."
+    spans = ((len(prefix), len(prefix) + len(label)),)
     url = "https://example.com/fuente"
-    halo._deliver(Card("concepts", "Consulta", body, url=url))
-    tools = visible_tools(bubble)
-    assert set(tools) == {bubble.source}
-    assert not tools[bubble.source].icon().isNull()
-    qtbot.mouseClick(tools[bubble.source], Qt.MouseButton.LeftButton)
+    halo._deliver(Card("weather", "Tiempo", body, url=url, source_spans=spans))
+    qtbot.waitUntil(lambda: bubble.panel.size() == bubble.size())
+    content = bubble.content
+    assert content.textFormat() == Qt.TextFormat.PlainText and content.text() == body
+    assert content.lines.lineCount() > 1
+    assert not visible_tools(bubble)
+    assert underlined(content, "Servicio") and underlined(content, "Nacional")
+    assert not underlined(content, "Consultá") and not underlined(content, "zona")
+    qtbot.mouseClick(content, Qt.MouseButton.LeftButton, pos=word_point(content, "Nacional"))
     assert opened == [url]
-    assert bubble.isVisible()
-    assert set(visible_tools(bubble)) == {bubble.source}
-    qtbot.mouseClick(bubble.content, Qt.MouseButton.LeftButton)
-    assert set(visible_tools(bubble)) == {bubble.source, bubble.yes, bubble.no}
+    assert bubble.isVisible() and not visible_tools(bubble)
+    qtbot.mouseClick(content, Qt.MouseButton.LeftButton, pos=word_point(content, "Consultá"))
+    assert set(visible_tools(bubble)) == {bubble.yes, bubble.no}
     assert opened == [url]
-    halo._action("close")
-    halo._deliver(Card("concepts", "Consulta", body, url="https://["))
+    qtbot.mouseClick(content, Qt.MouseButton.LeftButton, pos=word_point(content, "Servicio"))
+    assert bubble.isVisible() and opened == [url, url]
+
+
+def test_invalid_citation_url_never_activates_a_span(halo, qtbot, monkeypatch):
+    opened = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()))
+    bubble = halo.bubble
+    card = Card("concepts", "Consulta", "Ver datos", url="https://[", source_spans=((4, 9),))
+    halo._deliver(card)
     assert bubble.source not in visible_tools(bubble)
     assert not bubble.source.isVisible()
-    assert opened == [url]
+    assert not underlined(bubble.content, "datos")
+    qtbot.mouseClick(
+        bubble.content, Qt.MouseButton.LeftButton, pos=word_point(bubble.content, "datos")
+    )
+    assert not opened and bubble.up.isVisible()
 
 
 @pytest.mark.parametrize("target", ["link", "up", "content"])
@@ -300,19 +358,35 @@ def test_press_on_replaced_card_cannot_act_on_new_response(halo, qtbot, monkeypa
     opened = []
     monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()))
     bubble = halo.bubble
-    first = Card("concepts", "Consulta", "Precio 10", url="https://example.com/a")
-    second = Card("concepts", "Consulta", "Precio 20", url="https://example.com/b", urgent=True)
+    first = Card(
+        "concepts", "Consulta", "Precio 10", url="https://example.com/a", source_spans=((0, 6),)
+    )
+    second = Card(
+        "concepts",
+        "Consulta",
+        "Precio 20",
+        url="https://example.com/b",
+        source_spans=((0, 6),),
+        urgent=True,
+    )
     halo._deliver(first)
     qtbot.waitUntil(lambda: bubble.panel.size() == bubble.size())
     if target == "up":
-        qtbot.mouseClick(bubble.content, Qt.MouseButton.LeftButton)
-    control = getattr(bubble, target)
+        qtbot.mouseClick(
+            bubble.content, Qt.MouseButton.LeftButton, pos=word_point(bubble.content, "10")
+        )
+    control = bubble.up if target == "up" else bubble.content
+    pos = (
+        control.rect().center()
+        if target == "up"
+        else word_point(control, "Precio" if target == "link" else "10")
+    )
     assert control.isVisible()
-    qtbot.mousePress(control, Qt.MouseButton.LeftButton)
+    qtbot.mousePress(control, Qt.MouseButton.LeftButton, pos=pos)
     halo._deliver(second)
     assert halo.current == second
     if move:
-        point = control.rect().center() + QPoint(1, 0)
+        point = pos + QPoint(1, 0)
         event = QMouseEvent(
             QEvent.Type.MouseMove,
             QPointF(point),
@@ -322,7 +396,7 @@ def test_press_on_replaced_card_cannot_act_on_new_response(halo, qtbot, monkeypa
             Qt.KeyboardModifier.NoModifier,
         )
         QApplication.sendEvent(control, event)
-    qtbot.mouseRelease(control, Qt.MouseButton.LeftButton)
+    qtbot.mouseRelease(control, Qt.MouseButton.LeftButton, pos=pos)
     assert not opened
     assert halo.history == [first, second]
     assert bubble.isVisible() and halo.current == second
@@ -330,15 +404,17 @@ def test_press_on_replaced_card_cannot_act_on_new_response(halo, qtbot, monkeypa
     assert not bubble.up.isVisible() and not bubble.down.isVisible()
 
     if target == "up":
-        qtbot.mouseClick(bubble.content, Qt.MouseButton.LeftButton)
+        qtbot.mouseClick(
+            bubble.content, Qt.MouseButton.LeftButton, pos=word_point(bubble.content, "20")
+        )
         assert control.isVisible()
-    qtbot.mouseClick(control, Qt.MouseButton.LeftButton)
+    qtbot.mouseClick(control, Qt.MouseButton.LeftButton, pos=pos)
     if target == "link":
         assert opened == [second.url]
     elif target == "up":
         assert halo.history[-1].feedback == 1 and bubble.up.isChecked()
     else:
         assert bubble.up.isVisible() and bubble.down.isVisible()
-        qtbot.mouseClick(control, Qt.MouseButton.LeftButton)
+        qtbot.mouseClick(control, Qt.MouseButton.LeftButton, pos=pos)
         qtbot.waitUntil(lambda: not bubble.isVisible(), timeout=1000)
         assert halo.current is None

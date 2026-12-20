@@ -86,6 +86,23 @@ def test_minimal_search(wire):
     assert data["max_tool_calls"] == 1
 
 
+@pytest.mark.parametrize(
+    ("cited", "label"),
+    [("Rosario", "Rosario"), (f"[Servicio Meteorológico]({URL})", "Servicio Meteorológico")],
+)
+def test_citation_matches_visible_label_after_normalizing_whitespace(wire, cited, label):
+    _, reply = wire
+    part = reply["output"][1]["content"][0]
+    prefix = "  Pronóstico   de  "
+    part["text"] = prefix + cited + "   para hoy."
+    part["annotations"][0].update(start_index=len(prefix), end_index=len(prefix) + len(cited))
+    result = remote.lookup(CARD, PREFS)
+    assert result and result.url == URL
+    assert result.body == f"Pronóstico de {label} para hoy."
+    start = result.body.index(label)
+    assert result.source_spans == ((start, start + len(label)),)
+
+
 def test_context_no_web(wire):
     calls, reply = wire
     reply["output"].pop(0)
