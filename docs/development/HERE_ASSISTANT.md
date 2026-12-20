@@ -64,6 +64,21 @@ A web reply must have a completed search and a matching HTTPS citation from
 the returned sources. Missing or inconsistent evidence suppresses the reply.
 The contextual path requests a suggestion without a search tool.
 
+## Halo diagnostics
+
+Open **Logs** in [Here Dev](../../README.md#here-dev-on-windows) with the
+default **INFO** level. Check **Inicio** for the capture mode and whether
+assistance is active. **Primer texto** marks the first confirmed fragment
+available to the enabled assistant. Drafts and pauses never repeat these
+events. **Omitida** explains why Halo skipped a card, for example because
+it was a duplicate or the hourly limit was reached.
+
+The panel shows up to 80 recent events from the local rotating logs.
+Lookup timing includes local checks, so a failed attempt may have stopped
+before any network request. Even with HTTP 200, Halo may reject a citation
+and show a local card. Events use controlled codes and omit the query,
+reply, transcript, URLs, credentials and raw exceptions.
+
 ## Reproducing the contract check
 
 Run from this worktree after `uv sync --frozen --dev` in PowerShell 7.

@@ -78,6 +78,14 @@ audio helper with an environment that excludes provider credential variables.
 A Windows lifetime
 mutex lets the per-user Inno Setup installer refuse replacement while here runs.
 
+The [Here Dev shortcut](README.md#here-dev-on-windows) runs
+`pythonw -I -B -X utf8 -m here.dev` from an editable checkout. Before
+`gui_main()`, `prepare_profile()` checks for overlap with the installed
+library and pins storage, settings and the single-instance anchor to
+`%LOCALAPPDATA%\Here Dev`. Dev uses its own Windows mutex. If the process
+has no API key and the Dev `.env` is absent, `Settings` inherits only the
+key from the default user `.env`. Permissions stay in the active profile.
+
 Build DLL discovery uses owned Python and wheel paths and Windows system paths.
 The onedir bundle contains the audited Qt Multimedia runtime and playback plugins
 and the SQLite search v2 extension. The build uses the project version for the wheel,
@@ -854,6 +862,11 @@ Development GUI and console entrypoints install a root-scoped log sink after
 internal helper and smoke dispatch. The sink retains at most three files under
 `<data_dir>/logs`, up to 10 MiB each, and only writes approved structured fields.
 Console output for a result or safe failure remains at the CLI boundary.
+
+`halo_log()` filters Halo metadata before binding it to Loguru. Only Here Dev
+exposes the **Logs** panel. A worker calls `recent_halo_events()` to validate
+the last 64 KiB of each log and returns up to 80 events to the Qt thread.
+The panel refreshes every two seconds while visible.
 
 The diagnostic exporter snapshots the allowlisted metadata and redacted log
 members for preview. Saving explicitly publishes that same snapshot as a ZIP.

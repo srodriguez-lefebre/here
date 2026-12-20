@@ -58,6 +58,31 @@ here-gui-preview
 The preview simulates devices, audio levels and processing. You can try the
 controls without recording audio, opening your library or calling OpenAI.
 
+### Here Dev on Windows
+
+To try edits with real recording, install `uv` and PowerShell 7, then run
+this once from the repository root.
+
+```powershell
+pwsh -File .\scripts\install_here_dev.ps1
+```
+
+Open **Here Dev** from the desktop. The shortcut runs this checkout in its
+own editable Python environment. After editing Python files, finish recording,
+choose **Salir** and reopen the shortcut. Rerun the script if dependencies
+change. The installed app stays in place.
+
+Here Dev keeps its library, recordings, settings and logs under
+`%LOCALAPPDATA%\Here Dev`. If the process has no key and that folder has no
+`.env`, Dev can read `OPENAI_API_KEY` from `%LOCALAPPDATA%\here\.env` without
+copying it. Settings and permissions stay separate. Enable **Asistencia**
+for the Dev project and choose **Tiempo real** or **Por intervalos** to test
+Halo. Cloud transcription and optional online queries can incur charges.
+
+Open **Logs** to see why Halo showed or skipped a card. The panel refreshes
+every two seconds and shows up to 80 recent events. **Abrir carpeta** opens
+the local log folder. Events omit audio, transcripts, questions and answers.
+
 ### Integrated Windows Preview
 
 The Preview features are now in `main`. Use `here-gui` or the Windows
@@ -128,7 +153,8 @@ extra setting that older builds with strict settings validation reject.
 
 For an installed application, place configuration in
 `%LOCALAPPDATA%\here\.env`, or select one file explicitly with `HERE_ENV_FILE`.
-For source development, `.env.example` may be copied to a repository `.env`.
+For ordinary source launches, `.env.example` may be copied to a repository
+`.env`. [Here Dev](#here-dev-on-windows) uses its own profile.
 An API key is required for cloud transcription and for questions or extraction in provider mode.
 
 ```env

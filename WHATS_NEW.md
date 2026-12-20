@@ -1,5 +1,13 @@
 # What's new
 
+## Here Dev on Windows
+
+Try Python edits from the [Here Dev shortcut](README.md#here-dev-on-windows)
+without rebuilding the installer. Choose **Salir** and reopen the shortcut
+to load changes. Dev keeps a separate library and permissions. Its **Logs**
+panel shows why Halo skipped a card or a lookup failed, without saving the
+question or answer in the log.
+
 ## Windows test build · 0.5.0
 
 Keep meetings together in a project and use **Destacar** to return to a
