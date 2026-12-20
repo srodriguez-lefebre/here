@@ -1563,6 +1563,15 @@ y volver a probar el instalador y la migración del catálogo.
      **Cost if wrong** · Revisar aislamiento, visibilidad del diagnóstico
      y activación antes de continuar las pruebas con audio real.
 
+112. **2026-12-19 — Asistencia con un clic en Captura.**
+     **Ruling** · El usuario pidió activar y desactivar la asistencia
+     directamente y separar los ajustes. Conservar la selección por
+     proyecto y los permisos existentes. Mostrar una tilde violeta y un
+     engranaje por grupo. Si el modo elegido carece de texto en vivo,
+     explicar cómo obtenerlo y conservar el modo.
+     **Cost if wrong** · Ajustar los controles y volver a verificar la
+     selección por proyecto y los cambios durante una grabación.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4747,3 +4756,9 @@ At `b2636e1` Dev identifies inactive assistance in live modes and records
 opt-in changes without content. Independent review returned GO for
 local testing. [Acceptance](ACCEPTANCE.md#here-dev-local-preview) records
 the remaining intermittent library check and the scope of the reruns.
+
+2026-12-19 · R112. The independent review found no local preview
+blockers in the quick toggle, gear buttons or revocation of buffered
+text during capture. See [control checks](ACCEPTANCE.md#here-dev-capture-controls)
+for the scope of verification at `30ae801`. The installed Windows
+application and main remain unchanged under R111.

@@ -13,6 +13,11 @@ ejecuta este árbol editable con datos separados. Después de editar,
 terminá la captura, elegí **Salir** y volvé a abrir el acceso directo.
 Conservá la instalación 0.5.0 y esperá el feedback antes de integrar.
 
+En `30ae801`, **Asistencia** se activa o desactiva con un clic por
+proyecto. La tilde violeta indica que está habilitada. El engranaje
+contiguo abre sus preferencias e historial. El del selector de modos
+abre los ajustes de captura. Ver las [pruebas de los controles](docs/development/ACCEPTANCE.md#here-dev-capture-controls).
+
 El [diagnóstico de Halo](docs/development/HERE_ASSISTANT.md#halo-diagnostics)
 distingue la recepción de texto, el análisis y los motivos de descarte.
 El caso real de «No pude verificar» sigue pendiente de reproducción.

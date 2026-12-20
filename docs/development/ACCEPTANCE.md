@@ -2879,3 +2879,19 @@ the same 15 errors in two files as the baseline. There was no second full
 run. This evidence covers the local preview only. Testing used a fake
 transport and synthetic text. No microphone, provider calls, installer
 build or publication were part of this verification.
+
+## Here Dev capture controls
+
+2026-12-19 · Local Windows checks for `30ae801`. Five focused checks
+first failed on the old controls. The new implementation passed 39
+capture and assistant checks and an overlapping 240-test selection
+including accessibility, project switching, Halo and logging. The 39
+passed again after tightening assertions. Offscreen previews covered
+light and dark palettes, 900 × 650 and 780 × 600 windows, both toggle
+states, interval selection and the guidance shown for audio-only capture.
+The real desktop shortcut opened Here Dev after the edits.
+
+Ruff passed for the nine changed Python files. The isolated mypy
+comparison retained one pre-existing error and found no new ones.
+Tests used temporary projects, synthetic events and no provider or
+microphone. This local iteration did not rerun the entire suite or CI.
