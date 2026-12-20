@@ -83,11 +83,8 @@ class HaloAssistant(QObject):
         if (
             self.active
             and self.enabled
-            and (
-                event.type() == QEvent.Type.Show
-                or self.current
-                and event.type() in (QEvent.Type.Move, QEvent.Type.Resize)
-            )
+            and self.current
+            and event.type() in (QEvent.Type.Show, QEvent.Type.Move, QEvent.Type.Resize)
         ):
             self.bubble.follow.start(0)
         return False
@@ -129,8 +126,6 @@ class HaloAssistant(QObject):
             self._clear()
             if prefs.enabled and not self.prefs.enabled:
                 self.muted = False
-                if self.active:
-                    self.bubble.reserve_space()
             self.prefs = prefs
             self.local.submit(self.engine.reset if not prefs.enabled else self.engine.forget_prompt)
         if not save(project_file(self.root, self.project or ""), prefs):
@@ -174,8 +169,6 @@ class HaloAssistant(QObject):
         self.history[:] = [replace(c, group="") for c in self.history]
         self.active = True
         self.muted = self.paused = False
-        if self.enabled:
-            self.bubble.reserve_space()
         self._next_quiet_log = 0.0
 
     def feed(self, text: str, *, final: bool = True) -> None:
@@ -366,7 +359,7 @@ class HaloAssistant(QObject):
 
     def _present(self, card: Card) -> None:
         self.current = card
-        self.bubble.present(card)
+        self.bubble.present(card, self.prefs)
         _card_log("card_shown", card)
 
     def _source(self, card: Card) -> None:

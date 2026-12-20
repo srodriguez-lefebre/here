@@ -6,7 +6,13 @@ from dataclasses import asdict
 from hashlib import sha256
 from pathlib import Path
 
-from here.intelligence.assistant_types import CATEGORIES, Preferences
+from here.intelligence.assistant_types import (
+    CATEGORIES,
+    DURATION_RANGE,
+    MAX_HOURLY_CARDS,
+    READING_MULTIPLIERS,
+    Preferences,
+)
 
 
 def project_file(root: Path, project: str) -> Path:
@@ -25,13 +31,29 @@ def read_preferences(path: Path, *, strict_io: bool = False) -> Preferences | No
         ):
             return None
         data = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(data, dict) or data.keys() != asdict(Preferences()).keys():
+        if not isinstance(data, dict):
+            return None
+        defaults = asdict(Preferences())
+        # Only the original, complete schema may omit both display settings.
+        if data.keys() == defaults.keys() - {"duration_seconds", "reading_multiplier"}:
+            data = defaults | data
+        if data.keys() != defaults.keys():
             return None
         if any(type(data[key]) is not bool for key in ("enabled", "web", "ai")):
             return None
-        for key, low, high in (("intensity", 0, 2), ("hourly", 1, 120), ("requests", 0, 30)):
+        for key, low, high in (
+            ("intensity", 0, 2),
+            ("hourly", 1, 120),  # Accept the former limit without resetting project consent.
+            ("requests", 0, 30),
+            ("duration_seconds", *DURATION_RANGE),
+        ):
             if type(data[key]) is not int or not low <= data[key] <= high:
                 return None
+        data["hourly"] = min(data["hourly"], MAX_HOURLY_CARDS)
+        multiplier = data["reading_multiplier"]
+        if type(multiplier) not in (int, float) or multiplier not in READING_MULTIPLIERS:
+            return None
+        data["reading_multiplier"] = float(multiplier)
         if not isinstance(data["categories"], list) or any(
             name not in CATEGORIES for name in data["categories"]
         ):

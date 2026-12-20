@@ -3,7 +3,14 @@
 from collections.abc import Callable
 from dataclasses import replace
 
-from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
+from here.intelligence.assistant_types import (
+    CATEGORIES,
+    DURATION_RANGE,
+    MAX_HOURLY_CARDS,
+    READING_MULTIPLIERS,
+    Card,
+    Preferences,
+)
 from here.ui.assistant_card import label
 from here.ui.theme import ChoiceBox, desktop_theme, stylesheet
 from PySide6.QtCore import QPointF, Qt
@@ -16,11 +23,13 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGridLayout,
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QListWidget,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
+    QSlider,
     QSpinBox,
     QStyle,
     QStyleOptionButton,
@@ -102,6 +111,11 @@ class AssistantDialog(QDialog):
             QCheckBox#assistantActive {{
                 background:{theme.soft}; border-radius:9px; padding:10px; font-weight:600;
             }}
+            QLabel[role="sliderValue"] {{
+                background:{theme.soft}; color:{theme.accent}; border-radius:7px;
+                font-weight:600; padding:4px 0;
+            }}
+            QSlider::handle:horizontal:focus {{ border:2px solid {theme.ink}; }}
             QSpinBox, QPlainTextEdit, QListWidget {{
                 color:{theme.ink}; background:{theme.surface}; border:1px solid {theme.edge};
                 border-radius:7px; padding:5px;
@@ -139,10 +153,20 @@ class AssistantDialog(QDialog):
         self.level.addItems(["Discreta", "Equilibrada", "Frecuente"])
         self.level.setCurrentIndex(p.intensity)
         form.addRow("Iniciativa", self.level)
-        self.hourly = QSpinBox()
-        self.hourly.setRange(1, 120)
-        self.hourly.setValue(p.hourly)
-        form.addRow("Tarjetas por hora", self._stepper(self.hourly, "tarjetas"))
+        self.hourly = self._slider(form, "Tarjetas por hora", (1, MAX_HOURLY_CARDS), p.hourly)
+        self.hourly.setToolTip("Máximo de tarjetas en los últimos 60 minutos.")
+        self.duration = self._slider(
+            form, "Duración base", DURATION_RANGE, p.duration_seconds, " s"
+        )
+        self.reading = ChoiceBox()
+        for scale in READING_MULTIPLIERS:
+            text = f"Tiempo extra ×{scale:g}".replace(".", ",") if scale else "Duración fija"
+            self.reading.addItem(text, scale)
+        self.reading.setCurrentIndex(self.reading.findData(p.reading_multiplier))
+        self.reading.setToolTip(
+            "Se suma tiempo a la duración base según la cantidad de palabras y renglones."
+        )
+        form.addRow("Mensajes largos", self.reading)
         stack.addWidget(label("Temas", "heading"))
         grid = QGridLayout()
         stack.addLayout(grid)
@@ -237,6 +261,30 @@ class AssistantDialog(QDialog):
         layout.addWidget(buttons)
 
     @staticmethod
+    def _slider(
+        form: QFormLayout, title: str, limits: tuple[int, int], value: int, suffix: str = ""
+    ) -> QSlider:
+        slider = QSlider(Qt.Orientation.Horizontal)
+        slider.setAccessibleName(title)
+        slider.setRange(*limits)
+        slider.setPageStep(5)
+        slider.setValue(value)
+        slider.setMinimumHeight(28)
+        badge = QLabel(f"{slider.value()}{suffix}")
+        badge.setProperty("role", "sliderValue")
+        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        badge.setFixedWidth(50)
+        slider.valueChanged.connect(lambda n: badge.setText(f"{n}{suffix}"))
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        row.addWidget(slider, 1)
+        row.addWidget(badge)
+        caption = QLabel(title)
+        caption.setBuddy(slider)
+        form.addRow(caption, row)
+        return slider
+
+    @staticmethod
     def _stepper(field: QSpinBox, name: str) -> QHBoxLayout:
         field.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
         field.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -266,4 +314,6 @@ class AssistantDialog(QDialog):
             intensity=self.level.currentIndex(),
             hourly=self.hourly.value(),
             requests=self.requests.value(),
+            duration_seconds=self.duration.value(),
+            reading_multiplier=self.reading.currentData(),
         )

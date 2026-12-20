@@ -1,11 +1,11 @@
-"""The non-activating response that opens to the right of the live Halo."""
+"""A non-activating response that unfolds toward the center of Halo's screen."""
 
 from __future__ import annotations
 
 from math import ceil
 from urllib.parse import urlsplit
 
-from here.intelligence.assistant_types import Card
+from here.intelligence.assistant_types import Card, Preferences
 from here.ui.identity import icon
 from here.ui.theme import desktop_theme, stylesheet
 from PySide6.QtCore import (
@@ -37,7 +37,9 @@ from PySide6.QtWidgets import QFrame, QLabel, QMenu, QScrollArea, QToolButton, Q
 _MARGIN = 16
 _GAP = 5
 _MAX_WIDTH = 312
-_TEXT_LEFT = 34
+_MARK_SPACE = 34
+_TOOL_GAP = 6
+_END_SPACE = 8
 _BUTTON = 24
 _PADDING = 7
 
@@ -167,6 +169,8 @@ class Bubble(QWidget):
             | Qt.WindowType.WindowDoesNotAcceptFocus,
         )
         self.overlay = overlay
+        self._card: Card | None = None
+        self._limits = (0, 0)
         self._pressed = Qt.MouseButton.NoButton
         self._pressed_link: int | None = None
         self._pressed_tool: QObject | None = None
@@ -192,7 +196,7 @@ class Bubble(QWidget):
         """)
         self.mark = QLabel(self.panel)
         self.mark.setPixmap(icon("wave", "#bcaaff").pixmap(16))
-        self.mark.setGeometry(11, 9, 16, 16)
+        self.mark.setFixedSize(16, 16)
         self.area = QScrollArea(self.panel)
         self.area.setFrameShape(QFrame.Shape.NoFrame)
         self.area.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -214,10 +218,11 @@ class Bubble(QWidget):
         self.up = self._tool(self.yes, "thumb-up", "#ccc8df")
         self.down = self._tool(self.no, "thumb-down", "#ccc8df")
 
-        # Reveal a fixed text layout from the left, without moving or scaling Halo.
+        # Reveal the text from the edge next to Halo, without moving the ring.
         self.slide = QPropertyAnimation(self.panel, b"size", self)
         self.slide.setDuration(230)
         self.slide.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.slide.valueChanged.connect(self._align_panel)
         self.slide.finished.connect(self._slide_finished)
         self.expiry = QTimer(self)
         self.expiry.setSingleShot(True)
@@ -280,6 +285,7 @@ class Bubble(QWidget):
     def dismiss(self) -> None:
         self.slide.stop()
         self.follow.stop()
+        self._card = None
         self._cancel_press()
         self.menu.close()
         self.pin.setChecked(False)
@@ -325,6 +331,7 @@ class Bubble(QWidget):
         elif event.button() == Qt.MouseButton.RightButton:
             self.slide.stop()
             self.panel.resize(self.size())
+            self._align_panel()
             self.expiry.stop()
             if not self.pin.isChecked():
                 self.expiry.start(self.duration)
@@ -332,22 +339,23 @@ class Bubble(QWidget):
         else:
             super().mouseReleaseEvent(event)
 
-    def _max_width(self) -> int:
-        available = self.overlay.screen().availableGeometry().width()
-        return min(_MAX_WIDTH, available - self.overlay.width() - _GAP - 2 * _MARGIN)
-
-    def reserve_space(self) -> None:
-        """Leave a lane for messages on the work area of the indicator's screen."""
+    def _layout_limits(self) -> tuple[int, int]:
         bounds = self.overlay.screen().availableGeometry()
         rect = self.overlay.frameGeometry()
-        limit = bounds.right() - _MARGIN - _GAP - self._max_width()
-        if rect.right() > limit:
-            self.overlay.move(self.overlay.pos() - QPoint(rect.right() - limit, 0))
+        space = max(rect.left() - bounds.left(), bounds.right() - rect.right())
+        return min(_MAX_WIDTH, space - _GAP - _MARGIN), bounds.height() // 2
+
+    def _opens_left(self) -> bool:
+        bounds = self.overlay.screen().availableGeometry()
+        return self.overlay.frameGeometry().center().x() > bounds.center().x()
 
     def anchor(self) -> QPoint:
         bounds = self.overlay.screen().availableGeometry()
         rect = self.overlay.frameGeometry()
-        x = rect.right() + 1 + _GAP
+        if self._opens_left():
+            x = rect.left() - _GAP - self.width()
+        else:
+            x = rect.right() + 1 + _GAP
         y = rect.center().y() - (self.height() - 1) // 2
         return QPoint(
             max(bounds.left(), min(x, bounds.right() - self.width() + 1)),
@@ -356,18 +364,45 @@ class Bubble(QWidget):
 
     def reposition(self) -> None:
         # Run after Qt finishes moving the parent, not inside its move event.
-        self.reserve_space()
-        if self.isVisible():
-            self.move(self.anchor())
+        if not self.isVisible() or self._card is None:
+            return
+        if self._limits != self._layout_limits():
+            # Rewrap only when the available space changes, e.g. on another monitor.
+            scroll = self.area.verticalScrollBar().value()
+            self._layout_card(self._card)
+            self._show_ratings(self.up.isVisible())
+            self.area.verticalScrollBar().setValue(scroll)
+            return
+        self.move(self.anchor())
+        self._align_panel()
+
+    def _align_panel(self) -> None:
+        # Keep the mark next to Halo and the text still, including during animation.
+        # The outer edge has room for votes. Reading order stays left to right.
+        width = self.panel.width()
+        if self._opens_left():
+            self.panel.move(self.width() - width, 0)
+            self.mark.move(width - 11 - self.mark.width(), 9)
+            text_x = width - _MARK_SPACE - self.area.width()
+            tools_x = text_x - _TOOL_GAP - 2 * _BUTTON
+        else:
+            self.panel.move(0, 0)
+            self.mark.move(11, 9)
+            text_x = _MARK_SPACE
+            tools_x = text_x + self.area.width() + _TOOL_GAP
+        self.area.move(text_x, _PADDING)
+        self.up.move(tools_x, 5)
+        self.down.move(tools_x + _BUTTON, 5)
 
     def _layout_card(self, card: Card) -> None:
-        tools = [self.up, self.down]
+        self._card = card
+        self._limits = self._layout_limits()
+        width_limit, height_limit = self._limits
         # Local matches also have an origin (the utterance). Keep that in the menu.
         linked = self.source.isVisible() and bool(card.url or card.meeting_id)
         hint = self.source.toolTip() if linked else ""
-        overhead = _TEXT_LEFT + 14 + len(tools) * _BUTTON
-        width = max(1, self._max_width() - overhead)
-        height_limit = self.overlay.screen().availableGeometry().height() // 2
+        overhead = _MARK_SPACE + _TOOL_GAP + 2 * _BUTTON + _END_SPACE
+        width = max(1, width_limit - overhead)
         self.content.display(card, width, hint)
         bar = self.area.verticalScrollBar()
         scroll = self.content.height() > height_limit
@@ -375,24 +410,23 @@ class Bubble(QWidget):
         if scroll:
             self.content.display(card, max(1, width - extra), hint)
         height = min(self.content.height(), height_limit)
-        self.area.setGeometry(_TEXT_LEFT, _PADDING, self.content.width() + extra, height)
+        self.area.resize(self.content.width() + extra, height)
         bar.setValue(0)
-        x = self.area.geometry().right() + 7
-        for tool in tools:
-            tool.move(x, 5)
-            x += _BUTTON
 
     def _show_ratings(self, expanded: bool) -> None:
-        # Keep the text, scrollbar and citation stationary. Only grow the right edge.
         self.slide.stop()
         self.up.setVisible(expanded)
         self.down.setVisible(expanded)
         hint = "cerrar" if expanded else "valorar"
         self.setToolTip(f"Clic para {hint} · Clic derecho para más acciones")
-        right = self.down.x() + _BUTTON if expanded else self.up.x()
-        self.setFixedSize(right + 8, self.area.height() + 2 * _PADDING)
+        width = _MARK_SPACE + self.area.width() + _TOOL_GAP + _END_SPACE
+        self.setFixedSize(
+            width + (2 * _BUTTON if expanded else 0), self.area.height() + 2 * _PADDING
+        )
+        self.move(self.anchor())
         self.slide.setEndValue(self.size())
         self.panel.resize(self.size())
+        self._align_panel()
         if not self.pin.isChecked():
             self.expiry.start(self.duration)
 
@@ -402,7 +436,7 @@ class Bubble(QWidget):
         self.no.setChecked(feedback == -1)
         self._show_ratings(False)
 
-    def present(self, card: Card) -> None:
+    def present(self, card: Card, prefs: Preferences) -> None:
         self.menu.close()
         self.menu.setStyleSheet(stylesheet(desktop_theme()))
         if card.url:
@@ -415,16 +449,19 @@ class Bubble(QWidget):
             self.source.setVisible(bool(card.quote or card.origin))
             self.source.setToolTip("Ver fuente")
         self._layout_card(card)
-        words = len(card.body.split())
+        # The base covers a short answer. Count the longer of the two reading costs
+        # so a wrapped sentence isn't charged twice for the same words.
+        words = len(self.content.text().split())
+        lines = self.content.lines.lineCount()
+        extra_ms = max(0, 400 * (words - 8), 1000 * (lines - 2))
         self.duration = min(
-            120000, max(5000, 2000 + 400 * words, 1000 * self.content.lines.lineCount())
+            120000, prefs.duration_seconds * 1000 + round(prefs.reading_multiplier * extra_ms)
         )
         self.set_vote(card.feedback)
-        self.reserve_space()
-        self.move(self.anchor())
         self.slide.setDirection(QAbstractAnimation.Direction.Forward)
-        self.slide.setStartValue(QSize(34, self.height()))
+        self.slide.setStartValue(QSize(_MARK_SPACE, self.height()))
         if not self.isVisible():
-            self.panel.resize(34, self.height())
+            self.panel.resize(_MARK_SPACE, self.height())
+            self._align_panel()
             self.show()
             self.slide.start()
