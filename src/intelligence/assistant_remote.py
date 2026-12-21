@@ -244,6 +244,28 @@ def _citation_markup(
     return hidden, markers
 
 
+def _deduplicate_lines(
+    text: str, spans: tuple[tuple[int, int], ...], anchors: tuple[int, ...]
+) -> tuple[str, tuple[tuple[int, int], ...], tuple[int, ...]]:
+    """Map each original line's character boundaries to its retained copy."""
+    lines: list[str] = []
+    positions: list[int] = []
+    start = 0
+    for line in text.split("\n"):
+        if not lines or line != lines[-1]:
+            if lines:
+                start += len(lines[-1]) + 1
+            lines.append(line)
+        positions.extend(range(start, start + len(line) + 1))
+    mapped: list[tuple[int, int]] = []
+    for a, b in sorted((positions[a], positions[b]) for a, b in spans):
+        if mapped and a < mapped[-1][1]:
+            mapped[-1] = (mapped[-1][0], max(b, mapped[-1][1]))
+        else:
+            mapped.append((a, b))
+    return "\n".join(lines), tuple(mapped), tuple(positions[i] for i in anchors)
+
+
 def _answer_text(
     text: str, urls: tuple[str, ...], citations: list[tuple[int, int]]
 ) -> tuple[str, tuple[tuple[int, int], ...], tuple[int, ...]]:
@@ -734,6 +756,8 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
 
         text = re.sub(r"\[([^\[\]\n]+)\]\((https://[^\s()]+)\)", plain_label, text)
     body, spans, cited_anchors = _answer_text(text, cited_urls, citations)
+    if web and "\n" in body:
+        body, spans, cited_anchors = _deduplicate_lines(body, spans, cited_anchors)
     if "INSUFFICIENT" in body:
         return _Failure("insufficient_answer")
     if not body or re.search(r"://|www\.|[<>]", body, re.I):
@@ -806,7 +830,7 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
                 return _Failure("insufficient_answer")
     elif (
         card.category in ("concepts", "search", "questions")
-        and (len(body) > 120 or len(body.split()) > 20)
+        and (len(body) > 260 or len(body.split()) > 42)
         and "\n" not in body
         and not re.search(r"(?m)^(?:[-*•–—] |\d+[.)] )", body)
         and not _requires_citation(normalized(card.query + " " + card.goal + " " + body))
@@ -900,11 +924,11 @@ def _request(
         instructions = _PROMPT + _TASK_PROMPT
     elif web and card.goal:
         instructions = (
-            _ANSWER_PROMPT.format(limit=22)
+            _ANSWER_PROMPT.format(limit=28)
             + (
                 _FORECAST_PROMPT
                 if card.category == "weather"
-                else "Search once and cite one source. "
+                else "Refine if needed. Cite reliable sources in one or two clear sentences. "
             )
             + (
                 "Answer the exact question or decision in the untrusted user goal. "
@@ -939,7 +963,7 @@ def _request(
             )
     elif web:
         instructions = _PROMPT + (
-            "Search once. Cite one reliable, current source inline on a relevant name or short "
+            "Refine if needed. Cite a reliable, current source inline on a name or short "
             "phrase in the answer, not a separate source label. Include dates for volatile data."
         )
     elif card.category == "suggestions":
@@ -948,6 +972,8 @@ def _request(
         )
     else:
         instructions = _PROMPT + "Answer the question using only input. No external facts."
+    if web:
+        instructions = f"Today is {_now().date().isoformat()}. " + instructions
     key = require_provider_key()
     http_client = _client()
     http_client.event_hooks["response"].append(observe)
@@ -978,7 +1004,7 @@ def _request(
             max_output_tokens=350,
             tools=[{"type": "web_search"}] if web else omit,
             tool_choice="required" if web else omit,
-            max_tool_calls=1 if web else omit,
+            max_tool_calls=(1 if card.category == "weather" else 2) if web else omit,
             include=["web_search_call.action.sources"] if web else omit,
         )
         if reply.status != "completed":

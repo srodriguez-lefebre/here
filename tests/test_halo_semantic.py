@@ -3,6 +3,7 @@
 import json
 import re
 from dataclasses import replace
+from datetime import datetime
 from threading import Event
 
 import httpx
@@ -88,6 +89,78 @@ def sem():
     from here.intelligence import assistant_semantic
 
     return assistant_semantic
+
+
+def test_today_is_local_and_read_at_request_time(sem, monkeypatch):
+    monkeypatch.setattr(remote, "_now", lambda: datetime.fromisoformat("2031-01-01T23:30-03:00"))
+    data = json.loads(sem._request_data(sem.SemanticInput(HAT), PREFS))
+    assert data["today"] == "2031-01-01"
+    assert "today" in sem.INSTRUCTIONS and "presidente" in sem.INSTRUCTIONS
+
+
+@pytest.mark.parametrize("category", ["questions", "suggestions"])
+def test_generic_web_category_requires_search_consent(sem, category):
+    raw = json.dumps(dict(WEB, category=category))
+    payload = sem.SemanticInput(COMMENT)
+    result = sem.decode_outcome(raw, payload, replace(PREFS, categories=("search",)))
+    assert result.action == "web_search" and result.card.category == "search"
+    denied = sem.decode_outcome(raw, payload, replace(PREFS, categories=(category,)))
+    assert denied.reason == "permission_denied"
+
+
+def test_promote_current_office_to_public_search_only(sem):
+    question = "Javier, ¿quién es el presidente de Estados Unidos?"
+    payload = sem.SemanticInput(question, directed=True)
+    prefs = replace(PREFS, wake="Javier")
+    raw = json.dumps(dict(BASE, action="direct_answer", reason="helpful", answer="Nombre de 2024."))
+    result = sem.decode_outcome(raw, payload, prefs)
+    assert result.action == "web_search" and result.reason == "needs_web"
+    assert result.card.category == "search" and result.card.urgent
+    assert result.card.query == "quién es el presidente de Estados Unidos"
+    assert "Estados Unidos" in result.card.goal and "2024" not in result.card.goal
+    for denied in (replace(prefs, web=False), replace(prefs, categories=("questions",))):
+        assert sem.decode_outcome(raw, payload, denied).action == "silent"
+    private = replace(
+        payload, utterance="¿Quién es el presidente de Nacar?", open_tasks=("llamar a Nacar",)
+    )
+    assert sem.decode_outcome(raw, private, prefs).reason == "private_info"
+    unsafe = json.dumps(dict(BASE, action="direct_answer", reason="helpful", answer="¿Quién?"))
+    assert sem.decode_outcome(unsafe, payload, prefs).action == "silent"
+
+
+@pytest.mark.parametrize(
+    "utterance",
+    [
+        "Mi cédula es 1.234.567-8. ¿Quién es el presidente de EEUU?",
+        "¿Cuánto cuesta el contrato confidencial de Ana?",
+        "¿Cuánto cuesta renovar el documento 12.345.678?",
+    ],
+)
+def test_volatile_promotion_never_forwards_private_speech(sem, utterance):
+    raw = json.dumps(dict(BASE, action="direct_answer", reason="helpful", answer="Un dato."))
+    outcome = sem.decode_outcome(raw, sem.SemanticInput(utterance), PREFS)
+    assert outcome.action == "silent" and outcome.card is None
+
+
+def test_volatile_promotion_only_forwards_public_question(sem):
+    raw = json.dumps(dict(BASE, action="direct_answer", reason="helpful", answer="Respuesta."))
+    payload = sem.SemanticInput("El cliente llamó. ¿Quién es el presidente de Uruguay?")
+    outcome = sem.decode_outcome(raw, payload, PREFS)
+    assert outcome.action == "web_search"
+    assert "cliente" not in outcome.card.query + outcome.card.goal
+
+
+def test_longer_useful_direct_answer(sem):
+    answer = (
+        "La fotosíntesis transforma la energía solar en energía química. "
+        "Las plantas utilizan agua y dióxido de carbono para producir azúcares "
+        "y liberar oxígeno al ambiente exterior."
+    )
+    assert len(answer.split()) == 26
+    raw = json.dumps(dict(BASE, action="direct_answer", reason="helpful", answer=answer))
+    result = sem.decode_outcome(raw, sem.SemanticInput("¿Qué es la fotosíntesis?"), PREFS)
+    assert result.action == "direct_answer" and result.card.body == answer
+    assert sem.SCHEMA["properties"]["answer"]["maxLength"] == 260
 
 
 @pytest.mark.parametrize("target", ["tasks", "commitments"])
@@ -281,7 +354,7 @@ def test_reject_invalid_structured_output(sem, raw):
         "https://demo.test",
         "<b>Buen día</b>",
         "INSUFFICIENT",
-        "palabra " * 21,
+        "dato " * 36,
         "¿Qué pasa?",
     ],
 )

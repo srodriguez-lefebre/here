@@ -153,7 +153,8 @@ def test_routed_web_lookup_spends_two_requests_and_one_card(
     )
     _assert_semantic(first, question)
     assert second["input"] == f"{query}\nObjetivo: {question}"
-    assert second["tools"] == [{"type": "web_search"}] and second["max_tool_calls"] == 1
+    assert second["tools"] == [{"type": "web_search"}]
+    assert second["max_tool_calls"] == (1 if category == "weather" else 2)
     assert second["include"] == ["web_search_call.action.sources"]
     shown, requests = assistant.limits["demo"]
     assert len(shown) == 1 and len(requests) == 2
@@ -161,6 +162,21 @@ def test_routed_web_lookup_spends_two_requests_and_one_card(
     assert card == assistant.current and card.category == category
     assert card.body == answer and card.url == URL
     assert assistant.bubble.isVisible() and answer in assistant.bubble.content.text()
+
+
+def test_wake_question_promotes_unverified_office_to_one_verified_lookup(assistant, ask):
+    text = "Respuesta verificada."
+    first, second = ask(
+        "Javier, ¿quién es el presidente de Estados Unidos?",
+        _decision("direct_answer", answer="Respuesta desactualizada de 2024."),
+        prefs=replace(PREFS, wake="Javier"),
+        web_result=_reply(f"{text}\n{text}", citation=URL),
+    )
+    assert json.loads(first["input"])["today"] in second["instructions"]
+    assert "Javier" not in second["input"] and "2024" not in second["input"]
+    assert "presidente de Estados Unidos" in second["input"]
+    assert assistant.current.body == text and assistant.current.url == URL
+    assert assistant.current.source_spans == ((0, len(text)),)
 
 
 def test_direct_answer_uses_the_classification_response_only(assistant, ask):

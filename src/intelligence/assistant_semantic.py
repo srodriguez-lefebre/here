@@ -10,7 +10,7 @@ from typing import Any
 
 from here.intelligence import assistant_intent as intent
 from here.intelligence import assistant_remote as remote
-from here.intelligence.assistant_local import is_urgent
+from here.intelligence.assistant_local import _address, is_urgent
 from here.intelligence.assistant_notes import normalized
 from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
 from openai import APITimeoutError, OpenAI
@@ -120,7 +120,7 @@ _ENUMS = {
         "needs_web",
     ],
 }
-_LIMITS = {"answer": 160, "local_topic": 60, "search_query": 140, "user_goal": 160}
+_LIMITS = {"answer": 260, "local_topic": 60, "search_query": 140, "user_goal": 160}
 SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -145,11 +145,15 @@ silent para charla, comentarios retóricos, falta de valor, datos privados o rep
 de recent_cards (already_answered). Una repregunta como «¿Y mañana?» cambia el período.
 Resolvé elipsis con recent_turns y recent_cards. Si una tarjeta ya contiene la respuesta
 a una repregunta, direct_answer puede usar esa evidencia sin inventar detalles.
-direct_answer: solo answer, español rioplatense, hasta 20 palabras, sin repetir la pregunta,
-relleno ni ofertas. Nunca afirmes datos actuales o volátiles sin evidencia.
-Para lanzamientos, últimos modelos de IA, versiones nuevas, qué salió o está por salir,
+direct_answer: solo answer, español rioplatense, hasta 25 palabras, directo y con aporte real.
+Sin repetir la pregunta, relleno ni ofertas. Nunca afirmes datos volátiles sin evidencia.
+today es la fecha actual real (YYYY-MM-DD). Para cargos o títulos actuales (presidente,
+intendente, CEO, técnico, campeón), clima, lanzamientos, últimos modelos de IA,
+versiones nuevas, qué salió o está por salir,
 noticias recientes, precios actuales, horarios, deportes o eventos recientes, usá siempre
 web_search si web_enabled=true. Nunca respondas de memoria con direct_answer.
+Usá el año actual de today en la búsqueda, nunca inventes un año pasado. Si la pregunta
+no especifica otro lugar, usá la ciudad o el país de city cuando corresponda.
 local_recall: solo local_target y local_topic opcional de hasta 60 caracteres. ¿Qué nos queda?
 tasks; promesas commitments; ¿en qué quedamos con la entrega? decisions, entrega; presupuesto
 budget; ¿cuánto salía el monitor? prices, monitor; otros temas del proyecto project_search.
@@ -186,6 +190,7 @@ def _cards(payload: SemanticInput, prefs: Preferences) -> list[tuple[str, str]]:
 
 def _request_data(payload: SemanticInput, prefs: Preferences) -> str:
     data: dict[str, Any] = {
+        "today": remote._now().date().isoformat(),
         "utterance": payload.utterance,
         "initiative": ("discreta", "equilibrada", "super_activa")[prefs.intensity],
         "city": prefs.city if _safe(prefs.city, 80) else "",
@@ -235,18 +240,75 @@ def _search_terms(text: str) -> set[str]:
     return terms
 
 
-def _leaks_project_terms(payload: SemanticInput, prefs: Preferences, query: str, goal: str) -> bool:
+def _leaks_project_terms(
+    payload: SemanticInput,
+    prefs: Preferences,
+    query: str,
+    goal: str,
+    *,
+    copied_speech: bool = False,
+) -> bool:
     if not (payload.open_tasks or payload.project_topics):
         return False
     outbound = _search_terms(query) | _search_terms(goal)
-    outbound -= _search_terms(f"{payload.utterance} {prefs.city}")
-    if prefs.conversation_context is True:
-        for turn in payload.recent_turns:
-            outbound -= _search_terms(turn)
+    # For automatic promotion the query is copied from speech, so subtracting
+    # that same speech would make the privacy check vacuous.
+    if not copied_speech:
+        outbound -= _search_terms(f"{payload.utterance} {prefs.city}")
+        if prefs.conversation_context is True:
+            for turn in payload.recent_turns:
+                outbound -= _search_terms(turn)
     return any(
         not outbound.isdisjoint(_search_terms(label))
         for label in (*payload.open_tasks, *payload.project_topics)
     )
+
+
+_CURRENT = re.compile(
+    r"\b(?:president[ea]|intendente|ceo|tecnic[oa]|campeon(?:a)?|lanzamientos?|"
+    r"ultim[oa]s? (?:modelos?|versiones|version)|cuesta|pesos|usd|eur|"
+    r"soleado|nublado|uv|viento|grados)\b|\$"
+)
+_PRIVATE_SPEECH = re.compile(
+    r"\b(?:cedula|confidencial\w*|pasaporte|tarjeta|secreto\w*|cuit|cuil)\b|"
+    r"\d{7,}|(?<!\d)\d{1,2}[.\s-]\d{3}[.\s-]\d{3}(?!\d)"
+)
+
+
+def _promote_public_question(
+    payload: SemanticInput, prefs: Preferences, urgent: bool
+) -> SemanticOutcome:
+    if prefs.web is not True or "search" not in prefs.categories:
+        return _silent("answer_rejected")
+    if not _safe(payload.utterance, 260) or _PRIVATE_SPEECH.search(normalized(payload.utterance)):
+        return _silent("private_info")
+    # A semantic request can batch several sentences. Never turn the whole
+    # conversation into a search or use the model's unverified answer as input.
+    text = payload.utterance.rsplit("¿", 1)[-1].strip(" ?!.")
+    # Keep paired abbreviations such as EE. UU. within the question.
+    text = re.split(r"\.(?!\s+[A-Z]{2}\b)\s+|[!?;]\s+", text)[-1]
+    text = text[_address(text, prefs) :]
+    question = normalized(text)
+    if not (intent._PUBLIC.search(question) or _CURRENT.search(question)):
+        return _silent("answer_rejected")
+    clean = " ".join(re.sub(r"[¿?¡!;,]", " ", text).split()).strip(". ")
+    query, goal = clean[:140].strip(), clean[:160].strip()
+    if (
+        not _safe(query, 140)
+        or not _safe(goal, 160)
+        or _leaks_project_terms(payload, prefs, query, goal, copied_speech=True)
+    ):
+        return _silent("private_info")
+    card = Card(
+        "search",
+        "Búsqueda",
+        "No pude verificarlo.",
+        query=query,
+        goal=goal,
+        urgent=urgent,
+        intent="web",
+    )
+    return SemanticOutcome("web_search", card, reason="needs_web")
 
 
 def decode_outcome(
@@ -268,6 +330,8 @@ def decode_outcome(
         if reason in ("helpful", "needs_web") or any(not isinstance(data[k], str) for k in _LIMITS):
             return _silent()
         return _silent(reason)
+    if reason == "private_info" and action in ("direct_answer", "web_search"):
+        return _silent(reason)
     if action == "local_recall" and data["local_target"]:
         for key in ("answer", "search_query", "user_goal"):
             if not isinstance(data[key], str):
@@ -286,6 +350,8 @@ def decode_outcome(
         or bool(goal) != (action == "web_search")
     ):
         return _silent()
+    if action == "web_search" and category in ("questions", "suggestions"):
+        category = "search"
     if category not in prefs.categories:
         return _silent("permission_denied")
     if target:
@@ -297,7 +363,7 @@ def decode_outcome(
         if task_recall and not _asks_about_tasks(payload.utterance, directed):
             return _silent("not_helpful")
         return SemanticOutcome(action, local_target=target, local_topic=topic, reason=reason)
-    urgent = directed or is_urgent(payload.utterance, prefs)
+    urgent = directed or payload.directed or is_urgent(payload.utterance, prefs)
     if query:
         if _leaks_project_terms(payload, prefs, query, goal):
             return _silent("private_info")
@@ -328,29 +394,25 @@ def decode_outcome(
     else:
         combined = normalized(payload.utterance + " " + answer)
         words = re.findall(r"\w+", normalized(answer))
-        volatile = (
-            category in {"weather", "prices", "exchange", "places"}
-            or intent._PUBLIC.search(combined)
-            or re.search(
-                r"\b(?:cuesta|pesos|usd|eur|soleado|nublado|uv|viento|grados)\b|\$", combined
-            )
-        )
         if (
             not words
-            or len(answer.split()) > 20
+            or len(answer.split()) > 35
             or re.search(r"[¿?]", answer)
             or words == re.findall(r"\w+", normalized(payload.utterance))
             or remote._requires_citation(combined)
             or category in {"tasks", "decisions"}
-            or (
-                volatile
-                and not any(
-                    normalized(answer).rstrip(".") == normalized(summary).rstrip(".")
-                    for _, summary in _cards(payload, prefs)
-                )
-            )
         ):
             return _silent("answer_rejected")
+        volatile = (
+            category in {"weather", "prices", "exchange", "places"}
+            or intent._PUBLIC.search(combined)
+            or _CURRENT.search(combined)
+        )
+        if volatile and not any(
+            normalized(answer).rstrip(".") == normalized(summary).rstrip(".")
+            for _, summary in _cards(payload, prefs)
+        ):
+            return _promote_public_question(payload, prefs, urgent)
         card = Card(category, "Respuesta", answer, urgent=urgent, origin="OpenAI")
     return SemanticOutcome(action, card, reason=reason)
 

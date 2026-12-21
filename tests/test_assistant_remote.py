@@ -102,7 +102,7 @@ def test_weather_requests_a_citable_public_forecast_page_with_one_search(wire):
     assert remote.lookup(CARD, PREFS)
     assert remote.lookup(replace(CARD, category="concepts", query="eclipse"), PREFS)
     weather, other = (json.loads(request.content) for request in calls)
-    assert weather["max_tool_calls"] == other["max_tool_calls"] == 1
+    assert weather["max_tool_calls"] == 1 and other["max_tool_calls"] == 2
     assert weather["include"] == ["web_search_call.action.sources"]
     assert other["tools"] == [{"type": "web_search"}]
     assert weather["tools"] == other["tools"]
@@ -111,6 +111,59 @@ def test_weather_requests_a_citable_public_forecast_page_with_one_search(wire):
     assert all(word in prompt for word in ("public", "forecast", "page", "https", "cit"))
     assert "feed" in prompt or "widget" in prompt
     assert "forecast" not in other["instructions"].casefold()
+
+
+@pytest.mark.parametrize("category", ["weather", "search", "places", "concepts", "exchange"])
+@pytest.mark.parametrize("goal", ["", "Verificar el dato actual"])
+def test_web_uses_today_and_limits_tool_calls(wire, category, goal):
+    remote.lookup(replace(CARD, category=category, goal=goal), PREFS)
+    data = json.loads(wire[0][0].content)
+    assert data["instructions"].startswith("Today is 2026-12-20. ")
+    assert data["max_tool_calls"] == (1 if category == "weather" else 2)
+    if goal:
+        assert "28 words" in data["instructions"]
+
+
+@pytest.mark.parametrize("multipart", [True, False])
+def test_repeated_web_line_preserves_second_citation_and_following_offsets(wire, multipart):
+    parts = wire[1]["output"][1]["content"]
+    line = "El presidente asumió en enero."
+    repeat = line.replace("asumió", "  asumió")
+    tail = "Otra línea."
+    parts[0].update(text=line, annotations=[])
+    if multipart:
+        parts.append(dict(type="output_text", text="", annotations=[]))
+    part = parts[-1]
+    text = ("" if multipart else line + "\n") + repeat + "\n" + tail
+    part.update(
+        text=text,
+        annotations=[
+            dict(
+                type="url_citation",
+                url=URL,
+                start_index=text.rindex(word),
+                end_index=text.rindex(word) + len(word),
+            )
+            for word in ("enero", "Otra")
+        ],
+    )
+    result = remote.lookup(replace(CARD, category="search", query="presidente"), PREFS)
+    assert result and result.body == line + "\n" + tail and result.url == URL
+    assert [result.body[a:b] for a, b in result.source_spans] == ["enero", "Otra"]
+
+
+def test_two_sentence_web_answer_keeps_qualification(wire):
+    text = (
+        "La primera versión estable llegó en enero con soporte para equipos pequeños. "
+        "La segunda incorporó herramientas de colaboración que permiten editar documentos "
+        "desde distintos dispositivos al mismo tiempo y compartirlos."
+    )
+    assert len(text.split()) == 30
+    part = wire[1]["output"][1]["content"][0]
+    part["text"] = text
+    part["annotations"][0].update(start_index=0, end_index=len(text))
+    result = remote.lookup(replace(CARD, category="search", query="versiones"), PREFS)
+    assert result and result.body == text and result.source_spans == ((0, len(text)),)
 
 
 @pytest.mark.parametrize("multipart", [False, True], ids=["single", "multipart"])
