@@ -21,6 +21,7 @@ class ApplicationEventBridge(QObject):
 
     snapshotChanged = Signal(object)
     audioLevelChanged = Signal(float)
+    sourceLevelsChanged = Signal(object)
     transcriptChanged = Signal(str, bool)
     applicationEvent = Signal(object)
     _incomingEvent = Signal(object)
@@ -44,8 +45,17 @@ class ApplicationEventBridge(QObject):
             self.transcriptChanged.emit(event.transcript_text, event.transcript_final)
             return
         self.applicationEvent.emit(event)
-        if event.kind is EventKind.AUDIO_LEVEL and event.audio_level is not None:
-            self.audioLevelChanged.emit(event.audio_level.peak)
+        if event.kind is EventKind.AUDIO_LEVEL:
+            level = event.audio_level
+            if level is not None:
+                self.audioLevelChanged.emit(level.peak)
+            levels = getattr(event, "source_levels", ())
+            if levels:
+                self.sourceLevelsChanged.emit(
+                    {item.source: (item.peak, item.rms) for item in levels}
+                )
+            elif level is not None and level.source != "combined":
+                self.sourceLevelsChanged.emit({level.source: (level.peak, level.rms)})
         else:
             self.snapshotChanged.emit(self._controller.snapshot)
 
@@ -72,7 +82,7 @@ class BackgroundJobs(QObject):
     def __init__(self):
         super().__init__()
         self._serial = 0
-        self._pending = {}
+        self._pending: dict[int, tuple[threading.Thread, str, _JobOutcome]] = {}
         self._closed = False
         self._reported_busy = False
         self._poll = QTimer(self)

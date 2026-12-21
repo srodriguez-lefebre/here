@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 from here.application import ApplicationSnapshot, ApplicationState, StartRequest
@@ -14,18 +15,32 @@ from here.ui.fake_controller import FakeApplicationController, FakeLibraryBacken
 from PySide6.QtCore import QTimer
 
 
+@dataclass(frozen=True, slots=True)
+class _PreviewDevice(AudioDeviceInfo):
+    is_default: bool = False
+
+
 class _PreviewServices:
     def discover(self) -> list:
         return []
 
     def devices(self) -> tuple[AudioDeviceInfo, ...]:
+        return self.available_devices()
+
+    def available_devices(self, *, during_capture: bool = False) -> tuple[AudioDeviceInfo, ...]:
         return (
-            AudioDeviceInfo("microphone", "Micrófono de ejemplo", 0, 48000, 1),
-            AudioDeviceInfo("system audio", "Salida de ejemplo", 1, 48000, 2),
+            _PreviewDevice("microphone", "Micrófono de ejemplo", 0, 48000, 1, True),
+            _PreviewDevice("microphone", "Micrófono USB", 2, 48000, 1),
+            _PreviewDevice("system audio", "Salida de ejemplo", 1, 48000, 2, True),
+            _PreviewDevice("system audio", "Auriculares", 3, 48000, 2),
         )
 
-    def test_signal(self, source: str) -> SignalTestResult:
-        device = next(item for item in self.devices() if item.source == source)
+    def test_signal(self, source: str, *, device_id: int | None = None) -> SignalTestResult:
+        device = next(
+            item
+            for item in self.devices()
+            if item.source == source and (device_id is None or item.index == device_id)
+        )
         return SignalTestResult(source, device, 3.0, 0.5, 0.25, True)
 
 
@@ -63,7 +78,10 @@ class _PreviewCapture(FakeApplicationController):
 
     def _sample(self) -> None:
         self._phase += 0.16
-        self.set_audio_level(abs(math.sin(self._phase) * math.sin(3.7 * self._phase)) ** 1.5)
+        peak = abs(math.sin(self._phase) * math.sin(3.7 * self._phase)) ** 1.5
+        self.set_source_levels(
+            {item.label: (peak, peak * 0.7) for item in self.snapshot.opened_sources}
+        )
 
 
 def main() -> int:
