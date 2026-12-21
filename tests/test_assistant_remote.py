@@ -1238,9 +1238,18 @@ def test_summary_excludes_identity_numbers(wire, identifier):
     assert result == remote._Failure("answer_too_long") and len(wire[0]) == 1
 
 
-def test_summary_excludes_identity_in_goal(wire):
-    result = _summarize_reply(wire, "Python", "Python", "Python.", goal="DNI 12.345.678")
-    assert result == remote._Failure("answer_too_long") and len(wire[0]) == 1
+@pytest.mark.parametrize("field", ["goal", "query", "context"])
+def test_document_blocked_before_lookup(wire, field):
+    card = replace(CARD, category="search", query="Python")
+    prefs = replace(PREFS, ai=True, meeting_context=True)
+    if field == "context":
+        card = replace(card, category="tasks", context=("CI 1.234.567-8",))
+    elif field == "goal":
+        card = replace(card, goal="DNI 12.345.678")
+    else:
+        card = replace(card, query="DNI 12.345.678")
+    assert remote._request(card, prefs, None, lambda _: None) == remote._Failure("sensitive_query")
+    assert remote.lookup(card, prefs) is None and not wire[0]
 
 
 @pytest.mark.parametrize(
@@ -1357,4 +1366,114 @@ def test_summary_keeps_both_supported_sources(wire):
 )
 def test_summary_preserves_associations(wire, query, original, summary, label):
     result = _summarize_reply(wire, query, original, summary, labels=(label,))
+    assert result == remote._Failure("answer_too_long")
+
+
+@pytest.mark.parametrize(
+    "query,source,swapped",
+    [
+        (
+            "medicamento",
+            "No tomar el medicamento A y tomar el medicamento B",
+            "Tomar el medicamento A y no tomar el medicamento B",
+        ),
+        (
+            "contratos",
+            "No firmar el contrato A y firmar el contrato B",
+            "Firmar el contrato A y no firmar el contrato B",
+        ),
+        (
+            "cuentas bancarias",
+            "No usar la cuenta A y usar la cuenta B",
+            "Usar la cuenta A y no usar la cuenta B",
+        ),
+        (
+            "Rosario temperatura mañana",
+            "Mañana, 24 °C por la tarde y 15 °C por la noche",
+            "Mañana, 15 °C por la tarde y 24 °C por la noche",
+        ),
+        (
+            "Rosario lluvia mañana",
+            "Mañana, 24 °C con lluvia por la tarde",
+            "Mañana, 24 °C con lluvia por la noche",
+        ),
+    ],
+)
+@pytest.mark.parametrize("faithful", [True, False])
+def test_extract_associations(wire, query, source, swapped, faithful):
+    result = _summarize_reply(
+        wire, query, source, (source if faithful else swapped) + ".", labels=(source,)
+    )
+    assert len(wire[0]) == 2
+    if faithful:
+        assert isinstance(result, Card) and result.body == source + "." and result.url == URL
+    else:
+        assert result == remote._Failure("answer_too_long")
+
+
+@pytest.mark.parametrize(
+    "summary,expected",
+    [
+        ("Python permite automatizar tareas.", (URL,)),
+        ("Python permite automatizar procesos.", (URL,)),
+        ("Python automatiza tareas y Linux ejecuta programas.", (URL, URL + "1")),
+        ("Python permite automatizar tareas. Linux permite ejecutar programas.", (URL, URL + "1")),
+        ("Permite hacer cosas.", ()),
+    ],
+)
+def test_summary_distinct_sources(wire, summary, expected):
+    original = "Python permite automatizar tareas\nLinux permite ejecutar programas"
+    result = _summarize_reply(wire, "Python", original, summary, labels=("Python", "Linux"))
+    if expected:
+        assert isinstance(result, Card)
+        assert ((result.url,) if result.url else result.consulted_urls) == expected
+    else:
+        assert result == remote._Failure("answer_too_long")
+
+
+def test_literal_summary_credits_only_matching_sentence_in_same_line(wire):
+    source = "Python permite automatizar tareas bancarias. Linux permite ejecutar programas"
+    result = _summarize_reply(
+        wire,
+        "Python",
+        source,
+        "Python permite automatizar tareas bancarias.",
+        labels=("Python", "Linux"),
+    )
+    assert isinstance(result, Card) and result.url == URL and not result.consulted_urls
+
+
+def test_summary_cannot_move_only_rain_period(wire):
+    result = _summarize_reply(
+        wire,
+        "Rosario lluvia hoy",
+        "Hoy 24 °C con lluvia por la tarde",
+        "Hoy 24 °C con lluvia por la noche.",
+        labels=("Hoy",),
+    )
+    assert result == remote._Failure("answer_too_long")
+
+
+def test_summary_keeps_repeated_warnings(wire):
+    result = _summarize_reply(
+        wire,
+        "medicamento",
+        "No tomar el medicamento A y no tomar el medicamento B",
+        "No tomar el medicamento A.",
+        labels=("medicamento",),
+    )
+    assert result == remote._Failure("answer_too_long")
+
+
+@pytest.mark.parametrize(
+    "condition", ["solo si lo autoriza el médico", "únicamente bajo supervisión médica"]
+)
+def test_sensitive_extract_cannot_cut_a_clause(wire, condition):
+    result = _summarize_reply(
+        wire,
+        "medicamento",
+        "Tomar el medicamento A " + condition,
+        "Tomar el medicamento A.",
+        labels=("medicamento",),
+    )
     assert result == remote._Failure("answer_too_long")
