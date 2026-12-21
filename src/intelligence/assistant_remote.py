@@ -758,19 +758,35 @@ def _summary_terms(text: str) -> set[str]:
 
 def _fragments(text: str) -> list[str]:
     return [
-        " ".join(part.split()).casefold().rstrip(".!?;,:")
+        " ".join(part.split()).casefold().rstrip(" .!?;,:")
         for part in re.split(r"\n+|(?<=[.!?;])\s+", text)
         if part.strip()
     ]
 
 
+# Only an explicit source label may be dropped. "Según la dosis indicada"
+# is part of the instruction, not an attribution.
+_ATTRIBUTION = re.compile(
+    r"(?:,?\s+según (?:el informe|los datos disponibles|la fuente|el reporte))+$"
+)
+_QUALIFIER = re.compile(
+    r"\b(?:solo|unicamente|solamente|salvo|excepto|siempre que|bajo supervision|"
+    r"indicaci\w*|autoriz\w*|dosis|segun|medic\w*|profesional\w*|legal\w*|contrato\w*|"
+    r"consult\w*|si|a menos que|en caso de)\b"
+)
+
+
 def _literal(fragment: str, sentence: str) -> bool:
-    # Keep complete statements. A trailing source attribution can be omitted,
-    # but an arbitrary prefix could drop a condition on the preceding advice.
-    if not fragment or not sentence.startswith(fragment):
-        return False
-    remainder = sentence[len(fragment) :]
-    return not remainder or bool(re.match(r",?\s+según\b", remainder))
+    return bool(fragment and fragment in (sentence, _ATTRIBUTION.sub("", sentence)))
+
+
+def _qualifications(text: str) -> list[str]:
+    required = []
+    for fragment in _fragments(text):
+        clause = _ATTRIBUTION.sub("", fragment)
+        if _QUALIFIER.search(normalized(clause)) or _warnings(clause):
+            required.append(clause)
+    return required
 
 
 def _summary_sources(summary: str, lines: list[tuple[str, set[str]]]) -> set[str]:
@@ -778,6 +794,17 @@ def _summary_sources(summary: str, lines: list[tuple[str, set[str]]]) -> set[str
     for line, links in lines:
         for term in _summary_terms(line):
             owners.setdefault(term, set()).update(links)
+
+    # Measure support against the distinctive vocabulary of each cited statement.
+    profiles = []
+    multiple = len({url for _, links in lines for url in links}) > 1
+    for line, links in lines:
+        terms = {term for term in _summary_terms(line) if len(owners[term]) == 1}
+        if not terms:
+            continue
+        names = {normalized(word) for word in re.findall(r"\b[A-ZÁÉÍÓÚÑ]\w*", line)} & terms
+        minimum = max(min(2, len(terms)), (len(terms) + 1) // 2) if multiple else 1
+        profiles.append((links, terms, names if multiple else set(), minimum))
 
     supported: set[str] = set()
     for fragment in _fragments(summary):
@@ -788,10 +815,10 @@ def _summary_sources(summary: str, lines: list[tuple[str, set[str]]]) -> set[str
             for url in links
         }
         if not matches:
-            # A paraphrase needs evidence specific to a single source.
-            for term in _summary_terms(fragment):
-                if term in owners and len(owners[term]) == 1:
-                    matches.update(owners[term])
+            words = _summary_terms(fragment)
+            for links, terms, names, minimum in profiles:
+                if names <= words and len(words & terms) >= minimum:
+                    matches.update(links)
         if not matches:
             return set()
         supported.update(matches)
@@ -1150,6 +1177,8 @@ def _valid_summary(card: Card, text: str, source: str, original: str) -> bool:
     sensitive = _requires_citation(normalized(f"{card.query} {card.goal} {original}"))
     warnings = _warnings(original)
     guarded = sensitive or (not weather and bool(warnings))
+    if sensitive and _qualifications(original) != _qualifications(text):
+        return False
     if guarded and warnings != _warnings(text):
         return False
     if guarded or (weather and _complex_forecast(source)):

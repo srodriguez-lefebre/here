@@ -1477,3 +1477,61 @@ def test_sensitive_extract_cannot_cut_a_clause(wire, condition):
         labels=("medicamento",),
     )
     assert result == remote._Failure("answer_too_long")
+
+
+@pytest.mark.parametrize(
+    "restriction",
+    [
+        ". Solo si lo autoriza el médico.",
+        "; únicamente bajo supervisión médica.",
+        " según la dosis indicada por el médico.",
+    ],
+)
+def test_summary_requires_medical_qualification(wire, restriction):
+    source = "Tomar el medicamento A" + restriction
+    result = _summarize_reply(
+        wire, "medicamento", source, "Tomar el medicamento A.", labels=(source,)
+    )
+    assert result == remote._Failure("answer_too_long") and len(wire[0]) == 2
+
+
+def test_summary_keeps_medical_qualification(wire):
+    advice = "Tomar el medicamento A. Solo si lo autoriza el médico."
+    result = _summarize_reply(
+        wire, "medicamento", advice + " Hay más contexto", advice, labels=(advice,)
+    )
+    assert isinstance(result, Card) and result.body == advice and result.url == URL
+
+
+@pytest.mark.parametrize(
+    "summary,both",
+    [
+        ("Python permite automatizar tareas mediante programas.", False),
+        ("Python automatiza tareas al ejecutar scripts.", False),
+        ("Python automatiza tareas al ejecutar programas.", False),
+        ("Python automatiza tareas y Linux ejecuta programas.", True),
+    ],
+)
+def test_summary_requires_specific_source_coverage(wire, summary, both):
+    source = "Python permite automatizar tareas\nLinux permite ejecutar programas"
+    result = _summarize_reply(wire, "Python", source, summary, labels=("Python", "Linux"))
+    assert isinstance(result, Card)
+    if both:
+        assert result.consulted_urls == (URL, URL + "1") and not result.url
+    else:
+        assert result.url == URL and not result.consulted_urls
+
+
+@pytest.mark.parametrize(
+    "summary,expected",
+    [
+        ("Python automatiza tareas y Linux ejecuta programas.", {URL}),
+        ("Python automatiza tareas y Linux ejecuta programas locales.", {URL, URL + "1"}),
+    ],
+)
+def test_paraphrase_needs_half_the_distinctive_terms(summary, expected):
+    lines = [
+        ("Python permite automatizar tareas", {URL}),
+        ("Linux permite ejecutar programas locales remotos nativos", {URL + "1"}),
+    ]
+    assert remote._summary_sources(summary, lines) == expected
