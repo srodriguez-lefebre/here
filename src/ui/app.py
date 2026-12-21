@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
@@ -22,6 +23,7 @@ from here.ui.overlay import LiveLogoOverlay
 from here.ui.playback import PlaybackDetachPending
 from here.ui.preferences import VisualPreferences
 from here.ui.settings import LibrarySettingsActions, SettingsDialog
+from here.ui.silence_alert import SilenceAlertOverlay, SilenceMonitor
 from here.ui.tray import DesktopTray
 from PySide6.QtCore import QSettings, Qt, QTimer, Slot
 from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
@@ -48,7 +50,9 @@ class HereDesktop:
         self._defer_job_close = False
         self._quit_sent = False
         self._capture_events_pending = False
-        self._requests = {}
+        self._requests: dict[str, tuple[int, int]] = {}
+        self._devices_pending = True
+        self._switching: str | None = None
         self._epoch = 0
         self._was_active = controller.snapshot.has_active_work
         self._refresh_pending = False
@@ -60,6 +64,22 @@ class HereDesktop:
         self.bridge = ApplicationEventBridge(controller)
         self.main_window = MainWindow(controller, self.preferences, self.jobs)
         self.overlay = LiveLogoOverlay(controller, self.preferences)
+        self._has_source_levels: bool | None = None
+        self.silence_monitor = SilenceMonitor()
+        self.silence_overlay = SilenceAlertOverlay(self.overlay)
+        self._silence_timer = QTimer(self.main_window)
+        self._silence_timer.setInterval(1000)
+        self._silence_timer.timeout.connect(self._update_silence)
+        self.bridge.sourceLevelsChanged.connect(self._source_levels)
+        for view in (self.main_window, self.overlay, self.silence_overlay):
+            view.devicesRefreshRequested.connect(self._refresh_devices)
+        self.main_window.deviceSwitchRequested.connect(self._switch_device)
+        self.overlay.deviceSwitchRequested.connect(self._switch_device)
+        self.silence_overlay.switchRequested.connect(self._switch_device)
+        self.silence_overlay.muteRequested.connect(self._mute_channel)
+        self.main_window.muteRequested.connect(self._mute_channel)
+        self.application.aboutToQuit.connect(self._silence_timer.stop)
+        self.application.aboutToQuit.connect(self.silence_overlay.close)
         self.assistant: HaloAssistant | None = None
         self._assistance: AssistantSession | None = None
         self.bridge.transcriptChanged.connect(self.main_window.show_transcript)
@@ -116,6 +136,7 @@ class HereDesktop:
         self.application.aboutToQuit.connect(self.main_window.shutdown_intelligence)
         self.application.aboutToQuit.connect(self.jobs.close)
         self.application.aboutToQuit.connect(self.main_window.library.shutdown)
+        self._sync_silence(controller.snapshot)
         self._connect_delete_acknowledgement(controller)
         self._discover()
 
@@ -330,10 +351,76 @@ class HereDesktop:
         self._refresh_pending = False
         self._submit("recovery", self.controller.discover_recovery)
 
+    def _refresh_devices(self):
+        self._devices_pending = True
+        if not self.jobs.busy and not self._exit_intent:
+            self._devices_pending = False
+            self._submit("devices-list", self.controller.available_devices)
+
+    def _switch_device(self, source, device_id):
+        if (
+            self._exit_intent
+            or self._switching is not None
+            or self.controller.snapshot.state
+            not in {
+                ApplicationState.RECORDING,
+                ApplicationState.PAUSED,
+            }
+        ):
+            self.main_window.sync_live_devices()
+            return
+        self._switching = source
+        request = self.jobs.submit(
+            "switch-device", lambda: self.controller.switch_device(source, device_id)
+        )
+        self._requests["switch-device"] = (request, self._epoch)
+
+    def _sync_silence(self, snapshot):
+        self.overlay.source_mode = self.main_window._mode
+        if snapshot.state not in {ApplicationState.RECORDING, ApplicationState.PAUSED}:
+            self._has_source_levels = None
+        self.silence_monitor.update(snapshot, self.main_window._mode)
+        self.silence_overlay.set_opened_sources(snapshot.opened_sources)
+        if snapshot.state is ApplicationState.RECORDING and not self._exit_intent:
+            if not self._silence_timer.isActive():
+                self._silence_timer.start()
+        else:
+            self._silence_timer.stop()
+        self._show_alerts()
+
+    def _source_levels(self, levels):
+        self._has_source_levels = True
+        self.silence_monitor.record_levels(levels)
+        if self.silence_overlay.visible_sources:
+            self._show_alerts()
+
+    def _mute_channel(self, source):
+        self.silence_monitor.mute_channel(source)
+        self._show_alerts()
+
+    def _update_silence(self):
+        self.silence_monitor.tick()
+        self._show_alerts()
+
+    def _show_alerts(self):
+        alerts = (
+            ()
+            if self._exit_intent or self._has_source_levels is False
+            else self.silence_monitor.active_alerts()
+        )
+        self.silence_overlay.set_alerts(alerts)
+        self.main_window.set_silence_alerts(alerts)
+
     def _diagnose(self, source):
         if self.controller.snapshot.has_active_work:
             return
-        self._submit("diagnostics", lambda: self.controller.diagnose(source))
+        device_id = None if source == "devices" else self.main_window.selected_device_id(source)
+        if device_id is None:
+            self._submit("diagnostics", lambda: self.controller.diagnose(source))
+        else:
+            self._submit(
+                "diagnostics", lambda: self.controller.diagnose(source, device_id=device_id)
+            )
 
     def _recover(self, candidate):
         if candidate is not None:
@@ -351,10 +438,44 @@ class HereDesktop:
             self.main_window.invalidate_recovery()
             self._refresh_pending = True
             return
+        source = None
+        if kind == "switch-device":
+            source, self._switching = self._switching, None
         expected = self._requests.get(kind)
         if expected != (request, self._epoch):
             return
-        if kind == "diagnostics":
+        if kind == "devices-list":
+            if error is None:
+                self.main_window.set_available_devices(value)
+                self.overlay.set_available_devices(value)
+                self.silence_overlay.set_available_devices(value)
+            else:
+                self.main_window.statusBar().showMessage(
+                    f"No se pudo actualizar la lista. {error}", 6000
+                )
+        elif kind == "switch-device":
+            if self.controller.snapshot.state not in {
+                ApplicationState.RECORDING,
+                ApplicationState.PAUSED,
+            }:
+                return
+            if error is not None:
+                self.main_window.sync_live_devices()
+                self.main_window.statusBar().showMessage(
+                    f"No se pudo cambiar el dispositivo. {error}", 8000
+                )
+            elif source is not None:
+                self.silence_monitor.channel_switched(source)
+                # Some backends return before the state event reaches Qt.
+                if self.main_window.snapshot.opened_sources != value:
+                    snapshot = replace(self.controller.snapshot, opened_sources=value)
+                    self.main_window.set_snapshot(snapshot)
+                    self.overlay.set_snapshot(snapshot)
+                    self._sync_silence(snapshot)
+                else:
+                    self._show_alerts()
+                self.main_window.statusBar().showMessage("Dispositivo actualizado", 3000)
+        elif kind == "diagnostics":
             if not self.controller.snapshot.has_active_work:
                 self.main_window.set_diagnostics(value, error)
         elif kind == "recovery":
@@ -369,11 +490,14 @@ class HereDesktop:
             return
         if self._refresh_pending and not self.jobs.busy and not self._exit_intent:
             self._discover()
+        if self._devices_pending and not self.jobs.busy:
+            self._refresh_devices()
         self.main_window.set_background_busy(self.jobs.busy, exiting=self._exit_intent)
         self._sync_tray_recording_action()
         self._check_exit()
 
     def _snapshot_changed(self, snapshot):
+        self._sync_silence(snapshot)
         active = snapshot.has_active_work
         if active and not self._was_active:
             self._epoch += 1
@@ -382,6 +506,17 @@ class HereDesktop:
         self._check_exit()
 
     def _application_event(self, event):
+        # Legacy backends only report a combined meter. It cannot identify a silent source.
+        if event.kind is EventKind.AUDIO_LEVEL:
+            if (
+                self._has_source_levels is None
+                and event.audio_level is not None
+                and event.audio_level.source == "combined"
+                and not getattr(event, "source_levels", ())
+            ):
+                self._has_source_levels = False
+                self._show_alerts()
+            return
         # A queued callback can see a terminal snapshot before the ingestion event.
         # Preserve event order so project assignment outlives a quick exit.
         if event.kind is EventKind.STATE_CHANGED:
@@ -435,6 +570,8 @@ class HereDesktop:
         if self._on_exit_started is not None:
             self._on_exit_started()
         self._exit_intent = True
+        self._silence_timer.stop()
+        self.silence_overlay.close()
         self._hide_tray()
         self._dismiss_first_run()
         if self._settings_dialog is not None:

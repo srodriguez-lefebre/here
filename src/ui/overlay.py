@@ -6,10 +6,17 @@ from collections.abc import Callable
 from math import isfinite, sqrt
 
 from here.ui.capture import confirm_cancellation
-from here.ui.contract import ApplicationSnapshot, ApplicationState, VisualController
+from here.ui.contract import (
+    ApplicationSnapshot,
+    ApplicationState,
+    AudioDeviceInfo,
+    SourceMode,
+    VisualController,
+)
 from here.ui.halo import HALO_SIZE, draw_halo, halo_frame
 from here.ui.identity import icon
 from here.ui.preferences import VisualPreferences
+from here.ui.silence_alert import active_sources, populate_device_menu
 from here.ui.theme import desktop_theme
 from PySide6.QtCore import (
     QElapsedTimer,
@@ -54,6 +61,8 @@ class LiveLogoOverlay(QWidget):
     """One visual object that reflects capture, processing, and outcomes."""
 
     restoreRequested = Signal()
+    deviceSwitchRequested = Signal(str, object)
+    devicesRefreshRequested = Signal()
     highlightRequested = Signal()
     assistantRequested = Signal()
     assistantToggleRequested = Signal(bool)
@@ -66,6 +75,8 @@ class LiveLogoOverlay(QWidget):
     ) -> None:
         super().__init__(None)
         self._controller = controller
+        self.source_mode = SourceMode.BOTH
+        self._available_devices: tuple[AudioDeviceInfo, ...] = ()
         self.assistance_active: Callable[[], bool] | None = None
         self._preferences = preferences
         self._snapshot = ApplicationSnapshot()
@@ -203,6 +214,9 @@ class LiveLogoOverlay(QWidget):
             available.bottom() - self.height() - margin + 1,
         )
 
+    def set_available_devices(self, devices: tuple[AudioDeviceInfo, ...]) -> None:
+        self._available_devices = devices
+
     def build_context_menu(self) -> QMenu:
         """Build the state-specific menu; exposed to enable headless verification."""
 
@@ -235,6 +249,23 @@ class LiveLogoOverlay(QWidget):
                 pause_action.triggered.connect(self._controller.pause_recording)
             pause_action.setObjectName("pauseResumeAction")
             menu.addAction(pause_action)
+            if self._available_devices or self.isSignalConnected(
+                QMetaMethod.fromSignal(self.deviceSwitchRequested)
+            ):
+                devices = menu.addMenu("Cambiar dispositivo")
+                for source in active_sources(self._snapshot, self.source_mode):
+                    title = "Micrófono" if source == "microphone" else "Audio del sistema"
+                    populate_device_menu(
+                        devices.addMenu(title),
+                        source,
+                        self._available_devices,
+                        self._snapshot.opened_sources,
+                        self.deviceSwitchRequested.emit,
+                    )
+                devices.addSeparator()
+                devices.addAction("Actualizar dispositivos").triggered.connect(
+                    self.devicesRefreshRequested
+                )
 
             cancel_action = QAction(
                 style.standardIcon(QStyle.StandardPixmap.SP_TrashIcon),
