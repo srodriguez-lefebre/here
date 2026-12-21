@@ -120,3 +120,11 @@ def test_specific_action_after_auxiliary(reload, verb, pending):
             engine.process(line, LOCAL)
     answer = engine.process("¿Qué tareas nos quedan?", LOCAL)[0].body
     assert ("enviar el contrato" in answer) is pending
+
+
+@pytest.mark.parametrize("identifier", ["123-2026", "2026-123-B", "2026/123"])
+def test_local_closure_keeps_compound_identifiers_atomic(identifier):
+    engine = Engine()
+    engine.process(f"Hay que enviar el contrato {identifier}.", LOCAL)
+    engine.process("Ya envié el contrato 2026-123.", LOCAL)
+    assert identifier in engine.process("¿Qué pendientes quedan?", LOCAL)[0].body

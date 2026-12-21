@@ -58,11 +58,17 @@ _OBLIGATION = re.compile(
     r"\b(?:hay que|habria que|tengo que|tenemos que|debo|deben?|faltan?|quedan? por|"
     r"pendientes?|voy a|vamos a)\b"
 )
+_IDENTIFIER = re.compile(r"\b(?=[a-z0-9/-]*\d)[a-z0-9]+(?:[/-][a-z0-9]+)*\b")
+_MORNING = re.compile(r"\b(?:esta|a la|de la|por la) mañana\b")
 _FUTURE = re.compile(
-    r"\b(?:mañana|la proxima|el proximo|(?:semana|mes) que viene|despues|luego|pronto|en breve)\b"
+    r"\b(?:pasado mañana|mañana|que viene|entrante|proxim[oa]s?|despues|luego|pronto|en breve)\b"
 )
-_DAY_START = re.compile(
-    r"^(?:mañana|el (?:lunes|martes|miercoles|jueves|viernes|sabado|domingo))\b"
+_PAST_TIME = re.compile(r"\b(?:ya|ayer|recien|pasad[oa]|hace un rato)\b")
+_WEEKDAY = r"(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo)"
+_DAY_START = re.compile(rf"^el {_WEEKDAY}\b")
+_DEADLINE = re.compile(
+    rf"\bpara (?:pasado mañana|mañana|(?:el |la )?(?:{_WEEKDAY}|semana|mes) (?:que viene|entrante)"
+    rf"|(?:el |la )?proxim[oa] (?:{_WEEKDAY}|semana|mes))$"
 )
 _STATUS = {
     "done": re.compile(
@@ -104,9 +110,34 @@ def _missing_qualifier(text: str, other: set[str]) -> bool:
     return any(w in names or not _overlap({w}, other) for w in qualifiers - other)
 
 
-def _prospective(text: str) -> bool:
-    if _FUTURE.search(text) and not re.search(r"\b(?:ya|ayer|recien)\b", text):
-        return True
+def _compatible_ids(left: str, right: str) -> bool:
+    """Compare complete identifiers, preserving separators and component order."""
+    first = set(_IDENTIFIER.findall(normalized(left)))
+    second = set(_IDENTIFIER.findall(normalized(right)))
+    return not first or not second or first == second
+
+
+def _prospective(raw: str) -> bool:
+    text = normalized(raw)
+    timing = _MORNING.sub(" ", text)
+    if _FUTURE.search(timing):
+        # Only a trailing deadline can qualify an already completed action.
+        deadline = _DEADLINE.search(text)
+        if not deadline:
+            return True
+        before = text[: deadline.start()]
+        if _FUTURE.search(_MORNING.sub(" ", before)):
+            return True
+        return not (
+            re.search(r"\b(?:hice|hizo|salieron)\b", before)
+            or any(m[0].startswith(("fue ", "fueron ")) for m in _STATUS["done"].finditer(before))
+            or any(
+                raw[m.end() - 1] in "éíóÉÍÓ" or m[0].endswith(("aron", "ieron"))
+                for m in _ACTIONS.finditer(before)
+            )
+        )
+    if _PAST_TIME.search(text) or _MORNING.search(text):
+        return False
     return bool(_DAY_START.match(text) and re.search(r"\b\w+(?:amos|imos)\b", text))
 
 
@@ -134,7 +165,7 @@ def valid_targeted_closure(quote: str, subject: str, target: str, kind: str = "d
         return False
     # "No hace falta" is an explicit cancellation, not an outstanding obligation.
     intent = normalized(raw)
-    if kind == "done" and _prospective(intent):
+    if kind == "done" and _prospective(raw):
         return False
     if kind == "cancel":
         intent = intent.replace("no hace falta", "")
@@ -148,9 +179,7 @@ def valid_targeted_closure(quote: str, subject: str, target: str, kind: str = "d
     action = _action(target)
     if any(not _compatible_action(_action(text), action) for text in (quote, subject)):
         return False
-    target_ids = set(re.findall(r"\w*\d\w*", normalized(target)))
-    quote_ids = set(re.findall(r"\w*\d\w*", intent))
-    if target_ids and quote_ids and target_ids.isdisjoint(quote_ids):
+    if not _compatible_ids(quote, target):
         return False
     objects, evidence = _terms(target), _terms(quote)
     if not _overlap(objects, evidence):
@@ -170,7 +199,7 @@ def _match(subject: str, choices: list[str], quote: str = "") -> str | None:
     if not words:
         return None
     verb = _action(subject) or _action(quote)
-    possible = [s for s in choices if words <= _terms(s)]
+    possible = [s for s in choices if words <= _terms(s) and _compatible_ids(subject, s)]
     if verb and verb not in _GENERIC:
         strict = [s for s in possible if _action(s) == verb]
         if strict:

@@ -229,6 +229,13 @@ def test_no_credential(api, monkeypatch):
         ("El contrato azul fue enviado.", "contrato", "enviar el contrato rojo"),
         ("Ya envié el contrato A123.", "contrato", "enviar el contrato B123"),
         ("Ya envié el contrato a123.", "contrato", "enviar el contrato a456"),
+        ("El contrato 2026-123 fue enviado.", "contrato", "enviar el contrato 2026-123-1"),
+        ("El contrato 2026-123 fue enviado.", "contrato", "enviar el contrato 123-2026"),
+        ("El contrato 2026-123 fue enviado.", "contrato", "enviar el contrato 2026-123-B"),
+        ("El contrato 2026/123 fue enviado.", "contrato", "enviar el contrato 123/2026"),
+        ("El contrato 2026-123 y 456 fue enviado.", "contrato", "enviar el contrato 2026-123"),
+        ("Enviamos el contrato el lunes que viene.", "contrato"),
+        ("La semana entrante enviamos el contrato.", "contrato"),
     ]
 )
 def invalid_closure(request):
@@ -368,13 +375,35 @@ def test_noun_is_not_a_completion_cue(api, quote, target):
         "El contrato fue enviado.",
         "El contrato está enviado.",
         "Ya envié el contrato para mañana.",
+        "Ya envié el contrato para el lunes que viene.",
+        "El contrato fue enviado para la semana entrante.",
         "Ayer enviamos el contrato azul.",
+        "Esta mañana envié el contrato.",
+        "El contrato fue enviado esta mañana.",
+        "El lunes pasado enviamos el contrato.",
     ],
 )
 def test_completed_contract_has_affirmative_evidence(api, quote):
+    _assert_completed_contract(api, quote, "enviar el contrato")
+
+
+@pytest.mark.parametrize("identifier", ["2026-123", "2026-123-B", "2026/123"])
+def test_exact_contract_id_closes_target(api, identifier):
+    _assert_completed_contract(
+        api, f"El contrato {identifier} fue enviado.", f"enviar el contrato {identifier}"
+    )
+
+
+def _assert_completed_contract(api, quote, target):
     module, _, reply = api
-    target = "enviar el contrato"
     item = dict(DONE, subject="contrato", quote=quote, matched_task=target)
     reply[0] = json.dumps(dict(changes=[item]))
     result = module.consolidate(module.ConsolidationInput(quote, (target,)), preferences())
     assert result.changes == (memory_review.TargetedChange("done", "contrato", "", quote, target),)
+    index = memory_review.review(quote, "r", result.changes)
+    [(line, (change,))] = memory_review.recall(quote, "r", index)
+    assert line == quote
+    notes = Notes()
+    notes.prior[target] = "Proyecto"
+    assert Memory().apply(change, notes)
+    assert target not in notes.prior
