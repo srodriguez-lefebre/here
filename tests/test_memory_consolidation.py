@@ -22,6 +22,8 @@ LOCAL = Preferences(enabled=True)
 
 @pytest.fixture(
     params=[
+        "De mañana ya enviamos el contrato.",
+        "Del próximo lunes ya enviamos el contrato.",
         "Para el lunes que viene enviamos el contrato que firmé.",
         "Para mañana enviamos el contrato que firmaron.",
         "Para mañana enviamos el contrato que preparé.",
@@ -65,6 +67,38 @@ def test_ordinary_change_cannot_close_future_delivery(future_delivery):
 @pytest.mark.parametrize("when", ["Mañana", "Pasado mañana"])
 def test_future_time_is_not_a_person(when):
     assert not parse(f"{when} ya enviamos el contrato.")
+
+
+@pytest.mark.parametrize("mode", ["live", "live_prior", "replay"])
+@pytest.mark.parametrize(
+    "when", ["de mañana", "del lunes que viene", "de la próxima semana", "del próximo lunes"]
+)
+def test_confirmed_future_meeting_closes_task(when, mode):
+    from here.intelligence import memory_review
+
+    engine = Engine()
+    task = f"confirmar la reunión {when}"
+    opening = f"Hay que {task}."
+    confirmation = f"Ya confirmé la reunión {when}."
+    if mode == "replay":
+
+        def entry(text, mid):
+            index = json.loads(json.dumps(memory_review.review(text, mid)))
+            records = memory_review.recall(text, mid, index)
+            return dict(meeting_id=mid, started_at=mid, title="Sesión", text=text, memory=records)
+
+        prior = entry(opening, "a")
+        engine.set_context([prior])
+        assert task in engine.live_project_digest()[0]
+        engine.set_context([prior, entry(confirmation, "b")])
+    else:
+        if mode == "live_prior":
+            engine.set_context([dict(context_file="Tareas.txt", text=opening)])
+        else:
+            engine.process(opening, LOCAL)
+        assert task in engine.live_project_digest()[0]
+        engine.process(confirmation, LOCAL)
+    assert not engine.live_project_digest()[0]
 
 
 def test_automatic_enrichment_keeps_project_items_out_of_unsolicited_cards():

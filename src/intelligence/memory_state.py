@@ -76,9 +76,9 @@ _PAST_TIME = re.compile(
 )
 _DAY_START = re.compile(rf"^el {_WEEKDAY}\b")
 _DEADLINE = re.compile(
-    rf"\bpara (?:pasado mañana|mañana|el {_WEEKDAY}(?: que viene| proximo)?|"
-    rf"el proximo {_WEEKDAY}|la (?:proxima semana|semana (?:que viene|entrante))|"
-    r"el (?:proximo mes|mes (?:que viene|entrante)))\b"
+    rf"\b(?:para|de|del) (?:pasado mañana|mañana|(?:el )?{_WEEKDAY}(?: que viene| proximo)?|"
+    rf"(?:el )?proximo {_WEEKDAY}|(?:la )?(?:proxima semana|semana (?:que viene|entrante))|"
+    r"(?:el )?(?:proximo mes|mes (?:que viene|entrante)))\b"
 )
 _ELAPSED = re.compile(
     r"\b(?:\d+|un|una|dos|tres|cuatro|cinco|seis|media|poc[oa]s?|vari[oa]s?) "
