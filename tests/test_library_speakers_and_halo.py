@@ -10,6 +10,7 @@ import pytest
 from here.intelligence import assistant_settings, memory_consolidator
 from here.intelligence.assistant_types import Preferences
 from here.memory.models import (
+    Citation,
     Meeting,
     MeetingDetail,
     Participant,
@@ -57,18 +58,55 @@ def detail(mid, keys=KEYS):
 
 
 @pytest.fixture
-def reader(qtbot, catalog):
+def hidden_reader(qtbot, catalog):
     store, memory, mid = catalog
     adapter = ApplicationUiAdapter(FakeApplicationController(), store.root, memory_service=memory)
     adapter.open_projects()
     view = LibraryView(adapter, BackgroundJobs())
     qtbot.addWidget(view)
+    return view
+
+
+@pytest.fixture
+def reader(qtbot, hidden_reader):
+    view = hidden_reader
     view.resize(1200, 800)
     view.show()
     qtbot.waitUntil(lambda: not view._jobs.busy)
     view._detail_panel.show()
     view._layout_reader()
     return view
+
+
+def test_project_change_before_first_show_discards_pending_target(
+    hidden_reader, catalog, qtbot, monkeypatch
+):
+    view = hidden_reader
+    store, _, mid = catalog
+    other = store.create("Otro proyecto")
+    started, release = Event(), Event()
+
+    def delayed_attributes(identity):
+        assert identity == mid
+        started.set()
+        assert release.wait(10)
+        return {"halo_contributions": CARDS}
+
+    monkeypatch.setattr(view._projects, "get", delayed_attributes)
+    assert not view._started
+    try:
+        view.open_target(Citation(mid, "rev", "0"))
+        qtbot.waitUntil(started.is_set)
+        view.select_project(store.projects(), other)
+    finally:
+        release.set()
+    qtbot.waitUntil(lambda: not view._jobs.busy)
+    assert not view._started and view._project_id == other
+    assert view._detail is None
+    assert mid not in view._attributes
+    assert view._detail_attributes is None
+    assert not {"library-detail", "library-citation"}.intersection(view._pending_reads)
+    assert not {"library-detail", "library-citation"}.intersection(view._requests)
 
 
 def test_detail_attributes_follow_only_the_current_read(reader, catalog, qtbot, monkeypatch):

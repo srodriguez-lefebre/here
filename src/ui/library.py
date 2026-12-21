@@ -743,6 +743,9 @@ class LibraryView(QWidget):
         self._attributes.clear()
         if self._started:
             self.refresh()
+        else:
+            # open_target can start detail and citation reads before the first show.
+            self.close_detail()
 
     def _project_action(self, action):
         try:
