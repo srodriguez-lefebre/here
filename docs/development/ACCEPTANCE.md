@@ -3279,3 +3279,24 @@ la prueba de clima con proveedor real.
 Otra corrida sobre evidencia web, menú de fuentes, respuestas remotas y
 registro de eventos dio `282 passed in 5.64s`. Ambas usaron datos
 sintéticos. No se certificaron búsquedas en vivo ni hardware.
+
+## Here 0.6.0
+
+2026-12-21 · El código `0938878c9def28dedbbc764fb8b137d3c7d7cfbf` recibió
+**GO** adversarial independiente. Se informaron dos corridas de Nivel 2
+por separado, con 650 y 1001 pruebas aprobadas.
+
+Las tres consultas autorizadas con OpenAI pasaron. Se preguntó por el
+presidente de EE. UU., por «presidente» con Uruguay configurado en el
+campo de ciudad y por el último modelo de OpenAI. En el tercer caso,
+el proveedor devolvió «GPT-6.3 Astra» con cinco fuentes verificadas por
+Halo. Se registra la respuesta observada en esa fecha. La validación de
+enlaces no certifica por sí sola la exactitud del contenido.
+
+En la preparación local de 0.6.0, `uv sync --frozen --dev` y `uv build`
+pasaron. El wheel y el paquete fuente llevan la versión 0.6.0. Con Qt
+sin pantalla y clave sintética, la selección de siete archivos dio
+`246 passed, 1 skipped in 26.40s`. Faltó PowerShell 7 para verificar
+la instalación del wheel y el paso de la versión a Inno Setup.
+Antes del merge a `main` deben pasar CI en Windows y **Windows package**
+en el HEAD del PR. Quedan pendientes el instalador y su prueba local.

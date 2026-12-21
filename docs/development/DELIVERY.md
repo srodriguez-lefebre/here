@@ -5045,3 +5045,12 @@ sintéticos. Sigue pendiente la certificación con hardware real.
 **GO** adversarial independiente en `d3aa764`. La [regresión de Nivel 2](ACCEPTANCE.md#here-dev-m-a-y-m-b)
 registró 465 pruebas aprobadas y una omitida por proveedor. Otras 282
 pruebas de fuentes y respuestas web pasaron con transporte simulado.
+
+2026-12-21 · Preparación de Here 0.6.0 en `codex/here-dev`. **GO**
+adversarial independiente en `0938878`, con 650 y 1001 pruebas aprobadas
+en corridas separadas. Pasaron las [tres consultas autorizadas](ACCEPTANCE.md#here-060)
+sobre el presidente de EE. UU., «presidente» con Uruguay como ciudad y
+el último modelo de OpenAI. Para esta última, Halo mostró «GPT-6.3 Astra»
+con cinco fuentes verificadas. Solo cambió la versión de
+`here` en `uv.lock`. El merge a `main` queda pendiente de CI en Windows
+y **Windows package** sobre el HEAD del PR.

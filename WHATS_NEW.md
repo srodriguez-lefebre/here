@@ -1,5 +1,29 @@
 # What's new
 
+## Here 0.6.0
+
+Los proyectos locales reúnen grabaciones, pendientes y preferencias.
+En **Biblioteca**, los hablantes aparecen por defecto cuando hay diarización.
+Podés ocultar la lista de reuniones y saltar al audio desde la marca
+`MM:SS` de cada aportación de Halo.
+
+En **Tiempo real**, `gpt-live-transcribe` procesa el micrófono y el
+audio del sistema en canales separados. En paralelo,
+`gpt-4o-transcribe-diarize` prepara por intervalos la transcripción
+final con hablantes. Ambas vías pueden generar cargos. Podés cambiar de
+dispositivo WASAPI sin detener la grabación. Cada canal avisa si queda
+en silencio, primero en **Captura** al minuto y también en Halo a los
+dos minutos, con mayor énfasis a los tres.
+
+Halo V2 reparte las consultas proactivas durante la hora. En **Súper activa**
+puede agrupar hasta siete segundos de charla con tu permiso. Con IA activa
+y cupo positivo, las consultas por nombre quedan fuera del límite horario
+y pueden generar cargos. Por ejemplo, si elegiste «Javier», probá «Javier,
+¿qué pendientes quedan?». Para preguntas de actualidad, Halo usa la fecha
+del día, reúne varias fuentes web y distingue las páginas citadas de las
+consultadas. Al guardar, la consolidación opcional
+con IA revisa pendientes y propone un título en la misma consulta.
+
 ## Here Dev on Windows
 
 En **Biblioteca**, ocultá la lista para leer los hablantes por bloque y

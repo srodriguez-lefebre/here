@@ -18,9 +18,9 @@ charges even for audio already sent.
 
 ## Installation
 
-This integration uses **0.5.0 for testing**. Version 1.0.0 remains
-unpublished. For the Windows 11 x64 packaged app, run the generated
-`here-0.5.0-windows-x64-setup.exe`. It installs for the current user under
+For **Here 0.6.0** on Windows 11 x64, run
+`here-0.6.0-windows-x64-setup.exe` from the Windows package build.
+It installs for the current user under
 `%LOCALAPPDATA%\Programs\here` and creates Start entries for here and its
 uninstaller. Exit through **Salir** before reinstalling or updating so the
 installer can replace the application. Uninstalling preserves `%LOCALAPPDATA%\here`
