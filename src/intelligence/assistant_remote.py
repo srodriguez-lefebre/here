@@ -6,6 +6,7 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import date, datetime, timedelta, timezone
 from threading import Event
 from time import monotonic
 from typing import Any, Protocol
@@ -255,16 +256,53 @@ _DAYPART_HOURS = {
 }
 
 
-_CALENDAR_DATE = re.compile(
-    r"\b(?:0?[1-9]|[12]\d|3[01]) de (?:enero|febrero|marzo|abril|mayo|junio|julio|"
-    r"agosto|se(?:p)?tiembre|octubre|noviembre|diciembre)\b"
-)
+_DAY_OFFSETS = {"hoy": 0, **dict.fromkeys(_DAYPART_HOURS, 0), "mañana": 1, "pasado mañana": 2}
+_MONTHS = {
+    name: number
+    for number, name in enumerate(
+        (
+            "enero febrero marzo abril mayo junio julio agosto septiembre "
+            "octubre noviembre diciembre"
+        ).split(),
+        1,
+    )
+}
+_MONTHS["setiembre"] = 9
+_CALENDAR_DATE = re.compile(rf"\b(\d+) de ({'|'.join(_MONTHS)})(?: de (\d+))?\b")
 _UNAVAILABLE = re.compile(
     r"\b(?:(?:sin|no (?:hay|tengo|encontre|disponemos|dispongo)) "
     r"(?:[^.!?\n]*?\b(?:datos|informacion|pronosticos?|prevision(?:es)?|registros?)"
     r"|para (?:pasado )?mañana)"
     r"|no (?:esta |estan )?disponibles?)\b"
 )
+
+
+def _now() -> datetime:
+    return datetime.now().astimezone()
+
+
+def _expected_dates(period: str) -> set[date]:
+    # The provider may already be on a different calendar day at UTC midnight.
+    now = _now()
+    delta = timedelta(days=_DAY_OFFSETS[period])
+    return {now.date() + delta, now.astimezone(timezone.utc).date() + delta}
+
+
+def _dates_match(plain: str, period: str) -> bool:
+    dates = _CALENDAR_DATE.findall(plain)
+    if not dates or period not in _DAY_OFFSETS:
+        return True
+    expected = _expected_dates(period)
+    for day, month, year in dates:
+        if len(day) > 2 or (year and len(year) != 4):
+            return False
+        try:
+            parsed = date(int(year) if year else _now().year, _MONTHS[month], int(day))
+        except ValueError:
+            return False
+        if parsed not in expected:
+            return False
+    return True
 
 
 def _future_conflict(plain: str, period: str) -> bool:
@@ -279,6 +317,8 @@ def _future_conflict(plain: str, period: str) -> bool:
 
 def _rain_period_matches(value: str, period: str, *, require_period: bool = False) -> bool:
     plain = normalized(value)
+    if not _dates_match(plain, period):
+        return False
     actual = rain_period(plain)
     if period in ("mañana", "pasado mañana"):
         if _future_conflict(plain, period):
@@ -362,12 +402,15 @@ def _compact_weather(
     query: str = "",
 ) -> tuple[str, tuple[tuple[int, int], ...]] | _Failure:
     """Keep a cited summary or extract current conditions, never the daily table."""
+    period = rain_period(normalized(goal + " " + query))
+    future = period in ("mañana", "pasado mañana")
+    char_limit, word_limit = (220, 35) if goal else (180 if future else 140, 30)
 
     def short(line: str) -> bool:
         return bool(
             line
-            and len(line) <= (180 if future else 160 if goal else 140)
-            and len(line.split()) <= 30
+            and len(line) <= char_limit
+            and len(line.split()) <= word_limit
             and not _DAILY_ROW.search(line)
             and not ("\n" in text and _WEEKDAY.search(line))
             and not re.search(r"[#*|]|°\s*F\b|(?:mínima|máxima|descripción):", line, re.I)
@@ -378,10 +421,9 @@ def _compact_weather(
             (max(a, start) - start, min(b, end) - start) for a, b in spans if a < end and b > start
         )
 
-    period = rain_period(normalized(goal + " " + query))
-    future = period in ("mañana", "pasado mañana")
     if future and (widget := _WEATHER_BLOCK.search(text)):
-        if _future_conflict(normalized(text[: widget.start()]), period):
+        intro = normalized(text[: widget.start()])
+        if _future_conflict(intro, period) or not _dates_match(intro, period):
             return _Failure("answer_rejected")
     if goal or (future and not rain):
         # A widget can bracket the answer with a current reading and a daily table.
@@ -471,6 +513,7 @@ def _compact_weather(
         last = text[start:]
         if (
             short(last)
+            and _dates_match(normalized(last), period)
             and not _WEATHER_BLOCK.match(last)
             and (consulted or any(b > start for _, b in spans))
             and re.search(r"°\s*C\b|lluvia|llover|precipitaciones", last, re.I)
@@ -482,7 +525,7 @@ def _compact_weather(
         current = conditions[0]
         condition, temperature = current.groups()
         result = f"{condition}, {temperature}."
-        if not short(result):
+        if not short(result) or not _dates_match(normalized(result), period):
             return _Failure("answer_rejected")
         # Map only characters actually covered by a citation on this line.
         links: list[tuple[int, int]] = []
@@ -490,6 +533,8 @@ def _compact_weather(
             _, ranges = excerpt(*current.span(group))
             links.extend((a + offset, b + offset) for a, b in ranges)
         return result, tuple(links)
+    if not _dates_match(normalized(text), period):
+        return _Failure("answer_rejected")
     if short(text):
         return excerpt(0, len(text))
     first = re.match(r"[^!?\n]+?[.!?](?=\s|$)", text)

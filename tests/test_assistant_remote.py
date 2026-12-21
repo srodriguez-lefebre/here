@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
@@ -22,6 +23,9 @@ WIDGET = (
 
 @pytest.fixture
 def wire(monkeypatch):
+    # Montevideo is still on Dec 20 when the provider's UTC day is Dec 21.
+    now = datetime(2026, 12, 20, 22, 50, tzinfo=timezone(timedelta(hours=-3)))
+    monkeypatch.setattr(remote, "_now", lambda: now)
     calls = []
     reply = {
         "status": "completed",
@@ -616,6 +620,54 @@ def test_future_forecast_distinguishes_dayparts_and_absent_rain(period, summary)
     assert result == (summary, ())
 
 
+@pytest.mark.parametrize(
+    "period, date_text, valid",
+    [
+        ("mañana", "15 de enero de 2020", False),
+        ("mañana", "31 de febrero de 2026", False),
+        ("mañana", "20 de diciembre", False),
+        ("mañana", "21 de diciembre", True),
+        ("mañana", "22 de diciembre de 2026", True),
+        ("pasado mañana", "21 de diciembre", False),
+        ("pasado mañana", "22 de diciembre", True),
+        ("pasado mañana", "23 de diciembre de 2026", True),
+        ("hoy", "20 de diciembre", True),
+        ("hoy", "21 de diciembre", True),
+        ("hoy", "22 de diciembre", False),
+    ],
+)
+def test_forecast_calendar_matches_local_or_utc_day(wire, period, date_text, valid):
+    summary = f"El {date_text}, en Montevideo, 30 °C con sol."
+    wire[1]["output"][1]["content"][0].update(text=summary, annotations=[])
+    card = replace(CARD, query=f"clima Montevideo {period}", goal=f"Pronóstico para {period}")
+    result = remote.lookup(card, replace(PREFS, city="Montevideo"))
+    if valid:
+        assert result and result.body == summary
+    else:
+        assert result is None
+
+
+def test_current_conditions_cannot_reuse_a_historical_date(wire):
+    part = wire[1]["output"][1]["content"][0]
+    part.update(
+        text="## Clima\nCondiciones actuales: El 15 de enero de 2020 nublado, 24°C", annotations=[]
+    )
+    assert remote.lookup(replace(CARD, query="clima Rosario hoy"), PREFS) is None
+
+
+def test_weather_goal_keeps_cited_long_calendar_summary(wire):
+    summary = (
+        "El 22 de diciembre de 2026, en Montevideo se espera una temperatura máxima de "
+        "29°C y mínima de 24°C, con posibilidad de tormentas locales y lluvias entre 10 y 20 mm."
+    )
+    part = wire[1]["output"][1]["content"][0]
+    part["text"] = summary
+    part["annotations"][0].update(start_index=0, end_index=len(summary))
+    card = replace(CARD, query="clima Montevideo mañana", goal="¿Y mañana cómo va a estar?")
+    result = remote.lookup(card, replace(PREFS, city="Montevideo"))
+    assert result and result.body == summary and result.source_spans == ((0, len(summary)),)
+
+
 @pytest.mark.parametrize("goal", ["¿Y mañana cómo va a estar?", ""])
 @pytest.mark.parametrize("marker_only", [False, True])
 def test_cited_calendar_summary_before_long_widget(wire, goal, marker_only):
@@ -697,7 +749,7 @@ def test_risky_goal_requires_direct_citation(wire, risk):
     assert remote.lookup(replace(CARD, goal=f"Evaluar {risk}"), PREFS) is None
 
 
-@pytest.mark.parametrize("bad", ["# Sol", "Sol\nLluvia", "90 °F", "a" * 161, "sol " * 31])
+@pytest.mark.parametrize("bad", ["# Sol", "Sol\nLluvia", "90 °F", "Sol " + "a" * 217, "sol " * 36])
 def test_weather_goal_still_requires_short_plain_answer(wire, bad):
     wire[1]["output"][1]["content"][0].update(text=bad, annotations=[])
     assert remote.lookup(replace(CARD, goal=GOAL), PREFS) is None
