@@ -68,7 +68,7 @@ _INCIDENTAL_TIME = re.compile(
 )
 _IDENTIFIER = re.compile(r"\b\d{1,2}:\d{2}\b|\b(?=[a-z0-9/-]*\d)[a-z0-9]+(?:[/-][a-z0-9]+)*\b")
 _MORNING = re.compile(r"\b(?:esta|a la|de la|por la) mañana\b")
-_FUTURE_DATE = re.compile(r"\b(?:pasado mañana|mañana|que viene|entrante|proxim[oa]s?)\b")
+_FUTURE_DATE = re.compile(r"\b(?:pasado ma[ñn]ana|ma[ñn]ana|que viene|entrante|proxim[oa]s?)\b")
 _FUTURE_RELATIVE = re.compile(r"\b(?:despues|luego|pronto|en breve)\b")
 _WEEKDAY = r"(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo)"
 _PAST_TIME = re.compile(
@@ -157,7 +157,12 @@ def _prospective(raw: str) -> bool:
     # An agreement can be in the past even though its subject is still a plan.
     clauses = list(_AGREEMENT.finditer(text))
     clause = raw[clauses[-1].end() :].strip() if clauses else raw
-    past = _past_evidence(clause)
+    # A leading deadline sets the time of the plan. A relative clause can
+    # describe past work on its object without completing the main action.
+    if _DEADLINE.match(text.lstrip()) or _DEADLINE.match(normalized(clause)):
+        return True
+    main = re.split(r"\s+que\s+", clause, maxsplit=1, flags=re.I)[0]
+    past = _past_evidence(main)
     if clauses and not past:
         return True
     timing = _ELAPSED.sub(" ", _MORNING.sub(" ", text))
@@ -265,6 +270,8 @@ class Memory:
             or kind not in ("done", "cancel", "reopen")
             or not valid_targeted_closure(change.quote, subject, target, kind)
         ):
+            return False
+        if not target and kind == "done" and _prospective(change.quote):
             return False
         if kind in ("done", "cancel"):
             if target and target not in notes.tasks and target not in notes.prior:

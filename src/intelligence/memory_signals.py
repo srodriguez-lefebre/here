@@ -10,6 +10,7 @@ _SENSITIVE = re.compile(
     re.I,
 )
 _UNCERTAIN = re.compile(
+    r"^(?:pasado )?ma[ñn]ana\s+ya\b|"
     r"[?¿]|\b(?:si|quiz[aá]s?|tal vez|podr[ií]amos|podr[ií]a|supongamos|"
     r"capaz(?: que)?|probablemente|posiblemente|puede que|creo que|supongo que|"
     r"a lo mejor|deber[ií]a|"

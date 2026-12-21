@@ -259,6 +259,12 @@ def test_no_credential(api, monkeypatch):
         ("Ya decidimos que el lunes que viene enviamos el contrato.", "contrato"),
         ("El lunes que viene enviamos el contrato que preparamos ayer.", "contrato"),
         ("Ya decidimos que enviamos el contrato.", "contrato"),
+        ("Para el lunes que viene enviamos el contrato que firmé.", "contrato"),
+        ("Para mañana enviamos el contrato que firmaron.", "contrato"),
+        ("Para mañana enviamos el contrato que preparé.", "contrato"),
+        ("Enviamos el contrato que firmé para mañana.", "contrato"),
+        ("Mañana ya enviamos el contrato.", "contrato"),
+        ("Pasado mañana ya enviamos el contrato.", "contrato"),
     ]
 )
 def invalid_closure(request):

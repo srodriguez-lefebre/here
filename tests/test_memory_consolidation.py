@@ -6,8 +6,11 @@ import pytest
 from here.application import ApplicationSnapshot, ApplicationState
 from here.intelligence import memory_semantic
 from here.intelligence.assistant_local import Engine
+from here.intelligence.assistant_notes import Notes
 from here.intelligence.assistant_types import Preferences
 from here.intelligence.memory_changes import Change
+from here.intelligence.memory_signals import parse
+from here.intelligence.memory_state import Memory
 from here.memory.service import MemoryService
 from here.ui.assistant_session import _context
 from memory_fixtures import MEETING_ID, make_session
@@ -15,6 +18,53 @@ from test_assistant_flow import assistant as assistant
 from test_projects_flow import home as home
 
 LOCAL = Preferences(enabled=True)
+
+
+@pytest.fixture(
+    params=[
+        "Para el lunes que viene enviamos el contrato que firmé.",
+        "Para mañana enviamos el contrato que firmaron.",
+        "Para mañana enviamos el contrato que preparé.",
+        "Enviamos el contrato que firmé para mañana.",
+        "Mañana ya enviamos el contrato.",
+        "Pasado mañana ya enviamos el contrato.",
+    ]
+)
+def future_delivery(request):
+    return request.param
+
+
+@pytest.mark.parametrize("reload", [False, True])
+def test_future_delivery_keeps_task_open(future_delivery, reload):
+    engine = Engine()
+    opening = "Hay que enviar el contrato."
+    if reload:
+        engine.set_context(
+            [
+                dict(
+                    meeting_id="a",
+                    started_at="",
+                    title="Sesión",
+                    text=f"{opening} {future_delivery}",
+                )
+            ]
+        )
+    else:
+        engine.process(opening, LOCAL)
+        engine.process(future_delivery, LOCAL)
+    assert "enviar el contrato" in engine.live_project_digest()[0]
+
+
+def test_ordinary_change_cannot_close_future_delivery(future_delivery):
+    notes = Notes()
+    notes.prior["enviar el contrato"] = "Proyecto"
+    assert not Memory().apply(Change("done", "contrato", "", future_delivery), notes)
+    assert "enviar el contrato" in notes.prior
+
+
+@pytest.mark.parametrize("when", ["Mañana", "Pasado mañana"])
+def test_future_time_is_not_a_person(when):
+    assert not parse(f"{when} ya enviamos el contrato.")
 
 
 def test_automatic_enrichment_keeps_project_items_out_of_unsolicited_cards():
