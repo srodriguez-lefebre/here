@@ -289,6 +289,31 @@ class Engine:
         """Capture the full list on the same worker as the live task update."""
         return self._notes._pending(recall=True)
 
+    def live_project_digest(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """Only task titles and topic keys. The host must check live consent and privacy."""
+        from here.intelligence.assistant_remote import _SENSITIVE
+
+        def labels(items: tuple[str, ...], limit: int) -> tuple[str, ...]:
+            result: dict[str, str] = {}
+            for item in items:
+                if not item.isprintable() or _SENSITIVE.search(item):
+                    continue
+                label = " ".join(item.split())
+                if 0 < len(label) <= limit:
+                    result.setdefault(_norm(label), label)
+                if len(result) == 15:
+                    break
+            return tuple(result.values())
+
+        tasks = (*self._notes.tasks, *self._notes.prior)
+        topics = (
+            *(c.subject for c, _ in reversed(self._memory.facts.values()) if c.kind == "decision"),
+            *(key[0] for index in (self._live, self._prices) for key in reversed(index)),
+            *reversed(self._notes.previous),
+            *reversed(self._project.previous),
+        )
+        return labels(tasks, 120), labels(topics, 60)
+
     def project_memory_hints(self) -> dict[str, bool]:
         notes = self._notes
         return {
