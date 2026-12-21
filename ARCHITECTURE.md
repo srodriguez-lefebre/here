@@ -25,21 +25,21 @@ The initial desktop choice is `audio_only`. Both `audio_only` and `local` keep
 their network-free policy through journal recovery. Local transcription runs
 the user-configured whisper.cpp child after stop. `deferred` sends the saved
 audio after stop. `live` and `realtime` implement the same `LivePipeline`
-contract. Realtime commits 24 kHz mono PCM turns and matches finals by item ID.
-Only confirmed text replaces the capture journal's transcript checkpoint.
+contract.
 
-Here Dev requests Spanish (`"es"`). Client-side voice activity detection
-combines an adaptive RMS floor, coarse and fine spectral stationarity
-checks and modulation in the 85–3400 Hz voice band to reject isolated
-spikes and steady noise. Separate onset and continuation thresholds
-preserve quiet harmonic speech in a two-source mix. The spike filter
-checks peak sparsity to protect plosives. Onset releases up to 300 ms of buffered audio.
-Turns commit after a 0.55 s pause (minimum turn 0.7 s), on a shorter
-0.20 s pause after 10 s, or unconditionally at 18 s.
+En **Tiempo real**, `DualRealtimePipeline` entrega cada bloque primero a
+`LiveTranscriptionController`. Sus intervalos configurables producen el texto
+definitivo y los metadatos de hablantes con `gpt-4o-transcribe-diarize` por
+defecto. En paralelo, `RealtimeTranscriber` alimenta a Halo y al registro
+de recuperación con `gpt-4o-transcribe`, `language="es"` y el prompt
+«Español rioplatense.». El mezclador solo divide por dos si ambas fuentes
+están activas. El cliente conserva hasta 300 ms antes del inicio de voz y
+el servidor delimita turnos con `semantic_vad`. Si falla esta vía, la
+transcripción por intervalos puede continuar.
 
 The [assistant](docs/development/HERE_ASSISTANT.md) receives new text from
 `AssistantSession`, which removes the previously confirmed prefix. Only
-confirmed text can trigger cards. Project evidence stays local and excludes
+confirmed text can trigger cards. Project recall excludes
 meetings with any private mark. Optional online lookups use a detected query.
 Here Dev has separate project permissions for task recall (up to eight
 phrases of 160 characters each) and automatic live memory updates (up to
@@ -116,6 +116,11 @@ On save, `memory_review` scans the full active transcript locally and
 stores revision-bound offsets for matching evidence in project metadata.
 Invalid indexes trigger local reconstruction without AI hints.
 
+Con `final_memory_ai`, una consulta al guardar la revisión final de una
+reunión compartible propone cambios. El consolidador comprueba localmente
+citas, fechas, identificadores y acciones antes de aceptar cierres.
+`memory_review` v2 vincula el cierre con el título de la tarea previa.
+
 `HaloAssistant` invalidates stale requests when the list changes. `assistant_remote`
 checks permissions and input bounds, then filters proposed additions
 before merging them with local tasks. History omits the request excerpts.
@@ -127,8 +132,12 @@ commitments are recalled locally. `assistant_semantic.py` evaluates unresolved s
 silence, a direct answer, local recall or authorized web search.
 **Discreta** admits directed or urgent speech, **Equilibrada** adds
 conversational cues and **Súper activa** also considers longer statements.
-The evaluator receives only boolean availability hints from the project
-library and public summaries in `recent_cards`. Opt-in `conversation_context`
+Por defecto, el evaluador recibe indicadores booleanos del proyecto.
+Con `project_context` también recibe títulos de tareas abiertas y temas.
+Antes de buscar en la web, Halo filtra términos exclusivos del resumen,
+incluidos nombres cortos y códigos, tanto en la consulta como en el objetivo.
+
+The evaluator receives public summaries in `recent_cards`. Opt-in `conversation_context`
 adds a rolling 90 s of confirmed turns from this recording only. Without
 it, Halo stitches incomplete questions, commands or calculations locally
 and excludes stitched speech from semantic requests.
@@ -262,6 +271,13 @@ request may finish later, and workspace cleanup waits for worker completion.
 Each source buffer is limited to the live chunk duration plus silence search and
 overlap. A stalled or missing source that exceeds that skew budget disables live
 work; an incomplete final source set also requires offline fallback.
+
+En Here Dev, `switch_device` conserva el formato del WAV y de `LivePipeline`
+al adaptar frecuencia y canales. Abre y retira dispositivos WASAPI fuera
+del hilo lector, limita aperturas simultáneas y descarta resultados de
+generaciones anteriores por fuente. `source_levels` entrega picos y RMS
+recientes por ventana. `SilenceMonitor` mantiene contadores independientes
+para `SilenceBanner` y `SilenceAlertOverlay`.
 
 In `realtime` mode, capture hands off audio without waiting for the WebSocket.
 During setup and initial catch-up, the input queue accepts up to 4,096 blocks.

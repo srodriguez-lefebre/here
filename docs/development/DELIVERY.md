@@ -5028,3 +5028,10 @@ returned 901 passed, 3 skipped and 10 warnings. Read-only replay detected
 10/10 stretches and 284/284 speech packets with zero silent triggers.
 Separate authorized OpenAI checks on `5f303cf` and `cb9cccf` covered Spanish
 TTS and 6/6 Halo cases. Live user microphone certification remains open.
+
+2026-12-21 · Here Dev V2 (`2cfa2b1`) e integración con N1 y N2
+(`2f5c4b8`) con **GO** independiente. [Nivel 2](ACCEPTANCE.md#here-dev-v2-n1-y-n2)
+con 843 pruebas aprobadas y una omitida. Se registraron por separado
+la prueba sintética autorizada con OpenAI y la enumeración WASAPI
+(4 micrófonos y 7 salidas loopback). Queda pendiente la certificación
+del usuario con micrófono y cambio físico de dispositivos.

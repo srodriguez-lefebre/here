@@ -1,9 +1,22 @@
 # Estado de here
 
-Actualizado el 2026-12-20. Para retomar, leé CLAUDE.md, este archivo,
+Actualizado el 2026-12-21. Para retomar, leé CLAUDE.md, este archivo,
 docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
+
+## Prueba local de Here Dev · V2, N1 y N2
+
+2026-12-21 · **GO** adversarial independiente en `2f5c4b8`.
+[Nivel 2](docs/development/ACCEPTANCE.md#here-dev-v2-n1-y-n2) con 843 pruebas
+aprobadas y una omitida. **Tiempo real** alimenta a Halo en vivo y guarda
+la transcripción por intervalos con hablantes. El resumen del proyecto
+y la consolidación con IA al guardar tienen permisos separados.
+
+**Pendiente de Nivel 3.** En **Testeo**, probá el micrófono y cambiá
+auriculares o salida durante la grabación y en pausa. Dejá un canal en
+silencio para revisar los avisos a los 1, 2 y 3 minutos. Al guardar,
+comprobá la continuidad del audio, los hablantes y los pendientes.
 
 ## Prueba local de Here Dev · Ajustes y Biblioteca
 

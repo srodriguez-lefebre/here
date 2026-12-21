@@ -28,8 +28,16 @@ indirect questions about familiar public topics and distances between
 recognized Uruguayan cities. Halo favors short factual answers, keeps
 numbered lists intact and skips offers of further help.
 With **Preguntas** and **OpenAI para preguntas y sugerencias** enabled,
-**Tiempo real** now requests Spanish and listens for pauses while filtering
-steady noise. Try **Súper activa** for more proactive help. Opt into 90 seconds
+En **Tiempo real**, Halo recibe texto en vivo mientras Here prepara la
+transcripción con hablantes por intervalos. Ambas vías pueden generar cargos.
+Podés autorizar por separado el uso de títulos y temas del proyecto en vivo
+y la revisión con IA de tareas al guardar.
+
+Si cambiás de auriculares, elegí la nueva salida desde **Captura** o Halo
+sin detener la grabación. Cada canal avisa por separado al minuto de
+silencio. El aviso crece a los dos y tres minutos y permite cambiar de equipo.
+
+Try **Súper activa** for more proactive help. Opt into 90 seconds
 of recent speech so Halo can follow a change like “¿Y mañana?”. Check query
 usage and review each decision in the memory-only session view in **Logs**.
 

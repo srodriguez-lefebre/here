@@ -1,5 +1,37 @@
 # Here assistant for Halo
 
+## Halo V2 en Here Dev
+
+En **Tiempo real**, `DualRealtimePipeline` entrega el audio primero al
+transcriptor por intervalos y en paralelo alimenta a Halo con
+`gpt-4o-transcribe`, `semantic_vad` y español rioplatense. Ambas vías
+pueden generar cargos. Si falla la segunda, continúa la primera, que
+produce la transcripción de archivo con la configuración de diarización.
+La memoria final se basa en la revisión guardada.
+
+Los dos permisos siguientes son booleanos por proyecto, independientes y
+desactivados por defecto. Requieren asistencia e IA habilitadas.
+
+- **Usar títulos de tareas y temas del proyecto en vivo** (`project_context`)
+  permite sumar al evaluador hasta 15 títulos de tareas abiertas de 120
+  caracteres y 15 temas de 60. Halo filtra duplicados y posibles datos
+  sensibles y excluye reuniones privadas. Sin permiso, solo comunica
+  indicadores booleanos de memoria del proyecto. Antes de buscar en la web,
+  rechaza consultas u objetivos que incorporen términos exclusivos del
+  resumen, incluidos nombres cortos y códigos. Compara palabras, pares e
+  identificadores compuestos con la
+  frase actual, la ciudad y los turnos recientes autorizados. Es un filtro
+  heurístico.
+- **Consolidar memoria del proyecto con IA al finalizar** (`final_memory_ai`)
+  permite una consulta adicional a OpenAI al guardar una nueva revisión
+  activa de una reunión no privada. Es independiente del cupo en vivo.
+  Tras verificar permisos y fuentes, envía hasta 48.000 caracteres de la
+  transcripción final filtrada, 40 tareas abiertas y 25 datos conocidos.
+  En **Tiempo real** usa el texto de archivo diarizado con el modelo
+  predeterminado. Las etiquetas de hablante se quitan al verificar las citas.
+  Si falla, se conserva la revisión local. `memory_consolidated` registra
+  el resultado y, cuando están disponibles, los conteos de tokens.
+
 ## Host contract
 
 Create one `here.ui.assistant_halo.HaloAssistant(parent, overlay, data_dir)`
@@ -97,7 +129,7 @@ and 11–30 to `long` in `reading_time`. Missing `meeting_context`,
 `conversation_context` and `live_memory` flags default to false.
 Enabling `conversation_context` requires a boolean in the complete current schema.
 **Consultas por hora** (`requests`, integer 0–240) limits online attempts.
-Zero blocks assistant requests. Exhausting a positive allowance triggers
+Zero blocks live assistant requests. Exhausting a positive allowance triggers
 one notice per project until capacity returns. Local assistance continues.
 
 Web and contextual processing have separate switches. Responses requests
@@ -119,7 +151,8 @@ characters. Ungrouped, nonurgent cards have respective cooldowns of 45,
 
 The evaluator sends the utterance (up to 260 characters), configured city,
 enabled categories, web permission and boolean hints for project tasks,
-decisions and prices. The library stays local. Public `recent_cards` can
+decisions and prices. The optional project digest follows the V2 limits above.
+Public `recent_cards` can
 include five summaries from the last ten minutes (calculations, conversions,
 sourced web results and direct AI answers). Meeting evidence is excluded.
 **Usar contexto reciente de la charla (90 s)** (`conversation_context`)
@@ -311,7 +344,7 @@ unambiguous completions.
 Recognition is heuristic. Try “Pendiente: enviar el contrato” in the file
 and “Ya envié el contrato” in a later recording.
 
-Adding or closing tasks shows only the current recording's list. Ask
+Task updates preserve the scope of a displayed project list. Ask
 “¿Qué tarea nos queda?”, “¿Qué pendiente nos queda?” or “Bien, no sé qué
 tarea nos queda.” to include earlier items grouped by source. Halo also
 recognizes “¿Qué tarea nos quedan?” in speech transcripts.
@@ -320,12 +353,16 @@ Local rules track completions, cancellations, reopenings, decisions,
 budgets, dates, owners and commitments. Ask “¿Qué decidimos?” or
 “¿En cuánto quedó el presupuesto?” to recall recognized facts.
 
-On save, Here scans the full active transcript locally, skipping questions
-and sentences over 400 characters. The review index stores the revision ID,
-a digest and character offsets into the text with speaker labels removed.
-Only completed AI hints with an exact sentence match survive. A changed
-revision, transcript or invalid index triggers local replay without those
-hints. No further provider call is needed.
+Al guardar, Here revisa localmente el texto sin etiquetas de hablante.
+Omite preguntas y frases de más de 400 caracteres. `memory_review` guarda
+la revisión, una huella y posiciones de evidencia. La versión 1 sigue
+vigente para cambios simples. La versión 2 agrega el título exacto de la
+tarea previa cuando la consolidación identifica un cierre dirigido.
+Halo valida la frase completa, incluso si recibió solo una cita parcial
+inequívoca, y comprueba que la acción y el objeto coincidan. Un plan
+futuro por sí solo no cierra la tarea. Al recuperar la memoria, si cambia
+el texto o la revisión o falla la validación del índice, Here reprocesa
+el texto localmente sin reutilizar esas sugerencias ni llamar al proveedor.
 
 ## Focused verification
 

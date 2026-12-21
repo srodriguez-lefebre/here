@@ -3224,3 +3224,29 @@ local task routing, silence for `chatter` and a direct answer in Italian.
 
 These checks leave live recording with the user's microphone uncertified.
 The user still needs to verify it in Here Dev under **Testeo**.
+
+## Here Dev V2, N1 y N2
+
+2026-12-21 · **Nivel 2** en Windows. V2 recibió **GO** independiente en
+`2cfa2b1` y la integración recibió **GO** adversarial independiente en
+`2f5c4b80cb48d1b50f17537ee713974676e9c1aa`. Con Qt sin pantalla y clave
+sintética, pytest reunió 844 casos en 26 archivos y devolvió
+`843 passed, 1 skipped in 170.14s (0:02:50)`. Solo se omitió la prueba
+en vivo de clima de `test_halo_weather_smoke.py`.
+
+La selección cubrió captura, recuperación, cambio de dispositivo, niveles,
+alertas, interfaz, doble transcripción y memoria. Los casos semánticos y
+de conversación V2 están en `test_halo_semantic.py` y
+`test_halo_conversation_sim.py`. Se incluyeron también
+`test_assistant_local.py` y `test_halo_project_tasks.py`.
+
+En la prueba autorizada de V2 con OpenAI y datos sintéticos, la doble
+pasada distinguió hablantes A y B sin alucinaciones en los silencios.
+Halo eligió `local_recall` por sinónimo y el consolidador cerró 2/2 tareas
+expresadas con sinónimos. La enumeración WASAPI de solo lectura en la PC
+detectó 4 micrófonos y 7 salidas loopback. Ambas comprobaciones se
+realizaron por separado de pytest.
+
+**Nivel 3 pendiente.** Falta que el usuario grabe con su micrófono en Here
+Dev y compruebe el cambio físico de auriculares y salidas reales, los
+avisos por canal y la continuidad del audio guardado.

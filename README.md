@@ -81,6 +81,16 @@ In **Ajustes**, **Guardar y cerrar** saves the preferences you edited
 and closes the dialog on success. **Cancelar** discards unsaved edits.
 Library operations you already confirmed remain in effect.
 
+En **Captura**, elegí el micrófono y la salida de audio del sistema.
+Here Dev recuerda los nombres por proyecto. Si faltan o se repiten,
+revisá la selección. Podés cambiar de dispositivo mientras grabás o en
+pausa desde **Captura** o con clic derecho en Halo, sin cortar la grabación.
+
+Si un canal queda en silencio, **Captura** y Halo muestran un aviso ámbar
+al minuto, rojo a los dos minutos y rojo más grande a los tres. Usá
+**Cambiar** para elegir otro dispositivo o **×** / **Ignorar** para
+silenciar solo ese aviso. La pausa detiene ambos contadores.
+
 In **Captura**, click **Asistencia** once to turn it on or off. Here Dev
 saves the choice per project. A purple check means assistance is enabled.
 For live cards, also choose **Tiempo real** or **Por intervalos**. The
@@ -105,9 +115,9 @@ Longer replies automatically get more time, up to two minutes.
 Choose **Discreta** for direct or urgent requests, **Equilibrada** for
 conversational hints or **Súper activa** to let Halo consider ordinary
 statements too. Higher initiative can use more queries.
-**Consultas por hora** sets the project's online allowance (0–240). Zero blocks online
-assistance. When a positive limit runs out, Halo warns once and continues
-locally until capacity returns.
+**Consultas por hora** limita las consultas en vivo del proyecto (0–240).
+Con cero, Halo funciona localmente en vivo. Cuando se agota un cupo positivo,
+avisa una vez y sigue en modo local hasta que se libera una consulta.
 
 With live assistance on, try “¿Cuánto es tres por cinco?” while recording.
 Halo stays where you put it. The capsule opens to its left on the right
@@ -132,9 +142,8 @@ budgets, dates, owners and commitments locally. Try “El presupuesto pasó
 de 1000 a 1500 pesos.” Then ask “¿En cuánto quedó el presupuesto?”
 Check the original wording if a change looks wrong.
 
-With **Asistencia** and **OpenAI para preguntas y sugerencias** enabled,
-three independent options are available per project. All start off and
-can incur charges.
+Con **Asistencia** y **OpenAI para preguntas y sugerencias**, estas tres
+opciones usan solo la grabación actual. Vienen desactivadas y pueden generar cargos.
 
 - **Usar contexto reciente de la charla (90 s)** lets Halo send OpenAI
   recent speech from this recording to interpret follow-ups like “¿Y mañana?”.
@@ -145,9 +154,16 @@ can incur charges.
   eight selected phrases (160 characters each at most) only when you
   ask about pending tasks.
 
-All three share the hourly query limit and use only this recording. The
-library and context file stay local. When you save, Here reviews the
-full transcript locally and drops AI suggestions whose quotes changed.
+Las tres opciones comparten el cupo horario. Otros dos permisos por proyecto
+vienen desactivados y pueden generar cargos de OpenAI.
+
+- **Usar títulos de tareas y temas del proyecto en vivo** comparte títulos
+  breves de tareas abiertas y temas para reconocer referencias. Halo filtra
+  los términos exclusivos de ese resumen antes de buscar en la web.
+- **Consolidar memoria del proyecto con IA al finalizar** envía la
+  transcripción final, tareas abiertas y datos del proyecto al guardar una
+  reunión no privada. Es una consulta adicional fuera del cupo en vivo.
+  Here revisa las citas y comprueba qué tarea se completó antes de cerrarla.
 
 With **OpenAI para preguntas y sugerencias**, Halo can use one query to
 evaluate unresolved speech. It may include your city, enabled categories,
@@ -219,11 +235,13 @@ Older builds may refuse to open v4. Keep your original audio separately.
    **Local**, set the Windows environment variables `HERE_WHISPER_CLI` and
    `HERE_WHISPER_MODEL` to absolute local paths to a trusted whisper.cpp
    executable and compatible model before launch. Here downloads neither.
-2. **Al finalizar**, **Por intervalos** and **Tiempo real** send audio to
-   OpenAI and may include project glossary terms. Set **Por intervalos**
-   to 15–900 seconds. **Tiempo real** requires access to `gpt-live-transcribe`,
-   which supplies no speaker labels or word timestamps. Project spending
-   limits use estimates and exclude retries and assistant queries.
+2. **Al finalizar**, **Por intervalos** y **Tiempo real** envían audio a
+   OpenAI y pueden incluir términos del glosario. En Here Dev, ajustá el
+   intervalo de 15 a 900 segundos. **Tiempo real** usa dos vías que pueden
+   generar cargos. `gpt-4o-transcribe` alimenta a Halo en vivo y, por defecto,
+   `gpt-4o-transcribe-diarize` identifica hablantes en el texto guardado.
+   Los límites de gasto del proyecto usan estimaciones y excluyen los
+   reintentos y las consultas del asistente.
 3. To try Halo cards, select **Tiempo real** or **Por intervalos** and
    enable **Asistencia** from **Captura** or Halo's right-click menu.
    It starts disabled per project. Try “Che, Here, calculá 19 + 23” or
