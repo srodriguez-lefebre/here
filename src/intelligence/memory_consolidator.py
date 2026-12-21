@@ -12,6 +12,7 @@ from here.intelligence import memory_review as review
 from here.intelligence.assistant_intent import _unique
 from here.intelligence.assistant_types import Preferences
 from here.intelligence.memory_changes import Change
+from here.intelligence.memory_signals import _statement
 from here.intelligence.memory_state import valid_targeted_closure
 from openai import APITimeoutError, OpenAI
 
@@ -113,7 +114,7 @@ def _verify(raw: str, transcript: str, original: str, tasks: list[str]) -> tuple
             matches = [line for line in order if fragment.search(line)]
             if len(matches) == 1:
                 quote = matches[0]
-        if quote not in order or (kind in review._KINDS[:4] and value):
+        if quote not in order or not _statement(quote) or (kind in review._KINDS[:4] and value):
             continue
         subject = item["subject"]
         change = Change(kind, subject, value, quote)

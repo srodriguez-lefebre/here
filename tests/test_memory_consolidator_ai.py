@@ -212,11 +212,28 @@ def test_no_credential(api, monkeypatch):
         ("Ya envié el presupuesto.", "presupuesto"),
         ("El contrato es verde.", "contrato"),
         ("Hay que enviar el contrato.", "contrato"),
+        ("Ya tengo que enviar el contrato.", "contrato"),
+        ("El contrato ya es verde.", "contrato"),
+        ("Ya envié el contrato de Ana.", "contrato", "enviar el contrato de Luis"),
+        ("Ya envié el contrato.", "contrato", "enviar el control"),
+        ("El pago del contrato es verde.", "contrato", "pagar el contrato"),
+        ("Ya envié el contrato de la empresa.", "contrato", "enviar el contrato de la universidad"),
     ]
 )
 def invalid_closure(request):
-    quote, subject = request.param
-    return memory_review.TargetedChange("done", subject, "", quote, "enviar el contrato")
+    quote, subject, *override = request.param
+    target = override[0] if override else "enviar el contrato"
+    return memory_review.TargetedChange("done", subject, "", quote, target)
+
+
+@pytest.mark.parametrize("kind", ["decision", "date", "budget", "commitment"])
+def test_shortened_quote_cannot_hide_negation(api, kind):
+    module, _, reply = api
+    quote = "acordamos que la entrega sea el lunes."
+    item = dict(DECISION, kind=kind, quote=quote, subject="entrega", value="lunes")
+    reply[0] = json.dumps(dict(changes=[item]))
+    result = module.consolidate(module.ConsolidationInput("No " + quote), preferences())
+    assert not result.changes
 
 
 def test_consolidator_rejects_contradictory_target(api, invalid_closure):

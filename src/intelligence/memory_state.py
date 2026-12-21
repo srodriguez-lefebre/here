@@ -54,10 +54,16 @@ def _compatible_action(verb: str, action: str) -> bool:
     )
 
 
+_OBLIGATION = re.compile(
+    r"\b(?:hay que|habria que|tengo que|tenemos que|debo|deben?|faltan?|quedan? por|"
+    r"pendientes?|voy a|vamos a)\b"
+)
 _STATUS = {
     "done": re.compile(
-        rf"\b(?:ya|(?:resuelt|cerrad|hech|terminad|completad|confirmad)[oa]s?|"
-        rf"est[aá]n? list[oa]s?|listos?|salieron|sali[oó]|qued[oó]|hice|hicimos|hizo|"
+        r"\b(?:(?:resuelt|cerrad|hech|terminad|completad|confirmad|enviad|mandad|entregad|"
+        r"revisad|firmad|pagad|impres|pedid|reservad|preparad|probad)[oa]s?|"
+        r"(?:est[aá]n?|qued[oó]|quedaron) (?:list|encaminad)[oa]s?|"
+        r"listos?|salieron|sali[oó]|hice|hicimos|hizo|"
         rf"{_COMPLETION})\b",
         re.I,
     ),
@@ -66,8 +72,21 @@ _STATUS = {
 }
 
 
-def _stems(text: str) -> set[str]:
-    return {word[:4] for word in _terms(text)}
+def _overlap(left: set[str], right: set[str]) -> bool:
+    return not left.isdisjoint(right) or any(
+        min(len(a), len(b)) >= 4 and (a.startswith(b) or b.startswith(a))
+        for a in left
+        for b in right
+    )
+
+
+def _missing_qualifier(text: str, other: set[str]) -> bool:
+    """Keep names exact but allow descriptive variants like café/cafetera."""
+    words = re.findall(r"\w+", text)
+    names = {normalized(w) for w in words[1:] if w[0].isupper()}
+    qualified = re.findall(r"\b(?:de|del|para)\s+(?:(?:el|la|los|las)\s+)?(\w+)", normalized(text))
+    qualifiers = (names | set(qualified)) & _terms(text)
+    return any(w in names or not _overlap({w}, other) for w in qualifiers - other)
 
 
 def valid_targeted_closure(quote: str, subject: str, target: str, kind: str = "done") -> bool:
@@ -77,10 +96,17 @@ def valid_targeted_closure(quote: str, subject: str, target: str, kind: str = "d
         return False
     # A stressed noun such as café is not evidence of a past-tense action.
     past_action = kind == "done" and any(
-        match[0].endswith(("e", "i", "o", "amos", "imos", "aron", "ieron"))
+        match[0].endswith(("e", "i", "amos", "imos", "aron", "ieron"))
+        or raw[match.end() - 1].lower() == "ó"
         for match in _ACTIONS.finditer(normalized(raw))
     )
     if not past_action and not _STATUS[kind].search(raw):
+        return False
+    # "No hace falta" is an explicit cancellation, not an outstanding obligation.
+    intent = normalized(raw)
+    if kind == "cancel":
+        intent = intent.replace("no hace falta", "")
+    if kind != "reopen" and _OBLIGATION.search(intent):
         return False
     parsed = parse(quote)
     if kind != "reopen" and (_OPEN.match(raw) or any(c.kind == "open" for c in parsed)):
@@ -90,13 +116,15 @@ def valid_targeted_closure(quote: str, subject: str, target: str, kind: str = "d
     action = _action(target)
     if any(not _compatible_action(_action(text), action) for text in (quote, subject)):
         return False
-    objects = _stems(target)
-    if objects.isdisjoint(_stems(quote)):
+    objects, evidence = _terms(target), _terms(quote)
+    if not _overlap(objects, evidence):
+        return False
+    if _missing_qualifier(target, evidence) and _missing_qualifier(quote, objects):
         return False
     return all(
-        not objects.isdisjoint(terms)
+        _overlap(objects, terms)
         for c in parsed
-        if c.kind == "done" and (terms := _stems(c.subject))
+        if c.kind == "done" and (terms := _terms(c.subject))
     )
 
 
