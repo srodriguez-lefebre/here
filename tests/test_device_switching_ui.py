@@ -132,6 +132,10 @@ def test_switch_live(desktop, qtbot, route, monkeypatch):
     qtbot.waitUntil(lambda: ui.main_window.snapshot.state is ApplicationState.RECORDING)
     now = 61
     ui._update_silence()
+    assert not ui.silence_overlay.isVisible()
+    assert ui.main_window._silence_banner.visible_sources == ("microphone",)
+    now = 121
+    ui._update_silence()
     assert "microphone" in ui.silence_overlay.visible_sources
     box = ui.main_window.findChild(object, "liveMicSelector")
     if route == "selector":
@@ -142,7 +146,7 @@ def test_switch_live(desktop, qtbot, route, monkeypatch):
         action(action(devices, "Micrófono").menu(), "USB").trigger()
     else:
         buttons = ui.silence_overlay.findChildren(QPushButton)
-        next(b for b in buttons if b.text() == "Cambiar").click()
+        next(b for b in buttons if b.text() == "Cambiar dispositivo").click()
         menu = QApplication.activePopupWidget()
         assert menu is not None
         action(menu, "USB").trigger()
@@ -223,6 +227,11 @@ def test_legacy_combined_is_not_evidence_of_channel_silence(desktop):
     assert not ui.silence_overlay.isVisible()
     core.set_source_levels({"microphone": (0.2, 0.1), "system audio": (0, 0)})
     ui._update_silence()
+    assert not ui.silence_overlay.isVisible()
+    assert ui.main_window._silence_banner.visible_sources == ("system audio",)
+    now = 122
+    ui._update_silence()
+    assert ui.main_window._silence_banner.visible_sources == ("system audio", "microphone")
     assert ui.silence_overlay.visible_sources == ("system audio",)
     core.pause()
     assert not ui.silence_overlay.isVisible()

@@ -127,10 +127,16 @@ def test_widgets_escalate_follow_and_switch(qtbot, monitor):
         advance(60)
         for view in (overlay, banner):
             view.set_alerts(model.active_alerts())
+            if view is overlay and tier == 1:
+                assert not view.isVisible()
+                assert not view.visible_sources
+                continue
             assert view.isVisible()
             assert view.current_tier == tier
             assert view.visible_sources == (SYS,)
             assert color in view.styleSheet()
+        if tier == 1:
+            continue
         assert overlay.width() > width and overlay.height() > height
         width, height = overlay.width(), overlay.height()
         assert overlay.geometry().bottom() < halo.geometry().top()

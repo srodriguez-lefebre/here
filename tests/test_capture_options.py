@@ -4,7 +4,7 @@ from here.ui.contract import ApplicationSnapshot, ApplicationState, ApplicationU
 from here.ui.fake_controller import FakeApplicationController
 from here.ui.overlay import LiveLogoOverlay
 from here.ui.preferences import VisualPreferences
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtTest import QSignalSpy
 
 
@@ -15,6 +15,19 @@ def panel(qtbot, tmp_path, monkeypatch):
     result = module.CaptureOptions(output_dir=tmp_path)
     qtbot.addWidget(result)
     return result
+
+
+@pytest.mark.parametrize("mode", ["live", "realtime"])
+def test_interval_has_room_for_three_digits(panel, mode):
+    panel.load({"mode": mode, "interval_seconds": 300})
+    panel.show()
+    box = panel.interval
+    edit = box.lineEdit()
+    assert edit.text() == "300"
+    assert box.width() > box.fontMetrics().horizontalAdvance("900") + 36
+    assert edit.width() > edit.fontMetrics().horizontalAdvance("300")
+    assert edit.alignment() & Qt.AlignmentFlag.AlignLeft
+    assert edit.alignment() & Qt.AlignmentFlag.AlignVCenter
 
 
 def test_options_roundtrip_does_not_leak_across_projects(panel):

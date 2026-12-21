@@ -64,11 +64,15 @@ def _seconds(name: str, choices: tuple[int, ...]) -> QComboBox:
     box: QComboBox = ChoiceBox()
     box.setAccessibleName(name)
     box.setEditable(True)
+    box.setMinimumContentsLength(5)
+    box.setMinimumWidth(max(86, box.fontMetrics().horizontalAdvance("90000") + 48))
     box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
     box.setValidator(QIntValidator(1, 86400, box))
     edit = box.lineEdit()
     if edit:
         edit.setMaxLength(5)
+        edit.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        edit.setTextMargins(4, 0, 2, 0)
     box.addItems([str(n) for n in choices])
     box.setToolTip("Elegí un valor o escribí los segundos que quieras (1 a 86400).")
     return box

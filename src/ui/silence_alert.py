@@ -344,6 +344,7 @@ class SilenceAlertOverlay(SilenceBanner):
     def set_alerts(self, alerts: tuple[ChannelSilenceAlert, ...]) -> None:
         if not isValid(self) or self._closed or self._halo is None or not isValid(self._halo):
             return
+        alerts = tuple(alert for alert in alerts if alert.tier >= 2)
         previous = self._display
         super().set_alerts(alerts)
         if alerts and previous != self._display:

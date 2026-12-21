@@ -390,8 +390,10 @@ class HereDesktop:
 
     def _source_levels(self, levels):
         self._has_source_levels = True
+        # Tier 1 is visible in Capture even when the floating alert is hidden.
+        had_alerts = bool(self.silence_monitor.active_alerts())
         self.silence_monitor.record_levels(levels)
-        if self.silence_overlay.visible_sources:
+        if had_alerts:
             self._show_alerts()
 
     def _mute_channel(self, source):

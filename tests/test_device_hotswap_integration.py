@@ -108,6 +108,10 @@ def test_channel_silence_escalates_and_recovers(recording, silent_blocks):
         ui._update_silence()
         assert ui.silence_monitor.channels[MIC].tier == 0
         for view in views:
+            if view is ui.silence_overlay and tier == 1:
+                assert not view.visible_sources and not view.isVisible()
+                continue
+            assert not view.isHidden()
             assert view.visible_sources == (SYSTEM,)
             assert view.current_tier == tier
     send(SYSTEM)
@@ -123,7 +127,11 @@ def test_missing_microphone_is_not_refreshed_by_system(recording):
         send(SYSTEM)
         ui._update_silence()
     assert ui.silence_monitor.channels[MIC].tier == 1
-    assert ui.silence_overlay.visible_sources == (MIC,)
+    assert ui.main_window._silence_banner.visible_sources == (MIC,)
+    assert not ui.silence_overlay.isVisible()
+    send(MIC)
+    assert not ui.main_window._silence_banner.visible_sources
+    assert ui.main_window._silence_banner.isHidden()
 
 
 def test_short_pulses_survive_zero_blocks_in_same_window(recording, monkeypatch):
@@ -147,13 +155,13 @@ def test_short_pulses_survive_zero_blocks_in_same_window(recording, monkeypatch)
 def test_switch_while_recording_preserves_pipeline(recording, qtbot, route):
     core, ui, now, send, live = recording
     send(SYSTEM, False)
-    now[0] = 61
+    now[0] = 121
     send(MIC)
     ui._update_silence()
     assert ui.silence_overlay.visible_sources == (SYSTEM,)
     if route == "alert":
         buttons = ui.silence_overlay.findChildren(QPushButton)
-        next(b for b in buttons if b.text() == "Cambiar").click()
+        next(b for b in buttons if b.text() == "Cambiar dispositivo").click()
         menu = QApplication.activePopupWidget()
         assert menu is not None
         action(menu, "HDMI").trigger()
