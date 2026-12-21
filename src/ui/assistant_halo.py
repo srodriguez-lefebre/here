@@ -81,6 +81,7 @@ class _Detection:
     hints: dict[str, bool]
     received: float
     project_tasks: Card | None = None
+    digest: tuple[tuple[str, ...], tuple[str, ...]] = ((), ())
 
 
 def _detect(engine: Engine, text: str, prefs: Preferences, received: float) -> _Detection:
@@ -89,7 +90,10 @@ def _detect(engine: Engine, text: str, prefs: Preferences, received: float) -> _
     # Snapshot both scopes here and select the visible one in delivery order.
     live_update = any(c.group == "tasks" and not c.includes_prior for c in cards)
     project_tasks = engine.project_task_snapshot() if live_update else None
-    return _Detection(cards, changed, engine.project_memory_hints(), received, project_tasks)
+    digest = engine.live_project_digest() if prefs.ai and prefs.live_memory else ((), ())
+    return _Detection(
+        cards, changed, engine.project_memory_hints(), received, project_tasks, digest
+    )
 
 
 def _cache_key(card: Card) -> tuple[str, str, str]:
@@ -570,9 +574,7 @@ class HaloAssistant(QObject):
                     if self.prefs.ai and semantic.should_evaluate(
                         card.query, card.origin, self.prefs, directed=card.urgent
                     ):
-                        self._consider(
-                            card, detected.hints if isinstance(detected, _Detection) else None
-                        )
+                        self._consider(card, detected if isinstance(detected, _Detection) else None)
                         matched = True
                     else:
                         self._record(card.origin, "Sin sugerencia")
@@ -650,7 +652,7 @@ class HaloAssistant(QObject):
                 del self.pending[future]
                 self.seen.pop(_key(pending), None)
 
-    def _consider(self, card: Card, hints: dict[str, bool] | None = None) -> None:
+    def _consider(self, card: Card, detection: _Detection | None = None) -> None:
         p = self.prefs
         key = _key(card)
         if card.category not in p.categories:
@@ -709,12 +711,15 @@ class HaloAssistant(QObject):
             del self.seen[oldest]
         if card.intent == "classify":
             self._prune()
+            tasks, topics = detection.digest if detection and p.ai and p.live_memory else ((), ())
             payload = semantic.SemanticInput(
                 card.query,
                 tuple(line for _, line in self._recent_turns) if p.conversation_context else (),
                 tuple((kind, summary) for _, kind, summary in self._recent_cards),
                 directed=card.wake_directed or "?" in card.origin or "¿" in card.origin,
-                **(hints or {}),
+                open_tasks=tasks,
+                project_topics=topics,
+                **(detection.hints if detection else {}),
             )
             self._request(card, payload)
         elif card.query:

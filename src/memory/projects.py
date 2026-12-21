@@ -182,6 +182,37 @@ class ProjectStore:
                 (meeting_id, project, amount),
             )
 
+    def _consolidate(self, controller, identity, project_id, transcript):
+        from here import logging_setup
+        from here.intelligence import memory_consolidator
+        from here.intelligence.assistant_local import Engine
+        from here.intelligence.assistant_settings import project_file, read_preferences
+        from here.memory.project_context import project_context
+
+        path = project_file(self.root, project_id)
+        prefs = read_preferences(path)
+        if not (prefs and prefs.enabled and prefs.ai and prefs.final_memory_ai):
+            return ()
+        engine = Engine()
+        entries = project_context(self, controller.get_meeting, project_id, exclude=identity)
+        engine.set_context(entries)
+        tasks, facts = engine.consolidation_context()
+        sources = {entry["meeting_id"] for entry in entries if "meeting_id" in entry}
+        sources.add(identity)
+        if not sources.issubset(self.shareable_ids(project_id)) or read_preferences(path) != prefs:
+            return ()
+        result = memory_consolidator.consolidate(
+            memory_consolidator.ConsolidationInput(transcript, tasks, facts), prefs
+        )
+        logging_setup.halo_log(
+            "memory_consolidated",
+            reason=result.error or "helpful",
+            input_tokens=result.input_tokens,
+            output_tokens=result.output_tokens,
+            elapsed_seconds=result.elapsed_seconds,
+        )
+        return () if result.error else result.changes
+
     def finish(
         self,
         controller,
@@ -199,15 +230,19 @@ class ProjectStore:
         from here.memory.models import MeetingPatch
         from here.memory.project_memory import auto_tags, auto_title, summarize
 
-        if project:
+        if project or marks:
             with self._view(write=True) as (db, hidden):
                 values = self._get(db, hidden, identity)
-                values.pop("project_id")
-                values.setdefault("highlights", marks or [])
+                current = values.pop("project_id")
+                highlights = values.setdefault("highlights", [])
+                for mark in marks or ():
+                    if mark not in highlights:
+                        highlights.append(mark)
                 db.execute(
                     "INSERT INTO project_meetings(meeting_id,project_id,metadata) "
-                    "VALUES (?,?,?) ON CONFLICT(meeting_id) DO NOTHING",
-                    (identity, project, json.dumps(values, allow_nan=False)),
+                    "VALUES (?,?,?) ON CONFLICT(meeting_id) DO UPDATE SET "
+                    "metadata=excluded.metadata",
+                    (identity, project or current, json.dumps(values, allow_nan=False)),
                 )
         detail = controller.get_meeting(identity)
         meeting = detail.meeting
@@ -233,7 +268,20 @@ class ProjectStore:
             # Only index a saved active revision. Never use interim speech as
             # the source of a persistent change, or overwrite hints on retry.
             old = values.get("memory_review")
-            if memory_hints or not isinstance(old, dict) or old.get("revision") != revision.id:
+            fresh = not isinstance(old, dict) or old.get("revision") != revision.id
+            if fresh:
+                try:
+                    project_id = project or values.get("project_id") or "general"
+                    memory_hints = (
+                        self._consolidate(controller, identity, project_id, revision.raw_text)
+                        or memory_hints
+                    )
+                except Exception:
+                    # Optional enrichment cannot block saving or expose provider errors.
+                    from here import logging_setup
+
+                    logging_setup.halo_log("memory_consolidated", reason="invalid_response")
+            if fresh or (memory_hints and isinstance(old, dict) and old.get("version") != 2):
                 fields["memory_review"] = review(
                     spoken(revision.raw_text), revision.id, memory_hints
                 )

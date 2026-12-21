@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 _EVENTS = {
+    "memory_consolidated": "Memoria consolidada",
     "semantic_evaluated": "Evaluación de IA",
     "semantic_silent": "IA en silencio",
     "semantic_routed": "Acción de IA",

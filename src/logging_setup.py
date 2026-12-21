@@ -43,6 +43,7 @@ _STAGES = {
     "shutdown",
 }
 _HALO_EVENTS = frozenset(
+    "memory_consolidated "
     "semantic_evaluated semantic_silent semantic_routed cache_hit budget_notice "
     "session_start assistance_changed first_partial first_confirmed no_match "
     "card_suppressed card_fallback card_shown card_queued "

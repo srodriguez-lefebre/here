@@ -297,6 +297,15 @@ class Engine:
         """Capture the full list on the same worker as the live task update."""
         return self._notes._pending(recall=True)
 
+    def consolidation_context(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """Bounded task and fact labels without meeting metadata or evidence quotes."""
+        tasks = tuple(self._notes.prior)[:40]
+        facts = tuple(
+            f"{change.subject} {change.value}".strip()
+            for change, _ in reversed(self._memory.facts.values())
+        )
+        return tasks, facts[:25]
+
     def live_project_digest(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """Only task titles and topic keys. The host must check live consent and privacy."""
         from here.intelligence.assistant_remote import _SENSITIVE

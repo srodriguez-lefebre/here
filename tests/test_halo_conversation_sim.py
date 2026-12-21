@@ -108,7 +108,12 @@ def speak(assistant, qtbot, monkeypatch):
         assert len(sent) == len(responses) and not replies
         for payload in sent:
             assert payload["store"] is False
-            body = json.dumps(payload, ensure_ascii=False).casefold()
+            checked = payload
+            if assistant.prefs.live_memory:
+                data = json.loads(payload["input"])
+                assert set(data.pop("open_tasks")) == {"revisar Nacar", "enviar el informe Coral"}
+                checked = dict(payload, input=data)
+            body = json.dumps(checked, ensure_ascii=False).casefold()
             assert all(word not in body for word in ("nacar", "coral", "1000 pesos", "clave azul"))
         return sent
 

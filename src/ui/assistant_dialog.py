@@ -178,7 +178,7 @@ class AssistantDialog(QDialog):
                 "Pueden generar cargos. Al activarlas, autorizás el envío automático a OpenAI "
                 "de la pregunta o el tema detectado, que puede incluir datos privados. "
                 "La web puede compartir consultas con buscadores e incluir tu ciudad o región. "
-                "La biblioteca queda en tu equipo.",
+                "Las opciones de memoria permiten compartir datos del proyecto.",
                 "note",
             )
         )
@@ -206,6 +206,14 @@ class AssistantDialog(QDialog):
         self.live_memory = _Checkbox("Actualizar la memoria en vivo con IA")
         self.live_memory.setChecked(p.ai and p.live_memory)
         self.live_memory.setEnabled(p.ai)
+        self.final_memory_ai = _Checkbox("Consolidar memoria del proyecto con IA al finalizar")
+        self.final_memory_ai.setToolTip(
+            "Al guardar una reunión no privada, envía la transcripción final, las tareas abiertas "
+            "y datos del proyecto a OpenAI en una consulta para actualizar la memoria "
+            "con citas verificadas."
+        )
+        self.final_memory_ai.setChecked(p.ai and p.final_memory_ai)
+        self.final_memory_ai.setEnabled(p.ai)
         self.ai.toggled.connect(self._toggle_context)
         self.web = _Checkbox("Buscar en la web con OpenAI")
         self.web.setChecked(p.web)
@@ -213,11 +221,11 @@ class AssistantDialog(QDialog):
         stack.addWidget(self.conversation_context)
         stack.addWidget(self.meeting_context)
         stack.addWidget(self.live_memory)
+        stack.addWidget(self.final_memory_ai)
         stack.addWidget(
             label(
-                "Envía a OpenAI solo frases con posibles cambios de tareas o acuerdos. "
-                "Usa el cupo de consultas. Al guardar, Here revisa toda la transcripción "
-                "en tu equipo.",
+                "La memoria en vivo envía a OpenAI posibles cambios, títulos de tareas y temas "
+                "del proyecto. Usa el cupo de consultas.",
                 "note",
             )
         )
@@ -295,10 +303,12 @@ class AssistantDialog(QDialog):
         self.conversation_context.setEnabled(enabled)
         self.meeting_context.setEnabled(enabled)
         self.live_memory.setEnabled(enabled)
+        self.final_memory_ai.setEnabled(enabled)
         if not enabled:
             self.conversation_context.setChecked(False)
             self.meeting_context.setChecked(False)
             self.live_memory.setChecked(False)
+            self.final_memory_ai.setChecked(False)
 
     @staticmethod
     def _slider(
@@ -351,6 +361,7 @@ class AssistantDialog(QDialog):
             ai=self.ai.isChecked(),
             conversation_context=self.ai.isChecked() and self.conversation_context.isChecked(),
             meeting_context=self.ai.isChecked() and self.meeting_context.isChecked(),
+            final_memory_ai=self.ai.isChecked() and self.final_memory_ai.isChecked(),
             live_memory=self.ai.isChecked() and self.live_memory.isChecked(),
             web=self.web.isChecked(),
             categories=tuple(k for k, v in self.boxes.items() if v.isChecked()),
