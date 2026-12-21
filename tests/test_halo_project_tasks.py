@@ -5,6 +5,8 @@ import json
 import pytest
 from here.intelligence.assistant_local import Engine
 from here.intelligence.assistant_types import Preferences
+from here.intelligence.memory_changes import Change
+from here.intelligence.memory_signals import relevant
 from test_assistant_flow import assistant as assistant
 from test_assistant_remote import wire as wire
 
@@ -24,6 +26,70 @@ def _entry(day, title, text):
 
 FIRST = _entry(1, "Plan inicial", "Hay que enviar el contrato. Pendiente: revisar el plano.")
 SECOND = _entry(2, "Coordinación", "Ana debe pedir los costos el lunes.")
+CAFE_TASKS = (
+    "revisar el contrato de alquiler antes de firmar",
+    "imprimir veinte copias del menú",
+    "confirmar el horario de la entrega con el proveedor",
+    "revisar el contrato",
+    "comprar café",
+    "llamar al técnico",
+    "reservar las mesas",
+    "preparar el presupuesto",
+)
+
+
+def test_cafe_faro_closures_keep_every_remaining_file_task():
+    engine = Engine()
+    name = "Contexto-Cafe-Faro.txt"
+    engine.set_context(
+        [{"context_file": name, "text": " ".join(f"Hay que {t}." for t in CAFE_TASKS)}]
+    )
+    (initial,) = engine.process(QUESTION, LOCAL)
+    assert initial.title == "Pendientes · 8"
+    for count, phrase in enumerate(
+        (
+            "Ya mandé el contrato de alquiler antes de firmar.",
+            "Ya, la pedí y también imprimí las veinte copias.",
+            "La entrega del proveedor ya quedó cerrada.",
+        ),
+        1,
+    ):
+        assert relevant(phrase)
+        (card,) = engine.process(phrase, LOCAL)
+        suffix = "resuelto" if count == 1 else "resueltos"
+        assert " ".join(card.title.split()) == f"Pendientes · {8 - count} / {count} {suffix}"
+        assert name in card.body and not card.query
+        items = {line[2:].casefold() for line in card.body.splitlines() if line.startswith("• ")}
+        assert items == set(CAFE_TASKS[count:])
+
+
+def test_background_completion_refreshes_remaining_project_tasks():
+    engine = Engine()
+    engine.set_context([FIRST, SECOND])
+    change = Change("done", "enviar el contrato", "", "El contrato salió por correo.")
+    cards, updated = engine.enrich([change], refresh=True)
+    assert updated
+    (card,) = cards
+    assert " ".join(card.title.split()) == "Pendientes · 2 / 1 resuelto"
+    assert "contrato" not in card.body
+    assert "plano" in card.body and SECOND["title"] in card.body
+
+
+def test_open_project_list_survives_live_changes(assistant, qtbot):
+    assistant.set_context([FIRST])
+    for phrase in (QUESTION, "Hay que llamar al taller.", "Ya llamé al taller."):
+        assistant.feed(phrase)
+        qtbot.waitUntil(lambda: not assistant.work)
+        assert assistant.current and "plano" in assistant.current.body
+        assert ("taller" in assistant.current.body) == phrase.startswith("Hay que")
+
+
+@pytest.mark.parametrize("prefix", ["Quizás", "Si", "Nunca", "No"])
+def test_uncertain_completion_cannot_bypass_parser(prefix):
+    engine = Engine()
+    engine.set_context([FIRST])
+    engine.process(f"{prefix} ya envié el contrato.", LOCAL)
+    assert "contrato" in engine.process(QUESTION, LOCAL)[0].body
 
 
 @pytest.mark.parametrize(
@@ -55,12 +121,11 @@ def test_commitment_recall_preserves_quotes_before_pending_fallback():
     for phrase in ("Me comprometo a enviar el informe", "Ana debe pedir los costos el lunes"):
         engine.process(phrase, OPTED_IN)
     card = engine.recall_intent("commitments")
-    assert card.title == "Compromisos"
+    assert card and card.title == "Compromisos"
     assert "Me comprometo a enviar el informe" in card.body
     assert "Ana debe pedir los costos el lunes" in card.body
-    assert (
-        engine.recall_intent("commitments", "informe").quote == "Me comprometo a enviar el informe"
-    )
+    specific = engine.recall_intent("commitments", "informe")
+    assert specific and specific.quote == "Me comprometo a enviar el informe"
 
 
 def test_questions_are_not_assignments_and_repeated_tasks_appear_once():
@@ -112,12 +177,14 @@ def test_reset_keeps_project_tasks_but_replacing_the_snapshot_discards_old_evide
     assert "costos" not in empty.body.casefold() and SECOND["title"] not in empty.body
 
 
-def test_automatic_task_updates_do_not_display_other_project_items():
+def test_automatic_live_task_updates_do_not_display_other_project_items():
     engine = Engine()
     engine.set_context([FIRST, SECOND])
-    for phrase in ("Hay que llamar al taller.", "Ya llamé al taller.", "Ya envié el contrato."):
+    for phrase in ("Hay que llamar al taller.", "Ya llamé al taller."):
         (update,) = engine.process(phrase, LOCAL)
         assert "plano" not in update.body and SECOND["title"] not in update.body
+    (project_update,) = engine.process("Ya envié el contrato.", LOCAL)
+    assert "plano" in project_update.body and SECOND["title"] in project_update.body
     (recall,) = engine.process(QUESTION, LOCAL)
     assert "plano" in recall.body and SECOND["title"] in recall.body
     assert "contrato" not in recall.body and "taller" not in recall.body

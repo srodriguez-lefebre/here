@@ -82,6 +82,34 @@ def sem():
     return assistant_semantic
 
 
+@pytest.mark.parametrize("target", ["tasks", "commitments"])
+@pytest.mark.parametrize(
+    "phrase, expected",
+    [
+        ("Mar, así que ya quedó la entrega del proveedor ya quedó cerrada", False),
+        ("Ya, la pedí y también imprimí las veinte copias", False),
+        ("Ya imprimí las veinte copias", False),
+        ("Sí, manejar eso también", False),
+        ("Ya terminé las tareas pendientes", False),
+        ("Ya mandé lo que faltaba", False),
+        ("¿Qué tareas quedan?", True),
+        ("No sé qué falta cerrar", True),
+        ("¿Qué nos resta resolver del encuentro?", True),
+        ("Ya imprimí las copias, qué falta hacer", True),
+        ("Recordame los compromisos", True),
+    ],
+)
+def test_task_recall_requires_a_request(sem, target, phrase, expected):
+    raw = json.dumps(
+        dict(BASE, action="local_recall", category="tasks", local_target=target, reason="helpful")
+    )
+    result = sem.decode_outcome(raw, sem.SemanticInput(phrase), PREFS)
+    if expected:
+        assert result.action == "local_recall" and result.local_target == target
+    else:
+        assert result == sem.SemanticOutcome("silent", reason="not_helpful")
+
+
 @pytest.mark.parametrize(
     "phrase",
     [

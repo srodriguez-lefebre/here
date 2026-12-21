@@ -250,16 +250,26 @@ class Engine:
         for change in changes or hints:
             self._baseline.apply(change, self._project, source, mid)
 
-    def enrich(self, changes: list[Change], refresh: bool = False) -> tuple[list[Card], bool]:
+    def enrich(
+        self, changes: list[Change], refresh: bool = False, recall: bool = False
+    ) -> tuple[list[Card], bool]:
         """Apply additional grounded interpretations on the same worker as speech."""
         updated = False
+        prior = tuple(self._notes.prior)
         for change in changes:
             if not parse(change.quote):
                 updated |= self._memory.apply(change, self._notes)
-        return [self._notes._pending()] if updated and refresh else [], updated
+        if updated and refresh:
+            return [self._notes._pending(recall=recall or prior != tuple(self._notes.prior))], True
+        return [], updated
 
     def process_update(
-        self, text: str, prefs: Preferences, *, include_unresolved: bool = False
+        self,
+        text: str,
+        prefs: Preferences,
+        *,
+        include_unresolved: bool = False,
+        recall: bool = False,
     ) -> tuple[list[Card], bool]:
         """Tell the UI about silent changes, including completion during a lookup."""
         before = (
@@ -267,7 +277,7 @@ class Engine:
             tuple(self._notes.candidates.values()),
             tuple(self._notes.prior),
         )
-        cards = self.process(text, prefs, include_unresolved=include_unresolved)
+        cards = self.process(text, prefs, include_unresolved=include_unresolved, recall=recall)
         after = (
             tuple(self._notes.tasks),
             tuple(self._notes.candidates.values()),
@@ -373,7 +383,12 @@ class Engine:
         return self._memory.recall(question) if question else None
 
     def process(
-        self, text: str, prefs: Preferences, *, include_unresolved: bool = False
+        self,
+        text: str,
+        prefs: Preferences,
+        *,
+        include_unresolved: bool = False,
+        recall: bool = False,
     ) -> list[Card]:
         if not (
             prefs.enabled and prefs.ai and prefs.meeting_context and "tasks" in prefs.categories
@@ -401,6 +416,10 @@ class Engine:
             if include_unresolved and not detected and (candidate := _candidate(raw, trigger)):
                 detected.append(candidate)
             for card in detected:
+                if card.group == "tasks":
+                    if recall and not card.includes_prior:
+                        card = self._notes._pending(recall=True)
+                    recall = card.includes_prior
                 if card.group:
                     cards = [old for old in cards if old.group != card.group]
                 card = replace(card, urgent=trigger, origin=sentence, wake_directed=directed)
@@ -451,7 +470,7 @@ class Engine:
             if change.kind != "open" or text.startswith("habria que "):
                 self._memory.apply(change, self._notes)
         if previous_tasks != (tuple(self._notes.tasks), tuple(self._notes.prior)):
-            yield self._notes._pending()
+            yield self._notes._pending(recall=previous_tasks[1] != tuple(self._notes.prior))
             return
         subject = None
         fact = None

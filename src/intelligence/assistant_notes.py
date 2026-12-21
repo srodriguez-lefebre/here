@@ -15,7 +15,8 @@ _ASSIGNED = re.compile(
 )
 _DONE = re.compile(
     r"^(?:marca(?:me)? como (?:hecho|listo|completado)[: ,]+|"
-    r"(?:(?!no )[a-zñ]+ )?ya (?:se )?|listo[, :]+|hecho[: ,]+|completado[: ,]+|termine de "
+    r"(?:(?!(?:no|si|quizas?|tampoco|nunca) )[a-zñ]+ )?ya (?:se )?|"
+    r"listo[, :]+|hecho[: ,]+|completado[: ,]+|termine de "
     r"|terminamos de )(.+)$"
 )
 _IMPLICIT_TASK = re.compile(
@@ -208,7 +209,7 @@ class Notes:
         empty = "No tengo pendientes abiertos en esta reunión."
         if recall:
             empty = "No tengo pendientes registrados en la reunión ni en el proyecto."
-        return Card("tasks", title, body or empty, group="tasks")
+        return Card("tasks", title, body or empty, group="tasks", includes_prior=recall)
 
     def process(
         self, raw: str, sentence: str, project: "Notes", *, use_context: bool = False
@@ -242,10 +243,10 @@ class Notes:
             for task in list(self.candidates):
                 if done == task or done in _done_forms(task):
                     del self.candidates[task]
+            prior_count = len(self.prior)
             if self._close(text, done):
                 self.completed += 1
-                # A completion is not a request to display project history.
-                return self._pending()
+                return self._pending(recall=len(self.prior) != prior_count)
         if m := _TASK.match(text):
             for item in _task_items(raw[m.end() :]):
                 item = item.strip()[:250]

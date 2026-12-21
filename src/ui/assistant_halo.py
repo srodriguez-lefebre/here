@@ -82,8 +82,10 @@ class _Detection:
     received: float
 
 
-def _detect(engine: Engine, text: str, prefs: Preferences, received: float) -> _Detection:
-    cards, changed = engine.process_update(text, prefs, include_unresolved=True)
+def _detect(
+    engine: Engine, text: str, prefs: Preferences, received: float, recall: bool
+) -> _Detection:
+    cards, changed = engine.process_update(text, prefs, include_unresolved=True, recall=recall)
     return _Detection(cards, changed, engine.project_memory_hints(), received)
 
 
@@ -404,7 +406,14 @@ class HaloAssistant(QObject):
         self.stable.stop()
         if self.buffer:
             self.work.append(
-                self.local.submit(_detect, self.engine, self.buffer, self.prefs, monotonic())
+                self.local.submit(
+                    _detect,
+                    self.engine,
+                    self.buffer,
+                    self.prefs,
+                    monotonic(),
+                    bool(self.current and self.current.includes_prior),
+                )
             )
             self.buffer = ""
             self.timer.start()
@@ -528,7 +537,10 @@ class HaloAssistant(QObject):
                 changes = [c for c in accepted if c.kind not in self._inflight[c.quote]]
                 if changes:
                     refresh = bool(self.current and self.current.group == "tasks")
-                    self.work.append(self.local.submit(self.engine.enrich, changes, refresh))
+                    recall = bool(self.current and self.current.includes_prior)
+                    self.work.append(
+                        self.local.submit(self.engine.enrich, changes, refresh, recall)
+                    )
             self._inflight.clear()
             if self._batch:
                 self._debounce.start(1200)
@@ -697,6 +709,7 @@ class HaloAssistant(QObject):
                 card.query,
                 tuple(line for _, line in self._recent_turns) if p.conversation_context else (),
                 tuple((kind, summary) for _, kind, summary in self._recent_cards),
+                directed=card.wake_directed or "?" in card.origin or "¿" in card.origin,
                 **(hints or {}),
             )
             self._request(card, payload)

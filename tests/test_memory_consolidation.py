@@ -80,6 +80,7 @@ def test_remote_update_survives_save_only_as_final_grounded_evidence(
 def test_completion_requires_matching_action_and_expires_commitment(reload):
     lines = [
         "Hay que enviar el contrato.",
+        "Hay que firmar el contrato.",
         "Ya revisé el contrato.",
         "Lucía se compromete a enviar el informe.",
         "Lucía ya envió el informe.",
@@ -92,7 +93,8 @@ def test_completion_requires_matching_action_and_expires_commitment(reload):
     else:
         for line in lines:
             engine.process(line, LOCAL)
-    assert "enviar el contrato" in engine.process("¿Qué tareas nos quedan?", LOCAL)[0].body
+    pending = engine.process("¿Qué tareas nos quedan?", LOCAL)[0].body
+    assert "enviar el contrato" in pending and "firmar el contrato" in pending
     assert not any(
         "informe" in card.body for card in engine.process("¿Qué compromisos asumimos?", LOCAL)
     )

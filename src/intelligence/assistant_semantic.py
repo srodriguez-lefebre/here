@@ -25,6 +25,8 @@ class SemanticInput:
     has_project_tasks: bool = False
     has_project_decisions: bool = False
     has_project_prices: bool = False
+    # Local only: cleaning the utterance removes wake words and question marks.
+    directed: bool = False
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,27 @@ _CUE = re.compile(
     r"que lindo dia|parece que|no estoy segur[oa]|estoy pensando en)\b"
 )
 _UNSAFE = re.compile(r"[<>{}\[\]]|INSUFFICIENT|\b(?:privad\w*|dni|contrasena)\b", re.I)
+_RECALL_REQUEST = re.compile(
+    r"\b(?:recorda(?:me)?|decime|mostrame|no se|no me acuerdo|hay algo|"
+    r"(?:que|cual(?:es)?|cuantos?) (?:nos )?(?:faltan?|quedan?|restan?|tenemos|"
+    r"tareas?|compromisos?|pendientes?))\b"
+)
+_TASK_STATUS = re.compile(
+    r"\b(?:ya|imprimi|mande|envie|termine|cerre|quedo|cerrad[oa]s?|terminad[oa]s?|"
+    r"resuelt[oa]s?|completad[oa]s?)\b"
+)
+
+
+def _asks_about_tasks(utterance: str, directed: bool) -> bool:
+    text = normalized(utterance)
+    if directed or "?" in text or "¿" in text or _RECALL_REQUEST.search(text):
+        return True
+    # A status update may itself mention pending tasks or use a connective "que".
+    return not _TASK_STATUS.search(text) and bool(
+        re.search(
+            r"^(?:que|cual(?:es)?|cuantos?)\b|\b(?:faltan?|quedan?|restan?|pendientes?)\b", text
+        )
+    )
 
 
 def _safe(value: str, limit: int) -> bool:
@@ -118,6 +141,10 @@ relleno ni ofertas. Nunca afirmes datos actuales o volátiles sin evidencia.
 local_recall: solo local_target y local_topic opcional de hasta 60 caracteres. ¿Qué nos queda?
 tasks; promesas commitments; ¿en qué quedamos con la entrega? decisions, entrega; presupuesto
 budget; ¿cuánto salía el monitor? prices, monitor; otros temas del proyecto project_search.
+Usá local_recall con tasks o commitments solo si piden recordar qué queda por hacer o qué
+se prometió, por ejemplo «¿Qué tareas quedan?» o «No sé qué falta hacer». Para avisos de
+tareas terminadas, cerradas o actualizadas y comentarios de estado, devolvé silent con
+not_helpful o chatter. La memoria ya procesa esos cambios automáticamente.
 Nunca inventes datos de reuniones ni los busques en la web.
 web_search: solo weather, places, exchange, concepts o search. search_query pública de hasta
 140 caracteres y user_goal de hasta 160 con la pregunta o decisión exacta, período y lugar.
@@ -202,6 +229,10 @@ def decode_outcome(
     if target:
         if _TARGETS[target] not in prefs.categories:
             return _silent("permission_denied")
+        if target in ("tasks", "commitments") and not _asks_about_tasks(
+            payload.utterance, directed
+        ):
+            return _silent("not_helpful")
         return SemanticOutcome(action, local_target=target, local_topic=topic, reason=reason)
     urgent = directed or is_urgent(payload.utterance, prefs)
     if query:
@@ -307,7 +338,7 @@ def evaluate(
                 or part.get("annotations")
             ):
                 raise ValueError
-            result = decode_outcome(part["text"], payload, prefs)
+            result = decode_outcome(part["text"], payload, prefs, directed=payload.directed)
     except (APITimeoutError, TimeoutError):
         result = _silent("timeout")
     except (ValueError, TypeError, KeyError, AttributeError):

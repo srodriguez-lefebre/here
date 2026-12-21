@@ -5,6 +5,8 @@ import re
 import pytest
 from here.intelligence.assistant_local import Engine
 from here.intelligence.assistant_types import Preferences
+from here.intelligence.memory_signals import parse, relevant
+from here.intelligence.memory_state import _match
 
 LOCAL = Preferences(enabled=True)
 PENDING = "¿Qué pendientes nos quedan?"
@@ -85,6 +87,13 @@ def test_reopening_and_adding_work_survive_saving_the_transcript():
         assert "llamar" in pending and "electricista" in pending
 
 
+@pytest.mark.parametrize("saved", [False, True])
+def test_reopened_project_task_keeps_its_source(saved):
+    initial = _session(False)
+    reopened = _session(saved, CONFIRMED, REOPENED)
+    assert reopened._notes.prior == initial._notes.prior
+
+
 @pytest.mark.parametrize("saved", [False, True], ids=["live", "reloaded"])
 def test_questions_negations_and_hypotheses_leave_tasks_unchanged(saved):
     engine = _session(
@@ -112,6 +121,50 @@ def test_ambiguous_confirmation_does_not_resolve_either_reservation(saved):
         engine.process(CONFIRMED, LOCAL)
     pending = _ask(engine)
     assert "hotel" in pending and "salón" in pending
+
+
+def test_completion_requires_unique_object_or_disambiguating_verb():
+    choices = ["revisar el contrato", "enviar el contrato"]
+    assert _match("mandé el contrato", choices) is None
+    assert _match("revisé el contrato", choices) == choices[0]
+    choices.append("revisar el contrato de alquiler antes de firmar")
+    assert _match("mandé el contrato de alquiler antes de firmar", choices) == choices[-1]
+
+
+@pytest.mark.parametrize("saved", [False, True])
+def test_natural_closures_replay_with_comma_pronoun_and_passive(saved):
+    initial = (
+        "Hay que revisar el contrato de alquiler antes de firmar. "
+        "Hay que imprimir veinte copias del menú. "
+        "Hay que confirmar el horario de la entrega con el proveedor."
+    )
+    printed = "Ya, la pedí y también imprimí las veinte copias."
+    assert relevant(printed)
+    assert [c.subject for c in parse(printed)] == ["imprimí las veinte copias"]
+    engine = _session(
+        saved,
+        "Ya mandé el contrato de alquiler antes de firmar.",
+        printed,
+        "La entrega del proveedor ya quedó cerrada.",
+        initial=initial,
+    )
+    body = _ask(engine)
+    assert "contrato" not in body and "copias" not in body and "proveedor" not in body
+    assert "reserva" in body and "garantía" in body
+
+
+@pytest.mark.parametrize(
+    "verb", ["hice", "hecho", "envie", "mande", "cerre", "imprimi", "pedi", "pague", "reserve"]
+)
+def test_completion_verbs_ignore_accents(verb):
+    (change,) = parse(f"Ya, {verb} el contrato.")
+    assert _match(change.subject, ["gestionar el contrato"]) == "gestionar el contrato"
+
+
+@pytest.mark.parametrize("prefix", ["No", "Quizás", "Tal vez", "Si", "¿"])
+def test_completion_with_uncertainty_is_not_a_signal(prefix):
+    sentence = f"{prefix} ya, imprimí las veinte copias."
+    assert not parse(sentence) and not relevant(sentence)
 
 
 @pytest.mark.parametrize("saved", [False, True], ids=["live", "reloaded"])

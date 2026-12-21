@@ -14,8 +14,10 @@ _IGNORE = set(
     "despues finalmente esta quedo que falta hay mi nos y es".split()
 )
 _ACTIONS = re.compile(
-    r"\b(confirm|revis|envi|entreg|imprim|reserv|firm|compr|llam|pag|prepar|prob|ped)"
-    r"(?:ar|ir|e|i|o|amos|imos|aron|ieron|ad[oa]|id[oa])\b"
+    r"\b(?:(confirm|revis|envi|entreg|imprim|reserv|firm|compr|llam|pag|prepar|prob|ped|"
+    r"mand|cerr|termin|complet|hac|resolv|arregl|coordin|habl|gestion|sac|sub|actualiz|"
+    r"pas|dej)(?:ar|er|ir|u?e|i|o|amos|imos|aron|ieron|ad[oa]|id[oa])"
+    r"|hice|hizo|hecho|resuelto)\b"
 )
 
 
@@ -27,22 +29,24 @@ def _terms(value: str) -> set[str]:
     }
 
 
+def _action(value: str) -> str:
+    match = _ACTIONS.search(normalized(value))
+    if not match:
+        return ""
+    return match[1] or ("resolv" if match[0] == "resuelto" else "hac")
+
+
 def _match(subject: str, choices: list[str], quote: str = "") -> str | None:
     """Prefer an exact object. Never close two tasks on the same weak cue."""
     words = _terms(subject)
     if not words:
         return None
-    verb = _ACTIONS.search(normalized(subject))
-    if not verb and quote:
-        verb = _ACTIONS.search(normalized(quote))
-    candidates = []
-    for choice in choices:
-        action = _ACTIONS.search(normalized(choice))
-        if verb and action and verb[1] != action[1]:
-            continue
-        candidates.append((choice, _terms(choice)))
-    exact = [s for s, terms in candidates if terms == words]
-    possible = exact or [s for s, terms in candidates if words <= terms]
+    verb = _action(subject) or _action(quote)
+    possible = [s for s in choices if words <= _terms(s)]
+    if verb:
+        strict = [s for s in possible if _action(s) == verb]
+        if strict:
+            possible = [s for s in strict if _terms(s) == words] or strict
     return possible[0] if len(possible) == 1 else None
 
 
@@ -85,7 +89,7 @@ class Memory:
                 if not previous:
                     return False
                 subject = previous
-                self.closed.pop(previous)
+                source = self.closed.pop(previous) or source
             if any(normalized(s) == normalized(subject) for s in (*notes.tasks, *notes.prior)):
                 return False
             if source:

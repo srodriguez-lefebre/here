@@ -22,7 +22,11 @@ _OPEN = re.compile(
 _ACTION = r"[a-záéíóúñ]+(?:ar|er|ir)\b"
 _NAME = r"[a-záéíóúñ]+(?: [a-záéíóúñ]+)?"
 _ARTICLE = r"(?:(?:el|la|los|las) )?"
-_PAST = r"(?:[a-záéíóúñ]+(?:é|í|ó|amos|imos|aron|ieron)|hice|hizo|hecho|listo)"
+_COMPLETION = (
+    r"(?:(?:imprim|ped)(?:[ií]|imos)|(?:mand|envi|confirm|revis|reserv|prob|prepar|firm|"
+    r"llam|cerr|termin|complet)(?:[eé]|amos)|(?:pag|entreg)(?:u[eé]|amos))"
+)
+_PAST = rf"(?:{_COMPLETION}|[a-záéíóúñ]+(?:é|í|ó|amos|imos|aron|ieron)|hice|hizo|hecho|listo)"
 _DATE = (
     r"(?:(?:el |para el )?(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)"
     r"|hoy|ma[ñn]ana|pasado ma[ñn]ana|\d{1,2}/\d{1,2}(?:/\d{2,4})?)"
@@ -32,7 +36,8 @@ _SIGNAL = re.compile(
     r"cancelamos|descartamos|reabrimos|se encarga|se ocupa|me comprometo|se compromete|"
     r"responsable|coordina|se hace cargo|presupuesto|fecha de entrega|se pospuso|se adelant[oó]|"
     r"se posterg[oó]|dimos por|cerramos|completamos|resuelt[oa]s?|ya est[aá] listo|"
-    r"ya (?:lo |la |se )?(?:hice|hicimos|resolvimos|qued[oó]|terminamos))\b",
+    rf"cerrad[oa]s?|{_COMPLETION}|ya,?\s+(?:lo |la |se )?"
+    r"(?:hice|hicimos|resolvimos|qued[oó]|terminamos))\b",
     re.I,
 )
 
@@ -79,15 +84,16 @@ def _parse(raw: str, quote: str) -> list[Change]:
         return change("cancel", m[1])
     if m := match(
         r"(.+?) (?:ya )?(?:qued[oó]|est[aá]) "
-        r"(?:confirmad|hech|list|terminad|resuelt|completad|enviad|revisad)[ao]s?"
+        r"(?:confirmad|hech|list|terminad|resuelt|completad|enviad|revisad|cerrad)[ao]s?"
     ):
         return change("done", m[1])
     # Keep the verb when two different actions concern the same object.
     if m := match(rf"(.+?) ya (?:lo|la|los|las) ({_PAST})(?: ayer| hoy)?"):
         return change("done", f"{m[2]} {m[1]}")
-    if m := match(rf"(?:{_NAME} )?ya (?:se )?({_PAST} .+)"):
-        parts = re.split(rf"(?:, | y )(?:ya )?(?={_PAST} )", m[1], flags=re.I)
-        return [Change("done", part, "", quote) for part in parts]
+    if m := match(rf"(?:{_NAME} )?ya,?\s+(?:se |lo |la |los |las )?({_PAST}(?: .+|,.+))"):
+        parts = re.split(rf"(?:,\s+| y (?:tambi[eé]n )?)(?:ya,?\s+)?(?={_PAST} )", m[1], flags=re.I)
+        # A bare pronoun and verb do not identify an object to close.
+        return [Change("done", part, "", quote) for part in parts if " " in part]
     if m := match(r"(?:acordamos|decidimos|resolvimos) que (.+)"):
         # Keep the complete quote and the same topic as a later correction.
         raw = m[1]

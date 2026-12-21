@@ -132,6 +132,16 @@ def test_direct_weather_failure_needs_wake_word(assistant, speak, wake):
         assert assistant.current is None
 
 
+@pytest.mark.parametrize("phrase", ["Here, mis obligaciones.", "¿Me mostrás la lista?"])
+def test_task_request_preserves_address_and_question_after_cleaning(assistant, speak, phrase):
+    decision = dict(
+        SILENT, action="local_recall", category="tasks", local_target="tasks", reason="helpful"
+    )
+    (request,) = speak(phrase, decision)
+    assert "directed" not in json.loads(request["input"])
+    assert assistant.current and assistant.current.category == "tasks"
+
+
 def test_single_turn_weather_routes_once(assistant, speak):
     assistant.prefs = replace(assistant.prefs, intensity=2, conversation_context=False)
     phrase = "Oh, qué buen día, la verdad. Me gustaría saber qué temperatura hace afuera"

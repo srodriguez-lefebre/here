@@ -67,3 +67,4 @@ class Card:
     input_tokens: int = 0
     output_tokens: int = 0
     wake_directed: bool = False
+    includes_prior: bool = False
