@@ -112,12 +112,7 @@ def _capture(parameters, emit):
         )
         emit({"kind": "ready", "sources": [asdict(item) for item in handle.opened_sources]})
 
-        def switch(message):
-            error = None
-            try:
-                handle.switch_device(message["source"], message["device_id"])
-            except Exception as exc:
-                error = str(exc)[:500]
+        def switch_result(message, error=None):
             # Take the snapshot in emission order even when both readers switch at once.
             with result_lock:
                 if not ended.is_set():
@@ -132,6 +127,14 @@ def _capture(parameters, emit):
                         }
                     )
 
+        def switch(message, run_switch):
+            try:
+                run_switch()
+            except Exception as exc:
+                switch_result(message, str(exc)[:500])
+            else:
+                switch_result(message)
+
         def commands():
             # Raw reads avoid a daemon owning BufferedReader's lock at interpreter exit
             # when a device fails spontaneously before the parent sends stop.
@@ -139,7 +142,15 @@ def _capture(parameters, emit):
             while (message := _read(raw)) is not None:
                 command = message.get("command")
                 if command == "switch_device":
-                    threading.Thread(target=switch, args=(message,), daemon=True).start()
+                    # Reserve before spawning, so blocked opens cannot accumulate workers.
+                    try:
+                        run_switch = handle.prepare_switch(message["source"], message["device_id"])
+                    except Exception as exc:
+                        switch_result(message, str(exc)[:500])
+                    else:
+                        threading.Thread(
+                            target=switch, args=(message, run_switch), daemon=True
+                        ).start()
                     continue
                 if command not in {"pause", "resume", "stop", "cancel"}:
                     handle.stop()

@@ -36,6 +36,8 @@ class WindowsRecordingHandle:
         self.opened_sources: tuple[OpenedSource, ...] = ()
         self.on_sources_changed: Callable[[str, tuple[OpenedSource, ...]], None] | None = None
         self._switch_lock = threading.Lock()
+        self._send_lock = threading.Lock()
+        self._last_applied: dict[str, int] = {}
         self._switch_id = 0
         self._switch_closed = False
         self._pending: dict[int, Future[tuple[OpenedSource, ...]]] = {}
@@ -103,6 +105,23 @@ class WindowsRecordingHandle:
         if source not in {"microphone", "system audio"}:
             raise ValueError(f"Unsupported audio source: {source}")
         response: Future[tuple[OpenedSource, ...]] = Future()
+        # Preserve request order on the wire without serializing response waits.
+        with self._send_lock:
+            request_id = self._submit_switch(source, device_id, response)
+        try:
+            return response.result(timeout)
+        except TimeoutError:
+            # Resolve a reply racing the deadline under the same lock as delivery.
+            with self._switch_lock:
+                if response.done():
+                    return response.result()
+                self._pending.pop(request_id, None)
+            raise TimeoutError("Timed out switching audio device") from None
+        finally:
+            with self._switch_lock:
+                self._pending.pop(request_id, None)
+
+    def _submit_switch(self, source, device_id, response):
         with self._switch_lock:
             if self._switch_closed or self._stop_at is not None:
                 raise RuntimeError("Capture ended before device switch completed")
@@ -120,17 +139,11 @@ class WindowsRecordingHandle:
                     "device_id": device_id,
                 }
             )
-            return response.result(timeout)
-        except TimeoutError:
-            # Resolve a reply racing the deadline under the same lock as delivery.
-            with self._switch_lock:
-                if response.done():
-                    return response.result()
-                self._pending.pop(request_id, None)
-            raise TimeoutError("Timed out switching audio device") from None
-        finally:
+        except Exception:
             with self._switch_lock:
                 self._pending.pop(request_id, None)
+            raise
+        return request_id
 
     def _drain_switches(self):
         events = getattr(self._helper, "events", None)
@@ -140,10 +153,23 @@ class WindowsRecordingHandle:
             except queue.Empty:
                 break
             with self._switch_lock:
-                response = self._pending.get(message["request_id"])
+                request_id = message["request_id"]
+                source = message["source"]
+                response = self._pending.get(request_id)
+                if request_id <= self._last_applied.get(source, 0):
+                    if response is not None and not response.done():
+                        response.set_exception(RuntimeError("Device switch superseded"))
+                    continue
                 if message["ok"]:
                     # A timed-out request can still complete on the hardware.
-                    self.opened_sources = tuple(OpenedSource(**s) for s in message["sources"])
+                    # A reply only owns its own channel, never the sibling snapshot.
+                    changed = next(
+                        OpenedSource(**s) for s in message["sources"] if s["label"] == source
+                    )
+                    self.opened_sources = tuple(
+                        changed if item.label == source else item for item in self.opened_sources
+                    )
+                    self._last_applied[source] = request_id
                     if response is not None:
                         response.set_result(self.opened_sources)
                 elif response is not None:

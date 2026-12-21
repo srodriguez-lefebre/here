@@ -4,6 +4,7 @@ import threading
 import time
 import wave
 from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import asdict
 from itertools import count
 from types import SimpleNamespace
 from typing import cast
@@ -327,6 +328,124 @@ def test_switch_timeout_does_not_abort_or_steal_next_reply(
         handle.wait(5)
     with pytest.raises(RuntimeError, match="Capture ended"):
         handle.switch_device(MIC, None)
+
+
+@pytest.fixture
+def gated_switch(tmp_path, monkeypatch):
+    backend = (
+        isolated.FAKE_BACKEND.replace(
+            'return b"\\x01\\x00" * frames', 'return self.index.to_bytes(2, "little") * frames'
+        )
+        .replace(
+            "    def stop_stream(self):",
+            """
+    def stop_stream(self):
+        marker(f"stopping-{self.index}").touch()
+        while marker(f"hold-close-{self.index}").exists(): time.sleep(0.01)
+""",
+        )
+        .replace(
+            "    def close(self): pass",
+            '    def close(self): marker(f"closed-{self.index}").touch()',
+        )
+        .replace(
+            "    def open(self, **kwargs):",
+            """
+    def get_device_info_by_index(self, index):
+        return dict(self.get_default_wasapi_loopback(), index=index, isLoopbackDevice=True)
+    def open(self, **kwargs):
+        index = kwargs["input_device_index"]
+        marker(f"opening-{index}").touch()
+        while marker(f"hold-open-{index}").exists(): time.sleep(0.01)
+""",
+        )
+    )
+    monkeypatch.setattr(isolated, "FAKE_BACKEND", backend)
+    launch, _ = isolated.factory(tmp_path)
+    blocks = []
+    watchdog = 1.5
+    handle = WindowsRecordingHandle(
+        "system_audio",
+        sessions_root=tmp_path,
+        helper_factory=launch,
+        block_sink=lambda label, data, *args: blocks.append(int(data.max())),
+        timeout=watchdog,
+    )
+
+    def marker(name):
+        return tmp_path / f"fake_hardware.{name}"
+
+    try:
+        isolated.wait_for(lambda: 8 in blocks)
+        yield handle, marker, blocks, watchdog
+    finally:
+        for gate in tmp_path.glob("fake_hardware.hold-*"):
+            gate.unlink()
+        handle.stop()
+        assert handle.wait(5).sources[0].frames > 0
+        assert handle.live_error is None
+
+
+def test_slow_retired_close_does_not_stall_new_reader(gated_switch):
+    handle, marker, blocks, watchdog = gated_switch
+    marker("hold-close-8").touch()
+    with ThreadPoolExecutor() as pool:
+        switch = pool.submit(handle.switch_device, SYS, 42, timeout=1)
+        isolated.wait_for(marker("stopping-8").exists)
+        time.sleep(watchdog + 0.25)
+        assert switch.result()[0].device_index == 42
+        assert not marker("closed-8").exists()
+        assert 42 in blocks
+        start = len(blocks)
+        isolated.wait_for(lambda: 42 in blocks[start:])
+        marker("hold-close-8").unlink()
+        isolated.wait_for(marker("closed-8").exists)
+
+
+def test_slow_open_cannot_block_or_overwrite_newer_switch(gated_switch):
+    handle, marker, blocks, _ = gated_switch
+    marker("hold-open-41").touch()
+    with pytest.raises(TimeoutError):
+        handle.switch_device(SYS, 41, timeout=0.1)
+    isolated.wait_for(marker("opening-41").exists)
+    assert handle.switch_device(SYS, 42, timeout=1)[0].device_index == 42
+    isolated.wait_for(lambda: 42 in blocks)
+    marker("hold-open-41").unlink()
+    isolated.wait_for(marker("closed-41").exists)
+    start = len(blocks)
+    isolated.wait_for(lambda: len(blocks) >= start + 5)
+    assert set(blocks[start:]) == {42}
+    assert 41 not in blocks
+    assert handle.opened_sources[0].device_index == 42
+
+
+def test_stale_success_cannot_rewind_parent_snapshot(gated_switch):
+    handle, _, _, _ = gated_switch
+    old = handle.switch_device(SYS, 41)
+    current = handle.switch_device(SYS, 42)
+
+    handle._helper.events.put(dict(request_id=1, source=SYS, ok=True, sources=[asdict(old[0])]))
+    # A later error acts as a barrier for delivery of the queued response.
+    with pytest.raises(RuntimeError):
+        handle.switch_device(SYS, -1)
+    assert handle.opened_sources == current
+
+
+def test_slow_opens_are_bounded_per_source(gated_switch):
+    handle, marker, blocks, _ = gated_switch
+    for index in (41, 43, 44):
+        marker(f"hold-open-{index}").touch()
+        with pytest.raises(TimeoutError):
+            handle.switch_device(SYS, index, timeout=0.1)
+    for index in (45, 46, 47):
+        with pytest.raises(
+            RuntimeError,
+            match="Ya hay demasiados cambios de dispositivo pendientes para este canal",
+        ):
+            handle.switch_device(SYS, index, timeout=1)
+        assert not marker(f"opening-{index}").exists()
+    assert all(marker(f"opening-{index}").exists() for index in (41, 43, 44))
+    assert set(blocks) == {8}
 
 
 def test_selected_signal_uses_index_and_rejects_output_only(monkeypatch):
