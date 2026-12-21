@@ -13,6 +13,7 @@ from test_here_realtime import wire as wire
 @pytest.fixture
 def stream(monkeypatch):
     owner = Mock(spec=realtime.RealtimeTranscriber)
+    owner._turn_detection = None
     owner._connection = Mock()
     owner._streaming = Mock()
     stream = realtime._Stream(owner, "synthetic-only")
@@ -231,7 +232,7 @@ def test_stationary_broadband_noise_stays_local(stream, kind):
             gain = 1 / np.sqrt(np.maximum(frequencies, 1 if kind == "pink_low" else 20))
         else:
             # Steady air hiss with a faint motor harmonic.
-            gain = (frequencies >= 350) & (frequencies <= 4500)
+            gain = ((frequencies >= 350) & (frequencies <= 4500)).astype(float)
         noise = np.fft.irfft(np.fft.rfft(noise) * gain)
         if kind == "fan":
             noise += 0.15 * np.sin(2 * np.pi * 120 * np.arange(noise.size) / 24000)
@@ -318,7 +319,7 @@ def test_soft_pause_waits_for_two_quiet_packets_after_ten_seconds(stream):
 
 
 def test_natural_pause_tolerates_a_short_dip_and_commits_after_six_quiet_packets(stream):
-    _feed(stream, 8)
+    _feed(stream, 17)
     _feed(stream, 1, 0)
     stream.append(np.zeros(1200, dtype=np.float32))
     _feed(stream, 3)
@@ -349,6 +350,44 @@ def test_room_hum_and_sparse_spikes_do_not_mask_end_of_speech(stream):
     assert stream.voiced
     noisy = hum.copy()
     noisy[500] = 0.8
-    for _ in range(6):
+    for _ in range(9):
         stream.append(noisy)
     assert len(stream.pending) == 1 and not stream.voiced
+
+
+@pytest.mark.parametrize(("speech", "quiet"), [(19, 8), (20, 5)])
+def test_manual_pause_threshold_counts_only_voiced_frames(stream, speech, quiet):
+    _feed(stream, 10, 0)
+    _feed(stream, speech)
+    _feed(stream, quiet, 0)
+    assert not stream.pending
+    stream.append(np.zeros(1200, dtype=np.float32))
+    assert len(stream.pending) == 1
+
+
+def test_semantic_tail_falls_back_once_after_fifteen_quiet_packets(stream):
+    stream.owner._turn_detection = "semantic_vad"
+    _feed(stream, 10)
+    _feed(stream, 14, 0)
+    assert stream.voiced and not stream.pending
+    _feed(stream, 1, 0)
+    assert not stream.voiced and len(stream.pending) == 1
+    assert stream.pending[0].end == 25 * 2400
+    sent = stream.owner._connection.send.call_count
+    _feed(stream, 30, 0)
+    assert stream.owner._connection.send.call_count == sent
+
+
+def test_delayed_semantic_boundary_keeps_resumed_audio_after_local_gap(stream):
+    stream.owner._turn_detection = "semantic_vad"
+    _feed(stream, 20, 0)
+    _feed(stream, 3)
+    _feed(stream, 5, 0)
+    _feed(stream, 2)
+    stream._handle(
+        {"type": "input_audio_buffer.speech_stopped", "item_id": "a", "audio_end_ms": 1100}
+    )
+    stream._handle({"type": "input_audio_buffer.committed", "item_id": "a"})
+    assert stream.voiced
+    stream.commit()
+    assert [(t.start, t.end) for t in stream.pending] == [(40800, 67200), (67200, 72000)]

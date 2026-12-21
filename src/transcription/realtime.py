@@ -1,4 +1,4 @@
-"""Optional, client-committed Realtime transcription of already captured audio."""
+"""Optional, locally gated Realtime transcription of already captured audio."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import time
 from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 import numpy as np
@@ -29,11 +29,14 @@ from websockets.exceptions import InvalidHandshake, InvalidStatus, ProtocolError
 from websockets.sync.client import ClientConnection, connect
 
 MODEL = "gpt-live-transcribe"
+SEMANTIC_MODEL = "gpt-4o-transcribe"
 _URL = "wss://api.openai.com/v1/realtime?intent=transcription"
 _RATE = 24000
 _PACKET = _RATE // 10
 _MIN_TURN_FRAMES = int(0.7 * _RATE)
 _PAUSE_COMMIT_FRAMES = int(0.55 * _RATE)
+_SHORT_PAUSE_FRAMES = int(0.85 * _RATE)
+_SEMANTIC_TAIL_FRAMES = int(1.5 * _RATE)
 _SOFT_TURN_FRAMES = 10 * _RATE
 _SOFT_PAUSE_FRAMES = int(0.20 * _RATE)
 _TURN_FRAMES = 18 * _RATE
@@ -172,6 +175,7 @@ class _Mixer:
                 counts = {k: common * step for k, step in steps.items()}
                 length = common * (_RATE // units)
             packet = np.zeros(length, dtype=np.float32)
+            active = 0
             end = 0
             for label, count in counts.items():
                 data = self.buffers[label]
@@ -182,12 +186,18 @@ class _Mixer:
                 size = length if len(data) >= count else min(len(samples), length)
                 if size > len(samples):
                     samples = np.pad(samples, (0, size - len(samples)), mode="edge")
+                if self.expected == 2 and size:
+                    rms = math.sqrt(float(np.mean(np.square(samples[:size], dtype=np.float64))))
+                    if rms >= 0.001:
+                        active += 1
                 packet[:size] += samples[:size]
                 end = max(end, size)
                 self.buffers[label] = data[count:]
             if length == _PACKET:
                 self.tick += 1
-            yield packet[:end] / self.expected
+            if active == 2:
+                packet *= 0.5
+            yield np.clip(packet[:end], -1.0, 1.0)
 
 
 @dataclass
@@ -197,6 +207,9 @@ class _Turn:
     started_at: datetime
     deadline: float
     item: str | None = None
+    wire_start: int = 0
+    speech_end: int = 0
+    fallback_id: str | None = None
 
 
 class _Stream:
@@ -209,6 +222,10 @@ class _Stream:
         self.turn_start = 0
         self.started_at = _now()
         self.quiet = 0
+        self.speech_frames = 0
+        self.wire_frames = 0
+        self.acknowledged_fallbacks: deque[str] = deque(maxlen=_PENDING_LIMIT)
+        self.stop_event: tuple[str, int] | None = None
         self.noise_floor = 0.001
         self.spectra: deque[tuple[float, np.ndarray, np.ndarray, bool, bool]] = deque(maxlen=3)
         self.last_sample = 0.0
@@ -242,6 +259,15 @@ class _Stream:
             return None
         self.owner._check_active()
         event: dict = json.loads(message)
+        if event["type"] == "error" and self.acknowledged_fallbacks:
+            error = event.get("error", {})
+            # The server may have committed before our fallback reached it.
+            if (
+                error.get("code") == "input_audio_buffer_commit_empty"
+                and error.get("event_id") in self.acknowledged_fallbacks
+            ):
+                self.acknowledged_fallbacks.remove(error["event_id"])
+                return None
         if event["type"] in {"error", _TRANSCRIPTION + "failed"}:
             raise _Rejected("Realtime request failed")
         return event
@@ -275,27 +301,34 @@ class _Stream:
         )
         self.opened = time.monotonic()
         self._expect("session.created")
-        transcription: dict[str, object] = {"model": MODEL}
+        transcription: dict[str, object] = {"model": self.owner._model}
         if self.owner._language:
             transcription["language"] = self.owner._language
-        if self.owner._keywords:
+        if self.owner._prompt:
+            transcription["prompt"] = self.owner._prompt
+        elif self.owner._keywords:
             transcription["keywords"] = self.owner._keywords
         settings = {
             "format": {"type": "audio/pcm", "rate": _RATE},
             "transcription": transcription,
-            "turn_detection": None,
+            "turn_detection": (
+                {"type": "semantic_vad", "eagerness": "medium"}
+                if self.owner._turn_detection
+                else None
+            ),
         }
         self._send(
             "session.update", session={"type": "transcription", "audio": {"input": settings}}
         )
         session = self._expect("session.updated")["session"]
         accepted = session["audio"]["input"]
+        detection = accepted.get("turn_detection")
         language = accepted["transcription"].get("language")
         if (
             session["type"] != "transcription"
             or accepted["format"]["type"] != "audio/pcm"
             or accepted["format"]["rate"] != _RATE
-            or accepted["transcription"]["model"] != MODEL
+            or accepted["transcription"]["model"] != self.owner._model
             or (
                 self.owner._language
                 and language is not None
@@ -304,7 +337,11 @@ class _Stream:
                     or language.partition("-")[0].lower() != self.owner._language
                 )
             )
-            or accepted.get("turn_detection") is not None
+            or (
+                detection is not None
+                if self.owner._turn_detection is None
+                else not isinstance(detection, dict) or detection.get("type") != "semantic_vad"
+            )
         ):
             raise ValueError("Unexpected Realtime session")
         if paths.is_development():
@@ -413,6 +450,7 @@ class _Stream:
     def _send_audio(self, samples: np.ndarray) -> None:
         pcm = np.clip(np.rint(samples * 32768), -32768, 32767).astype("<i2")
         self._send("input_audio_buffer.append", audio=base64.b64encode(pcm).decode("ascii"))
+        self.wire_frames += len(samples)
 
     def append(self, samples: np.ndarray) -> None:
         if self.owner._connection is None:
@@ -437,9 +475,18 @@ class _Stream:
         self._send_audio(samples)
         self.frames += len(samples)
         self.quiet = 0 if speech else self.quiet + len(samples)
+        if speech:
+            self.speech_frames += len(samples)
+        if self.owner._turn_detection:
+            # Prefer a queued server boundary, including on the last tail packet.
+            self.poll()
+            if self.quiet >= _SEMANTIC_TAIL_FRAMES:
+                self.commit()
+            return
+        pause = _SHORT_PAUSE_FRAMES if self.speech_frames < 2 * _RATE else _PAUSE_COMMIT_FRAMES
         length = self.frames - self.turn_start
         if (
-            (length >= _MIN_TURN_FRAMES and self.quiet >= _PAUSE_COMMIT_FRAMES)
+            (length >= _MIN_TURN_FRAMES and self.quiet >= pause)
             or (length >= _SOFT_TURN_FRAMES and self.quiet >= _SOFT_PAUSE_FRAMES)
             or length >= _TURN_FRAMES
         ):
@@ -447,6 +494,8 @@ class _Stream:
         self.poll()
 
     def commit(self) -> None:
+        if self.owner._turn_detection:
+            self.poll()
         length = self.frames - self.turn_start
         if not self.voiced:
             return
@@ -456,21 +505,46 @@ class _Stream:
         if length < _PACKET:
             silence = bytes(2 * (_PACKET - length))
             self._send("input_audio_buffer.append", audio=base64.b64encode(silence).decode("ascii"))
-        self._send("input_audio_buffer.commit")
+            self.wire_frames += _PACKET - length
+        if self.owner._turn_detection:
+            fallback_id = f"fallback-{self.frames}"
+            self._send("input_audio_buffer.commit", event_id=fallback_id)
+            self._track_turn(self.frames)
+            self.pending[-1].fallback_id = fallback_id
+            self.pending[-1].wire_start -= max(0, _PACKET - length)
+        else:
+            self._send("input_audio_buffer.commit")
+            self._track_turn(self.frames)
+
+    def _track_turn(self, end: int) -> None:
+        if len(self.pending) >= _PENDING_LIMIT:
+            raise RuntimeError("Too many unconfirmed Realtime turns")
         self.pending.append(
             _Turn(
                 self.turn_start,
-                self.frames,
+                end,
                 self.started_at,
                 time.monotonic() + _RESPONSE_TIMEOUT,
+                wire_start=self.wire_frames - (self.frames - self.turn_start),
+                speech_end=self.frames - self.quiet,
             )
         )
-        self.turn_start = self.frames
-        self.voiced = False
-        self.quiet = 0
+        self.turn_start = end
+        # A delayed server boundary may arrive after speech has resumed.
+        self.voiced = end < self.frames - self.quiet
+        self.speech_frames = 0
+        if self.voiced:
+            self.started_at = _now()
+        else:
+            self.quiet = 0
 
     def _handle(self, event: dict) -> None:
         kind = event["type"]
+        if kind == "input_audio_buffer.speech_stopped" and self.owner._turn_detection:
+            # Provider time counts transmitted PCM, excluding locally gated gaps.
+            offset = event["audio_end_ms"] * _RATE // 1000
+            self.stop_event = (event["item_id"], offset)
+            return
         if kind not in {
             "input_audio_buffer.committed",
             _TRANSCRIPTION + "delta",
@@ -482,6 +556,29 @@ class _Stream:
             raise ValueError("Invalid Realtime item")
         if kind == "input_audio_buffer.committed":
             turn = next((turn for turn in self.pending if turn.item is None), None)
+            if turn is None and self.owner._turn_detection and self.voiced:
+                end = self.frames
+                if self.stop_event and self.stop_event[0] == item:
+                    boundary = self.frames - (self.wire_frames - self.stop_event[1])
+                    if self.turn_start < boundary <= self.frames:
+                        end = boundary
+                self._track_turn(end)
+                turn = self.pending[-1]
+            elif turn and turn.fallback_id and self.stop_event and self.stop_event[0] == item:
+                # A stop can cross a fallback on the wire. Keep any subsequent
+                # speech pending for its own acknowledgement and final.
+                offset = self.stop_event[1]
+                boundary = turn.start + offset - turn.wire_start
+                if turn.start < boundary <= turn.end:
+                    if boundary < turn.speech_end:
+                        if len(self.pending) >= _PENDING_LIMIT:
+                            raise RuntimeError("Too many unconfirmed Realtime turns")
+                        tail = replace(turn, start=boundary, wire_start=offset)
+                        self.pending.insert(self.pending.index(turn) + 1, tail)
+                    else:
+                        self.acknowledged_fallbacks.append(turn.fallback_id)
+                    turn.end = boundary
+            self.stop_event = None
             if turn is None or item in self.acknowledged:
                 raise ValueError("Unexpected Realtime commit")
             if event.get("previous_item_id", self.previous) != self.previous:
@@ -569,7 +666,10 @@ class _Stream:
             raise ValueError("Unmatched Realtime transcript")
         self.close()
         self.acknowledged.clear()
+        self.acknowledged_fallbacks.clear()
         self.previous = None
+        self.wire_frames = 0
+        self.stop_event = None
 
     def close(self) -> None:
         self.owner._streaming.clear()
@@ -589,7 +689,17 @@ class RealtimeTranscriber:
         on_text: Callable[[str, bool], None],
         glossary: str = "",
         language: str = "",
-    ):
+        *,
+        model: str = MODEL,
+        turn_detection: str | None = None,
+        prompt: str = "",
+    ) -> None:
+        if model not in (MODEL, SEMANTIC_MODEL, "gpt-4o-mini-transcribe"):
+            raise ValueError("Unsupported transcription model")
+        if turn_detection not in (None, "semantic_vad") or (model == MODEL and turn_detection):
+            raise ValueError("Unsupported turn detection for transcription model")
+        self._model = model
+        self._turn_detection = turn_detection
         if expected_source_count not in (1, 2):
             raise ValueError("Expected one or two sources")
         if not isinstance(language, str) or (language and language not in _LANGUAGES):
@@ -598,7 +708,11 @@ class RealtimeTranscriber:
         self._language = language
         self.expected_source_count = expected_source_count
         self._on_text = on_text
-        self._keywords = _keywords(glossary)
+        self._keywords = _keywords(glossary) if model == MODEL else []
+        self._prompt = ""
+        if model != MODEL:
+            clean = "".join(c for c in prompt + "\n" + glossary if c.isprintable() or c.isspace())
+            self._prompt = ",".join(_keywords(clean))
         self._blocks: queue.Queue[_Block] = queue.Queue(maxsize=_STARTUP_BLOCK_LIMIT)
         self._streaming = threading.Event()
         self._failure_reason: str | None = None
