@@ -3,8 +3,9 @@
 ## Halo V2 en Here Dev
 
 En **Tiempo real**, `DualRealtimePipeline` entrega el audio primero al
-transcriptor por intervalos y en paralelo alimenta a Halo con
-`gpt-4o-transcribe`, `semantic_vad` y español rioplatense. Ambas vías
+transcriptor por intervalos. En paralelo, `LiveDictationFeed` (V3) usa
+`gpt-live-transcribe` por separado para micrófono y sistema. Los parciales
+pueden coexistir en pantalla. Solo las frases confirmadas pasan a Halo. Ambas vías
 pueden generar cargos. Si falla la segunda, continúa la primera, que
 produce la transcripción de archivo con la configuración de diarización.
 La memoria final se basa en la revisión guardada.

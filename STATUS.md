@@ -5,6 +5,15 @@ docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
+## Prueba local de Here Dev · Dictado V3
+
+2026-12-21 · **GO** adversarial independiente en `c160934`.
+[Nivel 2](docs/development/ACCEPTANCE.md#here-dev-live-channel-v3) con
+287 pruebas aprobadas. En **Tiempo real**, el micrófono y el sistema
+dictan por separado. La prueba sintética con OpenAI produjo 23 parciales,
+dos frases exactas y cero alucinaciones. Falta probar ambos canales con
+el micrófono y la salida reales en **Testeo**.
+
 ## Prueba local de Here Dev · V2, N1 y N2
 
 2026-12-21 · **GO** adversarial independiente en `2f5c4b8`.

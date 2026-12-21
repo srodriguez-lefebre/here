@@ -30,12 +30,12 @@ contract.
 En **Tiempo real**, `DualRealtimePipeline` entrega cada bloque primero a
 `LiveTranscriptionController`. Sus intervalos configurables producen el texto
 definitivo y los metadatos de hablantes con `gpt-4o-transcribe-diarize` por
-defecto. En paralelo, `RealtimeTranscriber` alimenta a Halo y al registro
-de recuperación con `gpt-4o-transcribe`, `language="es"` y el prompt
-«Español rioplatense.». El mezclador solo divide por dos si ambas fuentes
-están activas. El cliente conserva hasta 300 ms antes del inicio de voz y
-el servidor delimita turnos con `semantic_vad`. Si falla esta vía, la
-transcripción por intervalos puede continuar.
+defecto. En paralelo, `LiveDictationFeed` usa `gpt-live-transcribe` con
+`language="es"` y una indicación de español rioplatense. Cada fuente tiene
+su propio remuestreador continuo, conexión y límites de turno. Solo el
+micrófono recibe ganancia automática. El cliente ordena los resultados
+por turno dentro de cada canal y conserva los parciales del otro canal.
+Si falla el dictado, la transcripción por intervalos puede continuar.
 
 The [assistant](docs/development/HERE_ASSISTANT.md) receives new text from
 `AssistantSession`, which removes the previously confirmed prefix. Only
@@ -279,13 +279,11 @@ generaciones anteriores por fuente. `source_levels` entrega picos y RMS
 recientes por ventana. `SilenceMonitor` mantiene contadores independientes
 para `SilenceBanner` y `SilenceAlertOverlay`.
 
-In `realtime` mode, capture hands off audio without waiting for the WebSocket.
-During setup and initial catch-up, the input queue accepts up to 4,096 blocks.
-Once connected, the worker restores the 256-block limit when it sees at most
-128 blocks waiting before a send. Queued PCM stays capped at 16 MiB throughout.
-The worker logs input failures off the capture thread. `SessionProcessor`
-reports the [fallback decision](docs/development/HERE_RECORDING.md#realtime-diagnostics)
-separately in Here Dev.
+Cada canal de dictado recibe hasta 128 bloques en cola. Si la cola se llena,
+descarta el más antiguo de esa vía para evitar que el WebSocket bloquee la
+captura. El WAV y los intervalos siguen su propio recorrido. Los
+[diagnósticos](docs/development/HERE_RECORDING.md#realtime-diagnostics)
+distinguen una reconexión de un error de turno.
 
 `segments.json` has a versioned provider-evidence envelope. Segment text and
 nullable timestamps/speakers survive optional display cleanup. Chunk segments

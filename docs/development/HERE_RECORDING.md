@@ -26,32 +26,24 @@ rutas pueden generar cargos.
 - `LiveTranscriptionController` produce la transcripción definitiva y los
   metadatos por intervalos. El modelo predeterminado,
   `gpt-4o-transcribe-diarize`, identifica hablantes.
-- `RealtimeTranscriber` alimenta a Halo y al borrador de recuperación por
-  WebSocket (`websockets>=15,<17`, PCM mono a 24 kHz). Usa
-  `gpt-4o-transcribe`, `language="es"` y el prompt «Español rioplatense.»
-  con el glosario. La mezcla divide la suma por dos solo si ambas fuentes
-  alcanzan un RMS de 0,001 en la ventana. Si falla esta ruta, los intervalos
-  pueden continuar.
+- `LiveDictationFeed` alimenta a Halo y al borrador de recuperación con
+  `gpt-live-transcribe`, idioma `es` y una instrucción de transcripción
+  literal en español rioplatense con glosario (600 caracteres en total).
+  Usa un WebSocket por fuente, sin mezclar micrófono y sistema. Con ambas
+  fuentes, el sistema espera señal audible para abrir su conexión. Solo
+  el micrófono aplica ganancia gradual y pide reducción de ruido `near_field`.
 
-Client VAD analyzes 100 ms packets. The RMS noise floor starts at 0.001,
-tracks drops faster than rises and stays within 0.0002–0.01. To preserve
-plosives, the spike veto requires at least 32 samples, a peak above 10× RMS
-and at most 12 samples above 10% of peak magnitude. Otherwise RMS ≥ 0.025
-passes immediately. Full packets with AC RMS ≥ 0.002 (`_MIN_SPEECH_RMS`) qualify for coarse
-and fine spectral stationarity and 85–3400 Hz voice-band checks.
+El remuestreo continuo produce PCM16 mono a 24 kHz en paquetes de 64 ms.
+El cliente delimita los turnos (`turn_detection=null`). Conserva hasta
+384 ms previos al inicio y usa umbrales RMS de 0,006 para micrófono y 0,003
+para sistema. El cierre normal requiere 11 paquetes de silencio (704 ms).
+A partir de 12 s bastan tres paquetes de silencio y a los 18 s el cierre
+es obligatorio. Una interrupción de bloques de 650 ms también cierra el turno.
 
-For quiet dual-source mixes, the concentrated-energy path requires over
-70% of voice-band power in the strongest tenth of bins. High-SNR onset requires
-AC RMS ≥ max(0.0025, 3.5× floor), over 45% voice-band energy and either
-crest factor > 2.6 or moving harmonics across bands. Continuation needs
-2.5× floor and over 35% voice-band energy, allowing steady high-crest
-vowels with multiple harmonics. The separate motion path requires AC RMS
-≥ 0.006 for onset to avoid triggering on faint modulated tones.
-
-Antes de detectar voz, el cliente conserva hasta 300 ms de audio.
-El servidor delimita turnos con `semantic_vad` de sensibilidad media.
-Si tras 1,5 s de silencio no llegó el cierre del servidor, el cliente
-intenta confirmar el turno.
+Los parciales se separan por fuente e identificador. Cada conexión ordena
+los resultados según los turnos reconocidos por el servidor. Una cola de
+128 bloques por fuente descarta el más antiguo al llenarse. Si se pierde
+dictado, la transcripción por intervalos sigue a cargo del resultado final.
 
 If archive transcription fails, the processor can send the **entire**
 normalized recording to OpenAI after stop, including audio already submitted.
@@ -94,15 +86,15 @@ o RMS ≥ 0,002) reinicia el contador y reactiva los avisos del canal.
 
 ## Realtime diagnostics
 
-In Here Dev, **Conectando con audio** marks the first mixed packet ready
-for a new connection. **Conexión lista** includes the time to connect and
-validate the session settings. Text may arrive later.
+En **Logs**, **Conectando con audio** indica un intento por fuente y
+**Conexión lista** confirma el formato, el modelo y el control local de
+turnos. **Error al transcribir un turno** afecta a ese turno. Ante un fallo
+transitorio, **Reconectando el audio** indica reintentos con esperas de
+0,5, 1, 2 y luego 5 s. La conexión se renueva entre turnos tras 45 minutos.
 
-**Falló el modo en vivo** distinguishes a full input queue (`queue_overflow`)
-from incomplete audio delivery to transcription (`audio_incomplete`). Both
-leave the primary recording intact. **Transcripción al detener** marks the
-decision to try the full recording. It does not confirm a successful result
-or establish why the live attempt failed.
+**Falló el modo en vivo** puede indicar un error de inicio o un canal
+deshabilitado por un fallo definitivo. **Transcripción al detener** indica
+que se intentará procesar la grabación completa, sin confirmar su éxito.
 
 ## Events and recovery
 

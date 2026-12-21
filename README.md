@@ -238,8 +238,10 @@ Older builds may refuse to open v4. Keep your original audio separately.
 2. **Al finalizar**, **Por intervalos** y **Tiempo real** envían audio a
    OpenAI y pueden incluir términos del glosario. En Here Dev, ajustá el
    intervalo de 15 a 900 segundos. **Tiempo real** usa dos vías que pueden
-   generar cargos. `gpt-4o-transcribe` alimenta a Halo en vivo y, por defecto,
-   `gpt-4o-transcribe-diarize` identifica hablantes en el texto guardado.
+   generar cargos. `gpt-live-transcribe` recibe el micrófono y el audio del
+   sistema por separado. El texto provisional puede cambiar mientras hablás.
+   Halo usa las frases confirmadas. Por defecto, `gpt-4o-transcribe-diarize`
+   identifica hablantes en el texto guardado.
    Los límites de gasto del proyecto usan estimaciones y excluyen los
    reintentos y las consultas del asistente.
 3. To try Halo cards, select **Tiempo real** or **Por intervalos** and

@@ -3250,3 +3250,18 @@ realizaron por separado de pytest.
 **Nivel 3 pendiente.** Falta que el usuario grabe con su micrófono en Here
 Dev y compruebe el cambio físico de auriculares y salidas reales, los
 avisos por canal y la continuidad del audio guardado.
+
+## Here Dev Live Channel V3
+
+2026-12-21 · **GO** adversarial independiente en
+`c160934a11dd937bbb26e4e34b2eceb3820481f1`. **Nivel 2** en Windows con
+Qt sin pantalla y clave sintética. La regresión de 11 archivos cubrió
+dictado, doble pasada, Realtime, VAD, diagnóstico, controlador, Halo,
+cambio de dispositivo y alertas. Pytest informó `287 passed in 37.62s`.
+
+En la prueba autorizada con OpenAI, realizada por separado, se usaron
+dos señales sintéticas con `gpt-live-transcribe`, micrófono a bajo nivel
+a 44,1 kHz y sistema a 48 kHz. Se observaron 23 actualizaciones parciales
+palabra por palabra antes de confirmar los turnos, dos frases confirmadas
+exactas y cero alucinaciones. Queda pendiente el Nivel 3 con dispositivos
+reales del usuario.

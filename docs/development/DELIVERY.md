@@ -5035,3 +5035,8 @@ con 843 pruebas aprobadas y una omitida. Se registraron por separado
 la prueba sintética autorizada con OpenAI y la enumeración WASAPI
 (4 micrófonos y 7 salidas loopback). Queda pendiente la certificación
 del usuario con micrófono y cambio físico de dispositivos.
+
+2026-12-21 · Live Channel V3 recibió **GO** adversarial independiente en
+`c160934`. [Nivel 2](ACCEPTANCE.md#here-dev-live-channel-v3) con 287 pruebas
+aprobadas. La prueba autorizada de dictado con OpenAI usó dos canales
+sintéticos. Sigue pendiente la certificación con hardware real.
