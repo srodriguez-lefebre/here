@@ -9,11 +9,11 @@ from PySide6.QtWidgets import QTabWidget, QWidget
 def test_conversation_permission_and_request_limit(qtbot):
     host = QWidget()
     qtbot.addWidget(host)
-    prefs = Preferences(ai=True, conversation_context=True, intensity=2, requests=240)
+    prefs = Preferences(ai=True, conversation_context=True, intensity=2, requests=600)
     dialog = AssistantDialog(host, prefs, [], lambda card: None, lambda card, value: None)
     assert dialog.level.currentText() == "Súper activa"
     assert dialog.preferences() == prefs
-    assert (dialog.requests.minimum(), dialog.requests.maximum()) == (0, 240)
+    assert (dialog.requests.minimum(), dialog.requests.maximum()) == (0, 600)
     dialog.ai.setChecked(False)
     assert not dialog.conversation_context.isEnabled()
     assert not dialog.preferences().conversation_context
@@ -29,6 +29,7 @@ def test_session_refresh_is_independent_of_disk(qtbot, tmp_path, monkeypatch):
     snapshot = {"requests_used": 3, "requests_limit": 7, "trace": [{"excerpt": "Nácar"}]}
     dialog = HaloLogDialog(host, lambda: snapshot)
     tabs = dialog.findChild(QTabWidget)
+    assert tabs is not None
     assert [tabs.tabText(i) for i in range(tabs.count())] == [
         "Eventos (disco)",
         "Sesión actual (memoria)",
@@ -37,7 +38,8 @@ def test_session_refresh_is_independent_of_disk(qtbot, tmp_path, monkeypatch):
     dialog.refresh()
     assert "Cupo 3/7" in dialog.kpis.text()
     assert "(solo tokens)" in dialog.kpis.text()
-    assert dialog.trace_table.item(0, 1).text() == "Nácar"
+    item = dialog.trace_table.item(0, 1)
+    assert item is not None and item.text() == "Nácar"
     assert dialog.table.rowCount() == 0
     snapshot["trace"] = []
     dialog.refresh()

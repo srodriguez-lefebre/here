@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 MAX_HOURLY_CARDS = 60
-MAX_HOURLY_REQUESTS = 240
+MAX_HOURLY_REQUESTS = 600
 READING_SECONDS = {"short": 5, "medium": 8, "long": 12}
 
 CATEGORIES = (

@@ -1,0 +1,223 @@
+"""Offline contracts for proactive quotas, consent and recorded offsets."""
+
+import json
+from dataclasses import replace
+
+import pytest
+from here.intelligence import assistant_semantic as semantic
+from here.intelligence.assistant_types import MAX_HOURLY_REQUESTS, Card, Preferences
+from here.ui import assistant_halo
+from PySide6.QtWidgets import QWidget
+
+ANSWER = Card("questions", "Hora", "Son las tres.")
+CHAT = ("El jardín tiene rosas.", "La terraza tiene macetas.", "La ventana tiene cortinas.")
+
+
+@pytest.fixture
+def session(qtbot, tmp_path, monkeypatch):
+    host = QWidget()
+    qtbot.addWidget(host)
+    clock = [10000.0]
+    calls = []
+
+    def evaluate(payload, prefs, cancel):
+        calls.append(payload)
+        return semantic.SemanticOutcome("direct_answer", ANSWER, reason="helpful")
+
+    monkeypatch.setattr(semantic, "evaluate", evaluate)
+    monkeypatch.setattr(assistant_halo, "monotonic", lambda: clock[0])
+    halo = assistant_halo.HaloAssistant(host, host, tmp_path)
+    halo.set_project("demo")
+    halo.prefs = Preferences(enabled=True, wake="Javier", ai=True, intensity=2)
+    halo.begin()
+    yield halo, clock, calls
+    halo.shutdown()
+
+
+def drain(halo, qtbot):
+    qtbot.waitUntil(lambda: not halo.work and not halo.pending, timeout=2000)
+
+
+def test_request_range():
+    assert MAX_HOURLY_REQUESTS == 600
+    assert Preferences().requests == 4
+
+
+@pytest.mark.parametrize("requests", [4, 0])
+def test_wake_after_exhaustion(session, qtbot, requests):
+    halo, _, calls = session
+    halo.prefs = replace(halo.prefs, hourly=2, requests=requests)
+    for _ in range(2):
+        assert halo._available(ANSWER, reserve=True)
+    for _ in range(requests):
+        assert halo._reserve_request()
+    halo.feed("Javier, ¿qué hora es?")
+    drain(halo, qtbot)
+    assert len(calls) == int(bool(requests))
+    if requests:
+        assert halo.current and halo.current.body == ANSWER.body
+    assert tuple(map(len, halo._limits())) == (2, requests)
+
+
+def test_card_burst_and_refill(session):
+    halo, clock, _ = session
+    halo.prefs = replace(halo.prefs, intensity=1, hourly=24)
+    for _ in range(3):
+        assert halo._available(ANSWER, reserve=True)
+        assert not halo._available(ANSWER, reserve=True)
+        clock[0] += 15
+    assert not halo._available(ANSWER, reserve=True)
+    clock[0] += 105
+    assert halo._available(ANSWER, reserve=True)
+    clock[0] += 149
+    assert not halo._available(ANSWER, reserve=True)
+    clock[0] += 1
+    assert halo._available(ANSWER, reserve=True)
+
+
+def test_request_burst_silent_and_refill(session):
+    halo, clock, _ = session
+    halo.prefs = replace(halo.prefs, requests=300)
+    for _ in range(50):
+        assert halo._reserve_request()
+    assert not halo._reserve_request(ANSWER)
+    assert not halo.current and not halo.waiting
+    clock[0] += 12
+    assert halo._reserve_request()
+    assert not halo._reserve_request()
+
+
+@pytest.mark.parametrize("level,name", list(enumerate(("discreta", "equilibrada", "super_activa"))))
+def test_initiative(level, name):
+    data = semantic._request_data(semantic.SemanticInput(CHAT[0]), Preferences(intensity=level))
+    assert json.loads(data)["initiative"] == name
+
+
+@pytest.mark.parametrize("context", [False, True])
+def test_batch_consent(session, qtbot, monkeypatch, context):
+    halo, _, calls = session
+    assert halo._NON_URGENT_BATCH_MS == 7000
+    monkeypatch.setattr(halo, "_NON_URGENT_BATCH_MS", 500)
+    halo.prefs = replace(halo.prefs, conversation_context=context)
+    for phrase in CHAT:
+        halo.feed(phrase)
+    drain(halo, qtbot)
+    qtbot.wait(600)
+    drain(halo, qtbot)
+    assert len(calls) == 1
+    words = ("rosas", "macetas", "cortinas")
+    assert sum(word in calls[0].utterance for word in words) == (3 if context else 1)
+    if not context:
+        assert not calls[0].recent_turns
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Javier, ¿qué hora es?",
+        "¿Cómo funciona el radar?",
+        "No tengo claro el significado del radar.",
+    ],
+)
+def test_urgent_discards_batch(session, qtbot, phrase):
+    halo, _, calls = session
+    halo.feed(CHAT[0])
+    drain(halo, qtbot)
+    assert not calls
+    halo.feed(phrase)
+    assert not halo._batch_timer.isActive()
+    drain(halo, qtbot)
+    assert len(calls) == 1
+    assert not calls[0].recent_turns and "rosas" not in calls[0].utterance
+    assert not halo._non_urgent_batch
+
+
+def test_session_contributions(session):
+    halo, clock, _ = session
+    clock[0] += 2.3
+    halo.pause(True)
+    clock[0] += 90
+    halo.pause(False)
+    clock[0] += 1
+    halo._present(replace(ANSWER, group="demo"))
+    halo._present(replace(ANSWER, group="demo", body="Actualizado"))
+    halo._present(replace(ANSWER, intent="budget_notice"))
+    halo.end()
+    assert halo.contributions("other") == ()
+    assert halo.contributions("demo") == (
+        dict(
+            offset_seconds=3.3,
+            category="questions",
+            title="Hora",
+            body="Actualizado",
+            url="",
+            quote="",
+        ),
+    )
+    halo.begin()
+    assert halo.contributions("demo") == ()
+
+
+def test_timer_sends_one_turn_without_context(session, qtbot, monkeypatch):
+    halo, _, calls = session
+    monkeypatch.setattr(halo, "_NON_URGENT_BATCH_MS", 400)
+    halo.feed(CHAT[0])
+    halo.feed(CHAT[1])
+    drain(halo, qtbot)
+    assert not calls
+    qtbot.waitUntil(lambda: bool(calls), timeout=2000)
+    drain(halo, qtbot)
+    assert len(calls) == 1
+    assert ("rosas" in calls[0].utterance) != ("macetas" in calls[0].utterance)
+    assert not calls[0].recent_turns
+
+
+def test_pause_discards_batch(session, qtbot):
+    halo, _, calls = session
+    halo.feed(CHAT[0])
+    drain(halo, qtbot)
+    assert halo._non_urgent_batch
+    halo.pause(True)
+    halo.pause(False)
+    assert not calls and not halo._non_urgent_batch
+
+
+def test_directed_statement_does_not_spend_live_memory_budget(session):
+    halo, _, _ = session
+    halo.prefs = replace(halo.prefs, live_memory=True)
+    halo.feed("Javier, dimos por confirmada la reserva del hotel.")
+    assert not halo._batch and not halo._debounce.isActive()
+
+
+@pytest.mark.parametrize("boundary", ["mute", "end", "project", "reset"])
+def test_batch_and_contribution_lifecycle(session, qtbot, boundary):
+    halo, _, calls = session
+    halo._present(ANSWER)
+    halo.feed(CHAT[0])
+    drain(halo, qtbot)
+    assert halo._batch_timer.isActive()
+    if boundary == "mute":
+        halo._action("mute")
+    elif boundary == "end":
+        halo.end()
+    elif boundary == "reset":
+        halo.reset_library()
+    else:
+        halo.set_project("other")
+    assert not halo._batch_timer.isActive() and not halo._non_urgent_batch and not calls
+    assert bool(halo.contributions(halo.project)) == (boundary in ("mute", "end"))
+
+
+def test_wake_web_route_is_unmetered_even_after_exhaustion(session, qtbot, monkeypatch):
+    halo, _, _ = session
+    halo.prefs = replace(halo.prefs, hourly=1, requests=1, web=True)
+    assert halo._reserve_request() and halo._available(ANSWER, reserve=True)
+    weather = Card("weather", "Tiempo", "Soleado", query="clima Montevideo")
+    monkeypatch.setattr(
+        semantic, "evaluate", lambda *_: semantic.SemanticOutcome("web_search", weather)
+    )
+    monkeypatch.setattr(assistant_halo, "_lookup", lambda *_: weather)
+    halo.feed("Javier, ¿qué temperatura hace afuera?")
+    drain(halo, qtbot)
+    assert halo.current and halo.current.body == "Soleado"
+    assert halo.current.wake_directed and tuple(map(len, halo._limits())) == (1, 1)

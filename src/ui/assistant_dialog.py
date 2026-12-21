@@ -241,6 +241,12 @@ class AssistantDialog(QDialog):
         self.requests = QSpinBox()
         self.requests.setRange(0, MAX_HOURLY_REQUESTS)
         self.requests.setValue(p.requests)
+        quota_tip = (
+            "El cupo limita las intervenciones proactivas. Con IA y red habilitadas "
+            "(consultas > 0), llamar al asistente por su nombre siempre queda fuera del cupo."
+        )
+        self.hourly.setToolTip(quota_tip)
+        self.requests.setToolTip(quota_tip)
         budget = QFormLayout()
         budget.addRow(
             "Consultas por hora (0 bloquea la red)", self._stepper(self.requests, "consultas")

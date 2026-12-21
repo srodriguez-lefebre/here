@@ -232,14 +232,14 @@ def test_topic_recall_and_private_memory_hints():
     assert generic and "contrato" in generic.body and "plano" in generic.body
 
 
-@pytest.mark.parametrize("requests", [0, 60, 120, 240, 241, -1])
+@pytest.mark.parametrize("requests", [0, 60, 120, 240, 241, 600, 601, -1])
 def test_conversation_permission_and_request_limit(tmp_path, requests):
     path = tmp_path / "settings.json"
     data = asdict(Preferences(enabled=True, ai=True, live_memory=True, requests=requests))
     data.pop("conversation_context", None)
     path.write_text(json.dumps(data), encoding="utf-8")
     legacy = read_preferences(path)
-    if not 0 <= requests <= 240:
+    if not 0 <= requests <= 600:
         assert legacy is None
         return
     assert legacy and legacy.live_memory and legacy.conversation_context is False
