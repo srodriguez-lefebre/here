@@ -120,6 +120,7 @@ class MainWindow(QMainWindow):
         self._build_navigation()
         self._project: dict = {"id": "general", "name": "General"}
         self._capturing: dict = {}
+        self.halo_contributions: Callable[[str], tuple[dict, ...]] | None = None
         self.memory_hints: Callable[[str], tuple[Change, ...]] | None = None
         self._live_text = ""
         self._projects = None
@@ -675,6 +676,14 @@ class MainWindow(QMainWindow):
         )
         if self.memory_hints and options.get("project_id"):
             fields["memory_hints"] = self.memory_hints(options["project_id"])
+        if self.halo_contributions and options.get("project_id"):
+            try:
+                fields["halo_contributions"] = self.halo_contributions(options["project_id"])
+            except Exception:
+                # Optional Halo history must never prevent the capture from being saved.
+                self._diagnostics_label.setText(
+                    "No se pudieron recuperar las aportaciones de Halo."
+                )
         store, controller = self._projects, self._controller
         self._jobs.submit("project-finish", lambda: store.finish(controller, meeting_id, **fields))
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import replace
@@ -9,8 +10,10 @@ from datetime import datetime, time, timezone
 from html import escape
 from pathlib import Path
 from threading import Event, Lock
+from urllib.parse import urlsplit
 
 from here.application.composition import RootAdmissionError
+from here.intelligence.assistant_types import CATEGORIES
 from here.memory.database import IntegrityFailure, UnsupportedSchema
 from here.memory.models import (
     Citation,
@@ -35,9 +38,10 @@ from here.memory.portability import (
     MarkdownExportResult,
     PartialMarkdownExport,
 )
-from here.memory.projects import is_private
+from here.memory.projects import clean_halo_contributions, is_private
 from here.memory.search import normalize_query_text
 from here.memory.service import Conflict, InvalidInput, NotFound
+from here.ui.assistant_dialog import NAMES
 from here.ui.bridge import BackgroundJobs
 from here.ui.clips import ClipPanel
 from here.ui.contract import ApplicationState, ApplicationUiAdapter, VisualController
@@ -152,6 +156,33 @@ def _date(value):
     if value is None:
         return "Fecha desconocida"
     return datetime.fromisoformat(value).astimezone().strftime("%d/%m/%Y %H:%M")
+
+
+_HALO_CATEGORIES = dict(zip(CATEGORIES, NAMES, strict=True))
+
+
+def _speaker_parts(key: str | None) -> tuple[str, str]:
+    raw = (key or "").strip()
+    if raw.startswith("["):
+        try:
+            match json.loads(raw):
+                case [str(scope), str(label)]:
+                    return scope, label.strip()
+        except (ValueError, RecursionError):
+            pass
+    return "", raw
+
+
+def _fallback_speaker_label(speaker_key: str | None, *, multi_chunk: bool) -> str:
+    scope, label = _speaker_parts(speaker_key)
+    if not label:
+        return ""
+    if not scope:
+        label = label.removeprefix("Speaker ")
+    base = label if label.startswith(("Hablante ", "Speaker ")) else f"Hablante {label}"
+    if multi_chunk and scope.startswith("chunk:"):
+        return f"{base} · Bloque {scope.removeprefix('chunk:')}"
+    return base
 
 
 def _timing(segment):
@@ -435,6 +466,7 @@ class LibraryView(QWidget):
         self._extract.setAccessibleName("Extraer")
         self._extract.setToolTip("Extraer tareas, decisiones y bloqueos")
         self._expand = QPushButton()
+        self._expand.setObjectName("toggleListButton")
         self._expand.setCheckable(True)
         self._expand.setAccessibleName("Ocultar lista de reuniones")
         self._expand.toggled.connect(self._layout_reader)
@@ -671,8 +703,25 @@ class LibraryView(QWidget):
         reader.addWidget(self._transcript_heading)
         reader.addWidget(self._revision)
         reader.addStretch()
+        self._halo_toggle = QPushButton()
+        self._halo_toggle.setObjectName("haloContributionsToggle")
+        self._halo_toggle.setCheckable(True)
+        self._halo_toggle.hide()
+        reader.addWidget(self._halo_toggle)
         reader.addWidget(self._copy)
         detail.addLayout(reader)
+        self._halo_list = QListWidget()
+        self._halo_list.setObjectName("haloContributionsList")
+        self._halo_list.setAccessibleName("Aportaciones de Halo")
+        self._halo_list.setWordWrap(True)
+        self._halo_list.setMaximumHeight(160)
+        self._halo_list.hide()
+        self._halo_toggle.toggled.connect(self._halo_list.setVisible)
+        self._halo_list.itemClicked.connect(self._seek_halo)
+        self._halo_list.itemActivated.connect(self._seek_halo)
+        detail.addWidget(self._halo_list)
+        if self._clips:
+            self._clips.highlightsChanged.connect(self._refresh_halo)
         self._transcript.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
         self._transcript.setMinimumHeight(100)
         detail.addWidget(self._transcript, 1)
@@ -779,6 +828,7 @@ class LibraryView(QWidget):
         self._close.setVisible(reading)
         self._expand.setVisible(reading and can_split)
         hint = "Mostrar lista" if self._expand.isChecked() else "Ocultar lista"
+        self._expand.setText(hint)
         self._expand.setToolTip(hint)
         self._expand.setAccessibleName(hint + " de reuniones")
         for control in (self._heading, self._count, self._export, self._import):
@@ -1109,6 +1159,9 @@ class LibraryView(QWidget):
             elif value is None:
                 self._detail_message.setText("La reunión ya no está disponible.")
             else:
+                if isinstance(value, tuple):
+                    value, attributes = value
+                    self._attributes[value.meeting.id] = attributes
                 self._render_detail(value)
         elif kind == "library-citation":
             if isinstance(error, RootAdmissionError):
@@ -1783,11 +1836,57 @@ class LibraryView(QWidget):
         self._detail_message.setText("Cargando detalle…")
         self._title.setEnabled(False)
         self._save.setEnabled(False)
-        self._submit(
-            "library-detail",
-            lambda: self._controller.get_meeting(identity),
-            self._detail_generation,
+        store, controller = self._projects, self._controller
+
+        def read():
+            detail = controller.get_meeting(identity)
+            if detail is not None and store is not None:
+                return detail, store.get(identity)
+            return detail
+
+        self._submit("library-detail", read, self._detail_generation)
+
+    def _refresh_halo(self):
+        if self._detail and self._projects:
+            identity = self._detail.meeting.id
+            try:
+                attributes = self._projects.get(identity)
+            except (OSError, ValueError, RuntimeError):
+                self._render_halo({})
+                self._halo_toggle.hide()
+                return
+            self._render_halo(attributes)
+
+    def _render_halo(self, attributes: dict) -> None:
+        self._halo_toggle.setChecked(False)
+        self._halo_list.clear()
+        items = (
+            []
+            if is_private(attributes)
+            else clean_halo_contributions(attributes.get("halo_contributions"))
         )
+        self._halo_toggle.setText(f"Aportaciones de Halo ({len(items)})")
+        self._halo_toggle.setVisible(self._projects is not None)
+        if not items:
+            empty = QListWidgetItem("No hubo aportaciones de Halo en esta reunión.")
+            empty.setFlags(Qt.ItemFlag.NoItemFlags)
+            self._halo_list.addItem(empty)
+        for card in sorted(items, key=lambda item: item["offset_seconds"]):
+            offset = card["offset_seconds"]
+            minutes, seconds = divmod(int(offset), 60)
+            key = card["category"]
+            category = _HALO_CATEGORIES.get(key, key.replace("_", " ").capitalize())
+            lines = [f"{minutes:02}:{seconds:02} · {category} · {card['title']}", card["body"]]
+            if url := card.get("url"):
+                lines.append(urlsplit(url).netloc)
+            row = QListWidgetItem("\n".join(filter(None, lines)))
+            row.setData(Qt.ItemDataRole.UserRole, offset)
+            self._halo_list.addItem(row)
+
+    def _seek_halo(self, item: QListWidgetItem) -> None:
+        offset = item.data(Qt.ItemDataRole.UserRole)
+        if self._clips and self._clips.wave.source and offset is not None:
+            self._clips._seek(offset)
 
     def _render_detail(self, detail):
         self._detail = detail
@@ -1812,6 +1911,7 @@ class LibraryView(QWidget):
             for assignment in detail.speaker_assignments
             if assignment.meeting_id == detail.meeting.id and assignment.participant_id in names
         }
+        self._render_halo(self._attributes.get(detail.meeting.id, {}))
         self._render_transcript(detail)
         # Avoid competing with the pending citation's zero-timeout root handoff.
         if "library-citation" not in self._pending_reads:
@@ -1869,10 +1969,13 @@ class LibraryView(QWidget):
         self._set_historical(
             revision is not None and revision_id != detail.meeting.active_revision_id
         )
-        for segment in detail.segments:
-            if revision_id and segment.revision_id != revision_id:
-                continue
-            speaker = self._speaker_names.get((segment.revision_id, segment.speaker_key or ""), "")
+        segments = [s for s in detail.segments if not revision_id or s.revision_id == revision_id]
+        scopes = {_speaker_parts(s.speaker_key)[0] for s in segments}
+        multi_chunk = sum(scope.startswith("chunk:") for scope in scopes) > 1
+        for segment in segments:
+            speaker = self._speaker_names.get(
+                (segment.revision_id, segment.speaker_key or "")
+            ) or _fallback_speaker_label(segment.speaker_key, multi_chunk=multi_chunk)
             timing = _timing(segment)
             clock = _duration(segment.start_ms) if segment.start_ms is not None else ""
             if segment.end_ms is not None and not clock:
@@ -2068,6 +2171,9 @@ class LibraryView(QWidget):
         self._set_historical(False)
         self._detail_notice = ""
         self._speaker_names.clear()
+        self._halo_toggle.setChecked(False)
+        self._halo_toggle.hide()
+        self._halo_list.clear()
         self._participants.clear()
         self._participants.hide()
         self._metadata.clear()
