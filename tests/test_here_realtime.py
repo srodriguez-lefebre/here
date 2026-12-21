@@ -870,3 +870,35 @@ def test_server_boundary_in_flight_during_semantic_fallback(wire, create, resume
     result = worker.complete()
     assert [s.text for s in result.segments] == (["Uno", "Dos"] if resumed else ["Uno"])
     assert [c.duration_seconds for c in result.chunks] == ([0.8, 0.2] if resumed else [0.8])
+
+
+def test_crossed_semantic_fallback_discards_only_silent_remainder(wire, create):
+    updates = []
+
+    def reply(event):
+        if event["type"] != _COMMIT:
+            return
+        if len(wire.commits) == 1:
+            wire.receive("input_audio_buffer.speech_stopped", item_id="a", audio_end_ms=800)
+            wire.acknowledge("a")
+            wire.receive("input_audio_buffer.committed", item_id="b", previous_item_id="a")
+            wire.transcript("b", "")
+            wire.transcript("a", "Uno")
+        else:
+            wire.receive("input_audio_buffer.committed", item_id="c", previous_item_id="b")
+            wire.transcript("b", "Ruido", final=False)
+            wire.transcript("c", "Tres")
+
+    wire.reply = reply
+    worker = create(
+        model="gpt-4o-transcribe",
+        turn_detection="semantic_vad",
+        callback=lambda text, confirmed: updates.append((text, confirmed)),
+    )
+    _feed(worker, 7200)
+    _feed(worker, 36000, 0)
+    _feed(worker, 7200)
+    result = worker.complete()
+    assert updates == [("Uno", True), ("Uno\nTres", True)]
+    assert [s.text for s in result.segments] == ["Uno", "Tres"]
+    assert [(c.start_seconds, c.end_seconds) for c in result.chunks] == [(0, 0.8), (1.8, 2.1)]

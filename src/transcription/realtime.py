@@ -224,7 +224,7 @@ class _Stream:
         self.quiet = 0
         self.speech_frames = 0
         self.wire_frames = 0
-        self.acknowledged_fallbacks: deque[str] = deque(maxlen=_PENDING_LIMIT)
+        self.crossed_fallbacks: deque[str] = deque(maxlen=_PENDING_LIMIT)
         self.stop_event: tuple[str, int] | None = None
         self.noise_floor = 0.001
         self.spectra: deque[tuple[float, np.ndarray, np.ndarray, bool, bool]] = deque(maxlen=3)
@@ -259,14 +259,14 @@ class _Stream:
             return None
         self.owner._check_active()
         event: dict = json.loads(message)
-        if event["type"] == "error" and self.acknowledged_fallbacks:
+        if event["type"] == "error" and self.crossed_fallbacks:
             error = event.get("error", {})
             # The server may have committed before our fallback reached it.
             if (
                 error.get("code") == "input_audio_buffer_commit_empty"
-                and error.get("event_id") in self.acknowledged_fallbacks
+                and error.get("event_id") in self.crossed_fallbacks
             ):
-                self.acknowledged_fallbacks.remove(error["event_id"])
+                self.crossed_fallbacks.remove(error["event_id"])
                 return None
         if event["type"] in {"error", _TRANSCRIPTION + "failed"}:
             raise _Rejected("Realtime request failed")
@@ -555,6 +555,19 @@ class _Stream:
         if not isinstance(item, str) or not item or len(item) > 256:
             raise ValueError("Invalid Realtime item")
         if kind == "input_audio_buffer.committed":
+            if item in self.acknowledged:
+                raise ValueError("Unexpected Realtime commit")
+            if event.get("previous_item_id", self.previous) != self.previous:
+                raise ValueError("Realtime item order changed")
+            if self.crossed_fallbacks and not self.stop_event:
+                # The preceding server turn already covered all speech sent before
+                # this fallback. Advance the item chain without taking a new turn.
+                self.crossed_fallbacks.popleft()
+                self.previous = item
+                self.acknowledged.add(item)
+                self.deltas.pop(item, None)
+                self.finals.pop(item, None)
+                return
             turn = next((turn for turn in self.pending if turn.item is None), None)
             if turn is None and self.owner._turn_detection and self.voiced:
                 end = self.frames
@@ -576,13 +589,11 @@ class _Stream:
                         tail = replace(turn, start=boundary, wire_start=offset)
                         self.pending.insert(self.pending.index(turn) + 1, tail)
                     else:
-                        self.acknowledged_fallbacks.append(turn.fallback_id)
+                        self.crossed_fallbacks.append(turn.fallback_id)
                     turn.end = boundary
             self.stop_event = None
-            if turn is None or item in self.acknowledged:
+            if turn is None:
                 raise ValueError("Unexpected Realtime commit")
-            if event.get("previous_item_id", self.previous) != self.previous:
-                raise ValueError("Realtime item order changed")
             turn.item = item
             self.previous = item
             self.acknowledged.add(item)
@@ -611,7 +622,7 @@ class _Stream:
         # only the next draft, including when a final just made it displayable.
         if self.pending:
             current = self.pending[0].item
-        elif self.voiced and len(self.deltas) == 1:
+        elif self.voiced and not self.crossed_fallbacks and len(self.deltas) == 1:
             current = next(iter(self.deltas))
         else:
             current = None
@@ -666,7 +677,7 @@ class _Stream:
             raise ValueError("Unmatched Realtime transcript")
         self.close()
         self.acknowledged.clear()
-        self.acknowledged_fallbacks.clear()
+        self.crossed_fallbacks.clear()
         self.previous = None
         self.wire_frames = 0
         self.stop_event = None
