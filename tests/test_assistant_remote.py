@@ -155,6 +155,102 @@ def test_discarded_paragraph_cannot_supply_a_hidden_citation(wire):
     assert remote.lookup(replace(CARD, category="search"), PREFS) is None
 
 
+@pytest.mark.parametrize("category", ["search", "concepts", "questions"])
+@pytest.mark.parametrize(
+    "body",
+    [
+        "El dólar " + "vale " * 40 + "algo.",
+        "El dólar " + "a" * 275 + ".",
+        "- El dólar varía. " + "Dato " * 38 + "final.",
+    ],
+)
+def test_long_sensitive_prose_is_rejected_without_trimming(wire, category, body):
+    assert len(body.split()) == 43 or len(body) == 285
+    output = wire[1]["output"]
+    part = output[1]["content"][0]
+    part["text"] = body
+    start = body.index("dólar")
+    part["annotations"][0].update(start_index=start, end_index=start + 5)
+    web = category != "questions"
+    if not web:
+        part["annotations"] = []
+    result = remote._answer(replace(CARD, category=category), output if web else output[1:], web)
+    assert isinstance(result, remote._Failure) and result.reason == "answer_too_long"
+
+
+@pytest.mark.parametrize("keep", [0, 1, 2])
+@pytest.mark.parametrize("hidden", [False, True])
+def test_compact_multiple_sources_only_keeps_retained_paragraph(wire, keep, hidden):
+    output = wire[1]["output"]
+    search, message = output
+    search["action"]["sources"] = []
+    part = message["content"][0]
+    first = "La capital es Montevideo."
+    text = first
+    annotations = []
+    urls = []
+    for i, word in enumerate(("capital", "Montevideo")[:keep] + ("Python", "Linux")):
+        if i == keep:
+            text += "\nPython y Linux. " + "Otros datos " * 30
+        url = f"https://docs.example.org/{word}"
+        urls.append(url)
+        search["action"]["sources"].append(dict(type="url", url=url))
+        if hidden:
+            text += f" ([docs.example.org]({url}))"
+        label = url if hidden else word
+        start = text.index(label)
+        annotations.append(
+            dict(type="url_citation", url=url, start_index=start, end_index=start + len(label))
+        )
+    part.update(text=text, annotations=annotations)
+    result = remote._answer(replace(CARD, category="search"), output, True)
+    if not keep:
+        assert isinstance(result, remote._Failure) and result.reason == "answer_rejected"
+        return
+    assert not isinstance(result, remote._Failure) and result.body == first
+    assert result.multiple_citations == (keep > 1)
+    assert result.url == (urls[0] if keep == 1 else "")
+    assert result.consulted_urls == (tuple(urls[:keep]) if keep > 1 else ())
+    assert result.source_spans == (((3, 10),) if keep == 1 and not hidden else ())
+
+
+@pytest.mark.parametrize("suffix", ["Si querés saber algo más preguntame.", "Otro dato " * 30])
+def test_discarded_suffix_cannot_add_a_second_source(wire, suffix):
+    search, message = wire[1]["output"]
+    other = "https://another.example.org/ref"
+    search["action"]["sources"].append(dict(type="url", url=other))
+    first = "La capital es Montevideo."
+    part = message["content"][0]
+    part["text"] = f"{first} {suffix} ([Fuente]({other}))"
+    part["annotations"][0].update(start_index=3, end_index=10)
+    start = part["text"].index(other)
+    part["annotations"].append(
+        dict(type="url_citation", url=other, start_index=start, end_index=start + len(other))
+    )
+    result = remote.lookup(replace(CARD, category="search"), PREFS)
+    assert result and result.body == first and result.url == URL
+    assert result.source_spans == ((3, 10),) and not result.consulted_urls
+
+
+def test_forecast_keeps_only_sources_on_the_selected_line(wire):
+    search, message = wire[1]["output"]
+    other = "https://another.example.org/ref"
+    search["action"]["sources"].append(dict(type="url", url=other))
+    forecast = "Mañana, 30 °C con sol."
+    part = message["content"][0]
+    part["text"] = forecast + "\nPython y Linux."
+    part["annotations"][0].update(start_index=0, end_index=6)
+    start = len(forecast) + 1
+    part["annotations"].append(
+        dict(type="url_citation", url=other, start_index=start, end_index=start + 6)
+    )
+    result = remote.lookup(
+        replace(CARD, query="clima Rosario mañana", goal="Pronóstico para mañana"), PREFS
+    )
+    assert result and result.body == forecast and result.url == URL
+    assert result.source_spans == ((0, 6),) and not result.consulted_urls
+
+
 def test_minimal_search(wire):
     result = remote.lookup(CARD, PREFS)
     assert result and result.body == "Soleado." and result.url == URL

@@ -218,20 +218,21 @@ class _Failure:
 
 
 def _citation_markup(
-    text: str, urls: tuple[str, ...], cited: set[int]
-) -> tuple[set[int], set[int]]:
+    text: str, urls: tuple[str, ...], cited: dict[int, set[str]]
+) -> tuple[set[int], dict[int, str]]:
     """Hide source markup, extending verified citation ranges over their labels."""
     hidden: set[int] = set()
-    markers: set[int] = set()
+    markers: dict[int, str] = {}
     # Prefer the longest verified URL when one page is a prefix of another.
     target = "|".join(map(re.escape, sorted(urls, key=len, reverse=True)))
     for match in re.finditer(r"\[([^\[\]\n]*)\]\((" + target + r")\)|" + target, text):
         whole = range(*match.span())
         hidden.update(whole)
         label = (match[1] or "").strip()
-        if not any(i in cited and text[i].isalnum() for i in whole):
+        link = match[2] or match[0]
+        if not any(i in cited and link in cited[i] and text[i].isalnum() for i in whole):
             continue
-        domain = (urlsplit(match[2] or match[0]).hostname or "").removeprefix("www.")
+        domain = (urlsplit(link).hostname or "").removeprefix("www.")
         if not label or label.casefold().removeprefix("www.") in {
             domain,
             "source",
@@ -239,17 +240,16 @@ def _citation_markup(
             "link",
             "enlace",
         }:
-            markers.add(match.start())
+            markers[match.start()] = link
             continue
         label_indices = range(*match.span(1))
         hidden.difference_update(label_indices)
-        cited.update(label_indices)
+        for i in label_indices:
+            cited.setdefault(i, set()).add(link)
     return hidden, markers
 
 
-def _deduplicate_lines(
-    text: str, spans: tuple[tuple[int, int], ...], anchors: tuple[int, ...]
-) -> tuple[str, tuple[tuple[int, int], ...], tuple[int, ...]]:
+def _deduplicate_lines(text: str) -> tuple[str, list[int]]:
     """Map each original line's character boundaries to its retained copy."""
     lines: list[str] = []
     positions: list[int] = []
@@ -260,21 +260,25 @@ def _deduplicate_lines(
                 start += len(lines[-1]) + 1
             lines.append(line)
         positions.extend(range(start, start + len(line) + 1))
-    mapped: list[tuple[int, int]] = []
-    for a, b in sorted((positions[a], positions[b]) for a, b in spans):
-        if mapped and a < mapped[-1][1]:
-            mapped[-1] = (mapped[-1][0], max(b, mapped[-1][1]))
-        else:
-            mapped.append((a, b))
-    return "\n".join(lines), tuple(mapped), tuple(positions[i] for i in anchors)
+    return "\n".join(lines), positions
+
+
+@dataclass(frozen=True)
+class _Citation:
+    start: int
+    end: int  # Zero-width ranges mark hidden sources.
+    url: str
 
 
 def _answer_text(
-    text: str, urls: tuple[str, ...], citations: list[tuple[int, int]]
-) -> tuple[str, tuple[tuple[int, int], ...], tuple[int, ...]]:
+    text: str, urls: tuple[str, ...], citations: list[_Citation], web: bool
+) -> tuple[str, list[_Citation]]:
     """Fold whitespace within each line without merging list items or shifting links."""
-    cited = {i for start, end in citations for i in range(start, end)}
-    hidden, markers = _citation_markup(text, urls, cited) if urls else (set(), set())
+    cited: dict[int, set[str]] = {}
+    for item in citations:
+        for i in range(item.start, item.end):
+            cited.setdefault(i, set()).add(item.url)
+    hidden, markers = _citation_markup(text, urls, cited) if urls else (set(), {})
 
     # Preserve original indices through removal of empty citation parentheses.
     masked = "".join(" " if i in hidden else c for i, c in enumerate(text))
@@ -282,44 +286,59 @@ def _answer_text(
         hidden.update(range(*empty.span()))
 
     body: list[str] = []
-    spans: list[tuple[int, int]] = []
-    anchors: list[int] = []
+    spans: dict[str, list[tuple[int, int]]] = {url: [] for url in urls}
+    anchors: list[tuple[int, str]] = []
     line_start = 0
-    leading_marker = False
+    leading: list[str] = []
     separator = ""
     for i, char in enumerate(text):
         if char in "\r\n\u2028\u2029":
             # A marker on an otherwise empty line cannot cite either neighbour.
             line_start = len(body)
-            leading_marker = False
+            leading.clear()
         if i in markers:
             if len(body) > line_start:
-                anchors.append(len(body))
+                anchors.append((len(body), markers[i]))
             else:
-                leading_marker = True
+                leading.append(markers[i])
         if i in hidden:
             continue
         if char.isspace():
             if body:
                 separator = "\n" if char in "\r\n\u2028\u2029" else separator or " "
             continue
-        if i in cited:
+        for link in cited.get(i, ()):
+            ranges = spans[link]
             end = len(body) + len(separator) + 1
-            if separator != "\n" and spans and spans[-1][1] == len(body):
-                spans[-1] = (spans[-1][0], end)
+            if separator != "\n" and ranges and ranges[-1][1] == len(body):
+                ranges[-1] = (ranges[-1][0], end)
             else:
-                spans.append((end - 1, end))
+                ranges.append((end - 1, end))
         if separator:
             body.append(separator)
             separator = ""
-        if leading_marker:
-            anchors.append(len(body))
-            leading_marker = False
+        if leading:
+            anchors.extend((len(body), link) for link in leading)
+            leading.clear()
         body.append(char)
     # Removing a standalone citation can leave only a period in its annotated range.
     visible = "".join(body)
-    links = tuple((a, b) for a, b in spans if any(c.isalnum() for c in visible[a:b]))
-    return visible, links, tuple(anchors)
+    if web and "\n" in visible:
+        visible, positions = _deduplicate_lines(visible)
+    else:
+        positions = list(range(len(visible) + 1))
+    evidence = [_Citation(positions[i], positions[i], link) for i, link in anchors]
+    for link, ranges in spans.items():
+        merged: list[tuple[int, int]] = []
+        for a, b in sorted((positions[a], positions[b]) for a, b in ranges):
+            if merged and a < merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(b, merged[-1][1]))
+            else:
+                merged.append((a, b))
+        evidence.extend(
+            _Citation(a, b, link) for a, b in merged if any(c.isalnum() for c in visible[a:b])
+        )
+    return visible, evidence
 
 
 _WEATHER_BLOCK = re.compile(
@@ -498,6 +517,7 @@ def _compact_weather(
     rain: str = "",
     goal: str = "",
     query: str = "",
+    selected: list[tuple[int, int]] | None = None,
 ) -> tuple[str, tuple[tuple[int, int], ...]] | _Failure:
     """Keep a cited summary or extract current conditions, never the daily table."""
     period = rain_period(normalized(goal + " " + query))
@@ -522,6 +542,8 @@ def _compact_weather(
         )
 
     def excerpt(start: int, end: int) -> tuple[str, tuple[tuple[int, int], ...]]:
+        if selected is not None:
+            selected.append((start, end))
         links = tuple(
             (max(a, start) - start, min(b, end) - start) for a, b in spans if a < end and b > start
         )
@@ -582,6 +604,8 @@ def _compact_weather(
             return excerpt(*condition_span)
         if period in ("", "hoy", "mañana", "pasado mañana"):
             if hourly := _hourly_summary(text, period, consulted, spans):
+                if selected is not None:
+                    selected.append((text.index("Pronóstico meteorológico por hora:"), len(text)))
                 return hourly, ()
         return _Failure("answer_rejected")
 
@@ -715,8 +739,7 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
             return _Failure("weather_feed_only")
         if not any(valid_url(s) for s in sources):
             return _Failure("sources_rejected")
-    links: list[tuple[int, str]] = []
-    citations: list[tuple[int, int]] = []
+    citations: list[_Citation] = []
     offset = 0
     for part, chunk in zip(parts, chunks, strict=True):
         annotations = part.get("annotations", [])
@@ -735,14 +758,11 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
                 return _Failure("citation_bounds")
             if link not in sources:
                 return _Failure("sources_rejected")
-            links.append((offset + start, link))
-            citations.append((offset + start, offset + end))
+            citations.append(_Citation(offset + start, offset + end, link))
         offset += len(chunk) + 1  # Each part's offsets are relative to its own text.
-    links.sort(key=lambda item: item[0])
-    cited_urls = tuple(dict.fromkeys(link for _, link in links))
-    multiple = len(cited_urls) > 1
-    url = cited_urls[0] if len(cited_urls) == 1 else ""
-    consulted = cited_urls[:8] if multiple else ()
+    citations.sort(key=lambda item: item.start)
+    cited_urls = tuple(dict.fromkeys(item.url for item in citations))
+    consulted: tuple[str, ...] = ()
     if web and not cited_urls:
         if not search_action:
             return _Failure("search_incomplete")
@@ -762,9 +782,11 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
             return label
 
         text = re.sub(r"\[([^\[\]\n]+)\]\((https://[^\s()]+)\)", plain_label, text)
-    body, spans, cited_anchors = _answer_text(text, cited_urls, citations)
-    if web and "\n" in body:
-        body, spans, cited_anchors = _deduplicate_lines(body, spans, cited_anchors)
+    body, evidence = _answer_text(text, cited_urls, citations, web)
+    original = body
+    selected: list[tuple[int, int]] = []
+    spans = tuple((item.start, item.end) for item in evidence if item.start < item.end)
+    cited_anchors = tuple(item.start for item in evidence if item.start == item.end)
     if "INSUFFICIENT" in body:
         return _Failure("insufficient_answer")
     if not body or re.search(r"://|www\.|[<>]", body, re.I):
@@ -820,8 +842,8 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
         compact = _compact_weather(
             body,
             spans,
-            # A multi-source menu still represents inline citations, not uncited evidence.
-            consulted=bool(consulted) and not multiple,
+            consulted=bool(consulted),
+            selected=selected,
             cited_anchors=cited_anchors,
             rain=rain[1] if rain else "",
             goal=card.goal,
@@ -838,9 +860,10 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
     elif (
         card.category in ("concepts", "search", "questions")
         and not _within_summary_limit(body)
-        and not re.search(r"(?m)^(?:[-*•–—] |\d+[.)] )", body)
-        and not _requires_citation(normalized(card.query + " " + card.goal + " " + body))
+        and len(re.findall(r"(?m)^(?:[-*•–—] |\d+[.)] )", body)) < 2
     ):
+        if _requires_citation(normalized(card.query + " " + card.goal + " " + body)):
+            return _Failure("answer_too_long")
         # Keep whole sentences and list items. Validate even the discarded
         # suffix above, and never transfer a removed label to unrelated words.
         first = body.partition("\n")[0]
@@ -852,13 +875,30 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
                 break
         if not _within_summary_limit(first):
             return _Failure("answer_too_long")
-        retained = tuple(
-            (a, min(b, len(first))) for a, b in spans if any(c.isalnum() for c in first[a:b])
+        # A single trailing reference can support its paragraph without a text span.
+        paragraph_reference = len(cited_urls) == 1 and not spans
+        selected.append((0, paragraph_end if paragraph_reference else len(first)))
+        body = first
+        spans = tuple(
+            (a, min(b, len(body))) for a, b in spans if any(c.isalnum() for c in body[a:b])
         )
-        # A bare source marker can refer to its paragraph, never to an earlier one.
-        if url and not retained and not any(i <= paragraph_end for i in cited_anchors):
+    if cited_urls and body != original:
+        if not selected:
+            selected.append((0, len(body)))
+        retained = {
+            item.url
+            for item in evidence
+            for start, end in selected
+            if (item.start == item.end and start <= item.start <= end)
+            or any(c.isalnum() for c in original[max(start, item.start) : min(end, item.end)])
+        }
+        cited_urls = tuple(link for link in cited_urls if link in retained)
+        if not cited_urls:
             return _Failure("answer_rejected")
-        body, spans = first, retained
+    multiple = len(cited_urls) > 1
+    url = cited_urls[0] if len(cited_urls) == 1 else ""
+    if multiple:
+        consulted = cited_urls[:8]
     return replace(
         card,
         body=body,
