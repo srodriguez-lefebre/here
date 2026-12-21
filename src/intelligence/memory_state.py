@@ -32,10 +32,13 @@ def _terms(value: str) -> set[str]:
 
 
 def _action(value: str) -> str:
-    match = _ACTIONS.search(normalized(value))
-    if not match:
-        return ""
-    return match[1] or ("resolv" if match[0].startswith("resuelt") else "hac")
+    generic = ""
+    for match in _ACTIONS.finditer(normalized(value)):
+        stem = match[1] or ("resolv" if match[0].startswith("resuelt") else "hac")
+        if stem not in _GENERIC:
+            return stem
+        generic = generic or stem
+    return generic
 
 
 def _match(subject: str, choices: list[str], quote: str = "") -> str | None:
