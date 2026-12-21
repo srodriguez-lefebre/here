@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
+from inspect import signature
 from pathlib import Path
 from threading import Event, Lock
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
@@ -64,6 +65,8 @@ from here.memory.portability import (
 from here.memory.projects import ProjectStore, is_private
 from here.memory.search import SearchService
 from here.memory.service import MemoryService
+from here.recording.control import OpenedSource
+from here.recording.diagnostics import AudioDeviceInfo
 
 if TYPE_CHECKING:
     from here.application.migration import LibraryDeletionResult
@@ -165,7 +168,11 @@ class VisualController(Protocol):
 
     def retry_candidate(self, candidate): ...
 
-    def diagnose(self, source): ...
+    def available_devices(self) -> tuple[AudioDeviceInfo, ...]: ...
+
+    def switch_device(self, source: str, device_id: int | None) -> tuple[OpenedSource, ...]: ...
+
+    def diagnose(self, source: str, *, device_id: int | None = None): ...
 
     def resolve_citation(self, citation: Citation) -> CitationTarget: ...
 
@@ -228,7 +235,11 @@ class ApplicationUiAdapter:
         self.projects: ProjectStore | None = None
         self.project_scope: str | None = None
         self._launch_lock = Lock()
-        self._diagnostics = diagnostics_service or AudioDiagnosticsService()
+        self._diagnostics = (
+            diagnostics_service
+            or getattr(controller, "diagnostics_service", None)
+            or AudioDiagnosticsService()
+        )
         if recovery_service is None:
             recovery_memory = memory_service
             if recovery_memory is None and isinstance(controller, HereApplicationController):
@@ -523,6 +534,8 @@ class ApplicationUiAdapter:
         request = StartRequest(
             output_dir=self._output_dir,
             source_mode=source_mode,
+            microphone_device_id=options.get("microphone_device_id"),
+            system_device_id=options.get("system_device_id"),
             mode=options.get("mode", "live"),
             interval_seconds=options.get("interval_seconds", 300),
             glossary=options.get("glossary", ""),
@@ -570,13 +583,39 @@ class ApplicationUiAdapter:
         require_provider_key()
         self._controller.retry(self._recovery.materialize(candidate))
 
-    def diagnose(self, source):
+    def available_devices(self) -> tuple[AudioDeviceInfo, ...]:
+        avail = getattr(self._diagnostics, "available_devices", None)
+        if avail is not None:
+            return tuple(avail(during_capture=self.snapshot.has_active_work))
+        try:
+            return tuple(self._diagnostics.devices())
+        except RuntimeError:
+            # Legacy diagnostics cannot take the hardware lease during capture.
+            if self.snapshot.has_active_work:
+                return ()
+            raise
+
+    def switch_device(self, source: str, device_id: int | None) -> tuple[OpenedSource, ...]:
+        switch = getattr(self._controller, "switch_device", None)
+        if switch is None:
+            raise RuntimeError("Este modo no permite cambiar el dispositivo en vivo.")
+        return tuple(switch(source, device_id))
+
+    def diagnose(self, source: str, *, device_id: int | None = None):
         with self._root_work():
             if self.snapshot.has_active_work or not self.snapshot.worker_complete:
                 raise RuntimeError("Espere a que termine la sesión actual.")
             if source == "devices":
                 return self._diagnostics.devices()
-            return self._diagnostics.test_signal(source)
+            test: Callable[..., object] = self._diagnostics.test_signal
+            if device_id is not None:
+                try:
+                    signature(test).bind(source, device_id=device_id)
+                except (TypeError, ValueError):
+                    pass  # Older diagnostics accept only the source.
+                else:
+                    return test(source, device_id=device_id)
+            return test(source)
 
 
 __all__ = [
@@ -585,6 +624,8 @@ __all__ = [
     "ApplicationState",
     "ApplicationUiAdapter",
     "AudioLevel",
+    "AudioDeviceInfo",
+    "OpenedSource",
     "EventKind",
     "SourceMode",
     "VisualController",
