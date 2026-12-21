@@ -11,6 +11,60 @@ OTHER = "https://another.example.org/guide"
 PLACES = replace(CARD, category="places", query="bares abiertos esta noche Punta Carretas")
 
 
+@pytest.mark.parametrize("same_line", [False, True])
+@pytest.mark.parametrize("rain", [False, True])
+def test_multiple_citations_must_support_the_forecast_line(wire, same_line, rain):
+    search, message = wire[1]["output"]
+    search["action"]["sources"].append(dict(type="url", url=OTHER))
+    forecast = "Mañana habrá lluvia." if rain else "Mañana, 30 °C con sol."
+    markers = f"([weather.example.com]({URL})) ([another.example.org]({OTHER}))"
+    text = f"{forecast} {markers}" if same_line else f"Dato no relacionado. {markers}\n{forecast}"
+    message["content"][0].update(
+        text=text,
+        annotations=[
+            dict(
+                type="url_citation",
+                url=url,
+                start_index=text.index(url),
+                end_index=text.index(url) + len(url),
+            )
+            for url in (URL, OTHER)
+        ],
+    )
+    card = (
+        replace(CARD, query="Rosario lluvia mañana", goal="")
+        if rain
+        else replace(CARD, query="clima Rosario mañana", goal="Pronóstico para mañana")
+    )
+    result = remote.lookup(card, PREFS)
+    if same_line:
+        assert result and result.body == forecast and result.consulted_urls == (URL, OTHER)
+    else:
+        assert result is None
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "¿Puedo tomar ibuprofeno con aspirina?",
+        "¿Puedo despedir a un empleado sin indemnización?",
+        "¿Cuánto paracetamol puedo tomar?",
+        "¿Qué plazo tengo para impugnar un despido?",
+    ],
+)
+@pytest.mark.parametrize("field", ["query", "goal", "body"])
+def test_sensitive_language_requires_direct_evidence(wire, question, field):
+    _uncited(wire, question if field == "body" else "Respuesta de prueba.")
+    card = replace(
+        CARD,
+        category="search",
+        query=question if field == "query" else "consulta",
+        goal=question if field == "goal" else "",
+    )
+    result = remote._answer(card, wire[1]["output"], True)
+    assert isinstance(result, remote._Failure) and result.reason == "citation_missing"
+
+
 def _uncited(wire, text):
     _, reply = wire
     search, message = reply["output"]

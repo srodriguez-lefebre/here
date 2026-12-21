@@ -35,7 +35,12 @@ _REQUIRE_CITATION = re.compile(
     r"\b(?:farmac\w*|hospital\w*|medic\w*|salud|clinica\w*|urgencia\w*|emergencia\w*|"
     r"tratamiento\w*|alerg\w*|celiac\w*|dosis|embaraz\w*|intoxic\w*|alerta\w*|evacua\w*|"
     r"gluten|tacc|anafil\w*|diabet\w*|contaminacion cruzada|intolerancia\w*|alergen\w*|"
+    r"ibuprofeno|aspirinas?|paracetamol|acetaminofen|naproxeno|diclofenac[oa]?|"
+    r"antibiotic\w*|analgesic\w*|anticoagulante\w*|pastillas?|comprimidos?|"
+    r"contraindic\w*|efectos secundarios|sintomas?|diagnostic\w*|posologia|"
     r"abogad\w*|legal\w*|ley(?:es)?|derecho\w*|impuest\w*|judicial\w*|demanda\w*|"
+    r"despedir\w*|despid\w*|indemniz\w*|finiquit\w*|preaviso|rescind\w*|rescision|"
+    r"impugn\w*|juicios?|denuncia\w*|delitos?|juridic\w*|litigio\w*|"
     r"financ\w*|inver\w*|cotiza\w*|banc\w*|credit\w*|prestamo\w*|acciones|dolar\w*)\b"
 )
 
@@ -442,6 +447,13 @@ def _compact_weather(
             and not re.search(r"[#*|]|°\s*F\b|(?:mínima|máxima|descripción):", line, re.I)
         )
 
+    def supported(start: int, end: int) -> bool:
+        return (
+            consulted
+            or any(a < end and b > start for a, b in spans)
+            or any(start <= pos <= end for pos in cited_anchors)
+        )
+
     def excerpt(start: int, end: int) -> tuple[str, tuple[tuple[int, int], ...]]:
         links = tuple(
             (max(a, start) - start, min(b, end) - start) for a, b in spans if a < end and b > start
@@ -480,11 +492,7 @@ def _compact_weather(
                 continue
             if period and not _rain_period_matches(summary, period, require_period=future):
                 continue
-            if future and not (
-                consulted
-                or any(a < span[1] and b > start for a, b in spans)
-                or any(start <= pos <= span[1] for pos in cited_anchors)
-            ):
+            if future and not supported(*span):
                 continue
             if re.search(
                 r"^(?:si|no),|\b(?:usa|lleva|ponete|evita|conviene|recomiendo|necesitas|hace falta|"
@@ -516,6 +524,8 @@ def _compact_weather(
         start = text.rfind("\n") + 1 if _WEATHER_BLOCK.search(text) else 0
         outlook: list[tuple[int, int]] = []
         for line in re.finditer(r"[^\n]+", text[start:]):
+            if future and not supported(start + line.start(), start + line.end()):
+                continue
             if (
                 _WEATHER_BLOCK.match(line[0])
                 or _DAILY_ROW.match(line[0])
@@ -737,7 +747,8 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
         compact = _compact_weather(
             body,
             spans,
-            consulted=bool(consulted),
+            # A multi-source menu still represents inline citations, not uncited evidence.
+            consulted=bool(consulted) and not multiple,
             cited_anchors=cited_anchors,
             rain=rain[1] if rain else "",
             goal=card.goal,

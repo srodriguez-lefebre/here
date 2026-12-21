@@ -142,6 +142,8 @@ def _verify(
         or not title.isprintable()
         or not 3 <= len(title.strip()) <= 90
         or remote._SENSITIVE.search(title)
+        # Short national IDs, including grouped digits and optional check digits.
+        or re.search(r"\d{7,}|(?<!\d)\d{1,2}[.\s-]\d{3}[.\s-]\d{3}(?!\d)", title)
         or re.match(r"\s*\w+(?:\s+\w+)?\s*:", title)
         or re.search(r"""["'«»“”‘’]""", title)
     ):

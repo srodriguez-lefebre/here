@@ -110,9 +110,9 @@ def test_grounded_changes_replay_in_order(api):
     assert not any(hints for _, hints in memory_review.recall(text, "r", damaged))
 
 
-def test_meeting_title_and_changes_share_one_request(api):
+@pytest.mark.parametrize("title", ["Nueva fecha de inauguración", "Plan de obras 2026-2027"])
+def test_meeting_title_and_changes_share_one_request(api, title):
     module, calls, reply = api
-    title = "Nueva fecha de inauguración"
     reply[0] = json.dumps(dict(changes=[DECISION], title=title))
     result = module.consolidate(module.ConsolidationInput(TEXT), preferences())
     (request,) = calls
@@ -132,6 +132,14 @@ def test_meeting_title_and_changes_share_one_request(api):
         "AB",
         "x" * 91,
         "Contacto con nombre@example.org",
+        "DNI 12345678",
+        "DNI 12.345.678",
+        "DNI12.345.678",
+        "DNI 12.345.678Z",
+        "Documento 1.234.567",
+        "Identificación 1234567",
+        "Registro 12 345 678",
+        "Cédula 1.234.567-8",
         "A: Nueva fecha de inauguración",
         "“Nueva fecha de inauguración”",
         '"Nueva fecha de inauguración"',
