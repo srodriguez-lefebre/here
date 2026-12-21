@@ -64,7 +64,7 @@ def speak(assistant, qtbot, monkeypatch):
             return httpx.Response(400, json={})
         response = replies.pop(0)
         output: list[dict[str, object]] = []
-        if isinstance(response, str):
+        if isinstance(response, str) and "tools" in calls[-1]:
             output.append(
                 dict(
                     type="web_search_call",
@@ -72,7 +72,7 @@ def speak(assistant, qtbot, monkeypatch):
                     action={"type": "search", "sources": [{"type": "url", "url": URL}]},
                 )
             )
-        else:
+        elif not isinstance(response, str):
             response = json.dumps(response, ensure_ascii=False)
         output.append(
             dict(
@@ -166,6 +166,7 @@ def test_unsolicited_weather_failure_is_silent(assistant, speak, monkeypatch, ph
         phrase,
         weather("clima Montevideo hoy", "Temperatura actual"),
         "Hoy, 21 °C " + "soleado " * 200,
+        "INSUFFICIENT",
     )
     assert assistant.current is None
     assert any(event == "card_fallback" for event, _ in events)

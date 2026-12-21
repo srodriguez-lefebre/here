@@ -120,7 +120,7 @@ def test_consulted_pages_keep_the_rain_outlook_even_in_the_second_sentence(outlo
     assert result.consulted_urls == (URL,) and not result.url and not result.source_spans
 
 
-def test_long_concept_keeps_the_short_answer_and_the_trailing_source():
+def test_concept_within_limit_keeps_paragraph_and_trailing_source():
     answer = "El agua es H₂O, dos átomos de hidrógeno y uno de oxígeno."
     paragraph = (
         f"{answer} En condiciones normales es un líquido transparente e inodoro. "
@@ -128,7 +128,7 @@ def test_long_concept_keeps_the_short_answer_and_the_trailing_source():
         "propiedades físicas, como la tensión superficial y la capacidad de disolver sales."
     )
     result = _answer(WATER, paragraph, cited=True)
-    assert isinstance(result, Card) and result.body == answer
+    assert isinstance(result, Card) and result.body == paragraph
     assert result.url == URL and not result.source_spans and not result.consulted_urls
 
 
