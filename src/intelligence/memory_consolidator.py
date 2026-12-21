@@ -11,6 +11,7 @@ from here.intelligence import memory_review as review
 from here.intelligence.assistant_intent import _unique
 from here.intelligence.assistant_types import Preferences
 from here.intelligence.memory_changes import Change
+from here.intelligence.memory_state import valid_targeted_closure
 from openai import APITimeoutError, OpenAI
 
 
@@ -58,7 +59,12 @@ Copy one complete sentence verbatim including punctuation without speaker prefix
 as quote (max 400 characters). Copy subject and any value as exact phrases from it.
 For open use the task as subject. For done, cancel or reopen use the topic and
 copy the exact open_tasks title into matched_task only for an unambiguous match,
-including synonyms. Otherwise and for all other kinds matched_task must be empty.
+including synonyms and informal references. For example, given the unique open task
+"pedir la garantía de la cafetera por escrito" and "Lo de la máquina de café ya quedó encaminado."
+you MUST set matched_task to "pedir la garantía de la cafetera por escrito" verbatim.
+Otherwise and for all other kinds matched_task must be empty.
+If a single sentence contains multiple changes (e.g. a decision about a date and a budget),
+emit one entry per distinct change, repeating the same complete sentence as quote.
 Leave value empty for these four task kinds. For decision, budget, date and owner
 use the topic as subject and the agreed choice, amount, date or person as value.
 For commitment use the action as subject and the person as value. Preserve units.
@@ -104,7 +110,7 @@ def _verify(raw: str, transcript: str, original: str, tasks: list[str]) -> tuple
             continue
         change = Change(kind, item["subject"], value, quote)
         if target:
-            if target not in tasks:
+            if target not in tasks or not valid_targeted_closure(quote, change.subject, target):
                 continue
             change = review.TargetedChange(kind, change.subject, value, quote, target)
         # Use the exact same kind, target and word-boundary rules as persisted replay.

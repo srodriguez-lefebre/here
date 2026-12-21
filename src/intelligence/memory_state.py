@@ -9,6 +9,7 @@ from here.intelligence.assistant_notes import Notes, normalized
 from here.intelligence.assistant_types import Card
 from here.intelligence.memory_changes import Change
 from here.intelligence.memory_review import TargetedChange
+from here.intelligence.memory_signals import _statement
 
 _IGNORE = set(
     "el la los las a al de del para por en con un una lo se le ya ayer hoy antes "
@@ -42,6 +43,25 @@ def _action(value: str) -> str:
     return generic
 
 
+def _compatible_action(verb: str, action: str) -> bool:
+    return (
+        not verb
+        or not action
+        or verb in _GENERIC
+        or action in _GENERIC
+        or verb == action
+        or any({verb, action} <= group for group in _SYNONYMS)
+    )
+
+
+def valid_targeted_closure(quote: str, subject: str, target: str) -> bool:
+    """An exact task label cannot override contradictory evidence."""
+    action = _action(target)
+    return bool(_statement(quote)) and all(
+        _compatible_action(_action(text), action) for text in (quote, subject)
+    )
+
+
 def _match(subject: str, choices: list[str], quote: str = "") -> str | None:
     """Prefer an exact object. Never close two tasks on the same weak cue."""
     words = _terms(subject)
@@ -56,7 +76,7 @@ def _match(subject: str, choices: list[str], quote: str = "") -> str | None:
         elif len(possible) == 1:
             # A synonym may confirm a unique object, never break a tie.
             action = _action(possible[0])
-            if action and not any({verb, action} <= group for group in _SYNONYMS):
+            if not _compatible_action(verb, action):
                 return None
     return possible[0] if len(possible) == 1 else None
 
@@ -75,6 +95,12 @@ class Memory:
         if not subject:
             return False
         target = change.target if isinstance(change, TargetedChange) else ""
+        if isinstance(change, TargetedChange) and (
+            not target.strip()
+            or kind not in ("done", "cancel", "reopen")
+            or not valid_targeted_closure(change.quote, subject, target)
+        ):
+            return False
         if kind in ("done", "cancel"):
             if target and target not in notes.tasks and target not in notes.prior:
                 return False

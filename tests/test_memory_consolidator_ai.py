@@ -7,7 +7,9 @@ import httpx
 import pytest
 from here.intelligence import assistant_remote, memory_review
 from here.intelligence.assistant_local import Engine
+from here.intelligence.assistant_notes import Notes
 from here.intelligence.assistant_types import Preferences
+from here.intelligence.memory_state import Memory
 
 FIRST = "Lo de la máquina de café ya quedó encaminado."
 SECOND = "Perfecto, entonces acordamos que la inauguración pasa al lunes 28."
@@ -198,3 +200,52 @@ def test_no_credential(api, monkeypatch):
     monkeypatch.setattr(assistant_remote, "require_provider_key", missing)
     result = module.consolidate(module.ConsolidationInput(TEXT), preferences())
     assert result.error == "missing_credential" and not calls
+
+
+@pytest.fixture(
+    params=[
+        ("No envié el contrato.", "contrato"),
+        ("Capaz ya envié el contrato.", "contrato"),
+        ("Ya imprimí el menú.", "menú"),
+        ("Ya terminé de revisar el contrato.", "contrato"),
+        ("Ya terminé de firmar el contrato.", "contrato"),
+    ]
+)
+def invalid_closure(request):
+    quote, subject = request.param
+    return memory_review.TargetedChange("done", subject, "", quote, "enviar el contrato")
+
+
+def test_consolidator_rejects_contradictory_target(api, invalid_closure):
+    module, _, reply = api
+    change = invalid_closure
+    item = dict(DONE, quote=change.quote, subject=change.subject, matched_task=change.target)
+    reply[0] = json.dumps(dict(changes=[item]))
+    payload = module.ConsolidationInput(change.quote, (change.target,))
+    assert not module.consolidate(payload, preferences()).changes
+
+
+def test_historical_v2_index_cannot_close_contradictory_target(invalid_closure):
+    change = invalid_closure
+    line = change.quote
+    start = line.index(change.subject)
+    # Construct the original wire format independently of today's stricter writer.
+    rows = [[0, len(line), [[1, start, start + len(change.subject), 0, 0, change.target]]]]
+    index = dict(version=2, revision="r", rows=rows, digest=memory_review._digest(line, "r", rows))
+    notes = Notes()
+    notes.prior[change.target] = "Proyecto"
+    memory = Memory()
+    for _, hints in memory_review.recall(line, "r", index):
+        for hint in hints:
+            memory.apply(hint, notes)
+    assert change.target in notes.prior
+    assert not memory.apply(change, notes)
+    assert change.target in notes.prior
+
+
+def test_prompt_models_synonym_target_and_multiple_changes(api):
+    module, calls, _ = api
+    module.consolidate(module.ConsolidationInput(TEXT, (TASK,)), preferences())
+    prompt = calls[0]["instructions"]
+    assert FIRST in prompt and TASK in prompt and "matched_task" in prompt
+    assert "multiple" in prompt.casefold() and "sentence" in prompt.casefold()
