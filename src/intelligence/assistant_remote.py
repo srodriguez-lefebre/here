@@ -769,24 +769,10 @@ def _fragments(text: str) -> list[str]:
 _ATTRIBUTION = re.compile(
     r"(?:,?\s+según (?:el informe|los datos disponibles|la fuente|el reporte))+$"
 )
-_QUALIFIER = re.compile(
-    r"\b(?:solo|unicamente|solamente|salvo|excepto|siempre que|bajo supervision|"
-    r"indicaci\w*|autoriz\w*|dosis|segun|medic\w*|profesional\w*|legal\w*|contrato\w*|"
-    r"consult\w*|si|a menos que|en caso de)\b"
-)
 
 
 def _literal(fragment: str, sentence: str) -> bool:
     return bool(fragment and fragment in (sentence, _ATTRIBUTION.sub("", sentence)))
-
-
-def _qualifications(text: str) -> list[str]:
-    required = []
-    for fragment in _fragments(text):
-        clause = _ATTRIBUTION.sub("", fragment)
-        if _QUALIFIER.search(normalized(clause)) or _warnings(clause):
-            required.append(clause)
-    return required
 
 
 def _summary_sources(summary: str, lines: list[tuple[str, set[str]]]) -> set[str]:
@@ -961,9 +947,15 @@ def _answer(
         return _Failure("insufficient_answer")
     if not body or re.search(r"://|www\.|[<>]", body, re.I):
         return _Failure("answer_rejected")
+    # Sensitive answers must fit intact, including lists and qualifying clauses.
+    sensitive = not card.context and _requires_citation(
+        normalized(f"{card.query} {card.goal} {body}")
+    )
+    if sensitive and not _within_summary_limit(body):
+        return _Failure("answer_too_long")
     # Validate the complete response first. Removing only a suffix keeps
     # offsets in the retained text unchanged, including multipart citations.
-    offer = _CLOSING_OFFER.search(body)
+    offer = None if sensitive else _CLOSING_OFFER.search(body)
     if offer and not re.search(r"(?:^|\n)\d+\.$", body[: offer.start()]):
         body = body[: offer.start()].rstrip()
         if not body:
@@ -1009,6 +1001,8 @@ def _answer(
     if card.category == "weather" or (
         web and _WEATHER_BLOCK.match(body) and re.search(r"°\s*[CF]\b", body, re.I)
     ):
+        if sensitive and not _weather_fits(body, card.goal):
+            return _Failure("answer_too_long")
         rain = _RAIN_QUERY.search(card.query) if card.category == "weather" else None
         compact = _compact_weather(
             body,
@@ -1024,6 +1018,8 @@ def _answer(
         if isinstance(compact, _Failure):
             return compact
         body, spans = compact
+        if sensitive and body != original:
+            return _Failure("answer_rejected")
         needs_summary = not _weather_fits(body, card.goal)
         if rain and (
             not _RAIN_TERMS.search(body)
@@ -1040,9 +1036,8 @@ def _answer(
         and not _within_summary_limit(body)
         and len(re.findall(r"(?m)^(?:[-*•–—] |\d+[.)] )", body)) < 2
     ):
-        sensitive = _requires_citation(normalized(card.query + " " + card.goal + " " + body))
         paragraph = body.partition("\n")[0]
-        first = "" if sensitive else _sentence_prefix(paragraph, _within_summary_limit)
+        first = _sentence_prefix(paragraph, _within_summary_limit)
         if first:
             selected.append((0, len(first)))
             body = first
@@ -1174,11 +1169,8 @@ def _valid_summary(card: Card, text: str, source: str, original: str) -> bool:
     ):
         return False
     # An uncited line can still contain a critical warning omitted from the model input.
-    sensitive = _requires_citation(normalized(f"{card.query} {card.goal} {original}"))
     warnings = _warnings(original)
-    guarded = sensitive or (not weather and bool(warnings))
-    if sensitive and _qualifications(original) != _qualifications(text):
-        return False
+    guarded = not weather and bool(warnings)
     if guarded and warnings != _warnings(text):
         return False
     if guarded or (weather and _complex_forecast(source)):
@@ -1393,7 +1385,7 @@ def _request(
                         max_output_tokens=180,
                         timeout=6.0,
                         instructions=f"Resumí fielmente en español rioplatense en hasta {limit}. "
-                        "Preferí una o dos oraciones literales. En temas sensibles o pronósticos "
+                        "Preferí una o dos oraciones literales. En pronósticos "
                         "con varios períodos o valores, usá solo extractos literales. "
                         "Texto plano en una línea sin Markdown ni URLs. "
                         "Conservá cifras, fechas y advertencias clave. "

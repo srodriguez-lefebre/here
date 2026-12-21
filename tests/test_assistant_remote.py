@@ -1110,7 +1110,7 @@ def test_pack_complete_sentences(wire, category):
     "category,query,summary",
     [
         ("weather", "Rosario temperatura mañana", "Mañana habrá 24 °C."),
-        ("search", "dólar", "El dólar vale 40 pesos."),
+        ("search", "distancia", "El camino mide 40 kilómetros."),
         ("concepts", "Python", "Python es un lenguaje."),
     ],
 )
@@ -1269,8 +1269,8 @@ def test_document_blocked_before_lookup(wire, field):
             "Mañana 24 °C con 75 Fahrenheit.",
         ),
         ("Rosario temperatura mañana", "Mañana 24 °C", "- Mañana 24 °C."),
-        ("dólar", "El dólar vale 40", "El dólar vale 900."),
-        ("dólar", "El dólar vale 40,50", "El dólar vale 40."),
+        ("distancia", "El camino mide 40 km", "El camino mide 900 km."),
+        ("distancia", "El camino mide 40,50 km", "El camino mide 40 km."),
         ("Python", "Python mejoró un 12%", "Python mejoró un 13%."),
         ("medicamento", "No tomar el medicamento", "Tomar el medicamento."),
         ("medicamento", "Evitar el medicamento por riesgo de alergia", "El medicamento es seguro."),
@@ -1278,7 +1278,8 @@ def test_document_blocked_before_lookup(wire, field):
 )
 def test_summary_rejects_distortion(wire, query, original, summary):
     result = _summarize_reply(wire, query, original, summary, labels=(original,))
-    assert result == remote._Failure("answer_too_long") and len(wire[0]) == 2
+    assert result == remote._Failure("answer_too_long")
+    assert len(wire[0]) == (1 if query == "medicamento" else 2)
 
 
 @pytest.mark.parametrize("labels", [("Python",), ("Python", "Linux")])
@@ -1309,8 +1310,8 @@ def test_summary_filters_discarded_source(wire):
     "query,text",
     [
         ("Rosario lluvia mañana", "Mañana 24 °C sin lluvia"),
-        ("medicamento", "No tomar el medicamento por riesgo de alergia"),
-        ("dólar", "El dólar vale 40,50 pesos"),
+        ("transporte", "No tomar el tren por la tarde"),
+        ("distancia", "El camino mide 40,50 kilómetros"),
     ],
 )
 def test_summary_preserves_cited_facts(wire, query, text):
@@ -1404,6 +1405,9 @@ def test_extract_associations(wire, query, source, swapped, faithful):
     result = _summarize_reply(
         wire, query, source, (source if faithful else swapped) + ".", labels=(source,)
     )
+    if query in ("medicamento", "cuentas bancarias"):
+        assert result == remote._Failure("answer_too_long") and len(wire[0]) == 1
+        return
     assert len(wire[0]) == 2
     if faithful:
         assert isinstance(result, Card) and result.body == source + "." and result.url == URL
@@ -1432,12 +1436,12 @@ def test_summary_distinct_sources(wire, summary, expected):
 
 
 def test_literal_summary_credits_only_matching_sentence_in_same_line(wire):
-    source = "Python permite automatizar tareas bancarias. Linux permite ejecutar programas"
+    source = "Python permite automatizar tareas; Linux permite ejecutar programas"
     result = _summarize_reply(
         wire,
         "Python",
         source,
-        "Python permite automatizar tareas bancarias.",
+        "Python permite automatizar tareas.",
         labels=("Python", "Linux"),
     )
     assert isinstance(result, Card) and result.url == URL and not result.consulted_urls
@@ -1492,15 +1496,15 @@ def test_summary_requires_medical_qualification(wire, restriction):
     result = _summarize_reply(
         wire, "medicamento", source, "Tomar el medicamento A.", labels=(source,)
     )
-    assert result == remote._Failure("answer_too_long") and len(wire[0]) == 2
+    assert result == remote._Failure("answer_too_long") and len(wire[0]) == 1
 
 
-def test_summary_keeps_medical_qualification(wire):
+def test_even_faithful_sensitive_summary_is_not_requested(wire):
     advice = "Tomar el medicamento A. Solo si lo autoriza el médico."
     result = _summarize_reply(
         wire, "medicamento", advice + " Hay más contexto", advice, labels=(advice,)
     )
-    assert isinstance(result, Card) and result.body == advice and result.url == URL
+    assert result == remote._Failure("answer_too_long") and len(wire[0]) == 1
 
 
 @pytest.mark.parametrize(
@@ -1535,3 +1539,46 @@ def test_paraphrase_needs_half_the_distinctive_terms(summary, expected):
         ("Linux permite ejecutar programas locales remotos nativos", {URL + "1"}),
     ]
     assert remote._summary_sources(summary, lines) == expected
+
+
+@pytest.mark.parametrize(
+    "query,statement",
+    [
+        ("medicamento", "Tomar el medicamento A. Requiere receta previa."),
+        ("medicamento", "Tomar el medicamento A. Suspender ante cualquier reacción alérgica."),
+        ("medicamento", "Tomar el medicamento A. Exclusivamente bajo control de un especialista."),
+        ("dólar", "El dólar vale 40 pesos."),
+        ("consulta legal", "La respuesta depende del contrato."),
+        ("¿Puedo despedir a un empleado?", "Hay condiciones para el despido."),
+    ],
+)
+def test_oversized_sensitive_never_summarized(wire, query, statement):
+    result = _summarize_reply(
+        wire, query, statement, statement.split(".")[0] + ".", labels=(statement,)
+    )
+    assert result == remote._Failure("answer_too_long")
+    assert len(wire[0]) == 1
+
+
+@pytest.mark.parametrize(
+    "query,statement",
+    [
+        ("medicamento", "Tomar el medicamento A. Solo si lo autoriza el médico."),
+        ("consulta legal", "La respuesta depende del contrato. Consultá con un abogado."),
+        ("dólar", "El dólar vale 40 pesos. La cotización puede variar."),
+    ],
+)
+def test_sensitive_within_limit_keeps_entire_answer(wire, query, statement):
+    calls, reply = wire
+    part = reply["output"][1]["content"][0]
+    body = (
+        statement
+        + " "
+        + ("Esta referencia incluye el contexto y las condiciones publicadas. " * 5).strip()
+    )
+    assert 330 <= len(body) <= 420 and 50 <= len(body.split()) <= 65
+    part["text"] = body
+    part["annotations"][0].update(start_index=0, end_index=len(body))
+    result = remote.lookup(replace(CARD, category="search", query=query), PREFS)
+    assert result and result.body == body and result.url == URL
+    assert result.source_spans == ((0, len(body)),) and len(calls) == 1
