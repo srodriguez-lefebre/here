@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Concatenate, ParamSpec, cast
 from uuid import UUID, uuid4
 
-import soundfile as sf
+import soundfile as sf  # type: ignore[import-untyped]
 from here import logging_setup
 from here.application.contracts import LivePipeline
 from here.audio.mix import materialize_normalized_session
@@ -998,7 +998,7 @@ class SessionProcessor:
                     # A failure can be reported after replace succeeded. Re-read
                     # authority before removing only this operation's new audio.
                     current = read_session_metadata(session_dir)
-                    referenced = set(current.output_files) if current else set()
+                    referenced: set[str | None] = set(current.output_files) if current else set()
                     if current:
                         referenced.add(current.recoverable_audio)
                         referenced.update(item.audio_file for item in current.capture_sources)
@@ -1525,10 +1525,6 @@ class SessionProcessor:
                 total_paused_seconds=total_paused_seconds,
             )
 
-        if mode == "realtime" and outcome.live_pipeline_used:
-            transcription_model = "gpt-live-transcribe"
-            cleanup_enabled = False
-            use_alt_transcription_model = False
         artifacts = write_session_artifacts(
             before_metadata_commit=self._seal_publication,
             session=recoverable,
@@ -1616,6 +1612,7 @@ class SessionProcessor:
         transcribe_completed_audio: bool = False,
     ) -> SessionArtifactPaths:
         selection = current_retry_selection()
+        metadata: SessionMetadata | None
         if selection is not None:
             # The producer retains the native lease until its final publication.
             metadata = self._verify_retry_selection(session_dir, selection)

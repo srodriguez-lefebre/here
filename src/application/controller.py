@@ -320,17 +320,8 @@ class HereApplicationController:
             return None
         if self._live_factory is not None:
             return self._live_factory(count, request.use_alt_transcription_model)
-        if request.mode == "realtime":
-            from here.transcription.realtime import RealtimeTranscriber
-
-            return RealtimeTranscriber(
-                expected_source_count=count,
-                on_text=self._publish_text,
-                glossary=request.glossary,
-                language="es",
-            )
         seconds = request.interval_seconds
-        return LiveTranscriptionController(
+        archive = LiveTranscriptionController(
             expected_source_count=count,
             use_alt_transcription_model=request.use_alt_transcription_model,
             chunking_config=ChunkingConfig(
@@ -339,8 +330,31 @@ class HereApplicationController:
                 silence_search_seconds=min(10, seconds / 10),
             ),
             glossary=request.glossary,
-            on_text=self._publish_text,
+            on_text=None if request.mode == "realtime" else self._publish_text,
         )
+
+        if request.mode != "realtime":
+            return archive
+        from here.transcription.dual_pipeline import DualRealtimePipeline
+        from here.transcription.realtime import RealtimeTranscriber
+
+        try:
+            feed = RealtimeTranscriber(
+                expected_source_count=count,
+                on_text=self._publish_text,
+                glossary=request.glossary,
+                language="es",
+                model="gpt-4o-transcribe",
+                turn_detection="semantic_vad",
+                prompt="Español rioplatense.",
+            )
+        except Exception:
+            # The optional live feed must never cost us the archive.
+            from here import logging_setup
+
+            logging_setup.halo_log("realtime_failed", mode="realtime")
+            return archive
+        return DualRealtimePipeline(archive=archive, live_feed=feed)
 
     @settings_operation
     @owned_job()
@@ -388,8 +402,8 @@ class HereApplicationController:
                     self._append_session_event("recording", details={"source_count": source_count})
 
             session = capture.wait()
-            if live is not None and getattr(capture, "live_error", None) is not None:
-                live.invalidate(capture.live_error)
+            if live is not None and (error := getattr(capture, "live_error", None)) is not None:
+                live.invalidate(error)
             if not self._begin_processing():
                 if live is not None:
                     live.abort()

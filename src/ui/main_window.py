@@ -13,7 +13,7 @@ from here.memory.project_memory import auto_title
 from here.ui.about import AboutDialog
 from here.ui.bridge import BackgroundJobs
 from here.ui.capture import SOURCE_LABELS, CaptureMonitor, SourceChoice, confirm_cancellation
-from here.ui.capture_options import CaptureOptions
+from here.ui.capture_options import LIVE_MODES, CaptureOptions
 from here.ui.contract import (
     ApplicationSnapshot,
     ApplicationState,
@@ -787,7 +787,7 @@ class MainWindow(QMainWindow):
 
         def start():
             options = self.capture_options()
-            if options["mode"] == "live" and not self.capture.valid_interval():
+            if options["mode"] in LIVE_MODES and not self.capture.valid_interval():
                 raise ValueError("Elegí un intervalo de 15 a 900 segundos.")
             if options["remaining_seconds"] == 0:
                 raise ValueError(

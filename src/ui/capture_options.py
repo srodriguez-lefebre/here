@@ -44,7 +44,8 @@ MODES = {
     "live": ("Por intervalos", "Se envían fragmentos de audio a OpenAI mientras grabás."),
     "realtime": (
         "Tiempo real",
-        "Se transmite audio a OpenAI. Si falla, Here puede reenviarlo completo al detener.",
+        "OpenAI transcribe en vivo para Halo y en paralelo diariza por intervalos. "
+        "Ambos canales pueden generar cargos. Si falla, Here puede reenviar el audio al detener.",
     ),
     "local": ("Local", "Al detener, se transcribe en esta PC con whisper.cpp."),
 }
@@ -192,7 +193,7 @@ class CaptureOptions(QWidget):
         self._tick()
 
     def _change(self) -> None:
-        live = self.mode.currentData() == "live"
+        live = self.mode.currentData() in LIVE_MODES
         self.interval.setVisible(live)
         self.unit.setVisible(live)
         self.mode.setToolTip(self.notice())

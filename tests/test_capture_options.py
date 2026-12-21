@@ -31,6 +31,11 @@ def test_options_roundtrip_does_not_leak_across_projects(panel):
     assert changes.count() == 0
     panel.mode.setCurrentIndex(panel.mode.findData("realtime"))
     assert changes.count() == 1
+    assert not panel.interval.isHidden() and not panel.unit.isHidden()
+    hint = panel.mode.toolTip().lower()
+    assert "openai" in hint and "diariz" in hint and "halo" in hint
+    panel.load({"mode": "live"})
+    assert not panel.interval.isHidden() and not panel.unit.isHidden()
     panel.load({"mode": "local"})
     assert panel.options()["mode"] == "audio_only"
 

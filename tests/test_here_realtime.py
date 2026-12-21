@@ -749,9 +749,19 @@ def test_controller_sets_spanish_hint(monkeypatch, tmp_path):
     monkeypatch.setattr(controller, "require_provider_key", lambda: "synthetic-test-key")
     core = controller.HereApplicationController(memory_service=Mock())
     request = controller.StartRequest(tmp_path, mode="realtime", glossary="Nácar")
-    assert core._start_pipeline(request, 2) is factory.return_value
+    monkeypatch.setattr(controller, "LiveTranscriptionController", Mock())
+    pipeline = core._start_pipeline(request, 2)
+    assert pipeline is not None
+    pipeline.request_abort()
+    factory.return_value.request_abort.assert_called_once()
     factory.assert_called_once_with(
-        expected_source_count=2, on_text=core._publish_text, glossary="Nácar", language="es"
+        expected_source_count=2,
+        on_text=core._publish_text,
+        glossary="Nácar",
+        language="es",
+        model="gpt-4o-transcribe",
+        turn_detection="semantic_vad",
+        prompt="Español rioplatense.",
     )
 
 
