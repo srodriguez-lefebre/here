@@ -473,7 +473,11 @@ class Bubble(QWidget):
                 self.source.setToolTip(f"Abrir {urlsplit(card.url).hostname}")
         elif card.consulted_urls:
             self.source.setVisible(True)
-            self.source.setToolTip("Páginas consultadas, sin cita directa")
+            self.source.setToolTip(
+                "Páginas citadas"
+                if card.multiple_citations
+                else "Páginas consultadas, sin cita directa"
+            )
         else:
             self.source.setVisible(bool(card.quote or card.origin))
             self.source.setToolTip("Ver fuente")

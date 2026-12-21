@@ -268,7 +268,11 @@ def test_multipart_message_checks_each_part_before_combining(wire, invalid):
     message["content"].insert(
         0, {"type": "output_text", "text": "Clima", "annotations": [citation]}
     )
-    assert remote.lookup(CARD, PREFS) is None
+    result = remote.lookup(CARD, PREFS)
+    if invalid == "different-source":
+        assert result and result.consulted_urls == (other, URL)
+    else:
+        assert result is None
 
 
 def test_punctuation_after_a_generic_citation_is_not_a_click_target(wire):

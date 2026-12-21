@@ -147,6 +147,9 @@ Resolvé elipsis con recent_turns y recent_cards. Si una tarjeta ya contiene la 
 a una repregunta, direct_answer puede usar esa evidencia sin inventar detalles.
 direct_answer: solo answer, español rioplatense, hasta 20 palabras, sin repetir la pregunta,
 relleno ni ofertas. Nunca afirmes datos actuales o volátiles sin evidencia.
+Para lanzamientos, últimos modelos de IA, versiones nuevas, qué salió o está por salir,
+noticias recientes, precios actuales, horarios, deportes o eventos recientes, usá siempre
+web_search si web_enabled=true. Nunca respondas de memoria con direct_answer.
 local_recall: solo local_target y local_topic opcional de hasta 60 caracteres. ¿Qué nos queda?
 tasks; promesas commitments; ¿en qué quedamos con la entrega? decisions, entrega; presupuesto
 budget; ¿cuánto salía el monitor? prices, monitor; otros temas del proyecto project_search.

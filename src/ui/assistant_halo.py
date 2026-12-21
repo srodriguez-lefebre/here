@@ -1169,7 +1169,12 @@ class HaloAssistant(QObject):
             self.source_menu = menu
             menu.setStyleSheet(self.bubble.menu.styleSheet())
             menu.setToolTipsVisible(True)
-            menu.addAction("Páginas consultadas · sin cita directa").setEnabled(False)
+            heading = (
+                "Páginas citadas"
+                if card.multiple_citations
+                else "Páginas consultadas · sin cita directa"
+            )
+            menu.addAction(heading).setEnabled(False)
             menu.addSeparator().setEnabled(False)
             for url in urls:
                 parsed = urlsplit(url)

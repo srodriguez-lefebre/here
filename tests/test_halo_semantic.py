@@ -14,6 +14,13 @@ from here.intelligence.assistant_types import Preferences
 PREFS = Preferences(enabled=True, ai=True, web=True, city="Montevideo")
 
 
+def test_current_events_require_search_in_semantic_instructions(sem):
+    instructions = " ".join(sem.INSTRUCTIONS.split())
+    assert "web_enabled=true" in instructions
+    for topic in ("lanzamientos", "modelos de IA", "precios actuales", "deportes"):
+        assert topic in instructions
+
+
 def test_silent_chatter_ignores_unused_task_routing(sem):
     payload = sem.SemanticInput("Bueno, dale, perfecto, después lo vemos tranquilos")
     raw = json.dumps(

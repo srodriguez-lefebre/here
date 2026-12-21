@@ -18,6 +18,69 @@ def _uncited(wire, text):
     return search
 
 
+@pytest.mark.parametrize("verified", [False, True])
+def test_multiple_citations_require_every_url_and_keep_text_order(wire, verified):
+    output = wire[1]["output"]
+    search, message = output
+    if verified:
+        search["action"]["sources"].append(dict(type="url", url=OTHER))
+    part = message["content"][0]
+    text = f"Soleado, 24 °C. ([another.example.org]({OTHER})) ([Fuente]({URL}))"
+    part.update(
+        text=text,
+        annotations=[
+            dict(
+                type="url_citation",
+                url=url,
+                start_index=text.index(url),
+                end_index=text.index(url) + len(url),
+            )
+            for url in (URL, OTHER)
+        ],
+    )
+    result = remote._answer(CARD, output, True)
+    if not verified:
+        assert isinstance(result, remote._Failure) and result.reason == "sources_rejected"
+        return
+    assert not isinstance(result, remote._Failure)
+    assert result.body == "Soleado, 24 °C."
+    assert not result.url and not result.source_spans
+    assert result.consulted_urls == (OTHER, URL)
+    assert result.origin == "OpenAI · Web · " + CARD.origin
+    assert result.multiple_citations
+
+
+@pytest.mark.parametrize("count,completed", [(2, True), (4, True), (2, False), (5, True)])
+def test_combines_only_completed_searches(wire, count, completed):
+    first = _uncited(wire, "Hay una versión nueva.")
+    output = wire[1]["output"]
+    first["action"]["type"] = "open_page"
+    output[1:1] = [
+        dict(
+            type="web_search_call",
+            status="completed" if completed else "failed",
+            action=dict(type="search", sources=[dict(type="url", url=OTHER)]),
+        )
+    ] * (count - 1)
+    result = remote._answer(replace(CARD, category="search", query="versión actual"), output, True)
+    if not completed or count > 4:
+        assert isinstance(result, remote._Failure) and result.reason == "search_incomplete"
+    else:
+        assert not isinstance(result, remote._Failure)
+        assert result.consulted_urls == (URL, OTHER)
+
+
+@pytest.mark.parametrize(
+    "category,query",
+    [("concepts", "café"), ("search", "restaurantes Montevideo"), ("places", "hotel en Rosario")],
+)
+def test_non_sensitive_search_can_list_consulted_pages(wire, category, query):
+    _uncited(wire, "Respuesta de prueba.")
+    result = remote.lookup(replace(CARD, category=category, query=query), PREFS)
+    assert result and result.consulted_urls == (URL,)
+    assert "Sin cita directa" in result.origin
+
+
 def test_cited_text_keeps_only_its_own_link_even_with_other_pages(wire):
     _, reply = wire
     search, message = reply["output"]
@@ -68,8 +131,10 @@ def test_simple_food_recommendations_can_show_consulted_pages_without_inline_lin
 @pytest.mark.parametrize(
     ("category", "query"),
     [
-        ("concepts", "café"),
-        ("search", "restaurantes Montevideo"),
+        ("concepts", "asesoramiento legal"),
+        ("search", "precio del dólar"),
+        ("search", "tratamiento médico"),
+        ("search", "consejo financiero"),
         ("exchange", "cotización dolar en uruguay"),
         ("places", "farmacia de turno Rosario"),
         ("places", "hospital cerca del bar Rosario"),
@@ -78,7 +143,6 @@ def test_simple_food_recommendations_can_show_consulted_pages_without_inline_lin
         ("places", "restaurantes sin TACC"),
         ("places", "bares con asesoramiento legal"),
         ("places", "cafés para inversores en acciones"),
-        ("places", "hotel en Rosario"),
     ],
 )
 def test_other_lookups_require_a_citation_even_with_valid_pages(wire, category, query):

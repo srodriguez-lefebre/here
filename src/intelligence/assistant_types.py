@@ -60,7 +60,7 @@ class Card:
     # Only for in-flight, explicitly enabled task recall. Never persisted.
     context: tuple[str, ...] = ()
     request_digest: str = ""
-    # Search pages without a direct citation. Never attribute the text to one of them.
+    # Pages shown as a list. Never attribute the entire text to one of them.
     consulted_urls: tuple[str, ...] = ()
     # Internal routing only. Never render a pending classification.
     intent: str = ""
@@ -70,3 +70,4 @@ class Card:
     output_tokens: int = 0
     wake_directed: bool = False
     includes_prior: bool = False
+    multiple_citations: bool = False

@@ -33,6 +33,20 @@ def test_consulted_pages_have_a_separate_footer_without_implying_a_citation(halo
     assert "consultadas" in hint and "sin cita" in hint
 
 
+def test_multiple_cited_pages_are_not_labeled_uncited(halo):
+    halo._deliver(
+        Card("weather", "Clima", "Soleado.", consulted_urls=PAGES, multiple_citations=True)
+    )
+    assert "Páginas citadas" in halo.bubble.content.source_hint
+    halo.bubble.source.trigger()
+    menu = QApplication.activePopupWidget()
+    assert isinstance(menu, QMenu)
+    try:
+        assert menu.actions()[0].text() == "Páginas citadas"
+    finally:
+        menu.close()
+
+
 @pytest.mark.parametrize("entry", ["footer", "menu"])
 def test_consulted_pages_require_a_choice_before_opening_any_url(halo, qtbot, opened, entry):
     halo._deliver(Card("weather", "Clima", "Soleado.", consulted_urls=PAGES))

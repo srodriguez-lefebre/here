@@ -131,7 +131,6 @@ def test_provider_failure_logs_only_status_and_safe_reason(events, monkeypatch, 
         "search_incomplete",
         "sources_rejected",
         "citation_missing",
-        "multiple_citations",
         "insufficient_answer",
         "answer_rejected",
     ],
@@ -150,12 +149,8 @@ def test_rejected_web_evidence_preserves_fallback_and_diagnoses_http_success(wir
     elif reason == "sources_rejected":
         search["action"]["sources"] = []
     elif reason == "citation_missing":
-        card = replace(CARD, category="concepts", query="eclipse")
+        card = replace(CARD, category="concepts", query="tratamiento médico")
         part.update(text="La Luna oculta al Sol.", annotations=[])
-    elif reason == "multiple_citations":
-        second = "https://second.example.com/private"
-        search["action"]["sources"].append({"type": "url", "url": second})
-        part["annotations"].append(dict(part["annotations"][0], url=second))
     elif reason == "insufficient_answer":
         part["text"] = "INSUFFICIENT"
         part["annotations"] = []

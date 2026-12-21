@@ -31,11 +31,6 @@ from openai import (
 
 _WEB = {"weather", "places", "concepts", "exchange", "search"}
 _AI = {"questions", "suggestions"}
-_DINING = re.compile(
-    r"^(?:recomendame )?(?:(?:un|una|unos|unas) )?"
-    r"(?:bares|bar|cafes?|cafeterias?|restaurantes?|pizzerias?|"
-    r"(?:donde|lugares para) (?:comer|cenar|almorzar|merendar))\b"
-)
 _REQUIRE_CITATION = re.compile(
     r"\b(?:farmac\w*|hospital\w*|medic\w*|salud|clinica\w*|urgencia\w*|emergencia\w*|"
     r"tratamiento\w*|alerg\w*|celiac\w*|dosis|embaraz\w*|intoxic\w*|alerta\w*|evacua\w*|"
@@ -82,7 +77,7 @@ def _allow_consulted_pages(card: Card, text: str) -> bool:
         return False
     if card.category == "weather":
         return bool(_WEATHER_TERMS.search(query))
-    return card.category == "places" and bool(_DINING.match(query))
+    return card.category in {"places", "search", "concepts"}
 
 
 _TASK_PROMPT = (
@@ -172,19 +167,21 @@ class _Failure:
     reason: str
 
 
-def _citation_markup(text: str, url: str, cited: set[int]) -> tuple[set[int], set[int]]:
+def _citation_markup(
+    text: str, urls: tuple[str, ...], cited: set[int]
+) -> tuple[set[int], set[int]]:
     """Hide source markup, extending verified citation ranges over their labels."""
     hidden: set[int] = set()
     markers: set[int] = set()
-    # Only the URL already checked against search evidence can supply a link.
-    target = re.escape(url)
-    domain = (urlsplit(url).hostname or "").removeprefix("www.")
-    for match in re.finditer(r"\[([^\[\]\n]*)\]\(" + target + r"\)|" + target, text):
+    # Prefer the longest verified URL when one page is a prefix of another.
+    target = "|".join(map(re.escape, sorted(urls, key=len, reverse=True)))
+    for match in re.finditer(r"\[([^\[\]\n]*)\]\((" + target + r")\)|" + target, text):
         whole = range(*match.span())
         hidden.update(whole)
         label = (match[1] or "").strip()
         if not any(i in cited and text[i].isalnum() for i in whole):
             continue
+        domain = (urlsplit(match[2] or match[0]).hostname or "").removeprefix("www.")
         if not label or label.casefold().removeprefix("www.") in {
             domain,
             "source",
@@ -201,11 +198,11 @@ def _citation_markup(text: str, url: str, cited: set[int]) -> tuple[set[int], se
 
 
 def _answer_text(
-    text: str, url: str, citations: list[tuple[int, int]]
+    text: str, urls: tuple[str, ...], citations: list[tuple[int, int]]
 ) -> tuple[str, tuple[tuple[int, int], ...], tuple[int, ...]]:
     """Fold whitespace within each line without merging list items or shifting links."""
     cited = {i for start, end in citations for i in range(start, end)}
-    hidden, markers = _citation_markup(text, url, cited) if url else (set(), set())
+    hidden, markers = _citation_markup(text, urls, cited) if urls else (set(), set())
 
     # Preserve original indices through removal of empty citation parentheses.
     masked = "".join(" " if i in hidden else c for i, c in enumerate(text))
@@ -615,11 +612,11 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
     search_action = False
     if web:
         searches = [item for item in output if item["type"] == "web_search_call"]
-        if len(searches) != 1 or searches[0]["status"] != "completed":
+        if not 1 <= len(searches) <= 4 or any(s.get("status") != "completed" for s in searches):
             return _Failure("search_incomplete")
-        action = searches[0].get("action") or {}
-        search_action = action.get("type") == "search"
-        evidence = action.get("sources") or ()
+        actions = [s.get("action") or {} for s in searches]
+        search_action = any(action.get("type") == "search" for action in actions)
+        evidence = [s for action in actions for s in action.get("sources") or ()]
         sources = dict.fromkeys(
             s["url"]
             for s in evidence
@@ -637,7 +634,7 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
             return _Failure("weather_feed_only")
         if not any(valid_url(s) for s in sources):
             return _Failure("sources_rejected")
-    url = ""
+    links: list[tuple[int, str]] = []
     citations: list[tuple[int, int]] = []
     offset = 0
     for part, chunk in zip(parts, chunks, strict=True):
@@ -655,15 +652,17 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
                 return _Failure("citation_url")
             if type(start) is not int or type(end) is not int or not 0 <= start < end <= len(chunk):
                 return _Failure("citation_bounds")
-            if url and url != link:
-                return _Failure("multiple_citations")
             if link not in sources:
                 return _Failure("sources_rejected")
-            url = url or link
+            links.append((offset + start, link))
             citations.append((offset + start, offset + end))
         offset += len(chunk) + 1  # Each part's offsets are relative to its own text.
-    consulted: tuple[str, ...] = ()
-    if web and not url:
+    links.sort(key=lambda item: item[0])
+    cited_urls = tuple(dict.fromkeys(link for _, link in links))
+    multiple = len(cited_urls) > 1
+    url = cited_urls[0] if len(cited_urls) == 1 else ""
+    consulted = cited_urls[:8] if multiple else ()
+    if web and not cited_urls:
         if not search_action:
             return _Failure("search_incomplete")
         if not _allow_consulted_pages(card, text):
@@ -682,7 +681,7 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
             return label
 
         text = re.sub(r"\[([^\[\]\n]+)\]\((https://[^\s()]+)\)", plain_label, text)
-    body, spans, cited_anchors = _answer_text(text, url, citations)
+    body, spans, cited_anchors = _answer_text(text, cited_urls, citations)
     if "INSUFFICIENT" in body:
         return _Failure("insufficient_answer")
     if not body or re.search(r"://|www\.|[<>]", body, re.I):
@@ -772,10 +771,11 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
         body=body,
         url=url,
         consulted_urls=consulted,
-        source_spans=spans,
+        multiple_citations=multiple,
+        source_spans=() if multiple else spans,
         origin=(
             "OpenAI · Web · Sin cita directa"
-            if consulted
+            if consulted and not multiple
             else "OpenAI · Web"
             if web
             else "OpenAI · Sugerencia"
@@ -1002,7 +1002,7 @@ def lookup(card: Card, prefs: Preferences, cancelled: Event | None = None) -> Ca
         "lookup_failed" if isinstance(result, _Failure) else "lookup_completed",
         reason=result.reason
         if isinstance(result, _Failure)
-        else ("sources_only" if result.consulted_urls else None),
+        else ("sources_only" if result.consulted_urls and not result.multiple_citations else None),
         elapsed_seconds=monotonic() - started,
         input_tokens=result.input_tokens if isinstance(result, Card) else None,
         output_tokens=result.output_tokens if isinstance(result, Card) else None,
