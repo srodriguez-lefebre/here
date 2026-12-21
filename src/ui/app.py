@@ -466,7 +466,8 @@ class HereDesktop:
                 )
             elif source is not None:
                 self.silence_monitor.channel_switched(source)
-                # Some backends return before the state event reaches Qt.
+                # A late hardware event may have superseded the job result.
+                value = self.controller.snapshot.opened_sources or value
                 if self.main_window.snapshot.opened_sources != value:
                     snapshot = replace(self.controller.snapshot, opened_sources=value)
                     self.main_window.set_snapshot(snapshot)
@@ -512,7 +513,7 @@ class HereDesktop:
                 self._has_source_levels is None
                 and event.audio_level is not None
                 and event.audio_level.source == "combined"
-                and not getattr(event, "source_levels", ())
+                and not event.source_levels
             ):
                 self._has_source_levels = False
                 self._show_alerts()
@@ -520,6 +521,9 @@ class HereDesktop:
         # A queued callback can see a terminal snapshot before the ingestion event.
         # Preserve event order so project assignment outlives a quick exit.
         if event.kind is EventKind.STATE_CHANGED:
+            if switched := event.details.get("device_switched"):
+                # The helper may finish after the switch job timed out.
+                self.silence_monitor.channel_switched(switched)
             if event.state is ApplicationState.PREPARING:
                 self._capture_events_pending = True
             elif event.state in {

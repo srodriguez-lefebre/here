@@ -389,6 +389,10 @@ class HereApplicationController:
                 if self._cancel_recording or self._processing_cancel.is_set():
                     self._abort_pipeline()
             capture = self._capture_factory(request, self._block_sink)
+            if hasattr(capture, "on_sources_changed"):
+                capture.on_sources_changed = lambda source, opened: self._sources_changed(
+                    capture, source, opened, late=True
+                )
             self._reserve_capture(getattr(capture, "meeting_id", None))
             with self._lock:
                 self._capture = capture
@@ -768,11 +772,34 @@ class HereApplicationController:
 
         # Keep stop and live audio delivery independent of the hardware open deadline.
         updated: tuple[OpenedSource, ...] = tuple(switch(source, device_id))
+        return self._sources_changed(capture, source, updated, device_id=device_id)
+
+    def _sources_changed(
+        self,
+        capture: ControllableRecording,
+        source: str,
+        updated: tuple[OpenedSource, ...],
+        *,
+        device_id: int | None = None,
+        late: bool = False,
+    ) -> tuple[OpenedSource, ...]:
         with self._lock:
             state = self._snapshot.state
-            if self._capture is not capture or state not in active:
+            if self._capture is not capture or state not in {
+                ApplicationState.RECORDING,
+                ApplicationState.PAUSED,
+            }:
                 return updated
-            new_name = next(item.device_name for item in updated if item.label == source)
+            # The helper can deliver a newer result before the waiting caller resumes.
+            if hasattr(capture, "on_sources_changed"):
+                latest = tuple(capture.opened_sources)
+                if latest != updated and latest == self._snapshot.opened_sources:
+                    return latest
+                updated = latest
+            opened = next(item for item in updated if item.label == source)
+            if late:
+                device_id = opened.device_index
+            new_name = opened.device_name
             self._snapshot = replace(self._snapshot, opened_sources=updated)
             self._levels.pop(source, None)
             self._append_session_event(

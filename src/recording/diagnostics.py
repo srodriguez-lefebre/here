@@ -64,7 +64,7 @@ def get_windows_audio_devices() -> list[AudioDeviceInfo]:
 
 def list_windows_audio_devices() -> list[AudioDeviceInfo]:
     _ensure_windows_diagnostics()
-    import pyaudiowpatch as pyaudio
+    import pyaudiowpatch as pyaudio  # type: ignore[import-untyped]
 
     p = pyaudio.PyAudio()
     try:

@@ -1,10 +1,11 @@
-from dataclasses import replace
+from dataclasses import asdict, replace
 from threading import current_thread, main_thread
 
 import pytest
 from here.application import ApplicationState
+from here.application.diagnostics import AudioDiagnosticsService
 from here.memory.projects import ProjectStore
-from here.recording.diagnostics import AudioDeviceInfo
+from here.recording.diagnostics import AudioDeviceInfo, SignalTestResult
 from here.ui.app import HereDesktop
 from here.ui.contract import ApplicationUiAdapter
 from here.ui.fake_controller import FakeApplicationController
@@ -177,6 +178,38 @@ def test_legacy_combined_is_not_evidence_of_channel_silence(desktop):
     assert not ui.silence_overlay.isVisible()
     assert not ui.silence_monitor.channels
     assert not ui._silence_timer.isActive()
+
+
+@pytest.mark.parametrize(
+    "selector,button,device",
+    [
+        ("micDeviceSelector", "testMicrophoneButton", MIC),
+        ("systemDeviceSelector", "testSystemButton", OUTPUT),
+    ],
+)
+def test_signal_buttons_forward_selected_device_and_default(
+    desktop, qtbot, monkeypatch, selector, button, device
+):
+    _, ui = desktop
+    calls = []
+
+    def run(action, parameters, timeout):
+        assert current_thread() is not main_thread()
+        calls.append((action, parameters))
+        return asdict(SignalTestResult(device.source, device, 3.0, 0.5, 0.25, True))
+
+    service = AudioDiagnosticsService()
+    monkeypatch.setattr(service, "_run", run)
+    monkeypatch.setattr(ui.controller, "_diagnostics", service)
+    window = ui.main_window
+    window.findChild(object, "sourceBoth").click()
+    for index in (1, 0):
+        window.findChild(object, selector).setCurrentIndex(index)
+        window.findChild(QPushButton, button).click()
+        qtbot.waitUntil(lambda: not ui.jobs.busy)
+        assert device.name in window.findChild(object, "diagnosticsLabel").text()
+    params = {"source": device.source, "duration_seconds": 3.0}
+    assert calls == [("signal", dict(params, device_id=device.index)), ("signal", params)]
 
 
 def test_diagnostics_accept_legacy_and_indexed_services(tmp_path):

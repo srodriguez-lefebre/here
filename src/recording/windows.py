@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import soundfile as sf
+import soundfile as sf  # type: ignore[import-untyped]
 from here.config.settings import get_settings
 from here.recording.control import OpenedSource
 from here.recording.isolated import WindowsRecordingHandle
@@ -345,7 +345,7 @@ def _safe_close_stream(stream: Any | None) -> None:
 
 
 def _get_default_windows_input_device() -> dict[str, Any]:
-    import pyaudiowpatch as pyaudio
+    import pyaudiowpatch as pyaudio  # type: ignore[import-untyped]
 
     p = pyaudio.PyAudio()
     try:

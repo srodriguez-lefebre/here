@@ -49,7 +49,7 @@ class ApplicationEventBridge(QObject):
             level = event.audio_level
             if level is not None:
                 self.audioLevelChanged.emit(level.peak)
-            levels = getattr(event, "source_levels", ())
+            levels = event.source_levels
             if levels:
                 self.sourceLevelsChanged.emit(
                     {item.source: (item.peak, item.rms) for item in levels}

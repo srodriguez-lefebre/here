@@ -4,6 +4,7 @@ import base64
 import queue
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import Future
 
 import numpy as np
@@ -33,6 +34,7 @@ class WindowsRecordingHandle:
         timeout=10.0,
     ):
         self.opened_sources: tuple[OpenedSource, ...] = ()
+        self.on_sources_changed: Callable[[str, tuple[OpenedSource, ...]], None] | None = None
         self._switch_lock = threading.Lock()
         self._switch_id = 0
         self._switch_closed = False
@@ -120,6 +122,11 @@ class WindowsRecordingHandle:
             )
             return response.result(timeout)
         except TimeoutError:
+            # Resolve a reply racing the deadline under the same lock as delivery.
+            with self._switch_lock:
+                if response.done():
+                    return response.result()
+                self._pending.pop(request_id, None)
             raise TimeoutError("Timed out switching audio device") from None
         finally:
             with self._switch_lock:
@@ -141,6 +148,9 @@ class WindowsRecordingHandle:
                         response.set_result(self.opened_sources)
                 elif response is not None:
                     response.set_exception(RuntimeError(message["error"]))
+            # Never enter the controller while holding the capture lock.
+            if message["ok"] and response is None and self.on_sources_changed is not None:
+                self.on_sources_changed(message["source"], self.opened_sources)
 
     def _run(self, sink, timeout):
         helper = self._helper

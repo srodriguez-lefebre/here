@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -46,13 +46,6 @@ from here.memory.portable_import import _PortableMeetingOutcome
 from here.memory.service import Conflict, InvalidInput
 from here.recording.control import OpenedSource
 from here.recording.diagnostics import AudioDeviceInfo
-
-
-@dataclass(frozen=True, slots=True)
-class _SourceEvent(ApplicationEvent):
-    """Compatibility for cores predating per-source telemetry."""
-
-    source_levels: tuple[AudioLevel, ...] = ()
 
 
 class _EmptyDiagnostics:
@@ -147,11 +140,8 @@ class FakeApplicationController(ApplicationController):
             max((item.peak for item in samples), default=0.0),
             max((item.rms for item in samples), default=0.0),
         )
-        event_type: Callable[..., ApplicationEvent] = (
-            ApplicationEvent if hasattr(ApplicationEvent, "source_levels") else _SourceEvent
-        )
         self.publish(
-            event_type(
+            ApplicationEvent(
                 kind=EventKind.AUDIO_LEVEL,
                 state=self.snapshot.state,
                 audio_level=combined,
