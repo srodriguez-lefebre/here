@@ -71,15 +71,24 @@ def test_future_time_is_not_a_person(when):
 
 @pytest.mark.parametrize("mode", ["live", "live_prior", "replay"])
 @pytest.mark.parametrize(
-    "when", ["de mañana", "del lunes que viene", "de la próxima semana", "del próximo lunes"]
+    "when,confirmed",
+    [
+        ("de mañana", "de mañana"),
+        ("de mañana", "de pasado mañana"),
+        ("de pasado mañana", "de mañana"),
+        ("de pasado mañana", "de pasado mañana"),
+        ("del lunes que viene", "del lunes que viene"),
+        ("de la próxima semana", "de la próxima semana"),
+        ("del próximo lunes", "del próximo lunes"),
+    ],
 )
-def test_confirmed_future_meeting_closes_task(when, mode):
+def test_confirmed_future_meeting_closes_task(when, confirmed, mode):
     from here.intelligence import memory_review
 
     engine = Engine()
     task = f"confirmar la reunión {when}"
     opening = f"Hay que {task}."
-    confirmation = f"Ya confirmé la reunión {when}."
+    confirmation = f"Ya confirmé la reunión {confirmed}."
     if mode == "replay":
 
         def entry(text, mid):
@@ -98,7 +107,7 @@ def test_confirmed_future_meeting_closes_task(when, mode):
             engine.process(opening, LOCAL)
         assert task in engine.live_project_digest()[0]
         engine.process(confirmation, LOCAL)
-    assert not engine.live_project_digest()[0]
+    assert engine.live_project_digest()[0] == (() if when == confirmed else (task,))
 
 
 def test_automatic_enrichment_keeps_project_items_out_of_unsolicited_cards():

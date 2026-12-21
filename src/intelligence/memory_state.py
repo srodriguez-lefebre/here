@@ -25,17 +25,22 @@ _GENERIC = {"cerr", "termin", "complet", "hac", "resolv", "dej", "qued", "list",
 _SYNONYMS = ({"envi", "mand"}, {"ped", "solicit"}, {"reserv", "agend"}, {"llam", "contact"})
 
 
+def _atomic_dates(text: str) -> str:
+    """Keep the relative date intact so pasado cannot be parsed as pasar."""
+    return re.sub(r"\bpasado\s+ma[ñn]ana\b", "pasado_manana", text, flags=re.I)
+
+
 def _terms(value: str) -> set[str]:
     return {
         w
-        for w in re.findall(r"\w+", normalized(value))
+        for w in re.findall(r"\w+", normalized(_atomic_dates(value)))
         if w not in _IGNORE and not _ACTIONS.fullmatch(w)
     }
 
 
 def _action(value: str) -> str:
     generic = ""
-    for match in _ACTIONS.finditer(normalized(value)):
+    for match in _ACTIONS.finditer(normalized(_atomic_dates(value))):
         stem = match[1] or ("resolv" if match[0].startswith("resuelt") else "hac")
         if stem not in _GENERIC:
             return stem
@@ -110,6 +115,7 @@ def _overlap(left: set[str], right: set[str]) -> bool:
 
 def _missing_qualifier(text: str, other: set[str]) -> bool:
     """Keep names exact but allow descriptive variants like café/cafetera."""
+    text = _atomic_dates(text)
     words = re.findall(r"\w+", text)
     names = {normalized(w) for w in words[1:] if w[0].isupper()}
     qualified = re.findall(r"\b(?:de|del|para)\s+(?:(?:el|la|los|las)\s+)?(\w+)", normalized(text))

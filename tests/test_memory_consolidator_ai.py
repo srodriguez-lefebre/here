@@ -443,6 +443,27 @@ def test_contract_id_preserved_across_times_and_hyphens(api, quote):
     _assert_completed_contract(api, quote, "enviar el contrato 2026-123")
 
 
+@pytest.mark.parametrize("when", ["mañana", "pasado mañana"])
+@pytest.mark.parametrize("confirmed", ["mañana", "pasado mañana"])
+@pytest.mark.parametrize("path", ["consolidate", "apply"])
+def test_targeted_meeting_confirmation_requires_matching_day(api, when, confirmed, path):
+    target = f"confirmar la reunión de {when}"
+    quote = f"Ya confirmé la reunión de {confirmed}."
+    change = memory_review.TargetedChange("done", "reunión", "", quote, target)
+    matches = when == confirmed
+    if path == "consolidate":
+        module, _, reply = api
+        item = dict(DONE, subject="reunión", quote=quote, matched_task=target)
+        reply[0] = json.dumps(dict(changes=[item]))
+        result = module.consolidate(module.ConsolidationInput(quote, (target,)), preferences())
+        assert result.changes == ((change,) if matches else ())
+    else:
+        notes = Notes()
+        notes.prior[target] = "Proyecto"
+        assert Memory().apply(change, notes) == matches
+        assert (target in notes.prior) != matches
+
+
 def _assert_completed_contract(api, quote, target):
     module, _, reply = api
     item = dict(DONE, subject="contrato", quote=quote, matched_task=target)
