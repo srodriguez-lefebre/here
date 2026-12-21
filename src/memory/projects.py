@@ -250,8 +250,7 @@ class ProjectStore:
         )
         if result.error:
             return (), ""
-        title = getattr(result, "title", "")
-        return result.changes, title.strip() if isinstance(title, str) else ""
+        return result.changes, result.title
 
     def finish(
         self,

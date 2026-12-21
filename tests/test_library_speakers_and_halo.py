@@ -192,7 +192,7 @@ def test_ingest_snapshots_halo_without_blocking_save(qtbot, tmp_path, catalog, f
     window = MainWindow(adapter, VisualPreferences(settings))
     qtbot.addWidget(window)
     project = store.create("Test")
-    window._capturing = dict(project_id=project)
+    window._capturing = dict(project_id=project, mode="live")
     callback = Mock(return_value=CARDS, side_effect=RuntimeError if failed else None)
     window.halo_contributions = callback
     window.memory_ingested(mid)

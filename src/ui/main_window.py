@@ -676,7 +676,11 @@ class MainWindow(QMainWindow):
         )
         if self.memory_hints and options.get("project_id"):
             fields["memory_hints"] = self.memory_hints(options["project_id"])
-        if self.halo_contributions and options.get("project_id"):
+        if (
+            self.halo_contributions
+            and options.get("project_id")
+            and options.get("mode") in LIVE_MODES
+        ):
             try:
                 fields["halo_contributions"] = self.halo_contributions(options["project_id"])
             except Exception:
