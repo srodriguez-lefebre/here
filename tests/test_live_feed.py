@@ -247,8 +247,123 @@ def test_failed_turn_and_empty_commit_do_not_end_session(start):
     wire.transcript("next", "Hola.")
     wait_until(lambda: calls and calls[-1][1])
     assert calls[-2:] == [("Hola", False), ("Hola.", True)]
-    assert all(text for text, _ in calls)
+    assert ("", False) in calls
+    assert all(text for text, final in calls if final)
     assert not wire.closed.is_set() and len(sockets) == 1
+
+
+@pytest.mark.parametrize("first", ["completed", "failed", "disconnect"])
+def test_finals_follow_commit_order_even_if_second_arrives_first(start, first):
+    feed, sockets, calls = start(soft_turn_seconds=0.64, hard_turn_seconds=1.28)
+    send(feed, count=40)
+    wait_until(lambda: sockets and len(sockets[0].commits) == 2)
+    wire = sockets[0]
+    wire.acknowledge("A")
+    wire.acknowledge("B")
+    wire.transcript("B", "segundo")
+    # Another delta is a receiver barrier proving B was already processed.
+    wire.transcript("A", "parcial", final=False)
+    wait_until(lambda: calls and "parcial" in calls[-1][0])
+    assert not any(final for _, final in calls)
+    if first == "completed":
+        wire.transcript("A", "primero")
+        expected = ["primero", "primero\nsegundo"]
+    else:
+        if first == "failed":
+            wire.receive("conversation.item.input_audio_transcription.failed", item_id="A")
+        else:
+            wire.messages.put("disconnect")
+            assert wire.closed.wait(1)
+        expected = ["segundo"]
+    wait_until(lambda: (expected[-1], True) in calls)
+    assert feed.complete().raw_text == expected[-1]
+    assert [text for text, final in calls if final] == expected
+
+
+@pytest.mark.parametrize("action", ["failed", "empty", "disconnect"])
+@pytest.mark.parametrize("other_channel", [False, True])
+def test_clear_ghost_partial_preserves_other_channel(start, action, other_channel):
+    feed, sockets, calls = start(expected_source_count=2)
+    send(feed)
+    wait_until(lambda: sockets and sockets[0].audio)
+    wire = sockets[0]
+    expected = ""
+    if other_channel:
+        send(feed, SYS)
+        wait_until(lambda: len(sockets) == 2 and sockets[1].audio)
+        expected = "queda"
+        sockets[1].transcript("same", expected, final=False)
+        wait_until(lambda: calls)
+    wire.transcript("same", "fantasma", final=False)
+    wait_until(lambda: calls and "fantasma" in calls[-1][0])
+    if action == "failed":
+        wire.receive("conversation.item.input_audio_transcription.failed", item_id="same")
+    elif action == "empty":
+        wire.transcript("same", "   ")
+    else:
+        wire.messages.put("disconnect")
+    wait_until(lambda: calls[-1] == (expected, False), timeout=0.8)
+    assert not any(final for _, final in calls)
+
+
+def test_rotation_during_continuous_audio_keeps_queued_blocks(start, monkeypatch):
+    now = 0.0
+    monkeypatch.setattr(live_feed, "time", SimpleNamespace(monotonic=lambda: now))
+    feed, sockets, calls = start(soft_turn_seconds=0.64, hard_turn_seconds=1.28)
+    send(feed, count=10)
+    wait_until(lambda: sockets and len(sockets[0].audio) == 10 * N * 2)
+    now = 2701
+    send(feed, count=30)
+    wait_until(lambda: sockets[0].commits)
+    sockets[0].acknowledge("a")
+    sockets[0].transcript("a", "Primero.")
+    wait_until(lambda: len(sockets) == 2 and sockets[1].commits, timeout=2)
+    assert sockets[0].closed.is_set()
+    assert [s.commits for s in sockets] == [[20 * N * 2], [20 * N * 2]]
+    sockets[1].acknowledge("a")
+    sockets[1].transcript("a", "Segundo.")
+    wait_until(lambda: calls[-1] == ("Primero.\nSegundo.", True))
+
+
+def test_no_input_commits_each_turn_before_capture_resumes(start, monkeypatch):
+    now = 0.0
+    monkeypatch.setattr(live_feed, "time", SimpleNamespace(monotonic=lambda: now))
+    feed, sockets, _ = start(pause_ms=650)
+    for turn in (1, 2):
+        send(feed, count=12)
+        wait_until(lambda: sockets and len(sockets[0].audio) == turn * 12 * N * 2)
+        now += 0.95
+        wait_until(lambda: len(sockets[0].commits) == turn, timeout=1)
+    assert sockets[0].commits == [12 * N * 2, 24 * N * 2]
+
+
+@pytest.mark.parametrize("full_packets", [0, 12])
+def test_inactivity_flushes_partial_packet_before_next_turn(start, full_packets):
+    feed, sockets, _ = start(pause_ms=150)
+    samples = np.full(full_packets * N + N // 2, 2000, dtype=np.int16)
+    feed.submit_block(SYS, samples, 24000, 1)
+    wait_until(lambda: sockets and sockets[0].commits, timeout=1)
+    wire = sockets[0]
+    boundary = wire.commits[0]
+    send(feed, SYS, 12, -2000)
+    wait_until(lambda: len(wire.commits) == 2)
+    first = np.frombuffer(bytes(wire.audio[:boundary]), dtype="<i2")
+    second = np.frombuffer(bytes(wire.audio[boundary:]), dtype="<i2")
+    assert len(first) >= 2400
+    np.testing.assert_array_equal(first[: samples.size], samples)
+    assert not first[samples.size :].any()
+    np.testing.assert_array_equal(second, np.full(12 * N, -2000, dtype=np.int16))
+
+
+def test_lazy_open_requires_transmittable_system_audio(start):
+    feed, sockets, _ = start(expected_source_count=2)
+    for _ in range(36):
+        feed.submit_block(SYS, np.full(N, 0.00269, dtype=np.float32), 24000, 1)
+    time.sleep(0.15)
+    assert not sockets
+    feed.submit_block(SYS, np.full(N, 0.0035, dtype=np.float32), 24000, 1)
+    wait_until(lambda: sockets and len(sockets[0].audio) == 7 * N * 2)
+    assert int.from_bytes(sockets[0].audio[-2:], "little") == 115
 
 
 def test_rotation_during_idle_keeps_confirmed_text(start, monkeypatch):

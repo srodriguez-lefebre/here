@@ -26,6 +26,7 @@ from websockets.sync.client import connect
 
 _RATE = 24000
 _PACKET = 1536
+_ROTATE_SECONDS = 45 * 60
 _URL = "wss://api.openai.com/v1/realtime?intent=transcription"
 _TRANSCRIPT = "conversation.item.input_audio_transcription."
 _BACKOFF = (0.5, 1.0, 2.0, 5.0)
@@ -123,7 +124,10 @@ class _Channel:
         self.blocks: queue.Queue[tuple[np.ndarray, int, int] | None] = queue.Queue(128)
         self.worker = threading.Thread(target=self.run, name="here-dictation", daemon=True)
         self.receiver: threading.Thread | None = None
-        self.resolved = 0
+        self.threshold = 0.006 if self.mic else 0.003
+        self.last_block_at = 0.0
+        self._drain = threading.Condition()
+        self._pending = 0
         self._socket_lock = threading.Lock()
         self._socket: Any = None
         self.disabled = False
@@ -155,10 +159,18 @@ class _Channel:
             try:
                 block = self.blocks.get(timeout=0.05)
             except queue.Empty:
+                if geometry and time.monotonic() - self.last_block_at >= self.feed.pause_seconds:
+                    # Neither the FIR history nor an unfinished packet belongs to the next turn.
+                    geometry = None
+                    if pending.size:
+                        tail = np.pad(pending, (0, _PACKET - pending.size))
+                        pending = np.empty(0, np.float32)
+                        yield gain.process(tail) if gain else tail
                 yield None
                 continue
             if block is None:
                 return
+            self.last_block_at = time.monotonic()
             mono, rate, channels = block
             if geometry != (rate, channels):
                 converter = StreamingResampler(rate)
@@ -219,7 +231,22 @@ class _Channel:
         return ws
 
     def listen(self, ws: Any, ended: threading.Event, failures: list[Exception]) -> None:
+        # All item state belongs to this receiver and dies with its socket.
+        committed_order: deque[str] = deque()
+        buffered_finals: dict[str, str] = {}
         finished: set[str] = set()
+
+        def drain(*, closing: bool = False) -> None:
+            while committed_order and (closing or committed_order[0] in buffered_finals):
+                item = committed_order.popleft()
+                text = buffered_finals.pop(item, "")
+                if text:
+                    self.feed.confirm(self.label, item, text)
+            if closing:
+                for item, text in buffered_finals.items():
+                    if text:
+                        self.feed.confirm(self.label, item, text)
+
         try:
             while not ended.is_set() and not self.feed._stop.is_set():
                 try:
@@ -227,28 +254,49 @@ class _Channel:
                 except TimeoutError:
                     continue  # Idle read poll. WebSocket ping/pong detects dead connections.
                 kind = event["type"]
-                if kind == "error":  # Only an empty commit survives _receive.
-                    self.resolved += 1
+                if kind == "input_audio_buffer.committed":
+                    item = event["item_id"]
+                    if item not in committed_order and (
+                        item not in finished or item in buffered_finals
+                    ):
+                        committed_order.append(item)
+                        drain()
                     continue
-                if not kind.startswith(_TRANSCRIPT):
-                    continue
-                item = event["item_id"]
-                if item in finished:
-                    continue
-                action = kind[len(_TRANSCRIPT) :]
-                if action in {"completed", "failed"}:
+                if kind.startswith(_TRANSCRIPT):
+                    item = event["item_id"]
+                    if item in finished:
+                        continue
+                    action = kind[len(_TRANSCRIPT) :]
+                    if action == "delta":
+                        self.feed.partial(self.label, item, event["delta"])
+                        continue
+                    if action not in {"completed", "failed"}:
+                        continue
                     finished.add(item)
-                if action == "failed":
-                    logging_setup.halo_log(
-                        "realtime_turn_failed", mode="realtime", reason="api_error"
-                    )
-                self.feed.publish(self.label, item, action, event)
-                if action in {"completed", "failed"}:
-                    self.resolved += 1
+                    if action == "failed":
+                        logging_setup.halo_log(
+                            "realtime_turn_failed", mode="realtime", reason="api_error"
+                        )
+                    text = event.get("transcript", "").strip() if action == "completed" else ""
+                    if not text:
+                        self.feed.clear_partials(self.label, item)
+                    buffered_finals[item] = text
+                    # Some providers omit the acknowledgement for a single turn.
+                    if not committed_order and self._pending <= 1 and len(buffered_finals) == 1:
+                        committed_order.append(item)
+                    drain()
+                elif kind != "error":  # Only empty-commit errors survive _receive.
+                    continue
+                with self._drain:
+                    self._pending = max(0, self._pending - 1)
+                    self._drain.notify_all()
         except Exception as exc:
             failures.append(exc)
         finally:
             ended.set()
+            with self._drain:
+                self._drain.notify_all()
+            drain(closing=True)
 
     def stream(self, ws: Any, packets: Iterator[np.ndarray | None], pre: deque[np.ndarray]) -> None:
         ended = threading.Event()
@@ -256,53 +304,52 @@ class _Channel:
         receiver = threading.Thread(
             target=self.listen, args=(ws, ended, failures), name="here-dictation-recv", daemon=True
         )
-        self.resolved = 0
+        self._pending = 0
         self.receiver = receiver
         receiver.start()
         opened = time.monotonic()
-        last_commit = opened
-        commits = 0
-        silent = True
         sent = quiet = 0
-        threshold = 0.006 if self.mic else 0.003
         try:
             while not self.feed._stop.is_set():
                 if ended.is_set():
                     raise failures[0] if failures else ConnectionError()
-                # A hard cap isn't a pause. Allow the last final to arrive before rotation.
-                now = time.monotonic()
-                if (
-                    not sent
-                    and silent
-                    and now - opened >= 2700
-                    and (self.resolved >= commits or now - last_commit >= 5)
-                ):
+                if not sent and time.monotonic() - opened >= _ROTATE_SECONDS:
+                    # Leave queued audio untouched for the replacement connection.
+                    with self._drain:
+                        self._drain.wait_for(lambda: not self._pending or ended.is_set(), timeout=1)
                     return
                 packet = next(packets, None)
                 if packet is None:
-                    continue
-                audible = _rms(packet) >= threshold
-                silent = not audible
-                if not sent and not audible:
-                    pre.append(packet)
-                    continue
-                quiet = 0 if audible else quiet + 1
-                while pre:
-                    self.append(ws, pre.popleft())
+                    if (
+                        not sent
+                        or self.feed._stop.is_set()
+                        or time.monotonic() - self.last_block_at < self.feed.pause_seconds
+                    ):
+                        continue
+                else:
+                    audible = _rms(packet) >= self.threshold
+                    if not sent and not audible:
+                        pre.append(packet)
+                        continue
+                    quiet = 0 if audible else quiet + 1
+                    while pre:
+                        self.append(ws, pre.popleft())
+                        sent += 1
+                    self.append(ws, packet)
                     sent += 1
-                self.append(ws, packet)
-                sent += 1
-                if (
-                    sent >= 10
-                    and quiet >= self.feed.pause_blocks
-                    or sent * _PACKET >= self.feed.soft
-                    and quiet >= 3
-                    or sent * _PACKET >= self.feed.hard
-                ):
-                    ws.send(json.dumps({"type": "input_audio_buffer.commit"}))
-                    last_commit = time.monotonic()
-                    commits += 1
-                    sent = quiet = 0
+                    if not (
+                        (sent >= 10 and quiet >= self.feed.pause_blocks)
+                        or (sent * _PACKET >= self.feed.soft and quiet >= 3)
+                        or sent * _PACKET >= self.feed.hard
+                    ):
+                        continue
+                if sent == 1:
+                    # A single 64 ms packet is shorter than the minimum commit duration.
+                    self.append(ws, np.zeros(_PACKET, np.float32))
+                with self._drain:
+                    self._pending += 1
+                ws.send(json.dumps({"type": "input_audio_buffer.commit"}))
+                sent = quiet = 0
         finally:
             ended.set()
             self.close()
@@ -328,7 +375,7 @@ class _Channel:
             for packet in packets:
                 if packet is None:
                     continue
-                if _rms(packet) >= 0.0025:
+                if _rms(packet) >= self.threshold:
                     packets = chain((packet,), packets)
                     break
                 pre.append(packet)
@@ -382,6 +429,7 @@ class LiveDictationFeed:
         clean = "".join(c if c.isprintable() and c not in "<>" else " " for c in glossary)
         prompt = "Transcripción literal en español rioplatense. " + " ".join(clean.split())
         self.transcription = {"model": model, "language": language, "prompt": prompt[:600].strip()}
+        self.pause_seconds = pause_ms / 1000
         self.pause_blocks = max(1, math.ceil(pause_ms / 64))
         self.soft = soft_turn_seconds * _RATE
         self.hard = hard_turn_seconds * _RATE
@@ -428,38 +476,37 @@ class LiveDictationFeed:
                 self._channels[label] = channel
             channel.put((mono, sample_rate, channels))
 
-    def publish(self, label: str, item: str, action: str, event: dict) -> None:
-        with self._text_lock:
-            if self._stop.is_set():
+    def _notify(self, *, final: bool = False) -> None:
+        visible = "\n".join(self.confirmed_lines)
+        if not final:
+            visible = "\n".join([visible, *self.active_partials.values()]).strip()
+            if visible == self._visible:
                 return
-            key = label, item
-            if action == "delta":
-                if not event["delta"]:
-                    return
-                self.active_partials[key] = self.active_partials.get(key, "") + event["delta"]
-                visible = "\n".join([*self.confirmed_lines, *self.active_partials.values()]).strip()
-                if visible == self._visible:
-                    return
-            elif action in ("completed", "failed"):
-                self.active_partials.pop(key, None)
-                text = event.get("transcript", "").strip()
-                if action == "failed" or not text:
-                    return
-                self.confirmed_lines.append(text)
-                visible = "\n".join(self.confirmed_lines)
-            else:
-                return
-            if visible:
-                self._visible = visible
-                if self.on_text:
-                    with suppress(Exception):
-                        self.on_text(visible, action == "completed")
+        self._visible = visible
+        if self.on_text and not self._stop.is_set():
+            with suppress(Exception):
+                self.on_text(visible, final)
 
-    def clear_partials(self, label: str) -> None:
+    def partial(self, label: str, item: str, delta: str) -> None:
+        if not delta:
+            return
+        with self._text_lock:
+            key = label, item
+            self.active_partials[key] = self.active_partials.get(key, "") + delta
+            self._notify()
+
+    def confirm(self, label: str, item: str, text: str) -> None:
+        with self._text_lock:
+            self.active_partials.pop((label, item), None)
+            self.confirmed_lines.append(text)
+            self._notify(final=True)
+
+    def clear_partials(self, label: str, item: str | None = None) -> None:
         with self._text_lock:
             for key in list(self.active_partials):
-                if key[0] == label:
+                if key[0] == label and (item is None or key[1] == item):
                     self.active_partials.pop(key)
+            self._notify()
 
     def request_abort(self) -> None:
         with self._lock:
