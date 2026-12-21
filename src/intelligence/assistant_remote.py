@@ -268,7 +268,12 @@ _MONTHS = {
     )
 }
 _MONTHS["setiembre"] = 9
-_CALENDAR_DATE = re.compile(rf"\b(\d+) de ({'|'.join(_MONTHS)})(?: de (\d+))?\b")
+_CALENDAR_DATE = re.compile(
+    rf"\b(\d+) de ({'|'.join(_MONTHS)})\b"
+    # A comma can also introduce the temperature, as in "1 de enero, 30 °C".
+    r"(?:(?:\s+del?\s+|,\s*(?!\d{1,3}(?:[.,]\d+)?"
+    r"(?:\s*(?:a|[-–])\s*\d+(?:[.,]\d+)?)?\s*(?:°|%|grados\b)))(\d+)\b)?"
+)
 _UNAVAILABLE = re.compile(
     r"\b(?:(?:sin|no (?:hay|tengo|encontre|disponemos|dispongo)) "
     r"(?:[^.!?\n]*?\b(?:datos|informacion|pronosticos?|prevision(?:es)?|registros?)"
@@ -296,11 +301,11 @@ def _dates_match(plain: str, period: str) -> bool:
     for day, month, year in dates:
         if len(day) > 2 or (year and len(year) != 4):
             return False
-        try:
-            parsed = date(int(year) if year else _now().year, _MONTHS[month], int(day))
-        except ValueError:
-            return False
-        if parsed not in expected:
+        # Match against valid calendar days, including a forecast in the next year.
+        if not any(
+            d.month == _MONTHS[month] and d.day == int(day) and (not year or d.year == int(year))
+            for d in expected
+        ):
             return False
     return True
 
@@ -397,6 +402,7 @@ def _compact_weather(
     spans: tuple[tuple[int, int], ...],
     *,
     consulted: bool = False,
+    cited: bool = False,
     rain: str = "",
     goal: str = "",
     query: str = "",
@@ -450,7 +456,11 @@ def _compact_weather(
                 continue
             if period and not _rain_period_matches(summary, period, require_period=future):
                 continue
-            if future and not (consulted or any(a < span[1] and b > start for a, b in spans)):
+            if future and not (
+                consulted
+                or (cited and not spans)
+                or any(a < span[1] and b > start for a, b in spans)
+            ):
                 continue
             if re.search(
                 r"^(?:si|no),|\b(?:usa|lleva|ponete|evita|conviene|recomiendo|necesitas|hace falta|"
@@ -716,6 +726,7 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
             body,
             spans,
             consulted=bool(consulted),
+            cited=bool(url),
             rain=rain[1] if rain else "",
             goal=card.goal,
             query=card.query,

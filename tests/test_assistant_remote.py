@@ -624,6 +624,11 @@ def test_future_forecast_distinguishes_dayparts_and_absent_rain(period, summary)
     "period, date_text, valid",
     [
         ("mañana", "15 de enero de 2020", False),
+        ("mañana", "21 de diciembre del 2020", False),
+        ("mañana", "21 de diciembre, 2020", False),
+        ("mañana", "21 de diciembre del 2026", True),
+        ("mañana", "21 de diciembre, 2026", True),
+        ("mañana", "31 de febrero", False),
         ("mañana", "31 de febrero de 2026", False),
         ("mañana", "20 de diciembre", False),
         ("mañana", "21 de diciembre", True),
@@ -645,6 +650,36 @@ def test_forecast_calendar_matches_local_or_utc_day(wire, period, date_text, val
         assert result and result.body == summary
     else:
         assert result is None
+
+
+@pytest.mark.parametrize("temperature", ["30 °C", "22 a 30 °C", "24,5 °C"])
+def test_yearless_forecast_crosses_new_year(wire, monkeypatch, temperature):
+    now = datetime(2026, 12, 31, 12, tzinfo=timezone(timedelta(hours=-3)))
+    monkeypatch.setattr(remote, "_now", lambda: now)
+    summary = f"El 1 de enero, {temperature} con sol."
+    wire[1]["output"][1]["content"][0].update(text=summary, annotations=[])
+    card = replace(CARD, query="clima Rosario mañana", goal="Pronóstico para mañana")
+    result = remote.lookup(card, PREFS)
+    assert result and result.body == summary
+
+
+def test_verified_domain_only_forecast_citation(wire):
+    url = "https://www.meteoblue.com/es/tiempo/montevideo"
+    summary = (
+        "El 22 de diciembre de 2026, en Montevideo, se espera una temperatura máxima de "
+        "29°C y mínima de 24°C, con posibilidad de tormentas locales y lluvias entre 0 y 10 mm."
+    )
+    output = wire[1]["output"]
+    output[0]["action"]["sources"][0]["url"] = url
+    part = output[1]["content"][0]
+    part["text"] = f"{summary} ([meteoblue.com]({url}))"
+    part["annotations"][0].update(
+        url=url, start_index=len(summary) + 1, end_index=len(part["text"])
+    )
+    card = replace(CARD, query="clima Montevideo mañana", goal="¿Y mañana cómo va a estar?")
+    result = remote.lookup(card, replace(PREFS, city="Montevideo"))
+    assert result and result.body == summary and result.url == url
+    assert not result.source_spans and not result.consulted_urls
 
 
 def test_current_conditions_cannot_reuse_a_historical_date(wire):
