@@ -1,0 +1,200 @@
+"""Offline Responses contract and final-transcript replay."""
+
+import json
+from threading import Event
+
+import httpx
+import pytest
+from here.intelligence import assistant_remote, memory_review
+from here.intelligence.assistant_local import Engine
+from here.intelligence.assistant_types import Preferences
+
+FIRST = "Lo de la máquina de café ya quedó encaminado."
+SECOND = "Perfecto, entonces acordamos que la inauguración pasa al lunes 28."
+TEXT = f"Speaker A: {FIRST}\nSpeaker B: {SECOND}"
+TASK = "pedir la garantía de la cafetera por escrito"
+OTHER = "imprimir veinte copias del menú"
+DONE = dict(kind="done", subject="máquina de café", value="", quote=FIRST, matched_task=TASK)
+DECISION = dict(
+    kind="decision", subject="inauguración", value="lunes 28", quote=SECOND, matched_task=""
+)
+
+
+@pytest.fixture
+def api(monkeypatch):
+    calls = []
+    reply = [json.dumps(dict(changes=[DECISION, DONE]))]
+
+    def handle(request):
+        calls.append(json.loads(request.content))
+        if isinstance(reply[0], Exception):
+            raise reply[0]
+        return httpx.Response(
+            200,
+            json=dict(
+                status="completed",
+                usage=dict(input_tokens=123, output_tokens=42, total_tokens=165),
+                output=[
+                    dict(
+                        type="message",
+                        role="assistant",
+                        status="completed",
+                        content=[dict(type="output_text", text=reply[0], annotations=[])],
+                    )
+                ],
+            ),
+        )
+
+    monkeypatch.setattr(assistant_remote, "require_provider_key", lambda: "synthetic-test-key")
+    monkeypatch.setattr(
+        assistant_remote, "_client", lambda: httpx.Client(transport=httpx.MockTransport(handle))
+    )
+    from here.intelligence import memory_consolidator
+
+    return memory_consolidator, calls, reply
+
+
+def preferences(**overrides):
+    return Preferences(**(dict(enabled=True, ai=True, final_memory_ai=True) | overrides))
+
+
+@pytest.mark.parametrize("gate", ["enabled", "ai", "final_memory_ai"])
+def test_consent(api, gate):
+    module, calls, _ = api
+    result = module.consolidate(module.ConsolidationInput(TEXT), preferences(**{gate: False}))
+    assert result.error == "permission_denied"
+    assert not calls
+
+
+def test_cancel_before_dispatch(api):
+    module, calls, _ = api
+    cancelled = Event()
+    cancelled.set()
+    assert not module.consolidate(module.ConsolidationInput(TEXT), preferences(), cancelled).changes
+    assert not calls
+
+
+def test_grounded_changes_replay_in_order(api):
+    module, calls, _ = api
+    result = module.consolidate(module.ConsolidationInput(TEXT, (TASK, OTHER)), preferences())
+    assert not result.error and len(calls) == 1
+    assert (result.input_tokens, result.output_tokens) == (123, 42)
+    assert result.elapsed_seconds >= 0
+    done, decision = result.changes
+    assert (done.kind, done.quote, done.target) == ("done", FIRST, TASK)
+    assert (decision.kind, decision.quote, decision.value) == ("decision", SECOND, "lunes 28")
+    text = memory_review.spoken(TEXT)
+    index = json.loads(json.dumps(memory_review.review(text, "r", result.changes)))
+    assert index["version"] == 2
+    records = memory_review.recall(text, "r", index)
+    assert records == [(FIRST, (done,)), (SECOND, (decision,))]
+    engine = Engine()
+    engine.set_context(
+        [
+            dict(context_file="Tasks.txt", text=f"Hay que {TASK}. Hay que {OTHER}."),
+            dict(meeting_id="a", title="Test", text=text, started_at="", memory=records),
+        ]
+    )
+    pending = engine.process("¿Qué tareas nos quedan?", Preferences(enabled=True))[0].body
+    assert OTHER in pending and TASK not in pending
+    damaged = json.loads(json.dumps(index).replace(json.dumps(TASK), json.dumps(OTHER)))
+    assert not any(hints for _, hints in memory_review.recall(text, "r", damaged))
+
+
+def test_invalid_items_do_not_discard_grounded_sibling(api):
+    module, _, reply = api
+    question = "¿Lo de la máquina de café ya quedó encaminado?"
+    reply[0] = json.dumps(
+        dict(
+            changes=[
+                dict(DONE, quote=question),
+                dict(DONE, quote=FIRST[3:]),
+                dict(DONE, quote="Ya terminó la máquina de café."),
+                dict(DONE, matched_task="Otra tarea"),
+                dict(DONE, subject="máqui"),
+                dict(DONE, value=12),
+                dict(DONE, extra=""),
+                dict(DECISION, value="martes"),
+                dict(DECISION, matched_task=TASK),
+                None,
+                DECISION,
+            ]
+        )
+    )
+    payload = module.ConsolidationInput(TEXT + "\n" + question, (TASK,))
+    result = module.consolidate(payload, preferences())
+    assert [change.quote for change in result.changes] == [SECOND]
+
+
+def test_sensitive_data_removed_before_dispatch(api):
+    module, calls, _ = api
+    secrets = ("nombre@example.org", "API_KEY=sk-synthetic", "password: abc")
+    text = "\n".join((TEXT, *secrets, *["Hola."] * 9000))
+    labels = tuple(f"tema {i}" for i in range(60))
+    module.consolidate(
+        module.ConsolidationInput(text, secrets + labels, secrets + labels), preferences()
+    )
+    (request,) = calls
+    assert request["store"] is False and request["model"] == "gpt-4.1-mini"
+    assert request["max_output_tokens"] == 1200
+    schema = request["text"]["format"]
+    assert schema["strict"] and schema["schema"]["additionalProperties"] is False
+    assert all(secret not in json.dumps(request) for secret in secrets)
+    data = json.loads(request["input"])
+    assert TEXT in data["transcript"] and len(data["transcript"]) <= 48000
+    assert 0 < len(data["open_tasks"]) <= 40 and 0 < len(data["known_facts"]) <= 25
+
+
+@pytest.mark.parametrize(
+    "response,error",
+    [
+        ('{"changes":[],"changes":[]}', "invalid_response"),
+        ("not json", "invalid_response"),
+        (httpx.ReadTimeout("private"), "timeout"),
+        (httpx.ConnectError("private"), "api_error"),
+    ],
+)
+def test_failure_codes_and_no_retries(api, response, error):
+    module, calls, reply = api
+    reply[0] = response
+    result = module.consolidate(module.ConsolidationInput(TEXT), preferences())
+    assert result.error == error and not result.changes and len(calls) == 1
+
+
+def test_truncation_cannot_turn_question_into_evidence(api):
+    module, _, reply = api
+    partial = FIRST.rstrip(".")
+    transcript = "x" * (47999 - len(partial)) + "\n" + partial + "?"
+    reply[0] = json.dumps(dict(changes=[dict(DONE, quote=partial)]))
+    result = module.consolidate(module.ConsolidationInput(transcript, (TASK,)), preferences())
+    assert not result.changes
+
+
+def test_exact_target_excludes_competing_heuristic(api):
+    from here.intelligence.memory_changes import Change
+
+    module, _, _ = api
+    other = "reparar la máquina de café"
+    text = memory_review.spoken(TEXT)
+    result = module.consolidate(module.ConsolidationInput(TEXT, (TASK, other)), preferences())
+    hints = (Change("done", "máquina de café", "", FIRST), *result.changes)
+    records = memory_review.recall(text, "r", memory_review.review(text, "r", hints))
+    engine = Engine()
+    engine.set_context(
+        [
+            dict(context_file="Tasks.txt", text=f"Hay que {TASK}. Hay que {other}."),
+            dict(meeting_id="a", title="Test", text=text, started_at="", memory=records),
+        ]
+    )
+    assert engine.live_project_digest()[0] == (other,)
+
+
+def test_no_credential(api, monkeypatch):
+    module, calls, _ = api
+
+    def missing():
+        raise assistant_remote.ProviderConfigurationError("private")
+
+    monkeypatch.setattr(assistant_remote, "require_provider_key", missing)
+    result = module.consolidate(module.ConsolidationInput(TEXT), preferences())
+    assert result.error == "missing_credential" and not calls

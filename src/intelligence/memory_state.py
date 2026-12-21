@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from here.intelligence.assistant_notes import Notes, normalized
 from here.intelligence.assistant_types import Card
 from here.intelligence.memory_changes import Change
+from here.intelligence.memory_review import TargetedChange
 
 _IGNORE = set(
     "el la los las a al de del para por en con un una lo se le ya ayer hoy antes "
@@ -73,14 +74,21 @@ class Memory:
         kind, subject = change.kind, change.subject.strip(" .")
         if not subject:
             return False
+        target = change.target if isinstance(change, TargetedChange) else ""
         if kind in ("done", "cancel"):
+            if target and target not in notes.tasks and target not in notes.prior:
+                return False
             commitments = {
                 item.subject: k for k, (item, _) in self.facts.items() if k[0] == "commitment"
             }
-            resolved = _match(subject, list(commitments), change.quote)
+            resolved = target if target in commitments else None
+            if not target:
+                resolved = _match(subject, list(commitments), change.quote)
             if resolved:
                 del self.facts[commitments[resolved]]
-            key = _match(subject, [*notes.tasks, *notes.prior, *notes.candidates], change.quote)
+            key = target or _match(
+                subject, [*notes.tasks, *notes.prior, *notes.candidates], change.quote
+            )
             if not key:
                 return False
             owner = notes.prior.pop(key, "")
@@ -95,8 +103,8 @@ class Memory:
             return True
         if kind in ("open", "reopen"):
             if kind == "reopen":
-                previous = _match(subject, list(self.closed))
-                if not previous:
+                previous = target or _match(subject, list(self.closed))
+                if not previous or previous not in self.closed:
                     return False
                 subject = previous
                 source = self.closed.pop(previous) or source

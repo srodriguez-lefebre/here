@@ -4,6 +4,7 @@ import json
 import re
 from collections import defaultdict
 from collections.abc import Iterator
+from dataclasses import dataclass
 from hashlib import sha256
 
 from here.intelligence import assistant_notes as notes
@@ -14,6 +15,13 @@ _KINDS = ("open", "done", "cancel", "reopen", "decision", "budget", "date", "own
 _BREAK = re.compile(r"(?<=[.!?;])\s+|[\r\n]+")
 _Record = tuple[str, tuple[Change, ...]]
 _SPEAKER = re.compile(r"(?im)^(?:(?:speaker|hablante|persona|voz)[ _-]?)?(?:[A-Z]|\d+):\s+")
+
+
+@dataclass(frozen=True)
+class TargetedChange(Change):
+    """Only the final consolidator can propose an exact cross-meeting target."""
+
+    target: str
 
 
 def spoken(text: str) -> str:
@@ -53,14 +61,25 @@ def _span(line: str, phrase: str) -> tuple[int, int] | None:
     return match.span() if match else None
 
 
-def _encode(change: Change) -> list[int] | None:
-    if change.kind not in _KINDS or len(change.quote) > 240:
+def _encode(change: Change) -> list[int | str] | None:
+    if change.kind not in _KINDS or len(change.quote) > 400:
         return None
     subject = _span(change.quote, change.subject)
     value = _span(change.quote, change.value) if change.value else (0, 0)
     if not subject or not value or (not change.value and change.kind not in _KINDS[:4]):
         return None
-    return [_KINDS.index(change.kind), *subject, *value]
+    offsets: list[int | str] = [_KINDS.index(change.kind), *subject, *value]
+    if isinstance(change, TargetedChange):
+        if (
+            change.kind not in ("done", "cancel", "reopen")
+            or change.value
+            or not change.target.strip()
+            or len(change.target) > 250
+            or not change.target.isprintable()
+        ):
+            return None
+        offsets.append(change.target)
+    return offsets
 
 
 def _digest(text: str, revision_id: str, rows: list) -> str:
@@ -72,32 +91,39 @@ def _digest(text: str, revision_id: str, rows: list) -> str:
 
 def review(text: str, revision_id: str, hints: tuple[Change, ...] = ()) -> dict:
     """Keep only exact final sentences, never a draft or a separate copy of the quote."""
-    evidence: dict[str, list[list[int]]] = defaultdict(list)
+    evidence: dict[str, list[list[int | str]]] = defaultdict(list)
     for hint in hints:
         if (offsets := _encode(hint)) and offsets not in evidence[hint.quote]:
             evidence[hint.quote].append(offsets)
     rows = []
+    version = 1
     for start, line in _sentences(text):
         if len(line) > 400 or "?" in line or "¿" in line:
             continue
         matches = evidence.get(line, [])
         if matches or _local(line):
+            if any(len(item) == 6 for item in matches):
+                version = 2
             rows.append([start, start + len(line), matches])
     return {
-        "version": 1,
+        "version": version,
         "revision": revision_id,
         "rows": rows,
         "digest": _digest(text, revision_id, rows),
     }
 
 
-def _decode(line: str, offsets: list[int]) -> Change:
-    if not isinstance(offsets, list) or not all(type(n) is int for n in offsets):
+def _decode(line: str, offsets: list, version: int) -> Change:
+    if not isinstance(offsets, list) or not all(type(n) is int for n in offsets[:5]):
         raise ValueError
-    kind, a, b, c, d = offsets
+    kind, a, b, c, d = offsets[:5]
+    if len(offsets) != 5 and (version != 2 or len(offsets) != 6 or not isinstance(offsets[5], str)):
+        raise ValueError
     if not 0 <= kind < len(_KINDS) or not 0 <= a < b <= len(line) or not 0 <= c <= d <= len(line):
         raise ValueError
     change = Change(_KINDS[kind], line[a:b], line[c:d], line)
+    if len(offsets) == 6:
+        change = TargetedChange(change.kind, change.subject, change.value, line, offsets[5])
     if _encode(change) != offsets:
         raise ValueError
     return change
@@ -109,7 +135,7 @@ def recall(text: str, revision_id: str, index: object) -> list[_Record]:
         if (
             not isinstance(index, dict)
             or type(index.get("version")) is not int
-            or index["version"] != 1
+            or index["version"] not in (1, 2)
             or index.get("revision") != revision_id
             or not isinstance(rows := index.get("rows"), list)
             or len(rows) > len(text)
@@ -126,7 +152,7 @@ def recall(text: str, revision_id: str, index: object) -> list[_Record]:
             offset, line = next((i, s) for i, s in sentences if i >= start)
             if offset != start or end != start + len(line) or "?" in line or "¿" in line:
                 raise ValueError
-            records.append((line, tuple(_decode(line, item) for item in hints)))
+            records.append((line, tuple(_decode(line, item, index["version"]) for item in hints)))
         return records
     except (TypeError, ValueError, StopIteration, RecursionError):
         return [

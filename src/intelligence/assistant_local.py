@@ -19,6 +19,7 @@ from here.intelligence.assistant_opportunities import (
 )
 from here.intelligence.assistant_types import Card, Preferences
 from here.intelligence.memory_changes import Change
+from here.intelligence.memory_review import TargetedChange
 from here.intelligence.memory_signals import parse
 from here.intelligence.memory_state import Memory
 
@@ -244,7 +245,14 @@ class Engine:
             title = source.removeprefix("Proyecto · ")
             self._project.index(sentence, mid, title)
             self._evidence.append((sentence, mid, title))
+        # A verified target supersedes a heuristic closure on the same sentence.
         changes = parse(sentence)
+        if any(isinstance(h, TargetedChange) for h in hints):
+            changes = [
+                c
+                for c in (*changes, *hints)
+                if isinstance(c, TargetedChange) or c.kind not in ("done", "cancel", "reopen")
+            ]
         if not any(c.kind in ("done", "cancel", "reopen") for c in changes):
             self._project.index_task(sentence, source, mid)
         for change in changes or hints:
