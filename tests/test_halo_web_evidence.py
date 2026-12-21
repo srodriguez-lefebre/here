@@ -149,6 +149,23 @@ def test_non_sensitive_search_can_list_consulted_pages(wire, category, query):
     assert "Sin cita directa" in result.origin
 
 
+@pytest.mark.parametrize(
+    "query,body",
+    [
+        ("¿Cómo puedo combinar dos listas en Python?", "Usá el operador +."),
+        ("¿Cómo puedo consumir una API en Python?", "Usá un cliente HTTP."),
+        ("Listas en Python", "Podés combinar listas con el operador +."),
+    ],
+)
+def test_technical_advice_accepts_consulted_documentation(wire, query, body):
+    docs = "https://docs.python.org/3/"
+    search = _uncited(wire, body)
+    search["action"]["sources"] = [dict(type="url", url=docs)]
+    result = remote.lookup(replace(CARD, category="search", query=query), PREFS)
+    assert result and result.body == body and result.consulted_urls == (docs,)
+    assert not result.url and "Sin cita directa" in result.origin
+
+
 def test_cited_text_keeps_only_its_own_link_even_with_other_pages(wire):
     _, reply = wire
     search, message = reply["output"]

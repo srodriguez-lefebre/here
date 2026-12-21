@@ -52,8 +52,11 @@ _ADVICE = re.compile(
     r"conviene|aconsej\w*|recomiend\w*|recomend\w*|segur[oa]|riesg\w*|peligro\w*|"
     r"que pasa si|sin (?:pagar\w*|aviso|avisar\w*|causa))\b"
 )
+# "Combinar" and "consumir" alone say nothing about ingestion (lists, APIs).
 _INTAKE = re.compile(
-    r"\b(?:inger\w*|beber|bebo|consum\w*|mezcl\w*|combin\w*|alcohol|"
+    r"\b(?:inger\w*|beber|bebo|mezcl\w*|alcohol|sustancias?|suplementos?|"
+    r"melatonina|vitaminas?|drogas?|remedios?|en ayunas|"
+    r"\w+(?:tralina|pram|oxetina|adol|pidem|zolam|prazol|profeno)|"
     r"administrar\w*|inyect\w*|automedic\w*)\b"
 )
 _TAKE = re.compile(r"\b(?:tomar\w*|tomo|tomando)\b")
