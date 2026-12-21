@@ -90,6 +90,7 @@ class HereDesktop:
                 self.assistant = HaloAssistant(
                     self.main_window, self.overlay, controller.projects.root
                 )
+                self.main_window.halo_contributions = getattr(self.assistant, "contributions", None)
                 if self.main_window.dev_logs is not None:
                     self.main_window.dev_logs.set_telemetry_provider(
                         self.assistant.telemetry_snapshot
