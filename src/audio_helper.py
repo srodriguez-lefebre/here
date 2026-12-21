@@ -53,8 +53,9 @@ class OwnedHelper:
         if action not in ACTIONS:
             raise ValueError("Unsupported internal audio action")
         initial_request = _encode({"action": action, "parameters": parameters})
-        self.messages = queue.Queue(maxsize=64)
-        self.commands = queue.Queue(maxsize=16)
+        self.messages: queue.Queue[dict] = queue.Queue(maxsize=64)
+        self.events: queue.Queue[dict] = queue.Queue(maxsize=32)
+        self.commands: queue.Queue[bytes] = queue.Queue(maxsize=16)
         self.latest = {}
         self.lock = threading.Lock()
         self.dropped = False
@@ -101,9 +102,12 @@ class OwnedHelper:
         try:
             self.commands.put_nowait(_encode(message))
         except queue.Full:
+            if message.get("command") == "switch_device":
+                raise RuntimeError("Audio helper control queue overflow") from None
             self.error = RuntimeError("Audio helper control queue overflow")
 
     def _writer(self):
+        assert self.process.stdin is not None
         try:
             while not self.closing.is_set():
                 try:
@@ -124,6 +128,15 @@ class OwnedHelper:
                         self.messages.put_nowait(message)
                     except queue.Full:
                         self.dropped = True
+                elif kind == "switch_result":
+                    try:
+                        self.events.put_nowait(message)
+                    except queue.Full:
+                        try:
+                            self.events.get_nowait()
+                        except queue.Empty:
+                            pass  # Owner drained it concurrently.
+                        self.events.put_nowait(message)
                 elif kind in {"ready", "tick", "result", "error"}:
                     with self.lock:
                         self.latest[kind] = message
@@ -147,6 +160,7 @@ class OwnedHelper:
         for worker in (self.writer, self.reader):
             if worker is not None and worker.ident is not None:
                 worker.join()
+        assert self.process.stdin is not None and self.process.stdout is not None
         self.process.stdin.close()
         self.process.stdout.close()
 

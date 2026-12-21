@@ -2,11 +2,22 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from math import isfinite, sqrt
 
-from here.ui.contract import ApplicationSnapshot, ApplicationState, VisualController
+from here.ui.capture import confirm_cancellation
+from here.ui.contract import (
+    ApplicationSnapshot,
+    ApplicationState,
+    AudioDeviceInfo,
+    SourceMode,
+    VisualController,
+)
 from here.ui.halo import HALO_SIZE, draw_halo, halo_frame
+from here.ui.identity import icon
 from here.ui.preferences import VisualPreferences
+from here.ui.silence_alert import active_sources, populate_device_menu
+from here.ui.theme import desktop_theme
 from PySide6.QtCore import (
     QElapsedTimer,
     QMetaMethod,
@@ -28,7 +39,7 @@ from PySide6.QtGui import (
     QPainter,
     QPen,
 )
-from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QStyle, QWidget
+from PySide6.QtWidgets import QApplication, QMenu, QStyle, QWidget
 
 TERMINAL_DURATION_MS = 3000
 CANCELLED_DURATION_MS = 1800
@@ -50,8 +61,11 @@ class LiveLogoOverlay(QWidget):
     """One visual object that reflects capture, processing, and outcomes."""
 
     restoreRequested = Signal()
+    deviceSwitchRequested = Signal(str, object)
+    devicesRefreshRequested = Signal()
     highlightRequested = Signal()
     assistantRequested = Signal()
+    assistantToggleRequested = Signal(bool)
     terminalDisplayFinished = Signal()
 
     def __init__(
@@ -61,6 +75,9 @@ class LiveLogoOverlay(QWidget):
     ) -> None:
         super().__init__(None)
         self._controller = controller
+        self.source_mode = SourceMode.BOTH
+        self._available_devices: tuple[AudioDeviceInfo, ...] = ()
+        self.assistance_active: Callable[[], bool] | None = None
         self._preferences = preferences
         self._snapshot = ApplicationSnapshot()
         self._level = 0.0
@@ -197,6 +214,9 @@ class LiveLogoOverlay(QWidget):
             available.bottom() - self.height() - margin + 1,
         )
 
+    def set_available_devices(self, devices: tuple[AudioDeviceInfo, ...]) -> None:
+        self._available_devices = devices
+
     def build_context_menu(self) -> QMenu:
         """Build the state-specific menu; exposed to enable headless verification."""
 
@@ -229,6 +249,23 @@ class LiveLogoOverlay(QWidget):
                 pause_action.triggered.connect(self._controller.pause_recording)
             pause_action.setObjectName("pauseResumeAction")
             menu.addAction(pause_action)
+            if self._available_devices or self.isSignalConnected(
+                QMetaMethod.fromSignal(self.deviceSwitchRequested)
+            ):
+                devices = menu.addMenu("Cambiar dispositivo")
+                for source in active_sources(self._snapshot, self.source_mode):
+                    title = "Micrófono" if source == "microphone" else "Audio del sistema"
+                    populate_device_menu(
+                        devices.addMenu(title),
+                        source,
+                        self._available_devices,
+                        self._snapshot.opened_sources,
+                        self.deviceSwitchRequested.emit,
+                    )
+                devices.addSeparator()
+                devices.addAction("Actualizar dispositivos").triggered.connect(
+                    self.devicesRefreshRequested
+                )
 
             cancel_action = QAction(
                 style.standardIcon(QStyle.StandardPixmap.SP_TrashIcon),
@@ -238,17 +275,34 @@ class LiveLogoOverlay(QWidget):
             cancel_action.setObjectName("cancelRecordingAction")
             cancel_action.triggered.connect(self._confirm_cancel_recording)
             menu.addAction(cancel_action)
-            for title, signal, icon in (
-                (
+            if self.isSignalConnected(QMetaMethod.fromSignal(self.highlightRequested)):
+                mark = menu.addAction(
+                    style.standardIcon(QStyle.StandardPixmap.SP_DialogApplyButton),
                     "Destacar momento",
-                    self.highlightRequested,
-                    QStyle.StandardPixmap.SP_DialogApplyButton,
-                ),
-                ("Asistencia", self.assistantRequested, QStyle.StandardPixmap.SP_DialogHelpButton),
-            ):
-                if self.isSignalConnected(QMetaMethod.fromSignal(signal)):
-                    action = menu.addAction(style.standardIcon(icon), title)
-                    action.triggered.connect(signal)
+                )
+                mark.triggered.connect(self.highlightRequested)
+            if self.assistance_active is not None:
+                active = self.assistance_active()
+                toggle = menu.addAction(
+                    icon("chat", desktop_theme().accent),
+                    "Detener asistencia" if active else "Activar asistencia",
+                )
+                toggle.setObjectName("toggleAssistanceAction")
+
+                def toggle_assistance() -> None:
+                    if self._snapshot.state in {
+                        ApplicationState.RECORDING,
+                        ApplicationState.PAUSED,
+                    }:
+                        self.assistantToggleRequested.emit(not active)
+
+                toggle.triggered.connect(toggle_assistance)
+            if self.isSignalConnected(QMetaMethod.fromSignal(self.assistantRequested)):
+                settings = menu.addAction(
+                    icon("gear", desktop_theme().secondary),
+                    "Ajustes de asistencia" if self.assistance_active is not None else "Asistencia",
+                )
+                settings.triggered.connect(self.assistantRequested)
         elif state in {ApplicationState.STOPPING, ApplicationState.PROCESSING}:
             cancel_action = QAction(
                 style.standardIcon(QStyle.StandardPixmap.SP_DialogCancelButton),
@@ -377,27 +431,11 @@ class LiveLogoOverlay(QWidget):
 
     @Slot()
     def _confirm_cancel_recording(self) -> None:
-        answer = QMessageBox.question(
-            self,
-            "Cancelar grabación",
-            "Se perderá el audio capturado y no se creará una sesión. ¿Continuar?",
-            QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Yes,
-            QMessageBox.StandardButton.Cancel,
-        )
-        if answer is QMessageBox.StandardButton.Yes:
-            self._controller.cancel_recording()
+        confirm_cancellation(self, self._controller, processing=False)
 
     @Slot()
     def _confirm_cancel_processing(self) -> None:
-        answer = QMessageBox.question(
-            self,
-            "Cancelar procesamiento",
-            "Se detendrá el procesamiento. El audio y la sesión recuperable se conservarán.",
-            QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Yes,
-            QMessageBox.StandardButton.Cancel,
-        )
-        if answer is QMessageBox.StandardButton.Yes:
-            self._controller.cancel_processing()
+        confirm_cancellation(self, self._controller, processing=True)
 
 
 def _is_active_overlay_state(state: ApplicationState) -> bool:

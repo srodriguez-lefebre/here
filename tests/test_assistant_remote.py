@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
@@ -11,10 +12,20 @@ from here.intelligence.assistant_types import Card, Preferences
 URL = "https://weather.example.com/today"
 CARD = Card("weather", "Tiempo", "PRIVATE", quote="PRIVATE", query="clima Rosario")
 PREFS = Preferences(enabled=True, web=True, city="Rosario")
+WIDGET = (
+    "## Clima para Rosario, Argentina:\n"
+    "Condiciones actuales: Mayormente nublado, 82°F (28°C)\n"
+    "Pronóstico meteorológico para el día:\n"
+    "* lunes: Mínima: 69°F (20°C). Máxima: 86°F (30°C). Descripción: Lluvia.\n"
+    "* martes: Mínima: 59°F (15°C). Máxima: 68°F (20°C). Descripción: Tormentas."
+)
 
 
 @pytest.fixture
 def wire(monkeypatch):
+    # Montevideo is still on Dec 20 when the provider's UTC day is Dec 21.
+    now = datetime(2026, 12, 20, 22, 50, tzinfo=timezone(timedelta(hours=-3)))
+    monkeypatch.setattr(remote, "_now", lambda: now)
     calls = []
     reply = {
         "status": "completed",
@@ -74,6 +85,172 @@ def test_no_implicit_consent_or_sensitive_query(wire, monkeypatch):
     assert not wire[0]
 
 
+@pytest.mark.parametrize(
+    "credential",
+    [
+        "PIN",
+        "CVV",
+        "CVC",
+        "OTP",
+        "2FA",
+        "passcode",
+        "CBU",
+        "IBAN",
+        "contrasena",
+        "código de seguridad",
+        "codigo de verificacion",
+        "código de acceso",
+    ],
+)
+def test_block_short_credentials_before_http(wire, credential):
+    text = f"Mi {credential} es 1234, quién es el presidente de Uruguay?"
+    search = replace(CARD, category="search")
+    for card in (replace(search, query=text), replace(search, goal=text)):
+        assert remote.lookup(card, PREFS) is None
+    assert not wire[0]
+    assert not remote._SENSITIVE.search("opinar sobre pintura")
+
+
+@pytest.mark.parametrize("category", ["search", "concepts", "questions"])
+@pytest.mark.parametrize("body", ["dato " * 42 + "fin.", "a" * 284 + "."])
+def test_oversized_single_sentence_is_rejected(wire, category, body):
+    output = wire[1]["output"]
+    part = output[1]["content"][0]
+    part.update(text=body, annotations=[])
+    web = category != "questions"
+    result = remote._answer(replace(CARD, category=category), output if web else output[1:], web)
+    assert isinstance(result, remote._Failure) and result.reason == "answer_too_long"
+
+
+def test_answer_with_42_words_and_250_characters_fits(wire):
+    body = "texto " * 41 + "fin."
+    assert len(body) == 250 and len(body.split()) == 42
+    wire[1]["output"][1]["content"][0].update(text=body, annotations=[])
+    result = remote.lookup(replace(CARD, category="search"), PREFS)
+    assert result and result.body == body
+
+
+@pytest.mark.parametrize("discarded", [False, True])
+def test_compact_paragraphs_never_transfer_discarded_citation(wire, discarded):
+    first = "La capital es Montevideo."
+    body = first + "\n\n" + "Otro dato " * 32 + "final."
+    part = wire[1]["output"][1]["content"][0]
+    part["text"] = body
+    word = "Otro" if discarded else "Montevideo"
+    start = body.index(word)
+    part["annotations"][0].update(start_index=start, end_index=start + len(word))
+    result = remote.lookup(replace(CARD, category="search"), PREFS)
+    if discarded:
+        assert result is None
+    else:
+        assert result and result.body == first and result.url == URL
+        assert result.source_spans == ((start, start + len(word)),)
+
+
+def test_discarded_paragraph_cannot_supply_a_hidden_citation(wire):
+    part = wire[1]["output"][1]["content"][0]
+    prefix = "La capital es Montevideo.\n" + "Otro dato " * 31
+    part["text"] = prefix + f"([weather.example.com]({URL}))"
+    part["annotations"][0].update(start_index=len(prefix), end_index=len(part["text"]))
+    assert remote.lookup(replace(CARD, category="search"), PREFS) is None
+
+
+@pytest.mark.parametrize("category", ["search", "concepts", "questions"])
+@pytest.mark.parametrize(
+    "body",
+    [
+        "El dólar " + "vale " * 40 + "algo.",
+        "El dólar " + "a" * 275 + ".",
+        "- El dólar varía. " + "Dato " * 38 + "final.",
+    ],
+)
+def test_long_sensitive_prose_is_rejected_without_trimming(wire, category, body):
+    assert len(body.split()) == 43 or len(body) == 285
+    output = wire[1]["output"]
+    part = output[1]["content"][0]
+    part["text"] = body
+    start = body.index("dólar")
+    part["annotations"][0].update(start_index=start, end_index=start + 5)
+    web = category != "questions"
+    if not web:
+        part["annotations"] = []
+    result = remote._answer(replace(CARD, category=category), output if web else output[1:], web)
+    assert isinstance(result, remote._Failure) and result.reason == "answer_too_long"
+
+
+@pytest.mark.parametrize("keep", [0, 1, 2])
+@pytest.mark.parametrize("hidden", [False, True])
+def test_compact_multiple_sources_only_keeps_retained_paragraph(wire, keep, hidden):
+    output = wire[1]["output"]
+    search, message = output
+    search["action"]["sources"] = []
+    part = message["content"][0]
+    first = "La capital es Montevideo."
+    text = first
+    annotations = []
+    urls = []
+    for i, word in enumerate(("capital", "Montevideo")[:keep] + ("Python", "Linux")):
+        if i == keep:
+            text += "\nPython y Linux. " + "Otros datos " * 30
+        url = f"https://docs.example.org/{word}"
+        urls.append(url)
+        search["action"]["sources"].append(dict(type="url", url=url))
+        if hidden:
+            text += f" ([docs.example.org]({url}))"
+        label = url if hidden else word
+        start = text.index(label)
+        annotations.append(
+            dict(type="url_citation", url=url, start_index=start, end_index=start + len(label))
+        )
+    part.update(text=text, annotations=annotations)
+    result = remote._answer(replace(CARD, category="search"), output, True)
+    if not keep:
+        assert isinstance(result, remote._Failure) and result.reason == "answer_rejected"
+        return
+    assert not isinstance(result, remote._Failure) and result.body == first
+    assert result.multiple_citations == (keep > 1)
+    assert result.url == (urls[0] if keep == 1 else "")
+    assert result.consulted_urls == (tuple(urls[:keep]) if keep > 1 else ())
+    assert result.source_spans == (((3, 10),) if keep == 1 and not hidden else ())
+
+
+@pytest.mark.parametrize("suffix", ["Si querés saber algo más preguntame.", "Otro dato " * 30])
+def test_discarded_suffix_cannot_add_a_second_source(wire, suffix):
+    search, message = wire[1]["output"]
+    other = "https://another.example.org/ref"
+    search["action"]["sources"].append(dict(type="url", url=other))
+    first = "La capital es Montevideo."
+    part = message["content"][0]
+    part["text"] = f"{first} {suffix} ([Fuente]({other}))"
+    part["annotations"][0].update(start_index=3, end_index=10)
+    start = part["text"].index(other)
+    part["annotations"].append(
+        dict(type="url_citation", url=other, start_index=start, end_index=start + len(other))
+    )
+    result = remote.lookup(replace(CARD, category="search"), PREFS)
+    assert result and result.body == first and result.url == URL
+    assert result.source_spans == ((3, 10),) and not result.consulted_urls
+
+
+def test_forecast_keeps_only_sources_on_the_selected_line(wire):
+    search, message = wire[1]["output"]
+    other = "https://another.example.org/ref"
+    search["action"]["sources"].append(dict(type="url", url=other))
+    forecast = "Mañana, 30 °C con sol."
+    part = message["content"][0]
+    part["text"] = forecast + "\nPython y Linux."
+    part["annotations"][0].update(start_index=0, end_index=6)
+    start = len(forecast) + 1
+    part["annotations"].append(
+        dict(type="url_citation", url=other, start_index=start, end_index=start + 6)
+    )
+    result = remote.lookup(
+        replace(CARD, query="clima Rosario mañana", goal="Pronóstico para mañana"), PREFS
+    )
+    assert result and result.body == forecast and result.url == URL
+    assert result.source_spans == ((0, 6),) and not result.consulted_urls
+
+
 def test_minimal_search(wire):
     result = remote.lookup(CARD, PREFS)
     assert result and result.body == "Soleado." and result.url == URL
@@ -84,6 +261,247 @@ def test_minimal_search(wire):
     assert data["input"] == CARD.query and data["store"] is False
     assert data["tools"] == [{"type": "web_search"}]
     assert data["max_tool_calls"] == 1
+
+
+def test_weather_requests_a_citable_public_forecast_page_with_one_search(wire):
+    calls, _ = wire
+    assert remote.lookup(CARD, PREFS)
+    assert remote.lookup(replace(CARD, category="concepts", query="eclipse"), PREFS)
+    weather, other = (json.loads(request.content) for request in calls)
+    assert weather["max_tool_calls"] == 1 and other["max_tool_calls"] == 2
+    assert weather["include"] == ["web_search_call.action.sources"]
+    assert other["tools"] == [{"type": "web_search"}]
+    assert weather["tools"] == other["tools"]
+    assert "site:" in weather["instructions"]
+    prompt = weather["instructions"].casefold()
+    assert all(word in prompt for word in ("public", "forecast", "page", "https", "cit"))
+    assert "feed" in prompt or "widget" in prompt
+    assert "forecast" not in other["instructions"].casefold()
+
+
+@pytest.mark.parametrize("category", ["weather", "search", "places", "concepts", "exchange"])
+@pytest.mark.parametrize("goal", ["", "Verificar el dato actual"])
+def test_web_uses_today_and_limits_tool_calls(wire, category, goal):
+    remote.lookup(replace(CARD, category=category, goal=goal), PREFS)
+    data = json.loads(wire[0][0].content)
+    assert data["instructions"].startswith("Today is 2026-12-20. ")
+    assert data["max_tool_calls"] == (1 if category == "weather" else 2)
+    if goal:
+        assert "28 words" in data["instructions"]
+
+
+@pytest.mark.parametrize("multipart", [True, False])
+def test_repeated_web_line_preserves_second_citation_and_following_offsets(wire, multipart):
+    parts = wire[1]["output"][1]["content"]
+    line = "El presidente asumió en enero."
+    repeat = line.replace("asumió", "  asumió")
+    tail = "Otra línea."
+    parts[0].update(text=line, annotations=[])
+    if multipart:
+        parts.append(dict(type="output_text", text="", annotations=[]))
+    part = parts[-1]
+    text = ("" if multipart else line + "\n") + repeat + "\n" + tail
+    part.update(
+        text=text,
+        annotations=[
+            dict(
+                type="url_citation",
+                url=URL,
+                start_index=text.rindex(word),
+                end_index=text.rindex(word) + len(word),
+            )
+            for word in ("enero", "Otra")
+        ],
+    )
+    result = remote.lookup(replace(CARD, category="search", query="presidente"), PREFS)
+    assert result and result.body == line + "\n" + tail and result.url == URL
+    assert [result.body[a:b] for a, b in result.source_spans] == ["enero", "Otra"]
+
+
+def test_two_sentence_web_answer_keeps_qualification(wire):
+    text = (
+        "La primera versión estable llegó en enero con soporte para equipos pequeños. "
+        "La segunda incorporó herramientas de colaboración que permiten editar documentos "
+        "desde distintos dispositivos al mismo tiempo y compartirlos."
+    )
+    assert len(text.split()) == 30
+    part = wire[1]["output"][1]["content"][0]
+    part["text"] = text
+    part["annotations"][0].update(start_index=0, end_index=len(text))
+    result = remote.lookup(replace(CARD, category="search", query="versiones"), PREFS)
+    assert result and result.body == text and result.source_spans == ((0, len(text)),)
+
+
+@pytest.mark.parametrize("multipart", [False, True], ids=["single", "multipart"])
+def test_weather_prefers_cited_summary_after_widget_and_rebases_link(wire, multipart):
+    calls, reply = wire
+    parts = reply["output"][1]["content"]
+    part = parts[0]
+    if multipart:
+        parts.insert(0, {"type": "output_text", "text": WIDGET, "annotations": []})
+    summary = "Rosario, 28 °C. Posible lluvia esta tarde."
+    part["text"] = summary if multipart else f"{WIDGET}\n\n{summary}"
+    start = part["text"].index("lluvia")
+    part["annotations"][0].update(start_index=start, end_index=start + len("lluvia"))
+    result = remote.lookup(CARD, PREFS)
+    assert len(calls) == 1
+    assert result and result.url == URL and result.body == summary
+    offset = summary.index("lluvia")
+    assert result.source_spans == ((offset, offset + len("lluvia")),)
+
+
+def test_weather_widget_without_summary_keeps_only_current_condition_and_celsius(wire):
+    calls, reply = wire
+    part = reply["output"][1]["content"][0]
+    part["text"] = WIDGET
+    start = WIDGET.index("Mayormente")
+    part["annotations"][0].update(start_index=start, end_index=WIDGET.index("28°C") + 3)
+    result = remote.lookup(CARD, PREFS)
+    assert len(calls) == 1
+    assert result and result.url == URL
+    assert "mayormente nublado" in result.body.casefold()
+    assert "28°C" in result.body.replace(" ", "")
+    assert len(result.body) <= 140 and len(result.body.split()) <= 30
+    assert len(result.body.splitlines()) == 1
+    assert not any(
+        detail in result.body.casefold()
+        for detail in ("°f", "##", "*", "lunes", "lluvia", "tormentas", "20°", "30°")
+    )
+    assert all(0 <= a < b <= len(result.body) for a, b in result.source_spans)
+
+
+@pytest.mark.parametrize("category", ["weather", "search"])
+def test_cited_daily_rows_are_not_a_weather_summary(wire, category):
+    _, reply = wire
+    part = reply["output"][1]["content"][0]
+    part["text"] = (
+        "## Clima para Rosario:\nCondiciones actuales: Soleado, 22°C\n"
+        "- lunes: 24°C\n- martes: lluvia, 16°C"
+    )
+    part["annotations"][0].update(start_index=0, end_index=len(part["text"]))
+    result = remote.lookup(replace(CARD, category=category), PREFS)
+    assert result and result.body == "Soleado, 22°C." and result.url == URL
+
+
+def test_weather_does_not_flatten_a_short_daily_table(wire):
+    _, reply = wire
+    part = reply["output"][1]["content"][0]
+    part["text"] = "• lunes: 24°C\n• martes: lluvia, 16°C"
+    part["annotations"][0].update(start_index=0, end_index=len(part["text"]))
+    assert remote.lookup(CARD, PREFS) is None
+
+
+def test_single_dated_forecast_is_not_a_daily_table(wire):
+    _, reply = wire
+    part = reply["output"][1]["content"][0]
+    part["text"] = "Domingo 20 de diciembre: 28 °C, sin lluvia."
+    part["annotations"][0].update(start_index=0, end_index=len(part["text"]))
+    result = remote.lookup(CARD, PREFS)
+    assert result and result.body == part["text"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "## Clima para Rosario:\n* Mañana: Mínima: 15°C. Máxima: 30°C.",
+        "## Clima para Rosario:\nCondiciones actuales: Nublado, 82°F\n* Mañana: 23°C.",
+    ],
+)
+def test_weather_does_not_infer_current_celsius_from_forecast(wire, text):
+    _, reply = wire
+    part = reply["output"][1]["content"][0]
+    part["text"] = text
+    part["annotations"][0].update(start_index=0, end_index=len(text))
+    assert remote.lookup(CARD, PREFS) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Hoy 21 °C. " + "Nubosidad variable. " * 8, "Hoy 21 °C. " + "Sol " * 29],
+    ids=["characters", "words"],
+)
+def test_weather_bounds_apply_even_without_widget_markup(wire, text):
+    _, reply = wire
+    part = reply["output"][1]["content"][0]
+    part["text"] = text
+    part["annotations"][0].update(start_index=0, end_index=3)
+    result = remote.lookup(CARD, PREFS)
+    if result:
+        assert len(result.body) <= 140 and len(result.body.split()) <= 30
+        assert len(result.body.splitlines()) == 1 and result.url == URL
+
+
+@pytest.mark.parametrize(
+    ("cited", "label"),
+    [("Rosario", "Rosario"), (f"[Servicio Meteorológico]({URL})", "Servicio Meteorológico")],
+)
+def test_citation_matches_visible_label_after_normalizing_whitespace(wire, cited, label):
+    _, reply = wire
+    part = reply["output"][1]["content"][0]
+    prefix = "  Pronóstico   de  "
+    part["text"] = prefix + cited + "   para hoy."
+    part["annotations"][0].update(start_index=len(prefix), end_index=len(prefix) + len(cited))
+    result = remote.lookup(CARD, PREFS)
+    assert result and result.url == URL
+    assert result.body == f"Pronóstico de {label} para hoy."
+    start = result.body.index(label)
+    assert result.source_spans == ((start, start + len(label)),)
+
+
+def test_domain_marker_does_not_break_an_otherwise_valid_answer(wire):
+    _, reply = wire
+    part = reply["output"][1]["content"][0]
+    part["text"] = f"Soleado. ([www.weather.example.com]({URL}))"
+    part["annotations"][0].update(start_index=10, end_index=len(part["text"]) - 1)
+    result = remote.lookup(CARD, PREFS)
+    assert result and result.url == URL and result.body == "Soleado."
+    assert not result.source_spans
+
+
+def test_multipart_message_offsets_citation_from_second_part(wire):
+    _, reply = wire
+    parts = reply["output"][1]["content"]
+    parts.insert(0, {"type": "output_text", "text": "Clima de hoy", "annotations": []})
+    parts[1]["text"] = "Se espera lluvia de tarde."
+    start = parts[1]["text"].index("lluvia")
+    parts[1]["annotations"][0].update(start_index=start, end_index=start + len("lluvia"))
+    result = remote.lookup(replace(CARD, category="search"), PREFS)
+    assert result and result.body == "Clima de hoy\nSe espera lluvia de tarde."
+    assert result.url == URL
+    offset = result.body.index("lluvia")
+    assert result.source_spans == ((offset, offset + len("lluvia")),)
+
+
+@pytest.mark.parametrize("invalid", ["past-part", "different-source", "unverified"])
+def test_multipart_message_checks_each_part_before_combining(wire, invalid):
+    _, reply = wire
+    search, message = reply["output"]
+    other = "https://other.example.com/forecast"
+    citation = dict(message["content"][0]["annotations"][0], start_index=0, end_index=5)
+    if invalid == "past-part":
+        citation["end_index"] = 7  # Within the combined text, beyond the first part.
+    else:
+        citation["url"] = other
+        if invalid == "different-source":
+            search["action"]["sources"].append({"type": "url", "url": other})
+    message["content"].insert(
+        0, {"type": "output_text", "text": "Clima", "annotations": [citation]}
+    )
+    result = remote.lookup(CARD, PREFS)
+    if invalid == "different-source":
+        assert result and result.consulted_urls == (other, URL)
+    else:
+        assert result is None
+
+
+def test_punctuation_after_a_generic_citation_is_not_a_click_target(wire):
+    _, reply = wire
+    part = reply["output"][1]["content"][0]
+    part["text"] = f"Soleado[Fuente]({URL})."
+    part["annotations"][0].update(start_index=7, end_index=len(part["text"]))
+    result = remote.lookup(CARD, PREFS)
+    assert result and result.url == URL and result.body == "Soleado."
+    assert result.source_spans == ()
 
 
 def test_context_no_web(wire):
@@ -97,6 +515,116 @@ def test_context_no_web(wire):
     )
     assert result and not result.url and result.body == "Revisá el plazo."
     assert not json.loads(calls[0].content).get("tools")
+
+
+@pytest.mark.parametrize(
+    "ending",
+    [
+        "Si querés saber algo más preguntame.",
+        "¿Querés que te pase la ruta?",
+        "Si necesitas más información, avísame.",
+    ],
+)
+def test_short_answer_drops_conversational_ending_but_keeps_qualification(wire, ending):
+    calls, reply = wire
+    part = reply["output"][1]["content"][0]
+    fact = "Unos 42 km por carretera. El desvío puede sumar 5 km."
+    part["text"] = f"{fact} {ending}"
+    part["annotations"][0].update(start_index=5, end_index=len(part["text"]))
+    result = remote.lookup(replace(CARD, category="search", query="distancia"), PREFS)
+    assert result and result.body == fact and result.source_spans == ((5, len(fact)),)
+    assert result.url == URL and len(calls) == 1
+
+
+def test_omitted_offer_still_requires_valid_citations(wire):
+    _, reply = wire
+    part = reply["output"][1]["content"][0]
+    part["text"] = "Unos 42 km. Si querés saber algo más, preguntame."
+    part["annotations"][0].update(
+        start_index=12, end_index=len(part["text"]), url="https://unverified.example.com/"
+    )
+    assert remote.lookup(CARD, PREFS) is None
+
+
+@pytest.mark.parametrize(
+    "last", ["Necesitás que te firmen el permiso.", "¿Querés que te envíen la copia?"]
+)
+def test_numbered_requirement_is_not_a_closing_offer(wire, last):
+    _, reply = wire
+    part = reply["output"][1]["content"][0]
+    text = f"1. Llevá la cédula.\n2. {last}"
+    part["text"] = text
+    span = (text.index(last), len(text))
+    part["annotations"][0].update(start_index=span[0], end_index=span[1])
+    result = remote.lookup(replace(CARD, category="search"), PREFS)
+    assert result and result.body == text and result.source_spans == (span,)
+
+
+@pytest.mark.parametrize("web", [False, True], ids=["context", "web"])
+@pytest.mark.parametrize("multipart", [False, True], ids=["single", "multipart"])
+def test_answer_drops_final_offer_preserving_list_conditions_and_citation(wire, web, multipart):
+    calls, reply = wire
+    parts = reply["output"][1]["content"]
+    part = parts[0]
+    heading = "Dos alternativas."
+    text = "1. Usá la ruta corta.\n2. Si llueve, tomá el desvío."
+    offer = (
+        "Si quieres la distancia exacta o en línea recta, por favor confirma."
+        if web
+        else "Si querés saber algo más, preguntame."
+    )
+    if multipart:
+        parts.insert(0, {"type": "output_text", "text": heading, "annotations": []})
+        part["text"] = text
+        parts.append({"type": "output_text", "text": offer, "annotations": []})
+    else:
+        part["text"] = f"{heading}\n{text} {offer}"
+    if web:
+        label = "ruta corta"
+        start = part["text"].index(label)
+        part["annotations"][0].update(start_index=start, end_index=start + len(label))
+        result = remote.lookup(
+            replace(CARD, category="search", query="distancia entre ciudades"), PREFS
+        )
+    else:
+        reply["output"].pop(0)
+        part["annotations"] = []
+        result = remote.lookup(
+            replace(CARD, category="questions", query="¿Qué opciones hay?"),
+            replace(PREFS, web=False, ai=True),
+        )
+    assert len(calls) == 1
+    assert result and result.body == heading + "\n" + text
+    if web:
+        offset = result.body.index(label)
+        assert result.url == URL and result.source_spans == ((offset, offset + len(label)),)
+    else:
+        assert not result.url and not result.source_spans
+
+
+@pytest.mark.parametrize("web", [False, True], ids=["context", "web"])
+def test_multiline_checklist_keeps_items_and_second_line_citation(wire, web):
+    _, reply = wire
+    part = reply["output"][1]["content"][0]
+    prefix = "  1.   Elegí la fecha.  \r\n  \t\r\n  2. Revisá el   "
+    label = "pronóstico local"
+    cited = f"[{label}]({URL})" if web else label
+    part["text"] = prefix + cited + ".  \n\n  3.\tConfirmá la salida.  \r\n"
+    if web:
+        part["annotations"][0].update(start_index=len(prefix), end_index=len(prefix) + len(cited))
+        result = remote.lookup(replace(CARD, category="search"), PREFS)
+    else:
+        reply["output"].pop(0)
+        part["annotations"] = []
+        result = remote.lookup(
+            replace(CARD, category="questions", query="¿Qué falta para salir?"),
+            replace(PREFS, web=False, ai=True),
+        )
+    expected = "1. Elegí la fecha.\n2. Revisá el pronóstico local.\n3. Confirmá la salida."
+    assert result and result.body == expected
+    start = expected.index(label)
+    assert result.source_spans == (((start, start + len(label)),) if web else ())
+    assert result.url == (URL if web else "")
 
 
 def test_missing_source_and_timeout(wire):
@@ -164,3 +692,354 @@ def test_web_to_halo_and_suppress(wire, qtbot, tmp_path):
         assert not a.current and len(wire[0]) == 1
     finally:
         a.shutdown()
+
+
+GOAL = "Decidir si conviene llevar gorro hoy en Rosario"
+ADVICE = "Sí, llevá gorro: sol fuerte y UV alto esta tarde."
+
+
+@pytest.mark.parametrize(
+    ("text", "valid"),
+    [
+        ("Hoy a las 17, usá gorro por el UV alto.", True),
+        ("A las 17:30, usá gorro por el UV alto.", True),
+        ("Hoy a las 22, refresca.", False),
+        ("Hoy a las 22, usá gorro por el UV alto.", False),
+        ("Mañana a las 17, usá gorro.", False),
+    ],
+)
+def test_goal_afternoon_clock_consulted_pages(wire, text, valid):
+    wire[1]["output"][1]["content"][0].update(text=text, annotations=[])
+    result = remote.lookup(
+        replace(CARD, query="clima Rosario pronóstico esta tarde", goal="Llevar gorro esta tarde"),
+        PREFS,
+    )
+    if valid:
+        assert result and result.body == text and result.consulted_urls == (URL,)
+    else:
+        assert result is None
+
+
+@pytest.mark.parametrize(
+    ("clock", "parts"),
+    [
+        ("a las 17", ["tarde"]),
+        ("a las 17:30", ["tarde"]),
+        ("17 h", ["tarde"]),
+        ("17 hs", ["tarde"]),
+        ("17:00", ["tarde"]),
+        ("5 pm", ["tarde"]),
+        ("10 am", ["mañana"]),
+        ("12 AM", ["noche"]),
+        ("00:00", ["noche"]),
+        ("04:30", ["noche"]),
+        ("05:00", ["mañana"]),
+        ("12 pm", ["mañana", "tarde"]),
+        ("19:00", ["tarde", "noche"]),
+        ("23 h", ["noche"]),
+    ],
+)
+def test_clock_daypart_boundaries(clock, parts):
+    for part in ("mañana", "tarde", "noche"):
+        for day in ("", "Hoy "):
+            assert remote._rain_period_matches(f"{day}{clock}, lluvia.", f"esta {part}") == (
+                part in parts
+            )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Hoy llueve.",
+        "Ayer a las 17.",
+        "Mañana a las 17.",
+        "Esta mañana a las 17.",
+        "Esta tarde a las 22.",
+        "A las 17 y a las 22.",
+        "A las 17 y 22.",
+        "Entre las 21 y las 23.",
+    ],
+)
+def test_clock_cannot_override_contradictions(text):
+    assert not remote._rain_period_matches(text, "esta tarde")
+
+
+@pytest.mark.parametrize("cited", [False, True])
+@pytest.mark.parametrize("tail", ["\n- Martes 23 C", "\n- Martes 23 C\nGracias por consultar."])
+def test_weather_goal_keeps_recommendation_before_daily_table(wire, cited, tail):
+    advice = "A las 17, usá gorro por el UV alto."
+    part = wire[1]["output"][1]["content"][0]
+    part["text"] = "## Clima\n" + advice + tail
+    if cited:
+        start = part["text"].index("UV alto")
+        part["annotations"][0].update(start_index=start, end_index=start + 7)
+    else:
+        part["annotations"] = []
+    result = remote.lookup(replace(CARD, goal=GOAL), PREFS)
+    assert result and result.body == advice
+    if cited:
+        assert result.url == URL and not result.consulted_urls
+        offset = advice.index("UV alto")
+        assert result.source_spans == ((offset, offset + 7),)
+    else:
+        assert result.consulted_urls == (URL,) and not result.source_spans and not result.url
+
+
+@pytest.mark.parametrize(
+    ("text", "goal"),
+    [
+        ("## Clima\nGracias por consultar.", GOAL),
+        ("Gracias por consultar el índice UV.", GOAL),
+        ("No tengo datos de lluvia.", GOAL),
+        ("Martes 23 C", GOAL),
+        ("Mañana usá gorro por el sol.", GOAL),
+        ("Hoy, 21 °C.", "¿Llevo gorro mañana?"),
+        ("Ahora hay sol.", "¿Llevo gorro mañana?"),
+    ],
+)
+def test_weather_goal_rejects_filler_and_current_only_for_future(wire, text, goal):
+    wire[1]["output"][1]["content"][0].update(text=text, annotations=[])
+    assert remote.lookup(replace(CARD, goal=goal), PREFS) is None
+
+
+def _hourly_rows():
+    rows = ["Pronóstico meteorológico por hora:"]
+    for hour in range(24):
+        suffix = "a.m." if hour < 12 else "p.m."
+        detail = {15: "83°F (28°C), Soleado", 18: "78°F (25°C), Tormentas eléctricas"}
+        rows.append(f"* {hour % 12 or 12}:00 {suffix}: {detail.get(hour, '72°F (22°C), Nublado')}")
+    return rows
+
+
+@pytest.mark.parametrize(
+    "intro",
+    [
+        "No hay datos para mañana. Este es el pronóstico de hoy.",
+        "No hay datos para mañana.\nEl 22 de diciembre, 24 °C.",
+        "No encontré información para mañana.",
+        "Pronóstico no disponible para mañana.",
+        "Sin datos para mañana.",
+        "Pronóstico de hoy.",
+        "Condiciones actuales: Algunas nubes, 75°F (24°C)",
+    ],
+)
+def test_hourly_widget_rejects_conflicting_intro(wire, intro):
+    part = wire[1]["output"][1]["content"][0]
+    part.update(text="\n".join([intro, *_hourly_rows()]), annotations=[])
+    card = replace(CARD, query="clima Montevideo Uruguay mañana", goal="Pronóstico para mañana")
+    assert remote.lookup(card, replace(PREFS, city="Montevideo")) is None
+
+
+@pytest.mark.parametrize(
+    "period, summary",
+    [
+        ("mañana", "No hay lluvia mañana."),
+        ("mañana", "No hay riesgo de tormentas para mañana."),
+        ("pasado mañana", "Pasado mañana por la mañana, 20 °C."),
+    ],
+)
+def test_future_forecast_distinguishes_dayparts_and_absent_rain(period, summary):
+    result = remote._compact_weather(summary, (), consulted=True, query=f"clima Rosario {period}")
+    assert result == (summary, ())
+
+
+@pytest.mark.parametrize(
+    "period, date_text, valid",
+    [
+        ("mañana", "15 de enero de 2020", False),
+        ("mañana", "21 de diciembre del 2020", False),
+        ("mañana", "21 de diciembre, 2020", False),
+        ("mañana", "21 de diciembre , 2020", False),
+        ("mañana", "21 de diciembre del 2026", True),
+        ("mañana", "21 de diciembre, 2026", True),
+        ("mañana", "31 de febrero", False),
+        ("mañana", "31 de febrero de 2026", False),
+        ("mañana", "20 de diciembre", False),
+        ("mañana", "21 de diciembre", True),
+        ("mañana", "22 de diciembre de 2026", True),
+        ("pasado mañana", "21 de diciembre", False),
+        ("pasado mañana", "22 de diciembre", True),
+        ("pasado mañana", "23 de diciembre de 2026", True),
+        ("hoy", "20 de diciembre", True),
+        ("hoy", "21 de diciembre", True),
+        ("hoy", "22 de diciembre", False),
+    ],
+)
+def test_forecast_calendar_matches_local_or_utc_day(wire, period, date_text, valid):
+    summary = f"El {date_text}, en Montevideo, 30 °C con sol."
+    wire[1]["output"][1]["content"][0].update(text=summary, annotations=[])
+    card = replace(CARD, query=f"clima Montevideo {period}", goal=f"Pronóstico para {period}")
+    result = remote.lookup(card, replace(PREFS, city="Montevideo"))
+    if valid:
+        assert result and result.body == summary
+    else:
+        assert result is None
+
+
+@pytest.mark.parametrize("temperature", ["30 °C", "22 a 30 °C", "24,5 °C"])
+def test_yearless_forecast_crosses_new_year(wire, monkeypatch, temperature):
+    now = datetime(2026, 12, 31, 12, tzinfo=timezone(timedelta(hours=-3)))
+    monkeypatch.setattr(remote, "_now", lambda: now)
+    summary = f"El 1 de enero, {temperature} con sol."
+    wire[1]["output"][1]["content"][0].update(text=summary, annotations=[])
+    card = replace(CARD, query="clima Rosario mañana", goal="Pronóstico para mañana")
+    result = remote.lookup(card, PREFS)
+    assert result and result.body == summary
+
+
+def test_verified_domain_only_forecast_citation(wire):
+    url = "https://www.meteoblue.com/es/tiempo/montevideo"
+    summary = (
+        "El 22 de diciembre de 2026, en Montevideo, se espera una temperatura máxima de "
+        "29°C y mínima de 24°C, con posibilidad de tormentas locales y lluvias entre 0 y 10 mm."
+    )
+    output = wire[1]["output"]
+    output[0]["action"]["sources"][0]["url"] = url
+    part = output[1]["content"][0]
+    part["text"] = f"{summary} ([meteoblue.com]({url}))"
+    part["annotations"][0].update(
+        url=url, start_index=len(summary) + 1, end_index=len(part["text"])
+    )
+    card = replace(CARD, query="clima Montevideo mañana", goal="¿Y mañana cómo va a estar?")
+    result = remote.lookup(card, replace(PREFS, city="Montevideo"))
+    assert result and result.body == summary and result.url == url
+    assert not result.source_spans and not result.consulted_urls
+
+
+@pytest.mark.parametrize(
+    ("prefix", "marker"),
+    [
+        ("Dato no relacionado. ", f"([weather.example.com]({URL}))"),
+        ("Dato no relacionado", "."),
+        ("Dato no relacionado.\n", f"([weather.example.com]({URL}))"),
+    ],
+    ids=["unrelated-domain", "punctuation", "standalone-domain"],
+)
+def test_future_forecast_cannot_borrow_a_hidden_citation(wire, prefix, marker):
+    part = wire[1]["output"][1]["content"][0]
+    part["text"] = f"{prefix}{marker}\nMañana, 30 °C con sol."
+    part["annotations"][0].update(start_index=len(prefix), end_index=len(prefix + marker))
+    card = replace(CARD, query="clima Rosario mañana", goal="Pronóstico para mañana")
+    assert remote.lookup(card, PREFS) is None
+
+
+def test_widget_cannot_promote_a_cited_parenthesis_to_a_forecast_link(wire):
+    part = wire[1]["output"][1]["content"][0]
+    summary = "Mañana, 30 °C con sol. "
+    part["text"] = f"{summary}([weather.example.com]({URL}))\n## Clima"
+    part["annotations"][0].update(start_index=len(summary), end_index=len(summary) + 1)
+    card = replace(CARD, query="clima Rosario mañana", goal="Pronóstico para mañana")
+    assert remote.lookup(card, PREFS) is None
+
+
+def test_current_conditions_cannot_reuse_a_historical_date(wire):
+    part = wire[1]["output"][1]["content"][0]
+    part.update(
+        text="## Clima\nCondiciones actuales: El 15 de enero de 2020 nublado, 24°C", annotations=[]
+    )
+    assert remote.lookup(replace(CARD, query="clima Rosario hoy"), PREFS) is None
+
+
+def test_weather_goal_keeps_cited_long_calendar_summary(wire):
+    summary = (
+        "El 22 de diciembre de 2026, en Montevideo se espera una temperatura máxima de "
+        "29°C y mínima de 24°C, con posibilidad de tormentas locales y lluvias entre 10 y 20 mm."
+    )
+    part = wire[1]["output"][1]["content"][0]
+    part["text"] = summary
+    part["annotations"][0].update(start_index=0, end_index=len(summary))
+    card = replace(CARD, query="clima Montevideo mañana", goal="¿Y mañana cómo va a estar?")
+    result = remote.lookup(card, replace(PREFS, city="Montevideo"))
+    assert result and result.body == summary and result.source_spans == ((0, len(summary)),)
+
+
+@pytest.mark.parametrize("goal", ["¿Y mañana cómo va a estar?", ""])
+@pytest.mark.parametrize("marker_only", [False, True])
+def test_cited_calendar_summary_before_long_widget(wire, goal, marker_only):
+    url = "https://www.meteoblue.com/es/tiempo/montevideo"
+    summary = (
+        "El 22 de diciembre de 2026, en Montevideo, Uruguay, se espera una temperatura "
+        "máxima de 29°C y mínima de 24°C, con posibilidad de tormentas locales y chubascos."
+    )
+    lead = f"{summary} ([meteoblue.com]({url}))"
+    widget = "\n".join(_hourly_rows()).replace("Nublado", "Nublado con intervalos de sol")
+    output = wire[1]["output"]
+    output[0]["action"]["sources"][0]["url"] = url
+    part = output[1]["content"][0]
+    part["text"] = (
+        f"{lead}\n\n## Clima para Montevideo, Montevideo, Uruguay:\n"
+        f"Condiciones actuales: Algunas nubes, 75°F (24°C)\n\n{widget}"
+    )
+    assert len(part["text"]) > 1400
+    start = lead.index("[") if marker_only else 0
+    part["annotations"][0].update(url=url, start_index=start, end_index=len(lead))
+    card = replace(CARD, query="clima Montevideo Uruguay mañana", goal=goal)
+    result = remote.lookup(card, replace(PREFS, city="Montevideo"))
+    assert result and result.body == summary and result.url == url
+    assert result.source_spans == ((0, len(summary)),)
+
+
+@pytest.mark.parametrize("period", ["mañana", "pasado mañana"])
+@pytest.mark.parametrize("goal", [True, False])
+def test_verified_hourly_forecast_without_summary(wire, period, goal):
+    card = replace(
+        CARD,
+        query=f"clima Montevideo {period}",
+        goal=f"Conocer el pronóstico del tiempo para {period} en Montevideo Uruguay"
+        if goal
+        else "",
+    )
+    part = wire[1]["output"][1]["content"][0]
+    rows = _hourly_rows()
+    part.update(text="\n".join(rows), annotations=[])
+    prefs = replace(PREFS, city="Montevideo")
+    result = remote.lookup(card, prefs)
+    assert result and result.body == f"{period.capitalize()}: 22 a 28 °C, con tormentas."
+    assert result.consulted_urls == (URL,) and not result.source_spans
+    unrelated = remote._compact_weather(
+        "Dato citado.\n" + part["text"], ((0, 11),), goal=card.goal, query=card.query
+    )
+    assert isinstance(unrelated, remote._Failure)
+    part["text"] = "\n".join(rows[:-1])
+    assert remote.lookup(card, prefs) is None
+    part["text"] = "Condiciones actuales: Nublado, 72°F (22°C)"
+    assert remote.lookup(card, prefs) is None
+
+
+@pytest.mark.parametrize("cited", [True, False])
+def test_weather_goal_preserved_through_search_and_usage(wire, cited):
+    calls, reply = wire
+    reply["usage"] = {"input_tokens": 123, "output_tokens": 24}
+    part = reply["output"][1]["content"][0]
+    part["text"] = ADVICE
+    if cited:
+        part["annotations"][0].update(start_index=0, end_index=2)
+    else:
+        part["annotations"] = []
+    card = replace(CARD, query="índice UV Rosario 17h lluvia hoy", goal=GOAL)
+    result = remote.lookup(card, PREFS)
+    assert result and result.body == ADVICE
+    assert (result.url, result.consulted_urls) == ((URL, ()) if cited else ("", (URL,)))
+    assert (result.input_tokens, result.output_tokens) == (123, 24)
+    request = json.loads(calls[0].content)
+    assert request["input"] == f"{card.query}\nObjetivo: {GOAL}"
+    assert GOAL not in request["instructions"]
+    assert "PRIVATE" not in request["input"]
+
+
+@pytest.mark.parametrize("risk", ["salud", "alergia", "legal", "inversión", "emergencia"])
+def test_risky_goal_requires_direct_citation(wire, risk):
+    part = wire[1]["output"][1]["content"][0]
+    part.update(text=ADVICE, annotations=[])
+    assert remote.lookup(replace(CARD, goal=f"Evaluar {risk}"), PREFS) is None
+
+
+@pytest.mark.parametrize("bad", ["# Sol", "Sol\nLluvia", "90 °F", "Sol " + "a" * 217, "sol " * 36])
+def test_weather_goal_still_requires_short_plain_answer(wire, bad):
+    wire[1]["output"][1]["content"][0].update(text=bad, annotations=[])
+    assert remote.lookup(replace(CARD, goal=GOAL), PREFS) is None
+
+
+def test_goal_sensitive_rejected_before_dispatch(wire):
+    assert remote.lookup(replace(CARD, goal="token: secreto"), PREFS) is None
+    assert not wire[0]

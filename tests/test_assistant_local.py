@@ -1,6 +1,10 @@
+import json
+from dataclasses import asdict
 from datetime import date, timedelta
 
+import pytest
 from here.intelligence.assistant_local import Engine, is_urgent
+from here.intelligence.assistant_settings import read_preferences
 from here.intelligence.assistant_types import Preferences
 
 P = Preferences(enabled=True, city="Rosario", web=True)
@@ -44,6 +48,54 @@ def test_project_context():
     assert card.meeting_id == "m"
 
 
+@pytest.mark.parametrize("lead", ["Bueno, ahora", "Sí, ahora", "Eh, entonces"])
+def test_conversational_price_change_uses_prior_quote_without_a_lookup(lead):
+    engine = Engine()
+    quote = "La impresora cuesta 140 pesos."
+    engine.set_context([dict(meeting_id="q", title="Cotización", text=quote, started_at="2026")])
+    for uncertain in (
+        "Bueno, antes la impresora estaba a 160 pesos.",
+        "Ayer la impresora costaba 160 pesos.",
+        "Bueno, quizás la impresora está a 160 pesos.",
+        "¿La impresora está a 160 pesos?",
+    ):
+        assert not any(c.category == "prices" for c in engine.process(uncertain, P))
+    cards = engine.process(f"{lead} la impresora está a doscientos pesos.", P)
+    assert cards and all(not c.query for c in cards)
+    (price,) = [c for c in cards if c.category == "prices"]
+    assert price.meeting_id == "q" and price.quote == quote
+    assert "140" in price.body and "200" in price.body
+
+
+@pytest.mark.parametrize(
+    ("prompt", "expected", "answer"),
+    [
+        ("No me acuerdo cuándo era la instalación", "date", "jueves"),
+        ("Eh, no recuerdo cuándo, cuánto era el anticipo", "amount", "230"),
+        ("No, no me acuerdo cuándo, cuánto era el anticipo.", "amount", "230"),
+        ("¿Cuándo es la instalación?", "date", "jueves"),
+    ],
+)
+def test_conversational_project_recall_prefers_decisions_to_later_tasks(prompt, expected, answer):
+    engine = Engine()
+    evidence = {
+        "amount": "Acordamos que el anticipo es de 230 pesos.",
+        "date": "Decidimos que la instalación es el jueves.",
+        "task": "Queda pendiente preparar el material para la instalación el martes.",
+    }
+    engine.set_context(
+        [
+            dict(meeting_id=mid, title="Taller", text=text, started_at=f"2026-06-0{i}")
+            for i, (mid, text) in enumerate(evidence.items(), start=1)
+        ]
+    )
+    cards = engine.process(prompt, Preferences(enabled=True, web=True, ai=True))
+    assert cards and all(not c.query for c in cards)
+    (recall,) = cards
+    assert recall.meeting_id == expected and recall.quote == evidence[expected]
+    assert answer in recall.body.casefold() and "martes" not in recall.body.casefold()
+
+
 def test_minimized_web():
     engine = Engine()
     assert engine.process("Qué lindo día, voy a salir", P)[0].query == "clima Rosario"
@@ -78,6 +130,33 @@ def test_live_evidence_reset_and_questions():
     assert not card.query
 
 
+@pytest.mark.parametrize("interruption", [None, "forget", "unrelated", "timeout"])
+def test_passive_concept_across_adjacent_confirmed_fragments(monkeypatch, interruption):
+    clock = 100.0
+    monkeypatch.setattr("here.intelligence.assistant_local.monotonic", lambda: clock, raising=False)
+    engine = Engine()
+    assert not engine.process("Sí, pero para seguir trabajando hay que saber cuál es la", P)
+    if interruption == "forget":
+        engine.forget_prompt()
+    elif interruption == "unrelated":
+        assert not engine.process("Ayer pintamos la puerta del taller.", P)
+    elif interruption == "timeout":
+        clock += 6.0
+
+    cards = engine.process("Composition del agua a nivel químico", P)
+    if interruption:
+        assert not cards
+    else:
+        (hint,) = cards
+        assert hint.category == "concepts" and not hint.urgent
+        assert "composición del agua" in hint.query.casefold()
+
+
+def test_unanswered_question_does_not_propose_a_pending_task():
+    cards = Engine().process("¿En qué cajón guardé las llaves?", P)
+    assert all("pendiente" not in card.body.casefold() for card in cards)
+
+
 def test_follow_up_and_word_numbers():
     engine = Engine()
     engine.process("Hablemos de los planetas.", P)
@@ -85,3 +164,148 @@ def test_follow_up_and_word_numbers():
     assert "4" in engine.process("Che Jir, doce dividido por tres", P)[0].body
     engine.reset()
     assert not engine.process("Here, averiguame esto", P)[0].query
+
+
+@pytest.mark.parametrize(
+    "filler",
+    ["aproximadamente", "más o menos", "unos", "unas", "casi", "alrededor de", "como", "tipo"],
+)
+@pytest.mark.parametrize("unit", ["", " pesos"])
+def test_approximate_price_preserves_evidence(filler, unit):
+    engine = Engine()
+    quote = "El monitor cuesta 1000 pesos."
+    engine.set_context([dict(meeting_id="m", title="Ventas", text=quote, started_at="2026")])
+    cards = engine.process(f"El monitor cuesta {filler} tres mil cuatrocientos{unit}.", P)
+    (price,) = [card for card in cards if card.category == "prices"]
+    assert price.quote == quote and price.meeting_id == "m"
+    assert "1000" in price.body and "3400" in price.body
+
+
+def test_live_price_requires_unique_product_currency():
+    engine = Engine()
+    first = "El monitor cuesta 100 USD."
+    engine.process(first, P)
+    engine.process("El mouse cuesta 15 EUR.", P)
+    assert engine.process("El monitor cuesta unos 150.", P)[0].quote == first
+    for statement in ("El monitor cuesta unos 200 EUR.", "El monitor cuesta unos 250."):
+        assert not any(c.category == "prices" for c in engine.process(statement, P))
+
+
+@pytest.mark.parametrize("prefix", ["No", "Quizás", "Antes", "Ayer", "Si", "Tal vez"])
+def test_uncertain_implicit_price_is_not_a_change(prefix):
+    engine = Engine()
+    engine.process("El monitor cuesta 100 USD.", P)
+    cards = engine.process(f"{prefix} el monitor cuesta aproximadamente 150.", P)
+    assert not any(card.category == "prices" for card in cards)
+
+
+def test_topic_recall_and_private_memory_hints():
+    engine = Engine()
+    empty = dict(has_project_tasks=False, has_project_decisions=False, has_project_prices=False)
+    assert engine.project_memory_hints() == empty
+    records = {
+        "entrega": "Acordamos que la entrega es el lunes.",
+        "instalación": "Decidimos que la instalación es el jueves.",
+        "monitor": "El monitor cuesta 1000 pesos.",
+        "contrato": "Pendiente: enviar el contrato.",
+        "plano": "Pendiente: revisar el plano.",
+    }
+    engine.set_context(
+        [
+            dict(meeting_id=topic, title="Taller", text=quote, started_at="2026")
+            for topic, quote in records.items()
+        ]
+    )
+    assert engine.project_memory_hints() == dict.fromkeys(empty, True)
+    for target, topic in (
+        ("decisions", "entrega"),
+        ("prices", "monitor"),
+        ("project_search", "instalación"),
+    ):
+        card = engine.recall_intent(target, topic=topic.upper())
+        assert card and card.quote == records[topic] and card.meeting_id == topic
+        assert not card.query
+    assert engine.recall_intent("project_search", topic="cortinas") is None
+    specific = engine.recall_intent("tasks", topic="contrato")
+    assert specific and "contrato" in specific.body and "plano" not in specific.body
+    generic = engine.recall_intent("tasks", topic="trabajo")
+    assert generic and "contrato" in generic.body and "plano" in generic.body
+
+
+@pytest.mark.parametrize("requests", [0, 60, 120, 240, 241, 600, 601, -1])
+def test_conversation_permission_and_request_limit(tmp_path, requests):
+    path = tmp_path / "settings.json"
+    data = asdict(Preferences(enabled=True, ai=True, live_memory=True, requests=requests))
+    data.pop("conversation_context", None)
+    path.write_text(json.dumps(data), encoding="utf-8")
+    legacy = read_preferences(path)
+    if not 0 <= requests <= 600:
+        assert legacy is None
+        return
+    assert legacy and legacy.live_memory and legacy.conversation_context is False
+    assert legacy.requests == requests
+    for value in (True, False, "true", 1, None):
+        path.write_text(json.dumps(dict(data, conversation_context=value)), encoding="utf-8")
+        prefs = read_preferences(path)
+        if type(value) is bool:
+            assert prefs and prefs.conversation_context is value
+        else:
+            assert prefs is None
+    data.update(conversation_context=True, unknown=True)
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert read_preferences(path) is None
+
+
+def test_project_search_prefers_agreements_and_links_specific_tasks():
+    engine = Engine()
+    agreement = "Decidimos que la instalación es el jueves."
+    task = "Pendiente: confirmar la instalación el martes."
+    engine.set_context(
+        [dict(meeting_id="m", title="Taller", started_at="2026", text=agreement + " " + task)]
+    )
+    card = engine.recall_intent("project_search", "instalación")
+    assert card and card.quote == agreement
+    pending = engine.recall_intent("tasks", "instalación")
+    assert pending and pending.meeting_id == "m" and pending.quote == task
+
+
+def test_final_memory_ai_legacy_and_explicit_consent(tmp_path):
+    path = tmp_path / "settings.json"
+    data = asdict(Preferences(enabled=True, ai=True, live_memory=True, conversation_context=True))
+    data.pop("final_memory_ai", None)
+    path.write_text(json.dumps(data))
+    legacy = read_preferences(path)
+    assert legacy and legacy.live_memory and legacy.conversation_context
+    assert legacy.final_memory_ai is False
+    for flag in (True, False):
+        path.write_text(json.dumps(dict(data, final_memory_ai=flag)))
+        prefs = read_preferences(path)
+        assert prefs and prefs.final_memory_ai is flag
+    invalid: object
+    for invalid in (1, 0, "true", None, [], {}):
+        path.write_text(json.dumps(dict(data, final_memory_ai=invalid)))
+        assert read_preferences(path) is None
+    for key in ("live_memory", "conversation_context", "meeting_context"):
+        incomplete = dict(data, final_memory_ai=True, live_memory=False, conversation_context=False)
+        del incomplete[key]
+        path.write_text(json.dumps(incomplete))
+        assert read_preferences(path) is None
+
+
+def test_live_project_digest():
+    engine = Engine()
+    text = (
+        "Hay que enviar el contrato. Hay que llamar a ana@example.com. "
+        "El monitor cuesta 150 USD por unidad. Decidimos que la instalación es el jueves."
+    )
+    engine.set_context([dict(meeting_id="m", title="Ventas", text=text, started_at="2026")])
+    tasks, topics = engine.live_project_digest()
+    assert any("contrato" in task for task in tasks)
+    assert any("monitor" in topic for topic in topics)
+    assert any("instalaci" in topic for topic in topics)
+    assert "@" not in repr((tasks, topics)) and "150" not in repr(topics)
+    assert len(tasks) <= 15 and len(topics) <= 15
+    assert all(len(task) <= 120 for task in tasks)
+    assert all(len(topic) <= 60 for topic in topics)
+    engine.set_context([])
+    assert engine.live_project_digest() == ((), ())

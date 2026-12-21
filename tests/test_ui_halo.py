@@ -51,6 +51,42 @@ def test_recording_halo_is_compact_with_a_clear_center_and_no_backplate(halo_fac
             )
 
 
+def test_quiet_recording_has_a_substantial_stationary_rim():
+    color = QColor("#8967ff")
+    frame = halo_frame(ApplicationState.RECORDING, color, phase=0, level=0)
+    assert frame == halo_frame(ApplicationState.RECORDING, color, phase=1.5, level=0)
+    # Count only the nearly opaque core, excluding the translucent glow and outline.
+    core = sum(
+        frame.pixelColor(x, y).alpha() >= 240
+        for y in range(frame.height())
+        for x in range(frame.width())
+    )
+    assert 900 <= core <= 1150
+
+
+@pytest.mark.parametrize(("level", "minimum"), [(0.2, 55), (0.5, 330)])
+def test_voice_moves_the_outer_folds_even_at_low_levels(level, minimum):
+    def outer_alpha(phase):
+        frame = halo_frame(ApplicationState.RECORDING, QColor("#8967ff"), phase, level)
+        center = (frame.width() - 1) / 2
+        # Beyond 24 display pixels the ripples dominate the 2x image, not the solid rim.
+        return [
+            frame.pixelColor(x, y).alpha()
+            for y in range(frame.height())
+            for x in range(frame.width())
+            if (x - center) ** 2 + (y - center) ** 2 >= (2 * 24) ** 2
+        ]
+
+    frames = [outer_alpha(phase) for phase in (0.0, 0.8, 1.6, 2.4)]
+    # Express average motion as the equivalent number of fully opaque pixels changing.
+    motion = sum(
+        abs(a - b)
+        for before, after in zip(frames, frames[1:])
+        for a, b in zip(before, after, strict=True)
+    ) / (255 * (len(frames) - 1))
+    assert motion >= minimum
+
+
 def test_halo_reacts_to_combined_level_at_equal_animation_time_and_freezes_on_pause(halo_factory):
     quiet, _ = halo_factory()
     loud, _ = halo_factory()

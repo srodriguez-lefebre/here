@@ -4,6 +4,8 @@ import base64
 import queue
 import threading
 import time
+from collections.abc import Callable
+from concurrent.futures import Future
 
 import numpy as np
 from here.audio_helper import OwnedHelper
@@ -11,7 +13,7 @@ from here.config.settings import get_settings
 from here.output.ownership import _job, retain_for_job
 from here.recording.control import OpenedSource
 from here.recording.journal import CaptureJournal
-from here.recording.models import CaptureFailed
+from here.recording.models import CaptureFailed, RecordingSession
 
 
 class WindowsRecordingHandle:
@@ -31,10 +33,17 @@ class WindowsRecordingHandle:
         helper_factory=OwnedHelper,
         timeout=10.0,
     ):
-        self.opened_sources = ()
+        self.opened_sources: tuple[OpenedSource, ...] = ()
+        self.on_sources_changed: Callable[[str, tuple[OpenedSource, ...]], None] | None = None
+        self._switch_lock = threading.Lock()
+        self._send_lock = threading.Lock()
+        self._last_applied: dict[str, int] = {}
+        self._switch_id = 0
+        self._switch_closed = False
+        self._pending: dict[int, Future[tuple[OpenedSource, ...]]] = {}
         self.live_error = None
         self._error = None
-        self._result = None
+        self._result: RecordingSession | None = None
         self._stop_at = None
         self._cancelled = False
         self._ready = threading.Event()
@@ -90,9 +99,88 @@ class WindowsRecordingHandle:
         if journal is not None:
             journal.release_ownership()
 
+    def switch_device(
+        self, source: str, device_id: int | None, *, timeout: float = 8.0
+    ) -> tuple[OpenedSource, ...]:
+        if source not in {"microphone", "system audio"}:
+            raise ValueError(f"Unsupported audio source: {source}")
+        response: Future[tuple[OpenedSource, ...]] = Future()
+        # Preserve request order on the wire without serializing response waits.
+        with self._send_lock:
+            request_id = self._submit_switch(source, device_id, response)
+        try:
+            return response.result(timeout)
+        except TimeoutError:
+            # Resolve a reply racing the deadline under the same lock as delivery.
+            with self._switch_lock:
+                if response.done():
+                    return response.result()
+                self._pending.pop(request_id, None)
+            raise TimeoutError("Timed out switching audio device") from None
+        finally:
+            with self._switch_lock:
+                self._pending.pop(request_id, None)
+
+    def _submit_switch(self, source, device_id, response):
+        with self._switch_lock:
+            if self._switch_closed or self._stop_at is not None:
+                raise RuntimeError("Capture ended before device switch completed")
+            if len(self._pending) >= 8:
+                raise RuntimeError("Too many pending audio device switches")
+            self._switch_id += 1
+            request_id = self._switch_id
+            self._pending[request_id] = response
+        try:
+            self._helper.send(
+                {
+                    "command": "switch_device",
+                    "request_id": request_id,
+                    "source": source,
+                    "device_id": device_id,
+                }
+            )
+        except Exception:
+            with self._switch_lock:
+                self._pending.pop(request_id, None)
+            raise
+        return request_id
+
+    def _drain_switches(self):
+        events = getattr(self._helper, "events", None)
+        while events is not None:
+            try:
+                message = events.get_nowait()
+            except queue.Empty:
+                break
+            with self._switch_lock:
+                request_id = message["request_id"]
+                source = message["source"]
+                response = self._pending.get(request_id)
+                if request_id <= self._last_applied.get(source, 0):
+                    if response is not None and not response.done():
+                        response.set_exception(RuntimeError("Device switch superseded"))
+                    continue
+                if message["ok"]:
+                    # A timed-out request can still complete on the hardware.
+                    # A reply only owns its own channel, never the sibling snapshot.
+                    changed = next(
+                        OpenedSource(**s) for s in message["sources"] if s["label"] == source
+                    )
+                    self.opened_sources = tuple(
+                        changed if item.label == source else item for item in self.opened_sources
+                    )
+                    self._last_applied[source] = request_id
+                    if response is not None:
+                        response.set_result(self.opened_sources)
+                elif response is not None:
+                    response.set_exception(RuntimeError(message["error"]))
+            # Never enter the controller while holding the capture lock.
+            if message["ok"] and response is None and self.on_sources_changed is not None:
+                self.on_sources_changed(message["source"], self.opened_sources)
+
     def _run(self, sink, timeout):
         helper = self._helper
-        received = {}
+        received: dict[str, int] = {}
         consumed = threading.Event()
 
         def consume():
@@ -120,8 +208,8 @@ class WindowsRecordingHandle:
 
         consumer = None
         deadline = time.monotonic() + timeout
-        last_progress = {}
-        progressed = {}
+        last_progress: dict[str, int] = {}
+        progressed: dict[str, float] = {}
         try:
             consumer = threading.Thread(target=consume, name="here-capture-live", daemon=True)
             consumer.start()
@@ -139,6 +227,7 @@ class WindowsRecordingHandle:
                     elif now >= deadline:
                         raise TimeoutError("Timed out while opening Windows audio devices")
                 else:
+                    self._drain_switches()
                     tick = helper.get("tick") or {}
                     progress = tick.get("progress", {})
                     for label in progressed:
@@ -153,6 +242,7 @@ class WindowsRecordingHandle:
                     raise TimeoutError("Timed out closing Windows audio devices")
                 time.sleep(0.01)
             helper.reader.join()
+            self._drain_switches()
             if error := helper.get("error"):
                 raise RuntimeError(error["message"])
             if helper.get("result") is None or helper.process.returncode:
@@ -160,6 +250,14 @@ class WindowsRecordingHandle:
         except Exception as exc:
             self._error = exc
         finally:
+            with self._switch_lock:
+                self._switch_closed = True
+                for response in self._pending.values():
+                    if not response.done():
+                        response.set_exception(
+                            RuntimeError("Capture ended before device switch completed")
+                        )
+                self._pending.clear()
             helper.close()
             consumed.set()
             if consumer is not None and consumer.ident is not None:
@@ -206,7 +304,7 @@ class WindowsRecordingHandle:
         self._cancelled = True
         self.stop()
 
-    def wait(self, timeout=None):
+    def wait(self, timeout: float | None = None) -> RecordingSession:
         self._thread.join(timeout)
         if self._thread.is_alive():
             raise TimeoutError("Timed out waiting for audio capture to stop")
@@ -214,4 +312,6 @@ class WindowsRecordingHandle:
             self.close_ownership()
         if self._error is not None:
             raise self._error
+        if self._result is None:
+            raise RuntimeError("Windows audio capture produced no result")
         return self._result

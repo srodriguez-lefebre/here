@@ -25,14 +25,28 @@ The initial desktop choice is `audio_only`. Both `audio_only` and `local` keep
 their network-free policy through journal recovery. Local transcription runs
 the user-configured whisper.cpp child after stop. `deferred` sends the saved
 audio after stop. `live` and `realtime` implement the same `LivePipeline`
-contract. Realtime commits 24 kHz mono PCM turns and matches finals by item ID.
-Only confirmed text replaces the capture journal's transcript checkpoint.
+contract.
+
+En **Tiempo real**, `DualRealtimePipeline` entrega cada bloque primero a
+`LiveTranscriptionController`. Sus intervalos configurables producen el texto
+definitivo y los metadatos de hablantes con `gpt-4o-transcribe-diarize` por
+defecto. En paralelo, `LiveDictationFeed` usa `gpt-live-transcribe` con
+`language="es"` y una indicación de español rioplatense. Cada fuente tiene
+su propio remuestreador continuo, conexión y límites de turno. Solo el
+micrófono recibe ganancia automática. El cliente ordena los resultados
+por turno dentro de cada canal y conserva los parciales del otro canal.
+Si falla el dictado, la transcripción por intervalos puede continuar.
 
 The [assistant](docs/development/HERE_ASSISTANT.md) receives new text from
 `AssistantSession`, which removes the previously confirmed prefix. Only
-confirmed text can trigger cards. Project evidence stays local and excludes
-meetings with any private mark. Optional online lookups use a detected query. The
-[project store](docs/development/HERE_PROJECTS.md) adds membership in catalog
+confirmed text can trigger cards. Project recall excludes
+meetings with any private mark. Optional online lookups use a detected query.
+Here Dev has separate project permissions for task recall (up to eight
+phrases of 160 characters each) and automatic live memory updates (up to
+six unresolved sentences of 240 characters each). Both share the hourly
+request budget and use only confirmed speech from the current recording.
+
+The [project store](docs/development/HERE_PROJECTS.md) adds membership in catalog
 migration 4 after the managed backup of an existing catalog. Unassigned
 meetings appear in General. Highlights reference the original audio timeline.
 
@@ -78,6 +92,86 @@ audio helper with an environment that excludes provider credential variables.
 A Windows lifetime
 mutex lets the per-user Inno Setup installer refuse replacement while here runs.
 
+The [Here Dev shortcut](README.md#here-dev-on-windows) runs
+`pythonw -I -B -X utf8 -m here.dev` from an editable checkout. Before
+`gui_main()`, `prepare_profile()` checks for overlap with the installed
+library and pins storage, settings and the single-instance anchor to
+`%LOCALAPPDATA%\Here Dev`. Dev uses its own Windows mutex. If the process
+has no API key and the Dev `.env` is absent, `Settings` inherits only the
+key from the default user `.env`. Permissions stay in the active profile.
+
+In Here Dev, `AssistantSession` routes the **Asistencia** toggle and the
+preferences dialog through the same project settings update. The toggle
+changes only `enabled`. A preference change clears queued fragments so
+new permissions apply only to new speech. Live cards require `live` or
+`realtime` capture.
+
+In Here Dev, `AssistantSession` can load an explicitly linked project
+task file. The local engine indexes it before replaying eligible active
+revisions in chronological order. `Notes` keeps up to 40 earlier tasks
+across both sources, separately from the live list. `memory_state.Memory`
+applies task changes and tracks facts by kind and topic. `HaloAssistant`
+batches unresolved changes for `memory_semantic.interpret` on a worker.
+On save, `memory_review` scans the full active transcript locally and
+stores revision-bound offsets for matching evidence in project metadata.
+Invalid indexes trigger local reconstruction without AI hints.
+
+Con `final_memory_ai`, una consulta al guardar la revisión final de una
+reunión compartible propone cambios. El consolidador comprueba localmente
+citas, fechas, identificadores y acciones antes de aceptar cierres.
+`memory_review` v2 vincula el cierre con el título de la tarea previa.
+`memory_consolidator` pide un título en español en esa misma llamada.
+Descarta propuestas con patrones de DNI, CI o CUIT y conserva títulos manuales.
+
+`HaloAssistant` invalidates stale requests when the list changes. `assistant_remote`
+checks permissions and input bounds, then filters proposed additions
+before merging them with local tasks. History omits the request excerpts.
+The optional judge in `tests/halo_judge.py` runs only in tests.
+
+In Here Dev, the local engine consolidates eligible sentences within a
+turn while keeping wake-directed requests separate. Pending tasks and
+commitments are recalled locally. `assistant_semantic.py` evaluates unresolved speech for
+silence, a direct answer, local recall or authorized web search.
+**Discreta** admits directed or urgent speech, **Equilibrada** adds
+conversational cues and **Súper activa** also considers longer statements.
+Por defecto, el evaluador recibe indicadores booleanos del proyecto.
+Con `project_context` también recibe títulos de tareas abiertas y temas.
+Antes de buscar en la web, Halo filtra términos exclusivos del resumen,
+incluidos nombres cortos y códigos, tanto en la consulta como en el objetivo.
+
+The evaluator receives public summaries in `recent_cards`. Opt-in `conversation_context`
+adds a rolling 90 s of confirmed turns from this recording only. Without
+it, Halo stitches incomplete questions, commands or calculations locally
+and excludes stitched speech from semantic requests.
+
+Halo envía el nivel de iniciativa al evaluador. En **Súper activa**, agrupa
+turnos no urgentes hasta 7 s. Sin `conversation_context` solo retiene el
+último elegible. Cada proyecto combina límites móviles con dos cubos de
+fichas para dosificar consultas y tarjetas. La ráfaga de tarjetas admite
+hasta tres. Con asistencia e IA activas y `requests > 0`, las invocaciones
+`wake_directed` quedan fuera de ambos cupos, sujetos a los demás permisos.
+
+Verified web answers are cached for ten minutes by category, query and
+goal. A follow-up search on a miss costs a second query. Only a wake-directed
+web request can surface a lookup failure. Halo announces
+an exhausted positive request budget once until capacity returns.
+`HaloLogDialog` keeps session metrics and the per-turn trace in memory only.
+Rotating logs may contain controlled event fields and token counts.
+
+Halo suppresses unanswered general questions and repeated question text.
+The capsule scales the project's reading preset to the rendered text.
+For web answers, `Card.url` and `source_spans` represent a direct citation.
+Halo valida entre una y cuatro búsquedas completadas. Con varias citas
+verificadas, `consulted_urls` reúne hasta ocho enlaces y `multiple_citations`
+los distingue de páginas solo consultadas en temas generales no sensibles.
+La orientación médica, laboral, legal o financiera requiere cita directa.
+The capsule presents those pages in **Fuentes**. Missing valid pages or
+invalid citations fail validation before compaction. Search preserves the
+user's goal through weather extraction. Halo can match explicit Spanish
+clock times to compatible dayparts. `assistant_remote.py` validates Spanish
+calendar dates, keeps hidden domain citations on their source line and
+can summarize a complete day of hourly Celsius readings.
+
 Build DLL discovery uses owned Python and wheel paths and Windows system paths.
 The onedir bundle contains the audited Qt Multimedia runtime and playback plugins
 and the SQLite search v2 extension. The build uses the project version for the wheel,
@@ -104,8 +198,12 @@ Retries hide the clock and replace device names with **Audio guardado**.
 The monitor stops its redraw timer while hidden.
 
 The window and tray share the five-bar mark in `identity.py`. Halo is
-a transparent, frameless, always-on-top 72 × 72 Qt tool window. Each
-session starts 24 pixels from the lower-right of the available screen.
+a transparent, frameless, always-on-top 72 × 72 Qt tool window. Its default
+position is 24 pixels from the bottom and right edges of the work area.
+In Here Dev, `Bubble` compares Halo's center with the midpoint of its
+screen's work area. It opens left on the right half and right otherwise.
+The rating controls expand at the edge farthest from Halo. The capsule
+never moves Halo or takes focus. The ring keeps responding to audio.
 **Solo indicador** transfers focus for keyboard restore. Closing Halo
 during active work restores the main window without changing session state.
 
@@ -116,6 +214,11 @@ during active work restores the main window without changing session state.
 - Success and failure show a green check or red cross for three seconds.
 - Recoverable processing cancellation shows a neutral minus for 1.8 seconds.
   Destructive recording cancellation hides the indicator immediately.
+
+**Captura** and Halo share `confirm_cancellation()`. The dialog defaults to
+**Cancel** and checks the value of Qt's **Yes** response. Before dispatch,
+the helper rechecks the operation's start time and whether the current
+state still permits the type of cancellation the user confirmed.
 
 The overlay and synthetic preview share `halo.py`. It composites each
 frame at twice the display size before applying transparency. Terminal
@@ -168,7 +271,8 @@ share the recording timeline. Capture completion and failure recovery atomically
 leave destructive-cancellation states; any later accepted cancellation preserves
 the session and publishes matching cancelled metadata and application state.
 
-The capture queue holds 256 blocks and the transcription queue eight pending jobs.
+In `live` mode, the capture queue holds 256 blocks and the transcription
+queue holds eight pending jobs.
 Both producers use nonblocking handoff. Overflow disables live work and requires
 offline transcription from complete saved audio, including after partial live
 success. Completion events replace queue sentinels, so full queues cannot block
@@ -178,6 +282,24 @@ request may finish later, and workspace cleanup waits for worker completion.
 Each source buffer is limited to the live chunk duration plus silence search and
 overlap. A stalled or missing source that exceeds that skew budget disables live
 work; an incomplete final source set also requires offline fallback.
+
+En Here Dev, `switch_device` conserva el formato del WAV y de `LivePipeline`
+al adaptar frecuencia y canales. Abre y retira dispositivos WASAPI fuera
+del hilo lector, limita aperturas simultáneas y descarta resultados de
+generaciones anteriores por fuente. `source_levels` entrega picos y RMS
+recientes por ventana. `SilenceMonitor` mantiene contadores independientes
+para `SilenceBanner` desde el minuto uno y `SilenceAlertOverlay` desde el dos.
+
+Biblioteca distingue hablantes por bloque y permite plegar la lista.
+Las capturas en vivo conservan hasta 100 aportaciones de Halo en metadatos
+de reuniones sin marcas privadas. El reproductor usa el tiempo grabado
+sin pausas para ubicar cada tarjeta.
+
+Cada canal de dictado recibe hasta 128 bloques en cola. Si la cola se llena,
+descarta el más antiguo de esa vía para evitar que el WebSocket bloquee la
+captura. El WAV y los intervalos siguen su propio recorrido. Los
+[diagnósticos](docs/development/HERE_RECORDING.md#realtime-diagnostics)
+distinguen una reconexión de un error de turno.
 
 `segments.json` has a versioned provider-evidence envelope. Segment text and
 nullable timestamps/speakers survive optional display cleanup. Chunk segments
@@ -408,6 +530,12 @@ defaults to **Cancelar**. The same single-meeting cleanup policy applies
 from **Ajustes**, which also exposes pending retries. **Borrar mis datos…**
 has a separate confirmation and whole-library scope under R93.
 
+In Here Dev, the **Biblioteca** context menu targets meeting rows in list
+order. **Eliminar selección…** confirms the full list once with **Cancelar**
+as the default. The view rechecks the selection and list generation before
+a worker calls `delete_selected_meeting` for each ID. A partial result
+reports completed, pending and unconfirmed deletions.
+
 Deletion separates durable acceptance from cleanup. The service records a minimal
 suppression entry before destructive work. One bounded read view resolves the
 meeting UUID and exact origin aliases before rows are returned. Accepted deletion
@@ -435,6 +563,10 @@ revisions and partial transcripts. Lifecycle logic stays in the memory core,
 which has no dependency on Qt or Typer.
 
 ## Preferences and library root changes
+
+In Here Dev, **Guardar y cerrar** closes **Ajustes** after the preference
+editor signals success. **Cancelar** discards unsaved preference edits.
+Confirmed library operations have their own lifecycle.
 
 R86 keeps `%LOCALAPPDATA%\here\settings.json` fixed across library moves.
 `PreferencesService` validates the versioned non-secret preferences and serializes
@@ -767,6 +899,12 @@ projects the active revision's raw transcript and metadata through the same
 guarded snapshot and destination publication.
 [Portability contract](docs/development/M5_PORTABILITY_SPEC.md)
 
+Here Dev routes selection ZIPs through the existing optional-audio export.
+`export_selection_markdown` checks sharing permissions for every meeting
+and preserves list order. It stages a combined file or numbered documents
+before publication, leaving existing files and source recordings intact.
+Separate files already published can remain after a later failure.
+
 ZIP version 1 uses a manifest of allowlisted JSON and optional revision-linked
 WAV entries with sizes and SHA-256 digests. Local origins, paths, receipts,
 staging and suppression records stay in the library. The export view takes the
@@ -854,6 +992,11 @@ Development GUI and console entrypoints install a root-scoped log sink after
 internal helper and smoke dispatch. The sink retains at most three files under
 `<data_dir>/logs`, up to 10 MiB each, and only writes approved structured fields.
 Console output for a result or safe failure remains at the CLI boundary.
+
+`halo_log()` filters Halo metadata before binding it to Loguru. Only Here Dev
+exposes the **Logs** panel. A worker calls `recent_halo_events()` to validate
+the last 64 KiB of each log and returns up to 80 events to the Qt thread.
+The panel refreshes every two seconds while visible.
 
 The diagnostic exporter snapshots the allowlisted metadata and redacted log
 members for preview. Saving explicitly publishes that same snapshot as a ZIP.

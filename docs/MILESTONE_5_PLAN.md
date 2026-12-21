@@ -6,6 +6,81 @@ del contrato de ajustes en el PR #35. El diseño acordado se detalla
 en las secciones 7, 8 y 9 de
 [`PRODUCT_DESIGN.md`](development/PRODUCT_DESIGN.md) (ruling 3).
 
+### Prueba local de Ajustes y Biblioteca · 2026-12-20
+
+En Here Dev, comprobar que **Guardar y cerrar** mantenga abierto el
+diálogo ante un error y que **Cancelar** descarte las preferencias en
+edición. En una biblioteca temporal, seleccionar varias reuniones y
+abrir el menú con clic derecho. Probar ZIP con y sin audio, Markdown
+numerados y un Markdown conjunto en el orden visible. Verificar la
+confirmación única de borrado con **Cancelar** predeterminado. Ver las
+[pruebas de selección](development/ACCEPTANCE.md#here-dev-settings-and-library-selection).
+
+### Prueba local de Halo · 2026-12-20
+
+Con respuestas simuladas, verificar que Halo clasifique solo la pregunta
+final y consulte la memoria local para recuperar pendientes. La búsqueda
+web requiere permiso y una segunda consulta disponible para la misma
+tarjeta. Se agotaron las cuatro consultas autorizadas para la
+[prueba con proveedor](development/ACCEPTANCE.md#here-dev-question-classification).
+
+En **Testeo**, combinar una tarea del archivo de contexto, otra de una
+reunión anterior y una nueva. Preguntar en singular qué tarea queda y
+verificar las fuentes. Cerrar y reabrir una tarea, cambiar un presupuesto
+y comprobar el resultado al guardar y volver a consultar. Con el proveedor
+simulado, verificar que la IA en vivo requiera permiso propio y que el
+archivo y el historial sigan locales. Ver las
+[pruebas de memoria](development/ACCEPTANCE.md#here-dev-project-recall-and-live-memory).
+
+En **Testeo**, registrar dos tareas de ejemplo y dar una por resuelta.
+Preguntar de distintas maneras qué queda por hacer. Comprobar que Halo
+recupere la tarea abierta sin enviar las tareas explícitas al proveedor.
+Con respuestas simuladas, distinguir «por la mañana», «mañana» y «pasado
+mañana» al consultar lluvia. Verificar que un dato puntual conserve su
+fuente y que una lista mantenga sus renglones. Ver las
+[pruebas de pendientes y lluvia](development/ACCEPTANCE.md#here-dev-task-recall-and-rain).
+
+El usuario evalúa los mensajes y la respuesta al audio real en
+[Here Dev](../README.md#here-dev-on-windows). En Captura, **Asistencia**
+guarda la elección del proyecto al hacer clic. Los dos engranajes
+separan los ajustes de captura de las preferencias de asistencia.
+Probar [Cápsula](development/ACCEPTANCE.md#here-dev-halo-capsule) con
+Halo en cada mitad de la pantalla. Comprobar que el indicador mantiene
+su posición al responder y al mostrar los pulgares. Ajustar el límite
+por hora y el tiempo de lectura de las listas en **Preferencias**.
+Comparar **Corto**, **Medio** y **Largo**. En cada opción, una lista
+debe durar más que dos palabras. Con la IA desactivada, indicar una
+tarea, preguntar «¿Hay algún pendiente?» y volver a consultar después
+de marcarla como resuelta. Verificar que Halo responda sin repetir la
+pregunta. La [prueba de contexto y juez](development/ACCEPTANCE.md#here-dev-reading-recall-and-judge)
+agotó las cuatro consultas autorizadas. Repetir los controles sin red.
+
+Cerrar una respuesta con **×**. Desde el aro, detener y reactivar la
+asistencia en pausa. Verificar que la captura siga en pausa y que
+**Captura** refleje la preferencia del proyecto. Las
+[pruebas con web simulada](development/ACCEPTANCE.md#here-dev-indirect-questions-and-controls)
+cubren dudas indirectas y pedidos explícitos sobre el mismo tema.
+Probar el movimiento con voz y silencio. En un proyecto de prueba,
+consultar un acuerdo, seguir su cita y revisar el título sugerido
+después de una prueba de sonido.
+La [confirmación de cancelación](development/ACCEPTANCE.md#here-dev-cancellation)
+se verificó con diálogos reales de Qt y una captura simulada.
+El acceso directo usa el árbol editable y guarda los datos en otro perfil.
+Para investigar un fallo, comparar la hora con los eventos de **Logs**.
+La [prueba de Clima](development/ACCEPTANCE.md#here-dev-weather-citations)
+agotó las tres consultas autorizadas con una ciudad de prueba. Su alcance
+fue la validación de la cita.
+La [consulta adicional de clima](development/ACCEPTANCE.md#here-dev-web-sources)
+devolvió ocho páginas sin cita directa. Probar con respuestas simuladas
+que **Fuentes** permita elegir una página, que la cita directa conserve
+su enlace y que Halo descarte respuestas web sin fuentes válidas.
+
+La [prueba de arranque](development/ACCEPTANCE.md#here-dev-realtime-startup)
+cubre dos fuentes, una conexión demorada y capturas consecutivas.
+La [evidencia local](development/ACCEPTANCE.md#here-dev-local-preview)
+corresponde a esta iteración. El paso a la versión instalada queda para
+después del feedback y la indicación del usuario.
+
 ### Integración de prueba · 2026-12-19
 
 Asistencia, Proyectos y Grabación entraron en `main` por el PR #48.

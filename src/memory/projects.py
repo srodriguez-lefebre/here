@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from contextlib import closing, contextmanager, nullcontext
 from pathlib import Path
 from time import time_ns
@@ -22,6 +23,40 @@ def _fields(raw: str) -> dict:
 
 def is_private(fields: dict) -> bool:
     return any(item.get("private") for item in fields.get("highlights", []))
+
+
+def clean_halo_contributions(items: object) -> list[dict]:
+    from here.intelligence.assistant_remote import valid_url
+
+    saved: list[dict] = []
+    if not isinstance(items, (list, tuple)):
+        return saved
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        offset = item.get("offset_seconds")
+        if isinstance(offset, bool) or not isinstance(offset, (float, int)):
+            continue
+        try:
+            seconds = float(offset)
+        except OverflowError:
+            continue
+        if not math.isfinite(seconds) or seconds < 0:
+            continue
+        card = {}
+        for key, limit in (("category", 64), ("title", 140), ("body", 400), ("quote", 240)):
+            value = item.get(key)
+            if isinstance(value, str):
+                card[key] = " ".join(value.split())[:limit]
+        if not card.get("category") or not card.get("title") or "body" not in card:
+            continue
+        url = item.get("url")
+        if isinstance(url, str) and len(url) <= 400 and valid_url(url):
+            card["url"] = url
+        saved.append(dict(card, offset_seconds=seconds))
+        if len(saved) == 100:
+            break
+    return saved
 
 
 class ProjectStore:
@@ -149,6 +184,8 @@ class ProjectStore:
             for identity in ids:
                 values = self._get(db, hidden, identity)
                 values.update(fields)
+                if is_private(values):
+                    values.pop("halo_contributions", None)
                 project = values.pop("project_id")
                 db.execute(
                     "INSERT INTO project_meetings(meeting_id,project_id,metadata) VALUES (?,?,?) "
@@ -182,22 +219,74 @@ class ProjectStore:
                 (meeting_id, project, amount),
             )
 
+    def _consolidate(self, controller, identity, project_id, transcript):
+        from here import logging_setup
+        from here.intelligence import memory_consolidator
+        from here.intelligence.assistant_local import Engine
+        from here.intelligence.assistant_settings import project_file, read_preferences
+        from here.memory.project_context import project_context
+
+        path = project_file(self.root, project_id)
+        prefs = read_preferences(path)
+        if not (prefs and prefs.enabled and prefs.ai and prefs.final_memory_ai):
+            return (), ""
+        engine = Engine()
+        entries = project_context(self, controller.get_meeting, project_id, exclude=identity)
+        engine.set_context(entries)
+        tasks, facts = engine.consolidation_context()
+        sources = {entry["meeting_id"] for entry in entries if "meeting_id" in entry}
+        sources.add(identity)
+        if not sources.issubset(self.shareable_ids(project_id)) or read_preferences(path) != prefs:
+            return (), ""
+        result = memory_consolidator.consolidate(
+            memory_consolidator.ConsolidationInput(transcript, tasks, facts), prefs
+        )
+        logging_setup.halo_log(
+            "memory_consolidated",
+            reason=result.error or "helpful",
+            input_tokens=result.input_tokens,
+            output_tokens=result.output_tokens,
+            elapsed_seconds=result.elapsed_seconds,
+        )
+        if result.error:
+            return (), ""
+        return result.changes, result.title
+
     def finish(
-        self, controller, identity, *, project=None, marks=None, live="", folder="", bill=False
+        self,
+        controller,
+        identity,
+        *,
+        project=None,
+        marks=None,
+        live="",
+        folder="",
+        bill=False,
+        memory_hints=(),
+        halo_contributions=(),
     ):
         """Store capture references first, even when enrichment later fails."""
+        from here.intelligence.memory_review import review, spoken
         from here.memory.models import MeetingPatch
         from here.memory.project_memory import auto_tags, auto_title, summarize
 
-        if project:
+        if project or marks or halo_contributions:
             with self._view(write=True) as (db, hidden):
                 values = self._get(db, hidden, identity)
-                values.pop("project_id")
-                values.setdefault("highlights", marks or [])
+                current = values.pop("project_id")
+                highlights = values.setdefault("highlights", [])
+                for mark in marks or ():
+                    if mark not in highlights:
+                        highlights.append(mark)
+                if is_private(values):
+                    values.pop("halo_contributions", None)
+                elif halo_contributions and (cards := clean_halo_contributions(halo_contributions)):
+                    values["halo_contributions"] = cards
                 db.execute(
                     "INSERT INTO project_meetings(meeting_id,project_id,metadata) "
-                    "VALUES (?,?,?) ON CONFLICT(meeting_id) DO NOTHING",
-                    (identity, project, json.dumps(values, allow_nan=False)),
+                    "VALUES (?,?,?) ON CONFLICT(meeting_id) DO UPDATE SET "
+                    "metadata=excluded.metadata",
+                    (identity, project or current, json.dumps(values, allow_nan=False)),
                 )
         detail = controller.get_meeting(identity)
         meeting = detail.meeting
@@ -219,6 +308,31 @@ class ProjectStore:
             return
         title = auto_title(text)
         fields = dict(summary=summarize(text), revision=meeting.active_revision_id)
+        if revision and revision.raw_text.strip():
+            # Only index a saved active revision. Never use interim speech as
+            # the source of a persistent change, or overwrite hints on retry.
+            old = values.get("memory_review")
+            fresh = not isinstance(old, dict) or old.get("revision") != revision.id
+            if not fresh and values.get("auto_title") == meeting.title:
+                # A retry has no new consolidation result. Keep the saved title.
+                title = ""
+            if fresh:
+                try:
+                    project_id = project or values.get("project_id") or "general"
+                    changes, ai_title = self._consolidate(
+                        controller, identity, project_id, revision.raw_text
+                    )
+                    memory_hints = changes or memory_hints
+                    title = ai_title or title
+                except Exception:
+                    # Optional enrichment cannot block saving or expose provider errors.
+                    from here import logging_setup
+
+                    logging_setup.halo_log("memory_consolidated", reason="invalid_response")
+            if fresh or (memory_hints and isinstance(old, dict) and old.get("version") != 2):
+                fields["memory_review"] = review(
+                    spoken(revision.raw_text), revision.id, memory_hints
+                )
         if not values.get("tags") or values.get("tags") == values.get("auto_tags"):
             fields.update(tags=auto_tags(text), auto_tags=auto_tags(text))
         if (

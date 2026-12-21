@@ -1,9 +1,167 @@
 # Estado de here
 
-Actualizado el 2026-12-19. Para retomar, leé CLAUDE.md, este archivo,
+Actualizado el 2026-12-21. Para retomar, leé CLAUDE.md, este archivo,
 docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
+
+## Preparación de Here 0.6.0 para main
+
+2026-12-21 · El código de `codex/here-dev` recibió **GO** adversarial
+independiente en `0938878`. Pasaron las tres consultas autorizadas con
+OpenAI. La [verificación previa al PR](docs/development/ACCEPTANCE.md#here-060)
+confirmó la versión y los paquetes Python. Antes de integrar a `main`
+faltan CI en Windows y **Windows package** sobre el HEAD del PR. La
+instalación de 0.6.0 y la prueba física de audio siguen pendientes.
+
+## Prueba local de Here Dev · Halo y Biblioteca
+
+2026-12-21 · M-A y M-B, ajustes de captura y fuentes web con **GO**
+adversarial independiente en `d3aa764`. [Nivel 2](docs/development/ACCEPTANCE.md#here-dev-m-a-y-m-b)
+con 465 pruebas aprobadas y una omitida. Pasaron además 282 pruebas web.
+En **Testeo**, probá una invocación directa entre comentarios en **Súper
+activa**. Al guardar, revisá el título, los hablantes y el salto al audio
+desde **Aportaciones de Halo**. Sigue pendiente la prueba con hardware real.
+
+## Prueba local de Here Dev · Dictado V3
+
+2026-12-21 · **GO** adversarial independiente en `c160934`.
+[Nivel 2](docs/development/ACCEPTANCE.md#here-dev-live-channel-v3) con
+287 pruebas aprobadas. En **Tiempo real**, el micrófono y el sistema
+dictan por separado. La prueba sintética con OpenAI produjo 23 parciales,
+dos frases exactas y cero alucinaciones. Falta probar ambos canales con
+el micrófono y la salida reales en **Testeo**.
+
+## Prueba local de Here Dev · V2, N1 y N2
+
+2026-12-21 · **GO** adversarial independiente en `2f5c4b8`.
+[Nivel 2](docs/development/ACCEPTANCE.md#here-dev-v2-n1-y-n2) con 843 pruebas
+aprobadas y una omitida. **Tiempo real** alimenta a Halo en vivo y guarda
+la transcripción por intervalos con hablantes. El resumen del proyecto
+y la consolidación con IA al guardar tienen permisos separados.
+
+**Pendiente de Nivel 3.** En **Testeo**, probá el micrófono y cambiá
+auriculares o salida durante la grabación y en pausa. Dejá un canal en
+silencio para revisar los avisos a los 1, 2 y 3 minutos. Al guardar,
+comprobá la continuidad del audio, los hablantes y los pendientes.
+
+## Prueba local de Here Dev · Ajustes y Biblioteca
+
+El usuario prueba los cambios en `codex/here-dev` antes de decidir
+si pasan a la versión instalada. [Here Dev](README.md#here-dev-on-windows)
+ejecuta este árbol editable con datos separados. Después de editar,
+terminá la captura, elegí **Salir** y volvé a abrir el acceso directo.
+Conservá la instalación 0.5.0 y esperá el feedback antes de integrar.
+
+En `44b6073`, se reinició Here Dev y se verificaron **Testeo** y los
+botones **Guardar y cerrar** y **Cancelar** de Ajustes. En Biblioteca,
+seleccioná varias reuniones y hacé clic derecho para exportar un ZIP,
+crear uno o varios Markdown o revisar la confirmación para eliminar.
+Las [pruebas locales](docs/development/ACCEPTANCE.md#here-dev-settings-and-library-selection)
+usaron grabaciones sintéticas y no hicieron consultas a OpenAI.
+
+## Prueba local de Here Dev · Halo
+
+2026-12-20 · Cierre en `cb9cccf` con **GO** adversarial independiente.
+[Nivel 2](docs/development/ACCEPTANCE.md#here-dev-microphone-calibration-and-halo)
+con 901 pruebas aprobadas, 3 omitidas y 10 advertencias. Tras calibrar
+el detector de voz, el replay local detectó 10/10 tramos y 284/284 paquetes
+de voz sin activaciones en silencio. Con OpenAI, la voz sintética en español
+se transcribió fielmente, sin texto en los silencios, y pasaron 6/6 casos
+de Halo. **Falta que el usuario certifique una grabación en vivo con su
+micrófono** en Here Dev, proyecto **Testeo**, modo **Tiempo real**.
+
+2026-12-20 · Track 3B. La revisión adversarial independiente dio **GO**
+en `b558b01`. [Nivel 2](docs/development/ACCEPTANCE.md#here-dev-track-3b)
+con audio sintético y transporte HTTP simulado. Pasaron 825 pruebas,
+se omitieron 3 y hubo 10 advertencias. Quedan sin certificar el micrófono
+real y OpenAI en vivo. En **Testeo**, probá **Tiempo real** con voz baja
+y pausas. Con **Súper activa** y el contexto de 90 s, preguntá por la
+lluvia de hoy y después «¿Y mañana?». Revisá las decisiones en **Logs**.
+
+Se reinició Here Dev en `fdaadd9` y se verificaron **Testeo**, **Tiempo real**
+y **Asistencia** sin grabar. Pasaron 645 pruebas locales y se omitieron tres.
+La [prueba de clasificación con OpenAI](docs/development/ACCEPTANCE.md#here-dev-question-classification)
+falló y se agotaron las cuatro consultas autorizadas. Tras ajustar las
+instrucciones, Halo reconoció la pregunta de temperatura. Quedan sin
+verificar la respuesta web y el uso del micrófono.
+
+En `5d09f95`, Halo reúne los pendientes de la grabación, las reuniones
+del proyecto y su archivo de contexto opcional. En `5f9069d`, reconoce
+cambios de tareas y acuerdos y revisa localmente la transcripción al
+guardar. En **Testeo**, **Actualizar la memoria en vivo con IA** permite
+enviar solo frases relevantes de la grabación actual que Halo no pudo
+interpretar. La [verificación local](docs/development/ACCEPTANCE.md#here-dev-project-recall-and-live-memory)
+terminó con 615 pruebas aprobadas y dos omitidas, sin red ni micrófono.
+
+Se reinició Here Dev en `66b6fe4` con **Testeo**, **Tiempo real** y
+**Asistencia** activos, sin grabar. Halo reconoce más formas de preguntar
+por pendientes, distingue el período al consultar lluvia y acorta datos
+puntuales sin recortar listas. Pasaron 457 pruebas y se omitieron dos
+con proveedor. La [consulta de lluvia](docs/development/ACCEPTANCE.md#here-dev-task-recall-and-rain)
+usó texto sintético antes del último ajuste de períodos. Queda probar
+con el micrófono. Se mantienen los límites por hora y la versión instalada.
+
+Se reinició Here Dev en `4503d32` con **Testeo** listo, sin iniciar
+una grabación. En clima y gastronomía, **Fuentes** permite elegir entre
+páginas consultadas cuando falta una cita directa. La
+[prueba de clima](docs/development/ACCEPTANCE.md#here-dev-web-sources)
+recibió ocho páginas para Montevideo. Tras los últimos ajustes pasaron
+557 pruebas locales y se omitieron las dos que usan el proveedor.
+
+En `2963e11`, probá **Tiempo de lectura** con un dato y una lista.
+Halo ajusta la duración al texto, acorta el clima y evita repetir la
+pregunta. Los pendientes se consultan localmente. El permiso para usar
+frases de esta reunión con IA viene desactivado. En la
+[selección ampliada](docs/development/ACCEPTANCE.md#here-dev-reading-recall-and-judge)
+pasaron 515 pruebas y se omitió una. El juez acertó 6 de 7 controles
+en vivo. Al reutilizar sus veredictos con un filtro local, el conjunto
+acertó los 7 controles.
+Se agotaron las cuatro consultas autorizadas para esta prueba.
+
+En `3f2feec`, Halo reconoce algunas dudas indirectas con la web habilitada.
+Probá cerrar una respuesta con **×** y activar o detener la asistencia
+desde el aro durante la grabación y en pausa. Pasaron las 436 pruebas
+de la [selección ampliada](docs/development/ACCEPTANCE.md#here-dev-indirect-questions-and-controls).
+mypy mantiene el error previo de `_requests` en `src/ui/app.py:51`.
+
+En `f175e26`, Halo tiene un borde más grueso y ondas más visibles.
+Probar consultas sobre acuerdos y precios del proyecto y revisar los
+títulos sugeridos. Las [pruebas sintéticas](docs/development/ACCEPTANCE.md#here-dev-halo-and-project-recall)
+también cubren respuestas web con varias partes de texto.
+
+En `3771589`, **Cápsula** se abre hacia el centro de la pantalla sin
+mover Halo. El engranaje de **Asistencia** permite ajustar por proyecto
+el máximo por hora y el tiempo de lectura. Queda probar estos ajustes
+y los enlaces con audio real. Ver las
+[pruebas locales](docs/development/ACCEPTANCE.md#here-dev-halo-capsule).
+
+En `ba6df8b` se amplió la cola de arranque de Tiempo real y se agregaron
+eventos de conexión, saturación y transcripción alternativa. Al probar
+capturas consecutivas, revisar **Logs** desde el inicio de cada una.
+Se [reprodujo una saturación](docs/development/ACCEPTANCE.md#here-dev-realtime-startup)
+con audio sintético. Queda por confirmar la causa de las capturas reales.
+
+En `b025d30`, **Yes** vuelve a confirmar la cancelación desde Captura
+y Halo. [Las pruebas del diálogo](docs/development/ACCEPTANCE.md#here-dev-cancellation)
+incluyen el descarte de la grabación y la cancelación recuperable del procesamiento.
+
+En `30ae801`, **Asistencia** se activa o desactiva con un clic por
+proyecto. La tilde violeta indica que está habilitada. El engranaje
+contiguo abre sus preferencias e historial. El del selector de modos
+abre los ajustes de captura. Ver las [pruebas de los controles](docs/development/ACCEPTANCE.md#here-dev-capture-controls).
+
+El [diagnóstico de Halo](docs/development/HERE_ASSISTANT.md#halo-diagnostics)
+distingue la recepción de texto, el análisis y los motivos de descarte.
+En `52e23fc`, Clima pide una página pública de pronóstico por hora.
+El código histórico `citation_rejected` no identifica la causa exacta.
+Si vuelve a ocurrir, revisá la hora y el nuevo motivo en **Logs**.
+Se completaron las [tres consultas autorizadas](docs/development/ACCEPTANCE.md#here-dev-weather-citations).
+No hay más consultas al proveedor autorizadas para esta prueba.
+Antes de integrar, investigá el fallo intermitente de validación de una
+ruta auxiliar de SQLite en `test_ui_delete_ack.py` al eliminar una reunión.
+Ver el [registro de pruebas locales](docs/development/ACCEPTANCE.md#here-dev-local-preview)
+y el [plan del hito](docs/MILESTONE_5_PLAN.md).
 
 ## Integración de Windows · 0.5.0 de prueba
 
@@ -11,8 +169,8 @@ La integración conserva **0.5.0** por pedido del usuario. No crear
 etiqueta ni publicar 1.0.0. Los PR #45, #46 y #47
 entraron con el [PR #48](https://github.com/srodriguez-lefebre/here/pull/48)
 en `bd77232`. El [PR #40](https://github.com/srodriguez-lefebre/here/pull/40)
-es el registro estable de la revisión exacta, el dictamen independiente,
-los controles de Windows y el commit de merge una vez integrado.
+integró `07633c6` en `96f7561`. Esa revisión de origen corresponde
+a la instalación de Windows.
 
 En **Biblioteca**, **Eliminar** actúa solo sobre la reunión abierta.
 El diálogo propone **Cancelar** y la limpieza pendiente se reintenta en

@@ -39,7 +39,36 @@ _STAGES = {
     "import",
     "export",
     "diagnostics_export",
+    "halo",
     "shutdown",
+}
+_HALO_EVENTS = frozenset(
+    "memory_consolidated "
+    "semantic_evaluated semantic_silent semantic_routed cache_hit budget_notice "
+    "session_start assistance_changed first_partial first_confirmed no_match "
+    "card_suppressed card_fallback card_shown card_queued "
+    "worker_error muted lookup_started lookup_completed lookup_failed "
+    "realtime_turn_failed realtime_reconnecting "
+    "realtime_connecting realtime_ready realtime_failed realtime_fallback".split()
+)
+_HALO_FIELDS = {
+    "category": frozenset(
+        "calculation dates conversion tasks decisions questions suggestions prices "
+        "weather places concepts exchange search".split()
+    ),
+    "mode": frozenset("web ai audio_only local deferred live realtime".split()),
+    "reason": frozenset(
+        "helpful not_helpful rhetorical chatter already_answered private_info needs_web "
+        "routed_web routed_local direct_answer permission_denied request_limit "
+        "missing_city invalid_query sensitive_query "
+        "missing_credential cancelled timeout connection_error api_error incomplete_response "
+        "invalid_response unsupported_content multiple_messages answer_too_long "
+        "insufficient_answer search_incomplete sources_rejected sources_only "
+        "citation_missing citation_type citation_url citation_bounds weather_feed_only "
+        "citation_rejected multiple_citations answer_rejected not_live disabled active "
+        "category_disabled skipped duplicate card_limit cooldown busy worker_error "
+        "no_result detector context audio_incomplete queue_overflow".split()
+    ),
 }
 _ERRORS = {
     "Exception",
@@ -74,6 +103,8 @@ _ERRORS = {
     "UnsafeSessionPath",
 }
 _COUNTS = {
+    "input_tokens",
+    "output_tokens",
     "meeting_count",
     "segment_count",
     "claim_count",
@@ -102,6 +133,16 @@ def _event_fields(source: dict[str, object]) -> dict[str, str | int | float]:
         value = source.get(key)
         if type(value) is str and value in allowed:
             result[key] = value
+    event = source.get("event")
+    if result.get("stage") == "halo" and type(event) is str and event in _HALO_EVENTS:
+        result["event"] = event
+        for field, options in _HALO_FIELDS.items():
+            value = source.get(field)
+            if type(value) is str and value in options:
+                result[field] = value
+        status = source.get("http_status")
+        if type(status) is int and 100 <= status <= 599:
+            result["http_status"] = status
     for key, pattern in (("operation_id", _UUID), ("time_utc", _UTC)):
         value = source.get(key)
         if type(value) is str and pattern.fullmatch(value):
@@ -115,6 +156,39 @@ def _event_fields(source: dict[str, object]) -> dict[str, str | int | float]:
         if (type(value) is int or type(value) is float) and 0 <= value <= 10**8:
             result[key] = value
     return result
+
+
+def halo_log(
+    event: str,
+    *,
+    reason: str | None = None,
+    input_tokens: int | None = None,
+    output_tokens: int | None = None,
+    elapsed_seconds: float | None = None,
+    http_status: int | None = None,
+    operation_id: str | None = None,
+    category: str | None = None,
+    mode: str | None = None,
+) -> None:
+    """Log only controlled event codes, even when the product sink isn't installed yet."""
+    fields = _event_fields(
+        {
+            "stage": "halo",
+            "event": event,
+            "reason": reason,
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "category": category,
+            "elapsed_seconds": elapsed_seconds,
+            "operation_id": operation_id,
+            "http_status": http_status,
+            "mode": mode,
+        }
+    )
+    if "event" not in fields:
+        return
+    warning = event in {"worker_error", "card_fallback", "lookup_failed", "realtime_failed"}
+    logger.bind(**fields).log("WARNING" if warning else "INFO", "Halo")
 
 
 def _encode(fields: dict) -> bytes:
@@ -220,6 +294,41 @@ def _read_log_members(data_dir: Path) -> dict[str, bytes]:
     return snapshot
 
 
+def _validated_line(line: bytes) -> dict[str, str | float | int] | None:
+    if not line.endswith(b"\n") or len(line) > _MAX_LINE:
+        return None
+    try:
+        source = json.loads(line)
+    except (ValueError, RecursionError):
+        return None
+    if type(source) is dict:
+        fields = _event_fields(source)
+        if "level" in fields and "time_utc" in fields and _encode(fields) == line:
+            return fields
+    return None
+
+
+def recent_halo_events(data_dir: Path) -> list[dict[str, str | float | int]]:
+    """Read only a bounded tail. Ignore truncated, foreign and unvalidated records."""
+    result = []
+    for name in _LOG_NAMES:
+        try:
+            path = session_artifact_path(data_dir / "logs", name)
+            with path.open("rb") as stream:
+                offset = max(0, stream.seek(0, 2) - 65536)
+                stream.seek(offset)
+                lines = stream.read(65536).splitlines(keepends=True)
+        except _LOG_IO_ERRORS:
+            continue
+        for line in reversed(lines[1:] if offset else lines):
+            fields = _validated_line(line)
+            if fields and "event" in fields:
+                result.append(fields)
+                if len(result) == 80:
+                    return result
+    return result
+
+
 def sanitized_log_members(data_dir: Path) -> dict[str, bytes]:
     """Snapshot only complete, validated records from the product log names."""
     try:
@@ -232,16 +341,8 @@ def sanitized_log_members(data_dir: Path) -> dict[str, bytes]:
             continue
         lines = []
         for line in data.splitlines(keepends=True):
-            if not line.endswith(b"\n") or len(line) > _MAX_LINE:
-                continue
-            try:
-                source = json.loads(line)
-            except (ValueError, RecursionError):
-                continue
-            if type(source) is dict:
-                fields = _event_fields(source)
-                if "level" in fields and "time_utc" in fields and _encode(fields) == line:
-                    lines.append(line)
+            if _validated_line(line):
+                lines.append(line)
         if lines:
             members[f"logs/{name}"] = b"".join(lines)
     return members

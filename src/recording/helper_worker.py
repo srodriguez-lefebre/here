@@ -24,10 +24,17 @@ def run():
         if request is None:
             raise ValueError("Missing audio request")
         action, parameters = request["action"], request["parameters"]
+        value: object
         if action == "devices":
-            from here.recording.diagnostics import get_windows_audio_devices
+            from here.recording.diagnostics import (
+                get_windows_audio_devices,
+                list_windows_audio_devices,
+            )
 
-            value = [asdict(item) for item in get_windows_audio_devices()]
+            devices = (
+                list_windows_audio_devices if parameters.get("all") else get_windows_audio_devices
+            )
+            value = [asdict(item) for item in devices()]
         elif action == "signal":
             from here.recording.diagnostics import test_windows_audio_signal
 
@@ -47,11 +54,11 @@ def _capture(parameters, emit):
     from here.recording.journal import CaptureJournal
     from here.recording.windows import _ThreadedWindowsRecording
 
-    blocks = queue.Queue(maxsize=64)
+    blocks: queue.Queue[tuple] = queue.Queue(maxsize=64)
     ended = threading.Event()
     dropped = threading.Event()
-    counts = {}
-    progress = {}
+    counts: dict[str, int] = {}
+    progress: dict[str, int] = {}
     count_lock = threading.Lock()
 
     def reader_progress(label):
@@ -98,18 +105,53 @@ def _capture(parameters, emit):
     journal = CaptureJournal.load(
         Path(parameters.pop("sessions_root")), parameters.pop("capture_id")
     )
-    handle = None
+    result_lock = threading.Lock()
     try:
         handle = _ThreadedWindowsRecording(
             **parameters, block_sink=sink, progress_sink=reader_progress, journal=journal
         )
         emit({"kind": "ready", "sources": [asdict(item) for item in handle.opened_sources]})
 
+        def switch_result(message, error=None):
+            # Take the snapshot in emission order even when both readers switch at once.
+            with result_lock:
+                if not ended.is_set():
+                    emit(
+                        {
+                            "kind": "switch_result",
+                            "request_id": message["request_id"],
+                            "source": message["source"],
+                            "ok": error is None,
+                            "sources": [asdict(item) for item in handle.opened_sources],
+                            "error": error,
+                        }
+                    )
+
+        def switch(message, run_switch):
+            try:
+                run_switch()
+            except Exception as exc:
+                switch_result(message, str(exc)[:500])
+            else:
+                switch_result(message)
+
         def commands():
             # Raw reads avoid a daemon owning BufferedReader's lock at interpreter exit
             # when a device fails spontaneously before the parent sends stop.
-            while (message := _read(sys.stdin.buffer.raw)) is not None:
+            raw = getattr(sys.stdin.buffer, "raw", sys.stdin.buffer)
+            while (message := _read(raw)) is not None:
                 command = message.get("command")
+                if command == "switch_device":
+                    # Reserve before spawning, so blocked opens cannot accumulate workers.
+                    try:
+                        run_switch = handle.prepare_switch(message["source"], message["device_id"])
+                    except Exception as exc:
+                        switch_result(message, str(exc)[:500])
+                    else:
+                        threading.Thread(
+                            target=switch, args=(message, run_switch), daemon=True
+                        ).start()
+                    continue
                 if command not in {"pause", "resume", "stop", "cancel"}:
                     handle.stop()
                     return
@@ -127,6 +169,7 @@ def _capture(parameters, emit):
         # wait joins the actual reader/writer and all hardware cleanup.
         handle.wait()
     finally:
-        ended.set()
+        with result_lock:
+            ended.set()
         sender_thread.join()
     return {"counts": counts, "live_dropped": dropped.is_set()}

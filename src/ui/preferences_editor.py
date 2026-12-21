@@ -27,6 +27,8 @@ _SAVE_ERRORS = (SettingsUnreadable, LeaseBusy, OSError, ValueError)
 
 class PreferencesEditor(QWidget):
     closeToTraySaved = Signal(bool)
+    saved = Signal()
+    failed = Signal()
 
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
@@ -59,11 +61,11 @@ class PreferencesEditor(QWidget):
         self._startup_status.setWordWrap(True)
         layout.addRow(self._startup_status)
 
-        self._save_button = QPushButton("Guardar ajustes", self)
-        self._save_button.setProperty("role", "primary")
-        self._save_button.setAutoDefault(False)
-        self._save_button.clicked.connect(self._save)
-        layout.addRow(self._save_button)
+        self.save_button = QPushButton("Guardar y cerrar", self)
+        self.save_button.setProperty("role", "primary")
+        self.save_button.setAutoDefault(False)
+        self.save_button.clicked.connect(self._save)
+        layout.addRow(self.save_button)
         self._status = QLabel(self)
         self._status.setWordWrap(True)
         layout.addRow(self._status)
@@ -76,9 +78,11 @@ class PreferencesEditor(QWidget):
         except SettingsUnreadable:
             self._baseline.clear()
             self.setEnabled(False)
+            self.save_button.setEnabled(False)
             self._status.setText(_UNREADABLE)
             return
         self.setEnabled(True)
+        self.save_button.setEnabled(True)
         self._show_preferences(current)
         self._status.clear()
 
@@ -141,10 +145,12 @@ class PreferencesEditor(QWidget):
         if not self._launch_at_login.isEnabled():
             changes.pop("launch_at_login", None)
         if not changes:
-            self.refresh()
+            self.saved.emit()
             return
         if "intelligence_model" in changes and not self._model.text().strip():
             self._status.setText("Ingresá un modelo del proveedor.")
+            self._model.setFocus()
+            self.failed.emit()
             return
         previous_startup_preference = None
         try:
@@ -156,15 +162,19 @@ class PreferencesEditor(QWidget):
             if isinstance(error, SettingsUnreadable):
                 self._baseline.clear()
                 self.setEnabled(False)
+                self.save_button.setEnabled(False)
                 message = _UNREADABLE
             self._status.setText(message)
+            self.failed.emit()
             return
 
         message = "Ajustes guardados."
+        startup_failed = False
         if previous_startup_preference is not None:
             try:
                 self._save_startup_registration(updated.launch_at_login)
             except (NotFrozen, OSError):
+                startup_failed = True
                 message = "No se pudo cambiar el inicio de Here con Windows."
                 if updated.launch_at_login != previous_startup_preference:
                     try:
@@ -175,3 +185,7 @@ class PreferencesEditor(QWidget):
         self._status.setText(message)
         if "close_to_tray" in changes:
             self.closeToTraySaved.emit(updated.close_to_tray)
+        if startup_failed:
+            self.failed.emit()
+        else:
+            self.saved.emit()

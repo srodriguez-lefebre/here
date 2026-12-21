@@ -2,22 +2,20 @@
 
 from __future__ import annotations
 
-import re
 from collections import deque
 from collections.abc import Callable
 
-from here.memory.models import Citation, MeetingStatus
+from here import logging_setup
+from here.config import paths
+from here.intelligence.memory_review import spoken as _spoken
+from here.memory.models import Citation
+from here.memory.project_context import project_context
 from here.ui.assistant_halo import HaloAssistant
 from here.ui.bridge import BackgroundJobs
+from here.ui.capture_options import LIVE_MODES, MODES
 from here.ui.contract import ApplicationState, ApplicationUiAdapter
 from here.ui.main_window import MainWindow
 from PySide6.QtCore import QObject, Slot
-
-_SPEAKER = re.compile(r"(?im)^(?:(?:speaker|hablante|persona|voz)[ _-]?)?(?:[A-Z]|\d+):\s+")
-
-
-def _spoken(text: str) -> str:
-    return _SPEAKER.sub("", text).strip()
 
 
 def _new_text(previous: str, current: str) -> str:
@@ -38,30 +36,8 @@ def _new_text(previous: str, current: str) -> str:
     return " ".join(new[len(old) :])
 
 
-def _context(adapter: ApplicationUiAdapter, project_id: str) -> list[dict[str, str]]:
-    """Read only eligible active revisions. No notes, drafts or private recordings."""
-    projects = adapter.projects
-    if projects is None:
-        return []
-    entries = []
-    for mid in projects.shareable_ids(project_id)[:40]:
-        detail = adapter.get_meeting(mid)
-        meeting = detail.meeting
-        if meeting.status != MeetingStatus.COMPLETED or not meeting.active_revision_id:
-            continue
-        revision = next((r for r in detail.revisions if r.id == meeting.active_revision_id), None)
-        if not revision or not revision.raw_text.strip():
-            continue
-        entries.append(
-            dict(
-                meeting_id=mid,
-                title=meeting.title,
-                started_at=meeting.started_at or meeting.created_at,
-                text=_spoken(revision.raw_text[:50000]),
-            )
-        )
-    allowed = set(projects.shareable_ids(project_id))
-    return [entry for entry in entries if entry["meeting_id"] in allowed]
+def _context(adapter: ApplicationUiAdapter, project_id: str) -> list[dict]:
+    return project_context(adapter.projects, adapter.get_meeting, project_id)
 
 
 def _citation(adapter: ApplicationUiAdapter, project_id: str, mid: str, quote: str):
@@ -95,19 +71,23 @@ class AssistantSession(QObject):
         self.adapter = adapter
         self.jobs = jobs
         self.assistant = assistant
+        window.memory_hints = assistant.take_hints
         self.restore = restore
         self.confirmed = ""
         self.pending: deque[str] = deque(maxlen=64)
         self.loading: int | None = None
         self.navigating: int | None = None
         self.mode = ""
+        self._start_logged = False
+        self._confirmation_logged = False
+        self._partial_logged = False
         self.active = False
         self.closed = False
         jobs.finished.connect(self._finished)
         assistant.evidenceRequested.connect(self._evidence)
         window.projectSelected.connect(self.select)
         window.library.assistantContextRevoked.connect(self.revoke)
-        window.capture.changed.connect(self._update_button)
+        window.capture.assistant_button.clicked.connect(self.set_enabled)
         self.select(window.current_project_id)
 
     @Slot(str)
@@ -123,22 +103,37 @@ class AssistantSession(QObject):
     def _update_button(self) -> None:
         button = self.window.capture.assistant_button
         enabled = self.assistant.enabled
-        streaming = self.window.capture.mode.currentData() in ("realtime", "live")
-        button.setText("Asistencia · activa" if enabled and streaming else "Asistencia")
-        button.setToolTip(
-            "Configurar avisos de Here y ver el historial"
-            if streaming
-            else "Para recibir avisos en vivo, elegí Tiempo real o Por intervalos."
-        )
+        button.setChecked(enabled)
+        action = "Desactivar" if enabled else "Activar"
+        button.setToolTip(f"{action} la asistencia en este proyecto")
+
+    def assistance_active(self) -> bool:
+        return self.assistant.enabled and not self.assistant.muted
+
+    @Slot(bool)
+    def set_enabled(self, checked: bool) -> None:
+        self._change_preferences(checked)
 
     @Slot()
     def configure(self) -> None:
+        self._change_preferences(None)
+
+    def _change_preferences(self, checked: bool | None) -> None:
         if self.closed or self.assistant.dialog:
+            self._update_button()
             return
-        self.select(self.window.current_project_id)
+        if self.window.current_project_id != self.assistant.project:
+            self.select(self.window.current_project_id)
         enabled = self.assistant.enabled
         previous = self.assistant.prefs
-        self.assistant.configure()
+        if checked is None:
+            self.assistant.configure()
+        else:
+            self.assistant.set_enabled(checked)
+        if paths.is_development() and not self.closed and enabled != self.assistant.enabled:
+            logging_setup.halo_log(
+                "assistance_changed", reason="active" if self.assistant.enabled else "disabled"
+            )
         if previous != self.assistant.prefs:
             # Never process old speech under newly expanded permissions.
             self.pending.clear()
@@ -163,6 +158,7 @@ class AssistantSession(QObject):
     def reset_library(self) -> None:
         self._invalidate()
         self.confirmed = self.mode = ""
+        self._start_logged = False
         self.active = False
         self.assistant.reset_library()
         self._update_button()
@@ -181,6 +177,7 @@ class AssistantSession(QObject):
             ApplicationState.COMPLETED,
             ApplicationState.FAILED,
         }:
+            self._start_logged = False
             self.confirmed = ""
             if state == ApplicationState.CANCELLED:
                 self.revoke()
@@ -191,9 +188,18 @@ class AssistantSession(QObject):
             self.select(self.window.current_project_id)
             self.mode = self.window.capture.mode.currentData()
         if state == ApplicationState.RECORDING:
+            if not self._start_logged:
+                self._start_logged = True
+                self._confirmation_logged = False
+                self._partial_logged = False
+                reason = "active" if self.assistant.enabled else "disabled"
+                if self.mode not in LIVE_MODES:
+                    reason = "not_live"
+                mode = self.mode if isinstance(self.mode, str) and self.mode in MODES else None
+                logging_setup.halo_log("session_start", reason=reason, mode=mode)
             if self.active:
                 self.assistant.pause(False)
-            elif self.mode in ("live", "realtime"):
+            elif self.mode in LIVE_MODES:
                 self.active = True
                 self.assistant.begin()
                 self._load()
@@ -213,8 +219,15 @@ class AssistantSession(QObject):
         delta = _new_text(self.confirmed, spoken)
         if final:
             self.confirmed = spoken
-        if not self.active or not self.assistant.enabled or self.assistant.paused or not delta:
+        if not self.active or not self.assistance_active() or self.assistant.paused or not delta:
             return
+        if not self._confirmation_logged:
+            if final:
+                self._confirmation_logged = True
+                logging_setup.halo_log("first_confirmed", mode=self.mode)
+            elif paths.is_development() and not self._partial_logged:
+                self._partial_logged = True
+                logging_setup.halo_log("first_partial", mode=self.mode)
         if self.loading is not None:
             if final:
                 self.pending.append(delta)
@@ -234,6 +247,8 @@ class AssistantSession(QObject):
             return
         if kind == "assistant-context" and self.loading == request:
             self.loading = None
+            if error:
+                logging_setup.halo_log("worker_error", reason="context")
             self.assistant.set_context(value if not error else [])
             while self.pending:
                 self.assistant.feed(self.pending.popleft())

@@ -2,6 +2,10 @@
 
 from dataclasses import dataclass
 
+MAX_HOURLY_CARDS = 60
+MAX_HOURLY_REQUESTS = 600
+READING_SECONDS = {"short": 5, "medium": 8, "long": 12}
+
 CATEGORIES = (
     "calculation",
     "dates",
@@ -30,6 +34,12 @@ class Preferences:
     intensity: int = 1
     hourly: int = 24
     requests: int = 4
+    reading_time: str = "medium"
+    meeting_context: bool = False
+    live_memory: bool = False
+    conversation_context: bool = False
+    final_memory_ai: bool = False
+    project_context: bool = False
 
 
 @dataclass(frozen=True)
@@ -45,3 +55,19 @@ class Card:
     urgent: bool = False
     feedback: int = 0
     origin: str = ""
+    # Half-open Python character offsets in body, all pointing to the verified url.
+    source_spans: tuple[tuple[int, int], ...] = ()
+    # Only for in-flight, explicitly enabled task recall. Never persisted.
+    context: tuple[str, ...] = ()
+    request_digest: str = ""
+    # Pages shown as a list. Never attribute the entire text to one of them.
+    consulted_urls: tuple[str, ...] = ()
+    # Internal routing only. Never render a pending classification.
+    intent: str = ""
+    goal: str = ""
+    topic: str = ""
+    input_tokens: int = 0
+    output_tokens: int = 0
+    wake_directed: bool = False
+    includes_prior: bool = False
+    multiple_citations: bool = False

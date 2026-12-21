@@ -140,6 +140,9 @@ class SettingsDialog(QDialog):
         layout.setSpacing(10)
         editor = PreferencesEditor(self)
         editor.closeToTraySaved.connect(self.closeToTraySaved)
+        editor.saved.connect(self.accept)
+        editor.failed.connect(lambda: scroll.verticalScrollBar().setValue(0))
+        self._editor = editor
         preferences = QFrame()
         preferences.setProperty("role", "panel")
         panel = QVBoxLayout(preferences)
@@ -176,11 +179,15 @@ class SettingsDialog(QDialog):
         if library_actions is not None:
             self._add_library_controls(actions)
             self._jobs.busyChanged.connect(self._busy_changed)
-        close_button = QPushButton("Cerrar", self)
+        close_button = QPushButton("Cancelar", self)
+        close_button.setAutoDefault(False)
         close_button.clicked.connect(self.reject)
         self._close_button = close_button
         footer.addStretch()
         footer.addWidget(close_button)
+        footer.addWidget(editor.save_button)
+        QWidget.setTabOrder(self._export, close_button)
+        QWidget.setTabOrder(close_button, editor.save_button)
         shell.addLayout(footer)
         self._jobs.finished.connect(self._finished)
 
@@ -408,6 +415,7 @@ class SettingsDialog(QDialog):
         self._cancel_button.setEnabled(True)
         self._cancel_button.show()
         self._close_button.setEnabled(False)
+        self._editor.save_button.setEnabled(False)
         self._progress_timer.start()
         self._request = self._jobs.submit(
             "settings-move", lambda: actions.move(destination, progress, cancellation)
@@ -443,6 +451,7 @@ class SettingsDialog(QDialog):
         self._cancel_button.hide()
         self._cancel_event = None
         self._close_button.setEnabled(True)
+        self._editor.save_button.setEnabled(self._editor.isEnabled())
         if result is not None and result.status == "completed" and self._actions is not None:
             self._restarting = True
             self._status.setText("Biblioteca trasladada. Volvé a abrir Here para usarla.")
@@ -541,6 +550,7 @@ class SettingsDialog(QDialog):
                 else:
                     self._deleting_library = True
                     self._close_button.setEnabled(False)
+                    self._editor.save_button.setEnabled(False)
                     self._show_library_deletion_status("Borrando datos de la biblioteca…")
                     self._request = self._jobs.submit("settings-erase-library", delete)
                     if self._request is None:
@@ -557,6 +567,7 @@ class SettingsDialog(QDialog):
     def _finish_library_deletion(self, result: LibraryDeletionResult | None) -> None:
         self._deleting_library = False
         self._close_button.setEnabled(True)
+        self._editor.save_button.setEnabled(self._editor.isEnabled())
         if result is None:
             self._show_library_deletion_status(
                 "No se pudo completar el borrado. Podés volver a intentarlo aquí."

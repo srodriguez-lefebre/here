@@ -1,5 +1,120 @@
 # What's new
 
+## Here 0.6.0
+
+Los proyectos locales reúnen grabaciones, pendientes y preferencias.
+En **Biblioteca**, los hablantes aparecen por defecto cuando hay diarización.
+Podés ocultar la lista de reuniones y saltar al audio desde la marca
+`MM:SS` de cada aportación de Halo.
+
+En **Tiempo real**, `gpt-live-transcribe` procesa el micrófono y el
+audio del sistema en canales separados. En paralelo,
+`gpt-4o-transcribe-diarize` prepara por intervalos la transcripción
+final con hablantes. Ambas vías pueden generar cargos. Podés cambiar de
+dispositivo WASAPI sin detener la grabación. Cada canal avisa si queda
+en silencio, primero en **Captura** al minuto y también en Halo a los
+dos minutos, con mayor énfasis a los tres.
+
+Halo V2 reparte las consultas proactivas durante la hora. En **Súper activa**
+puede agrupar hasta siete segundos de charla con tu permiso. Con IA activa
+y cupo positivo, las consultas por nombre quedan fuera del límite horario
+y pueden generar cargos. Por ejemplo, si elegiste «Javier», probá «Javier,
+¿qué pendientes quedan?». Para preguntas de actualidad, Halo usa la fecha
+del día, reúne varias fuentes web y distingue las páginas citadas de las
+consultadas. Al guardar, la consolidación opcional
+con IA revisa pendientes y propone un título en la misma consulta.
+
+## Here Dev on Windows
+
+En **Biblioteca**, ocultá la lista para leer los hablantes por bloque y
+saltá al audio desde **Aportaciones de Halo**. Al consolidar la memoria,
+la IA también puede proponer un título sin reemplazar el que escribiste.
+
+Halo reparte las intervenciones durante la hora. Con IA y cupo positivo,
+llamarlo por su nombre sigue disponible fuera del cupo y puede generar
+cargos. **Fuentes** distingue páginas citadas de páginas consultadas.
+El primer aviso de silencio queda en **Captura** y llega a Halo a los
+dos minutos. El selector de intervalo muestra el valor completo.
+
+Try Python edits from the [Here Dev shortcut](README.md#here-dev-on-windows)
+without rebuilding the installer. Choose **Salir** and reopen the shortcut
+to load changes. Dev keeps a separate library and permissions. Its **Logs**
+panel shows why Halo skipped a card or a lookup failed, without saving the
+question or answer in the log.
+
+In **Biblioteca**, right-click a selected meeting to export a ZIP with
+optional audio, save numbered Markdown files or combine transcripts in
+list order. Originals stay unchanged. **Eliminar selección…** asks once
+for the whole selection and defaults to **Cancelar**.
+
+In **Ajustes**, **Guardar y cerrar** saves edited preferences.
+**Cancelar** discards unsaved edits.
+
+In **Captura**, one click on **Asistencia** turns help on or off for the
+project. A purple check means help is enabled. Choose **Tiempo real** or
+**Por intervalos** for live cards. Click the gear to the right of
+**Asistencia** for preferences and history. The gear beside the mode
+selector opens capture settings. Right-click the ring to change assistance
+or open its settings while recording or paused. Click **×** to close a reply.
+
+With web access and the matching category enabled, Halo can pick up on
+indirect questions about familiar public topics and distances between
+recognized Uruguayan cities. Halo favors short factual answers, keeps
+numbered lists intact and skips offers of further help.
+With **Preguntas** and **OpenAI para preguntas y sugerencias** enabled,
+En **Tiempo real**, Halo recibe texto en vivo mientras Here prepara la
+transcripción con hablantes por intervalos. Ambas vías pueden generar cargos.
+Podés autorizar por separado el uso de títulos y temas del proyecto en vivo
+y la revisión con IA de tareas al guardar.
+
+Si cambiás de auriculares, elegí la nueva salida desde **Captura** o Halo
+sin detener la grabación. Cada canal avisa por separado al minuto de
+silencio. El aviso crece a los dos y tres minutos y permite cambiar de equipo.
+
+Try **Súper activa** for more proactive help. Opt into 90 seconds
+of recent speech so Halo can follow a change like “¿Y mañana?”. Check query
+usage and review each decision in the memory-only session view in **Logs**.
+
+Try “No sé si va a llover hoy” with **Clima**, web access and a city set.
+Halo looks for rain in the requested period and keeps the forecast's
+timing and probability when available. For routine weather and dining
+suggestions without a direct citation, **Fuentes** lists up to eight
+pages the search consulted. Direct citations still open from the
+answer. Halo rejects invalid citations and web answers without sources.
+
+Ask “¿Qué tarea nos queda?” to see current tasks alongside earlier open
+items from this project, grouped by meeting or local context file.
+Halo tracks task changes, decisions, budgets, dates, owners and commitments
+locally. Try “¿Qué decidimos?” or “¿Quién se encarga de la entrega?”
+Saving triggers a local review of the full transcript.
+
+**Actualizar la memoria en vivo con IA** is off by default. When enabled,
+it can send OpenAI up to six confirmed sentences per batch for changes
+Halo could not interpret locally. It shares the hourly query limit with
+other lookups. **Usar frases de esta reunión al consultar pendientes**
+remains a separate [project preference](README.md#here-dev-on-windows).
+
+Replies now open toward the center of the screen so Halo stays where
+you placed it. In **Preferencias**, set the hourly limit and choose **Corto**,
+**Medio** or **Largo** for **Tiempo de lectura**. Longer messages stay
+visible longer automatically. Lists keep their line breaks. Click underlined
+words to check a source or the rest of the message to rate the reply.
+The thumbs fold away after you vote.
+
+Halo has a thicker rim and more visible ripples while you speak. It can
+recall an agreed date or amount and compare prices after common Spanish
+lead-ins. Automatic titles favor recurring topics near the start of the
+meeting, even after a sound check. Manual titles keep priority.
+
+Choosing **Yes** in the cancellation dialog works again from **Captura**
+and Halo. **Cancel** remains the default. Cancelling a recording discards
+the captured audio. Cancelling processing keeps the audio for a retry.
+
+En **Tiempo real**, el dictado procesa por separado el micrófono y el
+audio del sistema. Podés ver las palabras mientras hablás, incluso si
+el otro canal sigue transcribiendo. **Logs** muestra las reconexiones
+y los errores de turno.
+
 ## Windows test build · 0.5.0
 
 Keep meetings together in a project and use **Destacar** to return to a

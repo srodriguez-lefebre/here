@@ -5,17 +5,20 @@ from __future__ import annotations
 from collections.abc import Callable
 from html import escape
 
+from here.config.paths import is_development
+from here.intelligence.memory_changes import Change
 from here.intelligence.store import ProductCancellation
 from here.memory.models import Citation
 from here.memory.project_memory import auto_title
 from here.ui.about import AboutDialog
 from here.ui.bridge import BackgroundJobs
-from here.ui.capture import SOURCE_LABELS, CaptureMonitor, SourceChoice
-from here.ui.capture_options import CaptureOptions
+from here.ui.capture import SOURCE_LABELS, CaptureMonitor, SourceChoice, confirm_cancellation
+from here.ui.capture_options import LIVE_MODES, CaptureOptions
 from here.ui.contract import (
     ApplicationSnapshot,
     ApplicationState,
     ApplicationUiAdapter,
+    AudioDeviceInfo,
     SourceMode,
     VisualController,
 )
@@ -25,7 +28,8 @@ from here.ui.intelligence import ExtractionView, IntelligenceView
 from here.ui.library import LibraryView
 from here.ui.preferences import VisualPreferences
 from here.ui.projects import ProjectBar, edit_project, populate
-from here.ui.theme import desktop_theme, stylesheet
+from here.ui.silence_alert import SilenceBanner, active_sources, device_choices
+from here.ui.theme import ChoiceBox, desktop_theme, stylesheet
 from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal, Slot
 from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import (
@@ -34,7 +38,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
-    QMessageBox,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -45,6 +48,17 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+_DEVICE_NAME = Qt.ItemDataRole.UserRole + 1
+
+
+def _device_row_index(box: ChoiceBox, name: str, preferred: int | None = None) -> int:
+    matches = [i for i in range(1, box.count()) if box.itemData(i, _DEVICE_NAME) == name]
+    if preferred is not None:
+        for index in matches:
+            if box.itemData(index) == preferred:
+                return index
+    return matches[0] if len(matches) == 1 else 0
 
 
 def _display_error(error: object) -> str:
@@ -67,6 +81,9 @@ class MainWindow(QMainWindow):
     assistantRequested = Signal()
     projectSelected = Signal(str)
     diagnosticsRequested = Signal(str)
+    deviceSwitchRequested = Signal(str, object)
+    devicesRefreshRequested = Signal()
+    muteRequested = Signal(str)
     recoveryRequested = Signal(object)
 
     def __init__(
@@ -89,13 +106,13 @@ class MainWindow(QMainWindow):
         self._delete_jobs: set[int] = set()
         self._jobs.settled.connect(self._deletion_settled)
 
-        self.setWindowTitle("here")
-        self.setWindowIcon(icon("here"))
+        self.setWindowTitle("Here Dev" if is_development() else "here")
+        self.setWindowIcon(icon("here-dev" if is_development() else "here"))
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
         self._theme = desktop_theme()
         self.setStyleSheet(stylesheet(self._theme))
         self.resize(900, min(650, self.screen().availableGeometry().height() - 48))
-        self.setMinimumSize(650, 430)
+        self.setMinimumSize(780 if is_development() else 650, 430)
         self.tabs = QTabWidget()
         self.tabs.setAccessibleName("Captura y biblioteca")
         self.tabs.setDocumentMode(False)
@@ -103,6 +120,8 @@ class MainWindow(QMainWindow):
         self._build_navigation()
         self._project: dict = {"id": "general", "name": "General"}
         self._capturing: dict = {}
+        self.halo_contributions: Callable[[str], tuple[dict, ...]] | None = None
+        self.memory_hints: Callable[[str], tuple[Change, ...]] | None = None
         self._live_text = ""
         self._projects = None
         self._project_error = ""
@@ -153,7 +172,7 @@ class MainWindow(QMainWindow):
         mark = QLabel()
         mark.setPixmap(self.windowIcon().pixmap(34, 34))
         name.addWidget(mark)
-        wordmark = QLabel("here")
+        wordmark = QLabel("here dev" if is_development() else "here")
         wordmark.setObjectName("wordmark")
         name.addWidget(wordmark)
         self.tabs.setCornerWidget(brand, Qt.Corner.TopLeftCorner)
@@ -162,6 +181,16 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout(tools)
         row.setContentsMargins(4, 0, 22, 0)
         row.setSpacing(4)
+        self.dev_logs = None
+        if is_development():
+            from here.ui.dev_logs import HaloLogDialog
+
+            self.dev_logs = HaloLogDialog(self)
+            logs = QPushButton("Logs")
+            logs.setObjectName("devLogs")
+            logs.setToolTip("Ver diagnóstico de Halo")
+            logs.clicked.connect(self.dev_logs.show)
+            row.addWidget(logs)
         about = QToolButton()
         about.setObjectName("aboutButton")
         about.setAccessibleName("Acerca de Here")
@@ -301,6 +330,9 @@ class MainWindow(QMainWindow):
         self._sources.buttonClicked.connect(self._show_sources)
         self._sources.buttonClicked.connect(self._save_options)
         options.addLayout(cards)
+        self._device_names = {"microphone": "", "system audio": ""}
+        self._device_labels: dict[ChoiceBox, QLabel] = {}
+        self._selectors, self._refresh = self._device_row(options, live=False)
         checks.addStretch()
         self._color_button = self._button("Personalizar Halo", "accentButton")
         self._color_button.clicked.connect(self._choose_accent)
@@ -324,6 +356,12 @@ class MainWindow(QMainWindow):
         compact.clicked.connect(self._compact)
         live_header.addWidget(compact)
         details.addLayout(live_header)
+        self._live_selectors, self._live_refresh = self._device_row(details, live=True)
+        self._silence_banner = SilenceBanner()
+        self._silence_banner.switchRequested.connect(self.deviceSwitchRequested)
+        self._silence_banner.muteRequested.connect(self.muteRequested)
+        self._silence_banner.devicesRefreshRequested.connect(self.devicesRefreshRequested)
+        details.addWidget(self._silence_banner)
         self._live_help = QLabel()
         self._live_help.setWordWrap(True)
         details.addWidget(self._live_help)
@@ -409,6 +447,96 @@ class MainWindow(QMainWindow):
         QWidget.setTabOrder(self._sources.buttons()[-1], self._start_button)
         return root
 
+    def _device_row(
+        self, layout: QVBoxLayout, *, live: bool
+    ) -> tuple[dict[str, ChoiceBox], QPushButton]:
+        row = QHBoxLayout()
+        boxes = {}
+        for source, label, name in (
+            ("microphone", "Micrófono", "liveMicSelector" if live else "micDeviceSelector"),
+            ("system audio", "Sistema", "liveSystemSelector" if live else "systemDeviceSelector"),
+        ):
+            box = ChoiceBox()
+            box.setObjectName(name)
+            box.setAccessibleName(label)
+            box.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            box.addItem("Predeterminado del sistema", None)
+            caption = QLabel(label)
+            caption.setBuddy(box)
+            self._device_labels[box] = caption
+            row.addWidget(caption)
+            row.addWidget(box, 1)
+            boxes[source] = box
+            box.currentIndexChanged.connect(lambda _, key=source: self._device_changed(key, live))
+            if not live:
+                # Re-selecting the fallback clears an unplugged preference explicitly.
+                box.activated.connect(lambda _, key=source: self._device_changed(key, False))
+        refresh = self._button(
+            "Actualizar", "liveRefreshDevicesButton" if live else "refreshDevicesButton"
+        )
+        refresh.clicked.connect(self.devicesRefreshRequested)
+        row.addWidget(refresh)
+        layout.addLayout(row)
+        return boxes, refresh
+
+    def _device_changed(self, source: str, live: bool) -> None:
+        if live:
+            self.deviceSwitchRequested.emit(source, self._live_selectors[source].currentData())
+        else:
+            box = self._selectors[source]
+            name = box.currentData(_DEVICE_NAME) or ""
+            if self._device_names[source] != name:
+                self._device_names[source] = name
+                self._save_options()
+
+    def set_available_devices(self, devices: tuple[AudioDeviceInfo, ...]) -> None:
+        self._silence_banner.set_available_devices(devices)
+        selected = {source: box.currentData() for source, box in self._selectors.items()}
+        for selectors in (self._selectors, self._live_selectors):
+            for source, box in selectors.items():
+                with QSignalBlocker(box):
+                    box.clear()
+                    box.addItem("Predeterminado del sistema", None)
+                    for item, label in device_choices(devices, source):
+                        box.addItem(label, item.index)
+                        box.setItemData(box.count() - 1, item.name, _DEVICE_NAME)
+                        if getattr(item, "is_default", False):
+                            box.setItemData(0, item.name, Qt.ItemDataRole.ToolTipRole)
+        self._restore_devices(selected)
+        self.sync_live_devices()
+
+    def _restore_devices(self, selected: dict[str, int | None] | None = None) -> None:
+        for source, box in self._selectors.items():
+            with QSignalBlocker(box):
+                preferred = selected.get(source) if selected else None
+                box.setCurrentIndex(_device_row_index(box, self._device_names[source], preferred))
+
+    def selected_device_id(self, source: str) -> int | None:
+        box = self._selectors.get(source)
+        return box.currentData() if box else None
+
+    def sync_live_devices(self) -> None:
+        opened = self._snapshot.opened_sources
+        self._silence_banner.set_opened_sources(opened)
+        live = self._snapshot.state in {ApplicationState.RECORDING, ApplicationState.PAUSED}
+        self._live_refresh.setVisible(live)
+        active = active_sources(self._snapshot, self._mode)
+        for source, box in self._live_selectors.items():
+            self._show_selector(box, live and source in active)
+            device = next((item for item in opened if item.label == source), None)
+            with QSignalBlocker(box):
+                index = (
+                    _device_row_index(box, device.device_name, device.device_index) if device else 0
+                )
+                box.setCurrentIndex(index)
+
+    def _show_selector(self, box: ChoiceBox, visible: bool) -> None:
+        box.setVisible(visible)
+        self._device_labels[box].setVisible(visible)
+
+    def set_silence_alerts(self, alerts) -> None:
+        self._silence_banner.set_alerts(alerts)
+
     def _edit_project(self, identity):
         def edit():
             if project := edit_project(self, self._projects, identity):
@@ -444,7 +572,13 @@ class MainWindow(QMainWindow):
             target["source"] = "both"
         self._project = target
         populate(self.project_bar.selector, rows, identity)
-        self.capture.load(self._project.get("capture", {}))
+        saved = self._project.get("capture", {})
+        self.capture.load(saved)
+        self._device_names = {
+            "microphone": saved.get("microphone_device_name", ""),
+            "system audio": saved.get("system_device_name", ""),
+        }
+        self._restore_devices()
         self._notice.setText(self.capture.notice())
         for button in self._sources.buttons():
             assert isinstance(button, SourceChoice)
@@ -465,7 +599,13 @@ class MainWindow(QMainWindow):
         if self._projects:
             self._invoke(
                 lambda: self._projects.configure(
-                    self._project["id"], capture=self.capture.options(), source=self._mode.value
+                    self._project["id"],
+                    capture=dict(
+                        self.capture.options(),
+                        microphone_device_name=self._device_names["microphone"],
+                        system_device_name=self._device_names["system audio"],
+                    ),
+                    source=self._mode.value,
                 )
             )
 
@@ -479,6 +619,8 @@ class MainWindow(QMainWindow):
                 remaining = max(0, int((limit - used) * 60 / rate))
         return dict(
             data,
+            microphone_device_id=self.selected_device_id("microphone"),
+            system_device_id=self.selected_device_id("system audio"),
             project_id=project["id"],
             glossary=project.get("glossary", ""),
             remaining_seconds=remaining,
@@ -532,6 +674,20 @@ class MainWindow(QMainWindow):
             folder=folder.name if folder else "",
             bill=options.get("mode") in ("live", "realtime", "deferred"),
         )
+        if self.memory_hints and options.get("project_id"):
+            fields["memory_hints"] = self.memory_hints(options["project_id"])
+        if (
+            self.halo_contributions
+            and options.get("project_id")
+            and options.get("mode") in LIVE_MODES
+        ):
+            try:
+                fields["halo_contributions"] = self.halo_contributions(options["project_id"])
+            except Exception:
+                # Optional Halo history must never prevent the capture from being saved.
+                self._diagnostics_label.setText(
+                    "No se pudieron recuperar las aportaciones de Halo."
+                )
         store, controller = self._projects, self._controller
         self._jobs.submit("project-finish", lambda: store.finish(controller, meeting_id, **fields))
 
@@ -569,6 +725,13 @@ class MainWindow(QMainWindow):
     @Slot()
     def _show_sources(self) -> None:
         self.capture.set_source_mode(self._mode)
+        self._show_selector(
+            self._selectors["microphone"], self._mode is not SourceMode.SYSTEM_AUDIO
+        )
+        self._show_selector(
+            self._selectors["system audio"], self._mode is not SourceMode.MICROPHONE
+        )
+        self.sync_live_devices()
         if self._monitor.saved_audio:
             self._monitor.source.setText("Audio guardado")
             self._monitor.source.setToolTip("")
@@ -773,7 +936,7 @@ class MainWindow(QMainWindow):
 
         def start():
             options = self.capture_options()
-            if options["mode"] == "live" and not self.capture.valid_interval():
+            if options["mode"] in LIVE_MODES and not self.capture.valid_interval():
                 raise ValueError("Elegí un intervalo de 15 a 900 segundos.")
             if options["remaining_seconds"] == 0:
                 raise ValueError(
@@ -807,8 +970,12 @@ class MainWindow(QMainWindow):
             self._retry_button,
             *self._diagnostic_buttons,
             *self._sources.buttons(),
+            *self._selectors.values(),
+            self._refresh,
         ]:
             button.setEnabled(idle)
+        for widget in [*self._live_selectors.values(), self._live_refresh]:
+            widget.setEnabled(not self._background_busy and not self._exiting)
         self.library.recovery.set_idle(idle)
         if self._exiting:
             self._cancel_button.setEnabled(False)
@@ -870,30 +1037,12 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def _confirm_cancel(self) -> None:
-        if self._snapshot.state in {
-            ApplicationState.STOPPING,
-            ApplicationState.PROCESSING,
-        }:
-            answer = QMessageBox.question(
-                self,
-                "Cancelar procesamiento",
-                "Se detendrá el procesamiento. El audio y la sesión recuperable se conservarán.",
-                QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Yes,
-                QMessageBox.StandardButton.Cancel,
-            )
-            if answer is QMessageBox.StandardButton.Yes:
-                self._controller.cancel_processing()
-            return
-
-        answer = QMessageBox.question(
+        confirm_cancellation(
             self,
-            "Cancelar grabación",
-            "Se perderá el audio capturado y no se creará una sesión. ¿Continuar?",
-            QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Yes,
-            QMessageBox.StandardButton.Cancel,
+            self._controller,
+            processing=self._snapshot.state
+            in {ApplicationState.STOPPING, ApplicationState.PROCESSING},
         )
-        if answer is QMessageBox.StandardButton.Yes:
-            self._controller.cancel_recording()
 
     @Slot()
     def _choose_accent(self) -> None:

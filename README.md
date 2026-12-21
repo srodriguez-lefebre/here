@@ -18,9 +18,9 @@ charges even for audio already sent.
 
 ## Installation
 
-This integration uses **0.5.0 for testing**. Version 1.0.0 remains
-unpublished. For the Windows 11 x64 packaged app, run the generated
-`here-0.5.0-windows-x64-setup.exe`. It installs for the current user under
+For **Here 0.6.0** on Windows 11 x64, run
+`here-0.6.0-windows-x64-setup.exe` from the Windows package build.
+It installs for the current user under
 `%LOCALAPPDATA%\Programs\here` and creates Start entries for here and its
 uninstaller. Exit through **Salir** before reinstalling or updating so the
 installer can replace the application. Uninstalling preserves `%LOCALAPPDATA%\here`
@@ -58,6 +58,182 @@ here-gui-preview
 The preview simulates devices, audio levels and processing. You can try the
 controls without recording audio, opening your library or calling OpenAI.
 
+### Here Dev on Windows
+
+To try edits with real recording, install `uv` and PowerShell 7, then run
+this once from the repository root.
+
+```powershell
+pwsh -File .\scripts\install_here_dev.ps1
+```
+
+Open **Here Dev** from the desktop. The shortcut runs this checkout in its
+own editable Python environment. After editing Python files, finish recording,
+choose **Salir** and reopen the shortcut. Rerun the script if dependencies
+change. The installed app stays in place.
+
+Here Dev keeps its library, recordings, settings and logs under
+`%LOCALAPPDATA%\Here Dev`. If the process has no key and that folder has no
+`.env`, Dev can read `OPENAI_API_KEY` from `%LOCALAPPDATA%\here\.env` without
+copying it. Settings and permissions stay separate.
+
+In **Ajustes**, **Guardar y cerrar** saves the preferences you edited
+and closes the dialog on success. **Cancelar** discards unsaved edits.
+Library operations you already confirmed remain in effect.
+
+En **Captura**, elegí el micrófono y la salida de audio del sistema.
+Here Dev recuerda los nombres por proyecto. Si faltan o se repiten,
+revisá la selección. Podés cambiar de dispositivo mientras grabás o en
+pausa desde **Captura** o con clic derecho en Halo, sin cortar la grabación.
+
+Si un canal queda en silencio, al minuto aparece un aviso ámbar solo en
+**Captura**. A los dos minutos se vuelve rojo y aparece también en Halo.
+A los tres minutos aumenta de tamaño. Usá
+**Cambiar** para elegir otro dispositivo o **×** / **Ignorar** para
+silenciar solo ese aviso. La pausa detiene ambos contadores.
+
+In **Captura**, click **Asistencia** once to turn it on or off. Here Dev
+saves the choice per project. A purple check means assistance is enabled.
+For live cards, also choose **Tiempo real** or **Por intervalos**. The
+toggle leaves the recording mode, OpenAI suggestions and web permissions
+unchanged. Cloud transcription and optional online queries can incur charges.
+
+The gear to the right of **Asistencia** opens **Preferencias** and
+**Historial**. The gear beside the transcription mode replaces **Opciones**
+and opens the same capture settings. These controls are available to try
+in Here Dev. The installed 0.5.0 app keeps its existing controls.
+
+While recording or paused, right-click the ring. Below **Destacar momento**,
+choose **Detener asistencia**, **Activar asistencia** or **Ajustes de asistencia**.
+**Activar asistencia** also clears **Silenciar**. In **Solo grabar**, the
+toggle only saves the project preference.
+
+In **Preferencias**, use the **Tarjetas por hora** slider to cap proactive replies
+for this project in any 60 minutes (1–60, default 24). For **Tiempo de lectura**,
+choose **Corto** (5 seconds), **Medio** (8, default) or **Largo** (12).
+Longer replies automatically get more time, up to two minutes.
+
+Choose **Discreta** for direct or urgent requests, **Equilibrada** for
+conversational hints or **Súper activa** to let Halo consider ordinary
+statements too. Higher initiative can use more queries.
+**Consultas por hora** admite de 0 a 600. Con cero, Halo funciona
+localmente en vivo. Con IA y cupo positivo, si llamás a Halo por su nombre,
+la consulta queda fuera de los límites horarios y puede generar cargos
+incluso después de agotarlos. Halo distribuye la actividad proactiva
+durante la hora y avisa una vez al agotar el cupo. En **Súper activa**
+puede esperar hasta siete segundos para agrupar comentarios no urgentes.
+Sin permiso de contexto reciente conserva solo el último comentario apto.
+
+With live assistance on, try “¿Cuánto es tres por cinco?” while recording.
+Halo stays where you put it. The capsule opens to its left on the right
+half of the screen and to its right on the left half. Hover to keep it
+visible. Click underlined words or **Saber más** to open the cited
+source. An underlined previous price takes you to the meeting that
+mentions it. Lists keep separate lines and any numbering.
+
+Click **×** to close the reply. Click unlinked text to show the thumbs,
+then choose one to vote. The thumbs disappear and the reply stays open.
+To change your vote, reveal the thumbs again.
+Right-click for **Fijar**, **No repetir**, **Silenciar** or **Fuente**
+when the original phrase is available.
+
+With **Pendientes** enabled, say “Hay que revisar el plano.” Adding or
+closing a task shows open items from this recording. Ask “¿Qué tarea nos
+queda?” or “¿Qué pendiente nos queda?” to include open tasks from earlier
+meetings in this project and its optional [local context file](docs/development/HERE_ASSISTANT.md#local-project-tasks).
+Halo groups earlier items by source, even after the online limit is reached.
+It also tracks completions, cancellations, reopened tasks, decisions,
+budgets, dates, owners and commitments locally. Try “El presupuesto pasó
+de 1000 a 1500 pesos.” Then ask “¿En cuánto quedó el presupuesto?”
+Check the original wording if a change looks wrong.
+
+Con **Asistencia** y **OpenAI para preguntas y sugerencias**, estas tres
+opciones usan solo la grabación actual. Vienen desactivadas y pueden generar cargos.
+
+- **Usar contexto reciente de la charla (90 s)** lets Halo send OpenAI
+  recent speech from this recording to interpret follow-ups like “¿Y mañana?”.
+- **Actualizar la memoria en vivo con IA** automatically sends OpenAI
+  up to six confirmed sentences per batch (240 characters each at most)
+  when Halo detects possible changes it cannot interpret locally.
+- **Usar frases de esta reunión al consultar pendientes** sends up to
+  eight selected phrases (160 characters each at most) only when you
+  ask about pending tasks.
+
+Las tres opciones comparten el cupo horario. Otros dos permisos por proyecto
+vienen desactivados y pueden generar cargos de OpenAI.
+
+- **Usar títulos de tareas y temas del proyecto en vivo** comparte títulos
+  breves de tareas abiertas y temas para reconocer referencias. Halo filtra
+  los términos exclusivos de ese resumen antes de buscar en la web.
+- **Consolidar memoria del proyecto con IA al finalizar** envía la
+  transcripción final, tareas abiertas y datos del proyecto al guardar una
+  reunión no privada. Es una consulta adicional fuera del cupo en vivo.
+  Here revisa las citas y comprueba qué tarea se completó antes de cerrarla.
+  La misma consulta propone un título en español y respeta tu título manual.
+
+With **OpenAI para preguntas y sugerencias**, Halo can use one query to
+evaluate unresolved speech. It may include your city, enabled categories,
+web permission, recent public card summaries and flags indicating whether
+the project has tasks, decisions or prices. Project recall runs locally.
+
+A follow-up web search requires **Buscar en la web con OpenAI**, the
+matching topic and another available query unless Halo can reuse a
+verified result from the last ten minutes. Halo checks sources before showing a
+web answer. It stays quiet if a general question goes unanswered or
+the reply just repeats it.
+
+With **Buscar en la web con OpenAI** and **Búsquedas** enabled, try
+“No sé cuál es la distancia entre Salto y Paysandú.” Halo can look up
+the road distance without a wake word. With **Conceptos** enabled too,
+try “Habría que saber cuál es la composición del agua.” Halo favors a
+short result for a single fact and keeps numbered lists intact.
+
+With web access and **Clima** enabled, set your city and say “No sé si
+va a llover hoy.” Halo looks up rain for that city and period. If the
+forecast only gives temperature or cloud cover, Halo says it could
+not confirm rain.
+
+En **Fuentes**, distinguí las páginas citadas de las que la búsqueda
+solo consultó. Estas últimas pueden acompañar respuestas generales sin
+respaldar cada detalle. Halo exige cita directa para orientación médica,
+laboral, legal o financiera. Para novedades y lanzamientos, probá preguntar
+qué versión salió y cuándo.
+
+To try project recall, use a test project with the agreement “Decidimos
+que la instalación es el jueves.” Ask “¿Cuándo es la instalación?” in
+a later recording. Halo can quote the agreement locally and link to its
+meeting. For a price comparison, try “Bueno, ahora la impresora está a
+doscientos pesos” after a different price for the same item and currency.
+
+Open **Logs** to check the KPI strip for quota use, latency, tokens and
+estimated token cost. **Sesión actual (memoria)** pairs speech fragments
+with Halo's decisions. This trace stays in memory. **Abrir carpeta** opens
+the event logs, which omit audio, transcripts, questions and answers.
+
+#### Library selection in Here Dev
+
+En **Biblioteca**, alterná **Ocultar lista** y **Mostrar lista** para
+ampliar la lectura. Los hablantes aparecen por defecto cuando hay
+diarización. En reuniones de varios bloques, **Hablante A · Bloque 2**
+identifica al hablante dentro de ese bloque. Abrí **Aportaciones de Halo**
+y elegí una tarjeta con marca `MM:SS` para saltar al punto del audio
+guardado. Las reuniones con marcas privadas excluyen estas aportaciones.
+
+In **Biblioteca**, return to **Reuniones** and select meeting rows with
+Ctrl-click or Shift-click. Right-click a selected row to keep the selection.
+Right-clicking another meeting selects only that row. The menu is unavailable
+on transcript search hits and while reading a meeting.
+
+| Action | Result |
+| --- | --- |
+| **Exportar ZIP…** | Save a [portable package](#portable-meetings). Clear **Incluir audio** to omit WAV files. |
+| **Exportar Markdown por separado…** | Choose a folder for one numbered `.md` file per meeting. Existing files stay untouched. |
+| **Juntar en un Markdown…** | Select at least two meetings to save one document. Original recordings stay separate and unchanged. |
+| **Eliminar selección…** | Review the selected recordings and confirm once. **Cancelar** is the default. [Managed deletion](#manage-the-library) applies to each meeting. |
+
+Both Markdown options follow the order shown in the list. Choose a
+destination outside the managed library.
+
 ### Integrated Windows Preview
 
 The Preview features are now in `main`. Use `here-gui` or the Windows
@@ -71,11 +247,16 @@ Older builds may refuse to open v4. Keep your original audio separately.
    **Local**, set the Windows environment variables `HERE_WHISPER_CLI` and
    `HERE_WHISPER_MODEL` to absolute local paths to a trusted whisper.cpp
    executable and compatible model before launch. Here downloads neither.
-2. **Al finalizar**, **Por intervalos** and **Tiempo real** send audio to
-   OpenAI and may include project glossary terms. Set **Por intervalos**
-   to 15–900 seconds. **Tiempo real** requires access to `gpt-live-transcribe`,
-   which supplies no speaker labels or word timestamps. Project spending
-   limits use estimates and exclude retries and assistant queries.
+2. **Al finalizar**, **Por intervalos** y **Tiempo real** envían audio a
+   OpenAI y pueden incluir términos del glosario. En Here Dev, ajustá el
+   intervalo de 15 a 900 segundos. El selector muestra el valor completo
+   sin recortar los dígitos. **Tiempo real** usa dos vías que pueden
+   generar cargos. `gpt-live-transcribe` recibe el micrófono y el audio del
+   sistema por separado. El texto provisional puede cambiar mientras hablás.
+   Halo usa las frases confirmadas. Por defecto, `gpt-4o-transcribe-diarize`
+   identifica hablantes en el texto guardado.
+   Los límites de gasto del proyecto usan estimaciones y excluyen los
+   reintentos y las consultas del asistente.
 3. To try Halo cards, select **Tiempo real** or **Por intervalos** and
    enable **Asistencia** from **Captura** or Halo's right-click menu.
    It starts disabled per project. Try “Che, Here, calculá 19 + 23” or
@@ -128,7 +309,8 @@ extra setting that older builds with strict settings validation reject.
 
 For an installed application, place configuration in
 `%LOCALAPPDATA%\here\.env`, or select one file explicitly with `HERE_ENV_FILE`.
-For source development, `.env.example` may be copied to a repository `.env`.
+For ordinary source launches, `.env.example` may be copied to a repository
+`.env`. [Here Dev](#here-dev-on-windows) uses its own profile.
 An API key is required for cloud transcription and for questions or extraction in provider mode.
 
 ```env

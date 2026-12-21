@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from math import cos, pi, sin
+
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 
 
 def draw_mark(painter: QPainter, color: QColor, level: float = 0) -> None:
@@ -25,10 +27,10 @@ def _draw(p: QPainter, name: str, color: QColor) -> None:
     p.setPen(
         QPen(color, 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
     )
-    if name == "here":
+    if name in {"here", "here-dev"}:
         gradient = QLinearGradient(0, 0, 20, 24)
-        gradient.setColorAt(0, QColor("#8b70ff"))
-        gradient.setColorAt(1, QColor("#5037ed"))
+        gradient.setColorAt(0, QColor("#0eb9a5" if name == "here-dev" else "#8b70ff"))
+        gradient.setColorAt(1, QColor("#035477" if name == "here-dev" else "#5037ed"))
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(gradient)
         p.drawRoundedRect(QRectF(0, 0, 24, 24), 6.6, 6.6)
@@ -37,6 +39,24 @@ def _draw(p: QPainter, name: str, color: QColor) -> None:
         draw_mark(p, QColor("white"))
     elif name == "wave":
         draw_mark(p, color)
+    elif name == "close":
+        line(5, 5, 19, 19)
+        line(5, 19, 19, 5)
+    elif name in ("thumb-up", "thumb-down"):
+        if name == "thumb-down":
+            p.translate(24, 24)
+            p.rotate(180)
+        p.drawRoundedRect(QRectF(2, 10, 5, 11), 1.3, 1.3)
+        hand = QPainterPath(QPointF(7, 11))
+        hand.cubicTo(10, 9, 11, 6, 11.5, 3)
+        hand.cubicTo(12, 1, 16, 2, 15, 7)
+        hand.lineTo(14.5, 9)
+        hand.lineTo(19.5, 9)
+        hand.quadTo(22.5, 9, 21.6, 12.5)
+        hand.lineTo(20, 19)
+        hand.quadTo(19.6, 21, 17.5, 21)
+        hand.lineTo(7, 20)
+        p.drawPath(hand)
     elif name in ("monitor", "both"):
         p.drawRoundedRect(QRectF(2, 4, 20, 13), 2, 2)
         line(8, 21, 16, 21)
@@ -63,6 +83,23 @@ def _draw(p: QPainter, name: str, color: QColor) -> None:
             line(3, y, x - 2, y)
             circle(x, y, 2)
             line(x + 2, y, 21, y)
+    elif name == "gear":
+        points = []
+        for tooth in range(8):
+            for offset, radius in ((-0.30, 8), (-0.16, 10.4), (0.16, 10.4), (0.30, 8)):
+                angle = (tooth + offset) * pi / 4
+                points.append(QPointF(12 + radius * cos(angle), 12 + radius * sin(angle)))
+        p.drawPolygon(points)
+        circle(12, 12, 3.2)
+    elif name in ("unchecked", "checked"):
+        if name == "checked":
+            p.setBrush(color)
+        p.drawRoundedRect(QRectF(2.6, 2.6, 18.8, 18.8), 5, 5)
+        if name == "checked":
+            p.setPen(
+                QPen(Qt.GlobalColor.white, 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+            )
+            p.drawPolyline([QPointF(7, 12), QPointF(10.5, 15.5), QPointF(17, 8.5)])
     elif name == "exit":
         line(10, 4, 4, 4)
         line(4, 4, 4, 20)
@@ -158,7 +195,11 @@ def _draw(p: QPainter, name: str, color: QColor) -> None:
 
 def icon(name: str, color: str = "#6354ed") -> QIcon:
     result = QIcon()
-    for size in (16, 20, 24, 32, 40, 48, 64, 96, 128, 256) if name == "here" else (20, 32, 48, 64):
+    for size in (
+        (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)
+        if name in {"here", "here-dev"}
+        else (20, 32, 48, 64)
+    ):
         image = QPixmap(size, size)
         image.fill(Qt.GlobalColor.transparent)
         with QPainter(image) as painter:

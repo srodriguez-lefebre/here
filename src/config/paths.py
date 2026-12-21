@@ -9,6 +9,19 @@ from pathlib import Path
 from here.config.preferences import Preferences, PreferencesService, SettingsUnreadable
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+_development_root: Path | None = None
+
+
+def is_development() -> bool:
+    return _development_root is not None
+
+
+def use_development_root(root: Path) -> None:
+    """Select this process's settings and IPC anchor before creating any desktop."""
+    global _development_root
+    if getattr(sys, "frozen", False) or not root.is_absolute():
+        raise ValueError("Here Dev requires a source checkout and an absolute path")
+    _development_root = root
 
 
 def _platform_data_dir() -> Path:
@@ -24,7 +37,7 @@ def _platform_data_dir() -> Path:
 
 
 def get_preferences_path() -> Path:
-    return _platform_data_dir() / "settings.json"
+    return (_development_root or _platform_data_dir()) / "settings.json"
 
 
 @dataclass(frozen=True)
@@ -54,8 +67,17 @@ def get_data_dir() -> Path:
     return PreferencesService().load().data_dir or _platform_data_dir()
 
 
-def _implicit_env_file(data_dir: Path, preferences: Preferences) -> Path:
-    frozen = getattr(sys, "frozen", False)
+def installed_env_file(preferences: Preferences) -> Path:
+    """Resolve the installed desktop's storage settings before selecting Here Dev."""
+    root = _explicit_data_dir() or preferences.data_dir or _platform_data_dir()
+    return _explicit_env_file() or _implicit_env_file(root, preferences, frozen=True)
+
+
+def _implicit_env_file(
+    data_dir: Path, preferences: Preferences, *, frozen: bool | None = None
+) -> Path:
+    if frozen is None:
+        frozen = getattr(sys, "frozen", False)
     if (previous := preferences.implicit_env_file) is not None:
         if not frozen:
             return previous

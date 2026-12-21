@@ -130,6 +130,32 @@ def test_local_engine_rejects_failed_or_invalid_output_privately(engine, payload
     assert capfd.readouterr() == ("", "")
 
 
+def test_windows_busy_scratch_cleanup_preserves_original_timeout(engine, monkeypatch):
+    audio, model, _, launches = engine
+    model.write_text("sleep", encoding="utf-8")
+    monkeypatch.setattr(local_engine, "_TIMEOUT_SECONDS", 0.1)
+    attempts = []
+
+    class LockedOnce(local_engine.TemporaryDirectory):
+        def cleanup(self):
+            attempts.append(self)
+            if len(attempts) == 1:
+                error = PermissionError("Synthetic sharing violation")
+                error.winerror = 32
+                raise error
+            super().cleanup()
+
+    monkeypatch.setattr(local_engine, "TemporaryDirectory", LockedOnce)
+    try:
+        with pytest.raises(TimeoutError):
+            local_engine.transcribe_local(audio)
+        assert 2 <= len(attempts) <= 5
+        assert len(launches) == 1 and not launches[0][1].exists()
+    finally:
+        if attempts and Path(attempts[0].name).exists():
+            attempts[0].cleanup()
+
+
 def test_local_engine_bounds_output_before_parsing(engine, monkeypatch):
     audio, _, _, _ = engine
     monkeypatch.setattr(local_engine, "_MAX_RESULT_BYTES", 32)

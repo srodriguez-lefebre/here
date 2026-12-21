@@ -1553,6 +1553,194 @@ y volver a probar el instalador y la migración del catálogo.
      **Cost if wrong** · Revisar selección, confirmación y reintento y
      repetir los controles de preservación y borrado.
 
+111. **2026-12-19 — Pruebas rápidas de Halo en Here Dev.**
+     **Ruling** · A pedido del usuario, probar los cambios desde el
+     código con acceso directo, perfil y biblioteca de desarrollo.
+     Permitir leer la credencial local sin copiarla. Los permisos se
+     eligen en Dev. Mostrar solo eventos técnicos de Halo con campos
+     permitidos. Esperar el feedback y la indicación de completar la
+     versión antes de integrar o reemplazar la instalación.
+     **Cost if wrong** · Revisar aislamiento, visibilidad del diagnóstico
+     y activación antes de continuar las pruebas con audio real.
+
+112. **2026-12-19 — Asistencia con un clic en Captura.**
+     **Ruling** · El usuario pidió activar y desactivar la asistencia
+     directamente y separar los ajustes. Conservar la selección por
+     proyecto y los permisos existentes. Mostrar una tilde violeta y un
+     engranaje por grupo. Si el modo elegido carece de texto en vivo,
+     explicar cómo obtenerlo y conservar el modo.
+     **Cost if wrong** · Ajustar los controles y volver a verificar la
+     selección por proyecto y los cambios durante una grabación.
+
+113. **2026-12-19 — Arranque de Tiempo real con dos fuentes.**
+     **Ruling** · Durante la conexión y hasta que baje la acumulación
+     inicial, admitir hasta 4096 bloques respetando el tope de 16 MiB.
+     Volver al límite de 256 al alcanzar 128 bloques o menos. Registrar
+     la pérdida de audio en vivo por separado de la cancelación voluntaria.
+     Conservar el procesamiento alternativo existente y los permisos.
+     **Cost if wrong** · Volver a medir el atraso al conectar y ajustar
+     los límites sin bloquear la captura ni perder audio del archivo.
+
+114. **2026-12-19 — Cápsula a la derecha de Halo en Here Dev.**
+     **Ruling** · El usuario eligió Cápsula y pidió mantener activo el
+     indicador. Reservar espacio a su derecha, mostrar los pulgares para
+     valorar y permitir abrir la fuente cuando haya una cita. Si cambia
+     la respuesta durante un clic, exigir otro clic para actuar sobre ella.
+     **Cost if wrong** · Revisar la posición, la duración y la interacción
+     con mensajes consecutivos antes de integrar.
+
+115. **2026-12-19 — Valoración a pedido en Cápsula.**
+     **Ruling** · El usuario pidió mostrar los pulgares solo al hacer
+     clic en el mensaje. Otro clic en el texto con los pulgares visibles
+     cierra la respuesta. Votar oculta los pulgares y permite seguir leyendo.
+     **Cost if wrong** · Revisar los gestos de valoración y cierre sin
+     desplazar el texto ni la fuente.
+
+116. **2026-12-19 — Enlaces y listas dentro de Cápsula.**
+     **Ruling** · El usuario eligió abrir las fuentes desde palabras
+     subrayadas. Si falta una etiqueta útil, mostrar **Saber más**.
+     Mantener una única URL HTTPS validada contra las fuentes de la
+     búsqueda. Conservar los renglones y la numeración de las listas.
+     **Cost if wrong** · Revisar las zonas de clic al ajustar el texto
+     y la separación entre elementos de una lista.
+
+117. **2026-12-20 — Posición de Halo y lectura por proyecto.**
+     **Ruling** · Reemplazar la reserva de espacio a la derecha de R114.
+     Mantener Halo en su lugar y abrir Cápsula hacia el centro de la
+     pantalla, con los pulgares en el extremo exterior. Permitir de 1 a
+     60 tarjetas en los últimos 60 minutos por proyecto, una duración base
+     de 3 a 30 segundos y tiempo extra opcional para mensajes largos.
+     **Cost if wrong** · Revisar el anclaje, la compatibilidad de los
+     límites guardados y el tiempo al cambiar de pantalla.
+
+118. **2026-12-20 — Halo, memoria del proyecto y títulos en Here Dev.**
+     **Ruling** · Dar más presencia al borde y a las ondas de Halo.
+     Consultar acuerdos y comparar precios localmente. Priorizar los
+     temas del inicio al sugerir títulos. Admitir varias partes de texto
+     en un mensaje web con una única URL citada y validada. Registrar
+     los motivos de rechazo sin incluir el contenido.
+     **Cost if wrong** · Revisar el movimiento, los criterios de selección
+     local y la ubicación de las citas al unir las partes.
+
+119. **2026-12-20 — Fuentes de Clima en Here Dev.**
+     **Ruling** · Pedir una sola búsqueda de una página pública de
+     pronóstico por hora y una cita HTTPS. Mantener la verificación de
+     la fuente y distinguir los rechazos sin guardar el contenido.
+     El usuario autorizó tres consultas de prueba con una ciudad sintética.
+     Las tres se realizaron. No hay autorización para repetirlas.
+     **Cost if wrong** · Revisar la consigna y los motivos de rechazo
+     con respuestas simuladas.
+
+120. **2026-12-20 — Dudas indirectas y respuestas breves en Here Dev.**
+     **Ruling** · Con permiso web y la categoría activa, consultar sin
+     urgencia conceptos públicos conocidos y distancias entre ciudades
+     uruguayas reconocidas. Admitir correcciones de las ciudades. Si la
+     frase queda incompleta, esperar hasta cinco segundos por el siguiente
+     fragmento. Evitar consultas repetidas y silenciar los fallos
+     pasivos de esas categorías. Quitar ofrecimientos finales sin perder
+     condiciones, listas ni citas.
+     **Cost if wrong** · Acotar los indicios y el recorte con casos simulados.
+
+121. **2026-12-20 — Cierre de mensajes y asistencia desde el aro.**
+     **Ruling** · Cerrar la respuesta con **×**. Tras **Destacar momento**,
+     ofrecer **Detener asistencia** o **Activar asistencia**
+     y **Ajustes de asistencia**. Compartir la preferencia del proyecto
+     con Captura sin alterar la grabación, la pausa ni los permisos.
+     **Activar asistencia** también permite salir de **Silenciar**.
+     **Cost if wrong** · Revisar la sincronización con Captura y la pausa.
+
+122. **2026-12-20 — Tiempo de lectura en Here Dev.**
+     **Ruling** · Reemplazar solo los ajustes de duración de R117 por
+     **Corto**, **Medio** y **Largo** por proyecto. Ajustar el tiempo
+     automáticamente según la extensión del mensaje.
+     **Cost if wrong** · Revisar la migración y la lectura de listas.
+
+123. **2026-12-20 — Respuestas breves de Halo.**
+     **Ruling** · Resumir el clima en una línea de hasta 140 caracteres
+     y 30 palabras. Descartar las filas del pronóstico diario y evitar
+     devolver la propia pregunta cuando falta una respuesta.
+     **Cost if wrong** · Revisar los resúmenes que mencionan un día
+     y las listas que sí responden a la consulta.
+
+124. **2026-12-20 — Pendientes de la reunión.**
+     **Ruling** · Consultar las tareas abiertas en memoria local. Si
+     faltan datos, con Asistencia, IA, tareas y permiso específico
+     de contexto, enviar hasta ocho frases relevantes de esta reunión
+     al consultar pendientes, sin web. El permiso empieza desactivado.
+     Descartar respuestas desactualizadas y distinguir un fallo de
+     una lista vacía.
+     **Cost if wrong** · Revisar el alcance del permiso y el descarte
+     de tareas resueltas y datos de reuniones anteriores.
+
+125. **2026-12-20 — Evaluación de Halo con datos sintéticos.**
+     **Ruling** · Bajo R19, limitar esta prueba a cuatro consultas
+     autorizadas, dos respuestas y dos evaluaciones. Calibrar al juez
+     con ejemplos conocidos y comprobar localmente nombres, días y
+     números. Registrar por separado el resultado real y la repetición.
+     **Cost if wrong** · Un falso positivo puede ocultar una asignación
+     inventada. Repetir la corrida real requiere otra autorización.
+
+126. **2026-12-20 — Fuentes web de Halo en Here Dev.**
+     **Ruling** · Conservar el enlace de una cita directa válida.
+     Si falta la cita, permitir **Fuentes** solo para consultas de
+     clima y gastronomía de bajo riesgo. Ofrecer hasta ocho páginas
+     HTTPS consultadas para elegir. Rechazar respuestas web sin fuentes
+     válidas o con citas inválidas.
+     **Cost if wrong** · El filtro de riesgo es heurístico. Una página
+     consultada puede no respaldar el dato mostrado.
+
+127. **2026-12-20 — Guardar y cerrar en Ajustes.**
+     **Ruling** · Mantener **Guardar y cerrar** y **Cancelar** juntos
+     al pie. Cerrar al guardar con éxito o si no hay cambios. Cancelar
+     descarta las preferencias en edición. Las operaciones confirmadas
+     por separado mantienen su efecto.
+     **Cost if wrong** · Revisar el reintento y la preferencia de bandeja.
+
+128. **2026-12-20 — Acciones sobre la selección en Biblioteca.**
+     **Ruling** · Ampliar R110 al menú contextual de la lista. Confirmar
+     una vez la selección, con **Cancelar** predeterminado, y aplicar
+     la protección del borrado existente por ID. Conservar los externos.
+     Ofrecer ZIP con audio opcional o Markdown en orden visible, juntos
+     o numerados. Preparar todos los documentos antes de publicar, sin
+     sobrescribir archivos. Si falta texto, cancelar la exportación
+     Markdown. Si se interrumpe la publicación, informar cuántos quedaron.
+     **Cost if wrong** · Revisar los IDs confirmados, las colisiones
+     de destino y los resultados parciales.
+
+129. **2026-12-20 — Pendientes, lluvia y respuestas breves de Halo.**
+     **Ruling** · En Here Dev, reconocer preguntas sobre pendientes
+     aunque tengan repeticiones. Mantener los permisos de contexto y
+     los límites por hora. Para lluvia, consultar la ciudad configurada
+     y el período pedido. La nubosidad sola no confirma lluvia. Acortar
+     los datos puntuales tras validar las fuentes y conservar las listas.
+     **Cost if wrong** · Una frase ambigua puede activar un aviso o
+     llevar a mostrar el pronóstico de otro período.
+
+130. **2026-12-20 — Pendientes del proyecto en Here Dev.**
+     **Ruling** · Al preguntar en singular o plural, reunir las tareas
+     de la grabación, las reuniones compartibles del proyecto activo
+     y el archivo de contexto vinculado. Identificar las fuentes previas
+     y mantenerlas locales. Los avisos automáticos muestran la lista actual.
+     **Cost if wrong** · Una coincidencia ambigua puede ocultar una tarea.
+
+131. **2026-12-20 — Memoria en vivo y revisión al guardar.**
+     **Ruling** · En Here Dev, aplicar primero reglas locales. Solo con
+     permiso adicional por proyecto, consultar a la IA por frases
+     relevantes ya confirmadas que las reglas no interpretaron. Cada
+     consulta consume el cupo horario. Al guardar, revisar localmente
+     la transcripción activa completa y conservar referencias al texto
+     sin modificar la fuente.
+     **Cost if wrong** · La IA puede interpretar mal una frase y generar
+     un cargo. La opción viene desactivada.
+
+132. **2026-12-20 — Clasificación de preguntas en Here Dev.**
+     **Ruling** · Con **Preguntas** y **OpenAI para preguntas y sugerencias**
+     activos, clasificar solo la pregunta final apta de hasta 220 caracteres.
+     Recuperar la memoria en el equipo. La web exige permiso, categoría
+     activa, fuentes y una segunda consulta del cupo para la misma tarjeta.
+     **Cost if wrong** · Una clasificación errónea puede consumir dos
+     consultas y dejar la pregunta sin respuesta.
+
 ## Ledger histórico (append-only)
 
 Todo lo que sigue es historia de la entrega de M1: objetivos de cada momento, rulings
@@ -4715,3 +4903,154 @@ the selected meeting. The follow-up [checks](ACCEPTANCE.md#desktop-deletion-chec
 cover a backup made before a second meeting, corrupted snapshots and the
 atomic PID test fixture at `47adf72`. The [PR record](https://github.com/srodriguez-lefebre/here/pull/40)
 identifies the final reviewed revision and its exact Windows checks.
+
+### Here Dev local preview
+
+[PR #40](https://github.com/srodriguez-lefebre/here/pull/40) integrated
+`07633c6` as the second parent of `96f7561`. The trees match. The
+independent GO, Windows CI and package checks belong to that revision.
+Copilot was omitted under R64. The installed 0.5.0 provenance matches
+`07633c6`. R109 still excludes publishing 1.0.0.
+
+2026-12-19 · R111. The local `codex/here-dev` branch adds lookup diagnostics
+in `f7a5174`, desktop decisions in `d6358c5` and Realtime failures in
+`a253151`. The editable launcher, isolated profile, log reader, production
+transport compatibility and diagnostic panel are in `be618b6`. An
+independent reviewer gave a GO for local testing at that revision after
+the isolation checks and a synthetic transport exercise. The separate
+Windows scratch cleanup fix is `706fdb6`. See [local checks](ACCEPTANCE.md#here-dev-local-preview).
+This is a feedback checkpoint. The stable installer and main remain unchanged.
+
+At `b2636e1` Dev identifies inactive assistance in live modes and records
+opt-in changes without content. Independent review returned GO for
+local testing. [Acceptance](ACCEPTANCE.md#here-dev-local-preview) records
+the remaining intermittent library check and the scope of the reruns.
+
+2026-12-19 · R112. The independent review found no local preview
+blockers in the quick toggle, gear buttons or revocation of buffered
+text during capture. See [control checks](ACCEPTANCE.md#here-dev-capture-controls)
+for the scope of verification at `30ae801`. The installed Windows
+application and main remain unchanged under R111.
+
+2026-12-19 · R111 local feedback. `b025d30` fixes confirmation dispatch
+in Capture and Halo while keeping the existing safe default and distinct
+cancellation semantics. Independent review returned GO for local preview.
+[Qt checks](ACCEPTANCE.md#here-dev-cancellation) include the original
+failure. Launched Here Dev from its shortcut. Stable 0.5.0 is unchanged.
+
+2026-12-19 · R113. Independent review of `ba6df8b` changes identified a
+cancellation window between startup logging and connection. A synthetic
+regression reproduced it. The worker rechecks cancellation immediately
+before connect. Independent follow-up gave GO for local testing.
+[Verification scope](ACCEPTANCE.md#here-dev-realtime-startup) covers
+startup and fallback. R111 continues to hold integration for feedback.
+
+2026-12-19 · R114. `3812d67` introduced the capsule after the failing
+tests in `2572a9b`. Independent review found that a held click could act
+on a replacement reply. `ea4efeb` cancelled the press and `db25b04`
+also handled pointer motion. `capsula_review` gave a static GO for local
+testing at `db25b04`. See the [Windows checks](ACCEPTANCE.md#here-dev-halo-capsule).
+R111 keeps this change in Here Dev pending feedback.
+
+2026-12-19 · R115. `0419fe5` made ratings available on click after the
+failing tests in `680613f`. Independent static review by `capsula_review`
+approved local testing under R111. See the [capsule checks](ACCEPTANCE.md#here-dev-halo-capsule).
+
+2026-12-19 · R116. `1e0c299` linked cited words and prior prices.
+`c345860` excluded standalone punctuation and `5d0efda` preserved list
+items and link positions across lines. Independent review approved
+`5d0efda` for local testing under R111. See the [capsule checks](ACCEPTANCE.md#here-dev-halo-capsule).
+
+2026-12-20 · R117. `f5eb07f` implemented placement and timing after the
+failing tests in `8c91e02`. Review led to stricter hourly limit validation
+and a timer update after text reflow. Independent review approved
+`3771589` for local testing under R111. See the [Windows checks](ACCEPTANCE.md#here-dev-halo-capsule).
+
+2026-12-20 · R118. `c20e95e` adjusted the ring, `6ea398b` extended local
+recall and price comparisons, and `d5a791f` ranked early topics for titles.
+`00576ab` validated multipart replies and added diagnostic reasons.
+Independent review approved local testing at `f175e26` after the title
+checks for dates, ranges and offers. R111 still applies. See the
+[synthetic checks](ACCEPTANCE.md#here-dev-halo-and-project-recall).
+
+2026-12-20 · R119. Independent review approved `52e23fc` against
+`d883456` for local testing under R111. The [weather checks](ACCEPTANCE.md#here-dev-weather-citations)
+record the synthetic regressions and all three authorized R19 requests.
+The final prompt produced one accepted citation. The historical rejection
+remains unexplained.
+
+2026-12-20 · R120–121. Independent review approved `f92e9ee` after the
+negation and list fixes to `67cc96b`, then `3f2feec` for the capsule and
+ring controls. R111 limits both approvals to local testing. The
+[synthetic checks](ACCEPTANCE.md#here-dev-indirect-questions-and-controls)
+include the mypy comparison with `3a2dfe3`.
+
+2026-12-20 · R122–125. Independent review approved reading time
+(`d1ff0ba`), concise weather and echo handling (`28b7ec1`, `a49441d`),
+meeting recall (`a7f62e3`) and the judge harness (`2963e11`) for local
+testing under R111. The [checks](ACCEPTANCE.md#here-dev-reading-recall-and-judge)
+exhausted the four authorized R19 calls. Live calibration failed one
+control. The additional heuristic passed the offline replay only.
+
+2026-12-20 · R126. Independent review approved `4503d32` after fixes
+for local testing under R111. The [weather check](ACCEPTANCE.md#here-dev-web-sources)
+used the single additional R19 call authorized for this change. Final
+filter and menu changes were tested offline.
+
+2026-12-20 · R127–128. Independent review approved `f476c5a` and,
+after removal of the preliminary `lexists` check, `44b6073` for local
+testing under R111. The [checks](ACCEPTANCE.md#here-dev-settings-and-library-selection)
+covered temporary library exports, cancellation and external file retention.
+
+2026-12-20 · R129. Independent review approved `7036027` and `66b6fe4`
+for local testing under R111 after corrections to forecast periods and
+multiline lists. The [checks](ACCEPTANCE.md#here-dev-task-recall-and-rain)
+include one authorized R19 request for rain in Montevideo. Only synthetic
+checks ran after the final period changes.
+
+2026-12-20 · R130–131. Independent review approved project recall
+(`5d09f95`, guides in `071bb40`) and live memory with local review
+(`5f9069d`) for Here Dev under R111. The [local checks](ACCEPTANCE.md#here-dev-project-recall-and-live-memory)
+used synthetic data and simulated provider responses.
+
+2026-12-20 · R132. Independent review approved `fdaadd9` for Here Dev
+under R111 after fixes to validation, cancellation, repeat and skip
+handling, and forecast periods. The [provider smoke](ACCEPTANCE.md#here-dev-question-classification)
+failed. An isolated temperature classification used the last authorized call.
+
+2026-12-20 · Track 3B. Independent adversarial review gave **GO** on
+`b558b01` for Here Dev. The [Level 2 regression run](ACCEPTANCE.md#here-dev-track-3b)
+used synthetic audio and mocked HTTP. Microphone and live provider checks remain open.
+
+2026-12-20 · Independent adversarial **GO** on `cb9cccf`. The focused
+[Level 2 run](ACCEPTANCE.md#here-dev-microphone-calibration-and-halo)
+returned 901 passed, 3 skipped and 10 warnings. Read-only replay detected
+10/10 stretches and 284/284 speech packets with zero silent triggers.
+Separate authorized OpenAI checks on `5f303cf` and `cb9cccf` covered Spanish
+TTS and 6/6 Halo cases. Live user microphone certification remains open.
+
+2026-12-21 · Here Dev V2 (`2cfa2b1`) e integración con N1 y N2
+(`2f5c4b8`) con **GO** independiente. [Nivel 2](ACCEPTANCE.md#here-dev-v2-n1-y-n2)
+con 843 pruebas aprobadas y una omitida. Se registraron por separado
+la prueba sintética autorizada con OpenAI y la enumeración WASAPI
+(4 micrófonos y 7 salidas loopback). Queda pendiente la certificación
+del usuario con micrófono y cambio físico de dispositivos.
+
+2026-12-21 · Live Channel V3 recibió **GO** adversarial independiente en
+`c160934`. [Nivel 2](ACCEPTANCE.md#here-dev-live-channel-v3) con 287 pruebas
+aprobadas. La prueba autorizada de dictado con OpenAI usó dos canales
+sintéticos. Sigue pendiente la certificación con hardware real.
+
+2026-12-21 · M-A y M-B integrados con los ajustes de captura y búsqueda web.
+**GO** adversarial independiente en `d3aa764`. La [regresión de Nivel 2](ACCEPTANCE.md#here-dev-m-a-y-m-b)
+registró 465 pruebas aprobadas y una omitida por proveedor. Otras 282
+pruebas de fuentes y respuestas web pasaron con transporte simulado.
+
+2026-12-21 · Preparación de Here 0.6.0 en `codex/here-dev`. **GO**
+adversarial independiente en `0938878`, con 650 y 1001 pruebas aprobadas
+en corridas separadas. Pasaron las [tres consultas autorizadas](ACCEPTANCE.md#here-060)
+sobre el presidente de EE. UU., «presidente» con Uruguay como ciudad y
+el último modelo de OpenAI. Para esta última, Halo mostró «GPT-6.3 Astra»
+con cinco fuentes verificadas. Solo cambió la versión de
+`here` en `uv.lock`. El merge a `main` queda pendiente de CI en Windows
+y **Windows package** sobre el HEAD del PR.

@@ -4,7 +4,12 @@ from functools import wraps
 from pathlib import Path
 from typing import Literal, ParamSpec, TypeVar
 
-from here.config.paths import ConfigurationPaths, _operation_paths, configuration_paths
+from here.config.paths import (
+    ConfigurationPaths,
+    _operation_paths,
+    configuration_paths,
+    is_development,
+)
 from here.config.preferences import DEFAULT_INTELLIGENCE_MODEL
 from pydantic import PrivateAttr, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -35,6 +40,15 @@ class Settings(BaseSettings):
         self._configuration_paths = snapshot
         source = values["_env_file"]
         self._selected_env_file = Path(source) if isinstance(source, (str, Path)) else None
+        if is_development() and self.OPENAI_API_KEY is None and not snapshot.env_file.exists():
+            # Use only the existing per-user key. Do not inherit paths, preferences or consent.
+            from dotenv import dotenv_values
+
+            shared = snapshot.data_dir.parent / "here" / ".env"
+            if shared.is_file() and not shared.is_symlink():
+                key = dotenv_values(shared, interpolate=False).get("OPENAI_API_KEY")
+                if key:
+                    self.OPENAI_API_KEY = SecretStr(key)
 
         # Supply defaults only when no constructor, process or dotenv source set the field.
         defaults = {

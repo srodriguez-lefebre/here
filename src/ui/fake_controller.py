@@ -16,6 +16,7 @@ from here.application import (
     AudioLevel,
     EventKind,
     EventListener,
+    SourceMode,
     StartRequest,
     Unsubscribe,
 )
@@ -43,6 +44,20 @@ from here.memory.portability import (
 )
 from here.memory.portable_import import _PortableMeetingOutcome
 from here.memory.service import Conflict, InvalidInput
+from here.recording.control import OpenedSource
+from here.recording.diagnostics import AudioDeviceInfo
+
+
+class _EmptyDiagnostics:
+    """A synthetic desktop must never enumerate the host's devices on startup."""
+
+    def devices(self) -> tuple[AudioDeviceInfo, ...]:
+        return ()
+
+
+def _opened(source: str, device_id: int | None) -> OpenedSource:
+    name = f"Dispositivo {device_id}" if device_id is not None else f"Predeterminado ({source})"
+    return OpenedSource(source, name, device_id, 48000, 2)
 
 
 class FakeApplicationController(ApplicationController):
@@ -51,6 +66,8 @@ class FakeApplicationController(ApplicationController):
     def __init__(self) -> None:
         self._snapshot = ApplicationSnapshot()
         self._listeners: list[EventListener] = []
+        self.diagnostics_service = _EmptyDiagnostics()
+        self.last_switch: tuple[str, int | None] | None = None
         self.command_log: list[str] = []
         self.last_request: StartRequest | None = None
 
@@ -116,10 +133,48 @@ class FakeApplicationController(ApplicationController):
             )
         )
 
+    def set_source_levels(self, levels: dict[str, tuple[float, float]]) -> None:
+        samples = tuple(AudioLevel(source, *pair) for source, pair in levels.items())
+        combined = AudioLevel(
+            "combined",
+            max((item.peak for item in samples), default=0.0),
+            max((item.rms for item in samples), default=0.0),
+        )
+        self.publish(
+            ApplicationEvent(
+                kind=EventKind.AUDIO_LEVEL,
+                state=self.snapshot.state,
+                audio_level=combined,
+                source_levels=samples,
+            )
+        )
+
+    def switch_device(self, source: str, device_id: int | None) -> tuple[OpenedSource, ...]:
+        state = self.snapshot.state
+        if state not in {ApplicationState.RECORDING, ApplicationState.PAUSED}:
+            raise RuntimeError("No hay una grabación activa.")
+        if source not in {"microphone", "system audio"}:
+            raise ValueError("Unknown source")
+        self.command_log.append("switch_device")
+        self.last_switch = (source, device_id)
+        opened = {item.label: item for item in self.snapshot.opened_sources}
+        opened[source] = _opened(source, device_id)
+        self._snapshot = replace(self.snapshot, opened_sources=tuple(opened.values()))
+        self.publish(
+            ApplicationEvent(kind=EventKind.STATE_CHANGED, state=state, previous_state=state)
+        )
+        return self.snapshot.opened_sources
+
     def start(self, request: StartRequest) -> None:
         self.command_log.append("start")
         self.last_request = request
+        opened = []
+        if request.source_mode != SourceMode.SYSTEM_AUDIO:
+            opened.append(_opened("microphone", request.microphone_device_id))
+        if request.source_mode != SourceMode.MICROPHONE:
+            opened.append(_opened("system audio", request.system_device_id))
         self._snapshot = ApplicationSnapshot(
+            opened_sources=tuple(opened),
             state=ApplicationState.RECORDING,
             started_at=datetime.now(timezone.utc),
             worker_complete=False,
@@ -234,6 +289,18 @@ class FakeLibraryBackend:
             raise ImportCancelled("Se canceló la importación del ejemplo.")
         progress(len(self.segment.text.encode("utf-8")))
         return ImportReport((_PortableMeetingOutcome(self.meeting.id, "unchanged"),))
+
+    def export_selection_markdown(
+        self,
+        meeting_ids: tuple[str, ...],
+        destination: Path,
+        cancellation: Callable[[], bool],
+        *,
+        combined: bool,
+    ) -> MarkdownExportResult:
+        if meeting_ids != (self.meeting.id,):
+            raise InvalidInput("La selección no corresponde al ejemplo.")
+        return self.export_markdown(self.meeting.id, destination, cancellation)
 
     def export_markdown(
         self, meeting_id: str, destination: Path, cancellation: Callable[[], bool]

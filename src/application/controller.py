@@ -42,7 +42,7 @@ from here.memory.service import Conflict, InvalidInput, MemoryService, NotFound
 from here.output.metadata import SessionEventMetadata
 from here.output.ownership import LeaseBusy, owned_job, retain_for_job
 from here.output.session_writer import SessionArtifactPaths, read_session_metadata
-from here.recording.control import ControllableRecording
+from here.recording.control import ControllableRecording, OpenedSource
 from here.recording.journal import CaptureJournal
 from here.recording.models import CaptureFailed
 from here.recording.reservation import audio_reservation
@@ -265,10 +265,11 @@ class HereApplicationController:
             self._captured_seconds[label] = self._captured_seconds.get(label, 0.0) + (
                 data.shape[0] / sample_rate
             )
-            self._levels[label] = (peak, rms)
             state = self._snapshot.state
             if state is not ApplicationState.RECORDING:
                 return
+            previous_peak, previous_rms = self._levels.get(label, (0.0, 0.0))
+            self._levels[label] = (max(previous_peak, peak), max(previous_rms, rms))
             if now - self._last_level_emitted < (1 / 15):
                 return
             self._last_level_emitted = now
@@ -277,12 +278,17 @@ class HereApplicationController:
                 peak=max((level[0] for level in self._levels.values()), default=0.0),
                 rms=max((level[1] for level in self._levels.values()), default=0.0),
             )
-            state = self._snapshot.state
+            source_levels = tuple(
+                AudioLevel(source=src, peak=p, rms=r)
+                for src, (p, r) in sorted(self._levels.items())
+            )
+            self._levels.clear()
         self._emit(
             ApplicationEvent(
                 kind=EventKind.AUDIO_LEVEL,
                 state=state,
                 audio_level=combined,
+                source_levels=source_levels,
             )
         )
 
@@ -320,14 +326,8 @@ class HereApplicationController:
             return None
         if self._live_factory is not None:
             return self._live_factory(count, request.use_alt_transcription_model)
-        if request.mode == "realtime":
-            from here.transcription.realtime import RealtimeTranscriber
-
-            return RealtimeTranscriber(
-                expected_source_count=count, on_text=self._publish_text, glossary=request.glossary
-            )
         seconds = request.interval_seconds
-        return LiveTranscriptionController(
+        archive = LiveTranscriptionController(
             expected_source_count=count,
             use_alt_transcription_model=request.use_alt_transcription_model,
             chunking_config=ChunkingConfig(
@@ -336,8 +336,27 @@ class HereApplicationController:
                 silence_search_seconds=min(10, seconds / 10),
             ),
             glossary=request.glossary,
-            on_text=self._publish_text,
+            on_text=None if request.mode == "realtime" else self._publish_text,
         )
+
+        if request.mode != "realtime":
+            return archive
+        from here.transcription.dual_pipeline import DualRealtimePipeline
+        from here.transcription.live_feed import LiveDictationFeed
+
+        try:
+            feed = LiveDictationFeed(
+                expected_source_count=count,
+                on_text=self._publish_text,
+                glossary=request.glossary,
+            )
+        except Exception:
+            # The optional live feed must never cost us the archive.
+            from here import logging_setup
+
+            logging_setup.halo_log("realtime_failed", mode="realtime")
+            return archive
+        return DualRealtimePipeline(archive=archive, live_feed=feed)
 
     @settings_operation
     @owned_job()
@@ -368,6 +387,10 @@ class HereApplicationController:
                 if self._cancel_recording or self._processing_cancel.is_set():
                     self._abort_pipeline()
             capture = self._capture_factory(request, self._block_sink)
+            if hasattr(capture, "on_sources_changed"):
+                capture.on_sources_changed = lambda source, opened: self._sources_changed(
+                    capture, source, opened, late=True
+                )
             self._reserve_capture(getattr(capture, "meeting_id", None))
             with self._lock:
                 self._capture = capture
@@ -385,8 +408,8 @@ class HereApplicationController:
                     self._append_session_event("recording", details={"source_count": source_count})
 
             session = capture.wait()
-            if live is not None and getattr(capture, "live_error", None) is not None:
-                live.invalidate(capture.live_error)
+            if live is not None and (error := getattr(capture, "live_error", None)) is not None:
+                live.invalidate(error)
             if not self._begin_processing():
                 if live is not None:
                     live.abort()
@@ -733,11 +756,70 @@ class HereApplicationController:
             )
         )
 
+    def switch_device(self, source: str, device_id: int | None) -> tuple[OpenedSource, ...]:
+        if source not in {"microphone", "system audio"}:
+            raise ValueError(f"Unknown audio source: {source}")
+        active = {ApplicationState.RECORDING, ApplicationState.PAUSED}
+        with self._lock:
+            capture = self._capture
+            if self._snapshot.state not in active or capture is None:
+                raise InvalidApplicationCommand("Device switching requires active capture")
+            switch = getattr(capture, "switch_device", None)
+            if not callable(switch):
+                raise InvalidApplicationCommand("Capture does not support device switching")
+
+        # Keep stop and live audio delivery independent of the hardware open deadline.
+        updated: tuple[OpenedSource, ...] = tuple(switch(source, device_id))
+        return self._sources_changed(capture, source, updated, device_id=device_id)
+
+    def _sources_changed(
+        self,
+        capture: ControllableRecording,
+        source: str,
+        updated: tuple[OpenedSource, ...],
+        *,
+        device_id: int | None = None,
+        late: bool = False,
+    ) -> tuple[OpenedSource, ...]:
+        with self._lock:
+            state = self._snapshot.state
+            if self._capture is not capture or state not in {
+                ApplicationState.RECORDING,
+                ApplicationState.PAUSED,
+            }:
+                return updated
+            # The helper can deliver a newer result before the waiting caller resumes.
+            if hasattr(capture, "on_sources_changed"):
+                latest = tuple(capture.opened_sources)
+                if latest != updated and latest == self._snapshot.opened_sources:
+                    return latest
+                updated = latest
+            opened = next(item for item in updated if item.label == source)
+            if late:
+                device_id = opened.device_index
+            new_name = opened.device_name
+            self._snapshot = replace(self._snapshot, opened_sources=updated)
+            self._levels.pop(source, None)
+            self._append_session_event(
+                "device_switched",
+                details={"source": source, "device_id": device_id, "device_name": new_name},
+            )
+        self._emit(
+            ApplicationEvent(
+                kind=EventKind.STATE_CHANGED,
+                state=state,
+                previous_state=state,
+                details={"device_switched": source},
+            )
+        )
+        return updated
+
     def pause(self) -> None:
         with self._lock:
             if self._snapshot.state is not ApplicationState.RECORDING or self._capture is None:
                 raise InvalidApplicationCommand("Pause is only available while recording")
             self._capture.pause()
+            self._levels.clear()
             self._pause_started_at = self._clock()
             self._append_session_event("paused")
         self._transition(ApplicationState.PAUSED)

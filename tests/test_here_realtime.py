@@ -9,8 +9,12 @@ import threading
 
 import numpy as np
 import pytest
+from here import logging_setup
 from here.config.settings import ProviderConfigurationError
 from here.transcription import realtime
+from websockets.datastructures import Headers
+from websockets.exceptions import ConnectionClosedError, InvalidStatus
+from websockets.http11 import Response
 
 _TRANSCRIPT = "conversation.item.input_audio_transcription."
 _APPEND = "input_audio_buffer.append"
@@ -85,6 +89,21 @@ def wire(monkeypatch):
     monkeypatch.setattr(realtime, "require_provider_key", lambda: "synthetic-only")
     monkeypatch.setattr(realtime, "connect", socket.connect)
     return socket
+
+
+@pytest.fixture
+def diagnostics(monkeypatch):
+    events = []
+    monkeypatch.setattr(
+        logging_setup, "halo_log", lambda event, **fields: events.append((event, fields))
+    )
+    return events
+
+
+def _assert_failure(events, reason, status=None):
+    assert events == [
+        ("realtime_failed", {"mode": "realtime", "reason": reason, "http_status": status})
+    ]
 
 
 @pytest.fixture
@@ -192,7 +211,48 @@ def test_glossary_is_optional_and_supplies_only_safe_literal_keywords(
     assert result.final_text == "Confirmado" and "Runaris" not in repr(result.chunks)
 
 
-def test_session_must_accept_manual_transcription_before_any_audio_leaves(wire, create):
+def test_language_hint_is_sent_with_glossary(wire, create):
+    worker = create(language="es", glossary="Runaris")
+    _feed(worker)
+    assert worker.complete().final_text == "Confirmado"
+    assert wire.sent[0]["session"]["audio"]["input"]["transcription"] == {
+        "model": "gpt-live-transcribe",
+        "language": "es",
+        "keywords": ["Runaris"],
+    }
+
+
+@pytest.mark.parametrize("language", ["ES", "es ", "es-UY", "éñ", "e1", "zz", None])
+def test_invalid_language_fails_before_connecting(language, wire, create):
+    with pytest.raises(ValueError):
+        create(language=language)
+    assert not wire.calls
+
+
+@pytest.mark.parametrize("echo", ["fr", "en"])
+def test_language_must_be_accepted_before_audio_leaves(echo, wire, create, diagnostics):
+    receive = wire.receive
+
+    def mismatch(kind, **fields):
+        if kind == "session.updated":
+            transcription = fields["session"]["audio"]["input"]["transcription"]
+            transcription.pop("language", None)
+            if echo:
+                transcription["language"] = echo
+        receive(kind, **fields)
+
+    wire.receive = mismatch
+    worker = create(language="es")
+    _feed(worker)
+    with pytest.raises(RuntimeError):
+        worker.complete()
+    assert [event["type"] for event in wire.sent] == ["session.update"]
+    _assert_failure(diagnostics, "invalid_response")
+
+
+def test_session_must_accept_manual_transcription_before_any_audio_leaves(
+    wire, create, diagnostics
+):
     sent = []
 
     def mismatch(text):
@@ -209,6 +269,7 @@ def test_session_must_accept_manual_transcription_before_any_audio_leaves(wire, 
     with pytest.raises(RuntimeError):
         worker.complete()
     assert wire.closed.is_set() and sent == ["session.update"]
+    _assert_failure(diagnostics, "invalid_response")
 
 
 def test_observer_error_does_not_retry_an_already_transcribed_recording(wire, create):
@@ -224,12 +285,36 @@ def test_observer_error_does_not_retry_an_already_transcribed_recording(wire, cr
 def test_continuous_speech_commits_before_stop_and_drains_the_tail(wire, create):
     checkpoint = threading.Event()
     worker = create(callback=lambda text, done: checkpoint.set() if done else None)
-    for _ in range(12):
+    for _ in range(22):
         _feed(worker, 24000)
     assert checkpoint.wait(2)
     result = worker.complete()
-    assert [c.duration_seconds for c in result.chunks] == [8, 4]
-    assert wire.commits == [8 * 48000, 12 * 48000]
+    assert [c.duration_seconds for c in result.chunks] == [18, 4]
+    assert wire.commits == [18 * 48000, 22 * 48000]
+
+
+@pytest.mark.parametrize("level", [0, 200, 400])
+def test_silent_capture_finishes_without_audio_events(level, wire, create):
+    worker = create()
+    _feed(worker, 16 * 24000, level)
+    result = worker.complete()
+    assert not any(event["type"] in {_APPEND, _COMMIT} for event in wire.sent)
+    assert not result.final_text and not result.chunks and not result.segments
+
+
+def test_preroll_retains_actual_pcm_and_offsets_across_gaps(wire, create):
+    worker = create()
+    _feed(worker, 16 * 24000, 0)
+    for level in (20, 40, 60):
+        _feed(worker, 2400, level)
+    _feed(worker, 24000)
+    _feed(worker, 11 * 2400, 0)
+    _feed(worker, 4800)
+    chunks = worker.complete().chunks
+    assert [(c.start_seconds, c.end_seconds) for c in chunks] == [(16, 18.2), (18.2, 18.6)]
+    pcm = np.frombuffer(wire.audio, dtype="<i2")
+    np.testing.assert_array_equal(pcm[:7200], np.repeat([20, 40, 60], 2400))
+    assert wire.commits == [22 * 4800, 26 * 4800]
 
 
 def test_stereo_and_mono_are_aligned_at_24khz_across_irregular_blocks(wire, create):
@@ -387,13 +472,50 @@ def test_idle_and_silence_commit_while_capture_is_open(wire, create, monkeypatch
     _feed(worker, 24000, 0)
     assert confirmed.wait(2)  # No provider-side VAD required.
     result = worker.complete()
-    assert len(result.chunks) >= 2
-    assert sum(c.duration_seconds for c in result.chunks) == pytest.approx(2.25)
+    assert [(c.start_seconds, c.end_seconds) for c in result.chunks] == [(0, 0.25), (0.25, 2.15)]
+    assert wire.commits == [12000, 103200]
+
+
+@pytest.mark.parametrize("status", [403, 429, 99, 600, "private-id"])
+def test_handshake_failure_logs_only_a_valid_http_status(create, diagnostics, monkeypatch, status):
+    def connect(*args, **kwargs):
+        headers = Headers({"x-request-id": "private-id"})
+        raise InvalidStatus(Response(status, "private reason", headers, b"private response"))
+
+    monkeypatch.setattr(realtime, "connect", connect)
+    worker = create()
+    _feed(worker)
+    with pytest.raises(RuntimeError, match="Live transcription failed"):
+        worker.complete()
+    _assert_failure(diagnostics, "api_error", status if status in (403, 429) else None)
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (TimeoutError("private endpoint"), "timeout"),
+        (ConnectionClosedError(None, None), "connection_error"),
+        (OSError("private host"), "connection_error"),
+        (RuntimeError("private context"), "worker_error"),
+    ],
+)
+def test_websocket_failure_logs_only_a_fixed_reason(
+    create, diagnostics, monkeypatch, error, reason
+):
+    def connect(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(realtime, "connect", connect)
+    worker = create()
+    _feed(worker)
+    with pytest.raises(RuntimeError, match="Live transcription failed"):
+        worker.complete()
+    _assert_failure(diagnostics, reason)
 
 
 @pytest.mark.parametrize("failure", ["server", "failed", "unknown", "empty", "no-final"])
 def test_errors_and_unacknowledged_text_force_fallback_without_leaking_payload(
-    failure, wire, create, monkeypatch
+    failure, wire, create, monkeypatch, diagnostics
 ):
     monkeypatch.setattr(realtime, "_RESPONSE_TIMEOUT", 0.15)
     updates = []
@@ -420,9 +542,13 @@ def test_errors_and_unacknowledged_text_force_fallback_without_leaking_payload(
     assert wire.closed.is_set()
     evidence = str(caught.value) + str(caught.value.__cause__) + repr(worker.chunk_metadata())
     assert "private-context" not in evidence and "synthetic-only" not in evidence
+    reason = {"server": "api_error", "failed": "api_error", "empty": "invalid_response"}
+    _assert_failure(diagnostics, reason.get(failure, "timeout"))
 
 
-def test_cancel_in_progress_does_not_wait_for_the_provider_or_publish_more_text(wire, create):
+def test_cancel_in_progress_does_not_wait_for_the_provider_or_publish_more_text(
+    wire, create, diagnostics
+):
     sent = threading.Event()
     updates = []
     wire.reply = lambda message: sent.set()
@@ -435,6 +561,101 @@ def test_cancel_in_progress_does_not_wait_for_the_provider_or_publish_more_text(
     with pytest.raises(RuntimeError):
         worker.complete()
     assert not updates
+    assert not diagnostics
+
+
+def _delay_startup(wire, monkeypatch, stage):
+    entered, release = threading.Event(), threading.Event()
+    original = wire.connect if stage == "connect" else wire.receive
+
+    def delayed(*args, **kwargs):
+        if stage == "connect" or args[0] == "session.updated":
+            entered.set()
+            if not release.wait(4):
+                raise TimeoutError
+        return original(*args, **kwargs)
+
+    if stage == "connect":
+        monkeypatch.setattr(realtime, "connect", delayed)
+    else:
+        monkeypatch.setattr(wire, "receive", delayed)
+    return entered, release
+
+
+@pytest.mark.parametrize("stage", ["connect", "session.updated"])
+def test_slow_startup_preserves_dual_windows_capture(wire, create, diagnostics, monkeypatch, stage):
+    entered, release = _delay_startup(wire, monkeypatch, stage)
+    worker = create(2)
+    # Five seconds of 1024-frame stereo callbacks, ordered by source frame clock.
+    blocks = sorted(
+        (block / rate, rate, label, value)
+        for rate, label, value in ((44100, "microphone", 2000), (48000, "system", 6000))
+        for block in range(1, rate * 5 // 1024 + 1)
+    )
+    try:
+        for index, (_, rate, label, value) in enumerate(blocks):
+            if index == 10:
+                assert entered.wait(2)
+            worker.submit_block(label, np.full((1024, 2), value, np.int16), rate, 2)
+        assert not wire.audio
+    finally:
+        release.set()
+    result = worker.complete()
+    assert result.final_text == "Confirmado"
+    assert len(result.chunks) == 1 and result.chunks[0].source_count == 2
+    pcm = np.frombuffer(wire.audio, dtype="<i2")
+    assert len(pcm) == round((44100 * 5 // 1024) * 1024 * 24000 / 44100)
+    np.testing.assert_allclose(pcm[: 234 * 512], 4000, atol=1)
+    assert not diagnostics
+
+
+@pytest.mark.parametrize("bound", ["blocks", "bytes"])
+def test_startup_overflow_reports_once_before_stop(wire, create, diagnostics, monkeypatch, bound):
+    monkeypatch.setattr(realtime, "_STARTUP_BLOCK_LIMIT", 64)
+    entered, release = _delay_startup(wire, monkeypatch, "connect")
+    worker = create()
+    # Leave no residual input queued when the first 100 ms opens the connection.
+    _feed(worker, 2400)
+    try:
+        assert entered.wait(2)
+        frames, limit = (480, 64) if bound == "blocks" else (1024 * 1024, 8)
+        for _ in range(limit):
+            _feed(worker, frames)
+        assert not worker._cancel.is_set()
+        for _ in range(3):
+            _feed(worker, frames)
+        assert worker._queued_bytes <= 16 * 1024 * 1024
+    finally:
+        release.set()
+    worker._worker.join(timeout=1)
+    _assert_failure(diagnostics, "queue_overflow")
+    with pytest.raises(RuntimeError, match="Live transcription failed"):
+        worker.complete()
+    assert not wire.commits
+    _assert_failure(diagnostics, "queue_overflow")
+
+
+def test_cancelled_capture_does_not_poison_two_following_saves(
+    wire, create, diagnostics, monkeypatch
+):
+    next_wires = (Socket(), Socket())
+    sockets = iter((wire, *next_wires))
+    monkeypatch.setattr(realtime, "connect", lambda *args, **kwargs: next(sockets))
+    sent = threading.Event()
+    wire.reply = lambda event: sent.set()
+    cancelled = create()
+    _feed(cancelled)
+    assert sent.wait(2)
+    cancelled.request_abort()
+    assert wire.closed.wait(2)
+    with pytest.raises(RuntimeError):
+        cancelled.complete()
+    for connection in next_wires:
+        worker = create()
+        _feed(worker)
+        assert worker.complete().final_text == "Confirmado"
+        assert connection.closed.is_set() and connection.commits == [9600]
+    assert not diagnostics
 
 
 def test_backpressure_never_blocks_capture_or_accepts_incomplete_audio(wire, create):
@@ -516,3 +737,167 @@ def test_invalidation_and_missing_or_extra_sources_reject_the_live_timeline(wire
     with pytest.raises(RuntimeError):
         unexpected.complete()
     assert not wire.calls
+
+
+def test_controller_sets_spanish_hint(monkeypatch, tmp_path):
+    from unittest.mock import Mock
+
+    from here.application import controller
+    from here.transcription import live_feed
+    from here.transcription.dual_pipeline import DualRealtimePipeline
+
+    monkeypatch.setattr(controller, "require_provider_key", lambda: "synthetic-test-key")
+    monkeypatch.setattr(live_feed, "require_provider_key", lambda: "synthetic-test-key")
+    core = controller.HereApplicationController(memory_service=Mock())
+    request = controller.StartRequest(tmp_path, mode="realtime", glossary="Nácar")
+    monkeypatch.setattr(controller, "LiveTranscriptionController", Mock())
+    pipeline = core._start_pipeline(request, 2)
+    assert isinstance(pipeline, DualRealtimePipeline)
+    feed = pipeline._feed
+    assert isinstance(feed, live_feed.LiveDictationFeed)
+    assert feed.expected == 2 and feed.on_text == core._publish_text
+    assert feed.transcription["language"] == "es"
+    assert feed.transcription["model"] == "gpt-live-transcribe"
+    assert request.glossary in feed.transcription["prompt"]
+    pipeline.request_abort()
+    assert feed._stop.is_set()
+    pipeline.wait_closed()
+
+
+@pytest.mark.parametrize(
+    ("mic", "system", "expected"), [(1200, 0, 1200), (0, 1200, 1200), (32000, 30000, 31000)]
+)
+def test_adaptive_gain_follows_each_packet(wire, create, mic, system, expected):
+    worker = create(2)
+    for first, second in [(mic, system), (6000, 2000), (mic, system)]:
+        _feed(worker, 2400, first)
+        worker.submit_block("system", np.full(2400, second, dtype=np.int16), 24000, 1)
+    worker.complete()
+    np.testing.assert_allclose(
+        np.frombuffer(wire.audio, dtype="<i2"), np.repeat([expected, 4000, expected], 2400), atol=1
+    )
+
+
+def test_semantic_server_commit_gates_silence_and_preserves_timeline(wire, create):
+    def reply(event):
+        if event["type"] == _APPEND and len(wire.audio) == 10 * 4800:
+            wire.acknowledge("first")
+            wire.transcript("first", "Primero")
+        else:
+            wire.default_reply(event)
+
+    wire.reply = reply
+    worker = create(
+        model="gpt-4o-transcribe",
+        turn_detection="semantic_vad",
+        language="es",
+        prompt="Reunión",
+        glossary="Runaris, <bad>, AC-42, " + "x" * 600,
+    )
+    _feed(worker, 24000, 0)
+    _feed(worker, 4800)
+    _feed(worker, 72000, 0)
+    _feed(worker, 4800)
+    result = worker.complete()
+    settings = wire.sent[0]["session"]["audio"]["input"]
+    assert settings["turn_detection"] == {"type": "semantic_vad", "eagerness": "medium"}
+    transcription = settings["transcription"]
+    assert transcription["model"] == "gpt-4o-transcribe" and transcription["language"] == "es"
+    prompt = transcription["prompt"]
+    assert all(term in prompt for term in ("Reunión", "Runaris", "AC-42"))
+    assert "bad" not in prompt and len(prompt) <= 600 and "keywords" not in transcription
+    assert [s.text for s in result.segments] == ["Primero", "Confirmado"]
+    assert [(c.start_seconds, c.end_seconds) for c in result.chunks] == [(0.7, 1.7), (3.9, 4.4)]
+    assert wire.commits == [15 * 4800]
+
+
+@pytest.mark.parametrize("field", ["model", "turn_detection"])
+def test_semantic_echo_required_before_audio(wire, create, field):
+    receive = wire.receive
+
+    def mismatch(kind, **fields):
+        if kind == "session.updated":
+            settings = fields["session"]["audio"]["input"]
+            if field == "model":
+                settings["transcription"]["model"] = "gpt-live-transcribe"
+            else:
+                settings[field] = {"type": "server_vad"}
+        receive(kind, **fields)
+
+    wire.receive = mismatch
+    worker = create(model="gpt-4o-transcribe", turn_detection="semantic_vad")
+    _feed(worker)
+    with pytest.raises(RuntimeError):
+        worker.complete()
+    assert not wire.audio
+
+
+def test_semantic_finish_pads_only_short_wire_audio(wire, create):
+    worker = create(model="gpt-4o-mini-transcribe", turn_detection="semantic_vad")
+    _feed(worker, 1200)
+    result = worker.complete()
+    assert wire.commits == [4800]
+    assert result.chunks[0].duration_seconds == 0.05
+
+
+@pytest.mark.parametrize("resumed", [False, True])
+def test_server_boundary_in_flight_during_semantic_fallback(wire, create, resumed):
+    def reply(event):
+        if event["type"] != _COMMIT:
+            return
+        wire.receive("input_audio_buffer.speech_stopped", item_id="a", audio_end_ms=800)
+        wire.acknowledge("a")
+        if resumed:
+            wire.acknowledge("b")
+            wire.transcript("b", "Dos")
+        else:
+            wire.receive(
+                "error",
+                error={
+                    "code": "input_audio_buffer_commit_empty",
+                    "event_id": event.get("event_id"),
+                },
+            )
+        wire.transcript("a", "Uno")
+
+    wire.reply = reply
+    worker = create(model="gpt-4o-transcribe", turn_detection="semantic_vad")
+    _feed(worker, 7200)
+    _feed(worker, 12000, 0)
+    if resumed:
+        _feed(worker, 4800)
+    result = worker.complete()
+    assert [s.text for s in result.segments] == (["Uno", "Dos"] if resumed else ["Uno"])
+    assert [c.duration_seconds for c in result.chunks] == ([0.8, 0.2] if resumed else [0.8])
+
+
+def test_crossed_semantic_fallback_discards_only_silent_remainder(wire, create):
+    updates = []
+
+    def reply(event):
+        if event["type"] != _COMMIT:
+            return
+        if len(wire.commits) == 1:
+            wire.receive("input_audio_buffer.speech_stopped", item_id="a", audio_end_ms=800)
+            wire.acknowledge("a")
+            wire.receive("input_audio_buffer.committed", item_id="b", previous_item_id="a")
+            wire.transcript("b", "")
+            wire.transcript("a", "Uno")
+        else:
+            wire.receive("input_audio_buffer.committed", item_id="c", previous_item_id="b")
+            wire.transcript("b", "Ruido", final=False)
+            wire.transcript("c", "Tres")
+
+    wire.reply = reply
+    worker = create(
+        model="gpt-4o-transcribe",
+        turn_detection="semantic_vad",
+        callback=lambda text, confirmed: updates.append((text, confirmed)),
+    )
+    _feed(worker, 7200)
+    _feed(worker, 36000, 0)
+    _feed(worker, 7200)
+    result = worker.complete()
+    assert updates == [("Uno", True), ("Uno\nTres", True)]
+    assert [s.text for s in result.segments] == ["Uno", "Tres"]
+    assert [(c.start_seconds, c.end_seconds) for c in result.chunks] == [(0, 0.8), (1.8, 2.1)]

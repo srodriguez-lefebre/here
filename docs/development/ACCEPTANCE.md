@@ -2843,3 +2843,460 @@ SQLite copies remained pending. Twelve focused checks passed in two runs.
 The helper lifetime test at `47adf72` published its PID atomically.
 The prior test read an empty file twice in seven trials. Twelve consecutive
 repeats passed with the same process lifetime assertions.
+
+## Here Dev local preview
+
+2026-12-19 · Windows, level 2. Local branch `codex/here-dev` at
+`be618b6` with the status indicator follow-up `b2636e1`. The desktop
+shortcut resolves to the editable project's own Python 3.13.15 runtime.
+A live launch showed Here Dev and the installed Here 0.5.0 together.
+The welcome dialog displayed the separate sessions root and reported
+an available credential. The installed build still identifies `07633c6`.
+
+Synthetic checks covered normal and redirected storage, a separate
+desktop lock and preferences, environment precedence, lookup timing and
+response codes, malformed records, redaction, rotation, Realtime failures,
+and enabling assistance in the Qt dialog. The editable runtime exercised
+a provisional and a confirmed transcript, a quiet detector, a visible
+3 × 5 = 15 card and a simulated HTTP 200 with two distinct citations.
+The last case produced the fallback and a specific diagnostic. Neither
+the input nor the reply, URLs, key, or city appeared in the product log.
+The original installed-app failure cannot be attributed to that case.
+
+The full run began before the final changes. It reported 2,717 passed,
+126 skipped, two failures and one teardown error. A busy Windows working
+directory masked a local model timeout and broke its cleanup assertion.
+After `706fdb6`, all 20 local engine tests passed and the three cancellation,
+timeout and sharing-violation checks passed in eight consecutive runs.
+The other failure was a library deletion UI test during SQLite sidecar
+path validation (`test_ui_delete_ack.py`, page case). It passed on three
+subsequent runs. Its cause remains open. Path safeguards were retained.
+
+The final focused run passed 213 tests. A further run of the assistant
+UI logging and deletion checks passed all 19 tests. Ruff checks and format
+passed for 21 changed Python files. The isolated mypy comparison found
+the same 15 errors in two files as the baseline. There was no second full
+run. This evidence covers the local preview only. Testing used a fake
+transport and synthetic text. No microphone, provider calls, installer
+build or publication were part of this verification.
+
+## Here Dev capture controls
+
+2026-12-19 · Local Windows checks for `30ae801`. Five focused checks
+first failed on the old controls. The new implementation passed 39
+capture and assistant checks and an overlapping 240-test selection
+including accessibility, project switching, Halo and logging. The 39
+passed again after tightening assertions. Offscreen previews covered
+light and dark palettes, 900 × 650 and 780 × 600 windows, both toggle
+states, interval selection and the guidance shown for audio-only capture.
+The real desktop shortcut opened Here Dev after the edits.
+
+Ruff passed for the nine changed Python files. The isolated mypy
+comparison retained one pre-existing error and found no new ones.
+Tests used temporary projects, synthetic events and no provider or
+microphone. This local iteration did not rerun the entire suite or CI.
+
+## Here Dev cancellation
+
+2026-12-19 · Windows, local preview at `b025d30`. In the editable runtime
+PySide6 6.11.2 returned integer 16384 for **Yes**. Comparing identity
+with the enum ignored the click. Real Qt dialogs and fake controllers
+reproduced eight missed confirmations across Capture and Halo. Comparing
+by value fixed all eight and exposed three stale-dialog cases. The
+shared handler checks the operation phase and start time after the dialog.
+
+217 focused tests passed. After tightening the live pipeline double, all
+12 dialog tests passed again. They exercise explicit Yes, Cancel, Enter,
+Escape, phase changes and an end-to-end cancellation with the real
+application controller, fake capture and a synthetic audio block. The
+last case verified worker abort and cleanup, no recoverable session,
+Halo hidden and Start available. Ruff and isolated mypy passed for four
+Python files. No live microphone, provider, full suite, CI or installer.
+
+## Here Dev Realtime startup
+
+2026-12-19 · Local Windows preview `ba6df8b`. At 44.1 and 48 kHz,
+two 1024-frame Windows streams deliver about 90 blocks per second.
+The former 256-block queue held about 2.85 seconds. Delaying either
+the socket or the session acknowledgement for five seconds of synthetic
+input reproduced silent loss of live transcription. These tests identify
+a possible failure mechanism. Earlier captures lack a specific reason.
+
+With a simulated socket, both delayed starts preserved the mixed audio
+and produced confirmed text. Cancelling and then saving two successive
+captures worked. Block and byte overflows each emitted one controlled
+failure. The steady-state stall still aborted incomplete audio. Tests
+also covered the fallback event, private data filtering and cancellation
+during logging before opening a socket.
+
+233 related tests passed. After adding the last pre-connect cancellation
+check, an overlapping selection of 75 passed. Ruff and format passed on
+six Python files. The isolated type comparison retained four existing
+errors in one file. No provider requests, microphone capture, full suite,
+CI or installer validation were part of this local test.
+
+## Here Dev Halo capsule
+
+2026-12-19 · Windows, Qt offscreen at `db25b04`. Seven tests failed
+against the old card. Three further tests showed that a click started
+on one reply could open the next reply's source, rate it or dismiss it.
+Moving the pointer while holding the button reproduced two failures
+after the first fix. All six replacement cases passed after the final fix.
+
+206 focused tests passed in 30.49 s, including all 16 capsule tests.
+The selection covered assistance, Halo, desktop integration, diagnostics
+and the Dev shortcut. Synthetic audio levels exercised the ring while
+the reply opened. Tests also covered grouped lists, the context menu,
+votes and citations with browser opening simulated. Ruff and format
+checks passed on five Python files and isolated mypy passed on three
+source files. This local check excluded real audio, provider calls, the
+full suite, CI and installer validation.
+
+2026-12-19 · On-demand ratings. At `680613f`, ten capsule tests failed
+and seven passed. At `0419fe5`, all 207 tests in the same Windows
+offscreen selection passed in 34.16 s, including all 17 capsule tests.
+Showing the thumbs and voting preserved the source, pin and scroll
+position. Ruff and format checks passed on three Python files and
+isolated mypy passed on two source files. The same exclusions apply.
+
+2026-12-19 · Inline citations and lists. At `28255ad`, 11 tests failed
+and 28 passed. After the link changes, 214 focused tests passed at
+`c345860`. Two new tests then reproduced merged list items in web and
+contextual replies. At `5d0efda`, all 24 remote assistant tests passed.
+The Windows offscreen selection passed all 216 tests in 31.57 s,
+including checks for citation targets after line breaks, domain labels
+and trailing punctuation. Ruff and format passed on six Python files
+and isolated mypy passed on four source files. The same exclusions apply.
+
+2026-12-20 · Capsule placement and timing. The initial focused run
+against the previous implementation had ten failures and two passes
+in 2.58 s. Separate regressions reproduced acceptance of
+61 cards per hour in a current settings file and stale reading time
+after a change in line wrapping. Both passed at `3771589`.
+
+239 Windows Qt offscreen tests passed in 46.42 s with synthetic data.
+Coverage included the assistant, Halo, capture controls and modes, desktop
+integration, project deletion and the Dev shortcut. Screenshots covered
+both palettes. Ruff and format passed on seven Python files. Isolated
+mypy passed on five source files with `--follow-imports=silent` and
+`--ignore-missing-imports`. This local check excluded the full suite,
+CI, provider calls, real audio and installer validation.
+
+## Here Dev Halo and project recall
+
+2026-12-20 · Synthetic regressions first failed in three ring tests,
+seven local recall and title tests, and six multipart response tests.
+The Windows Qt offscreen selection passed 292 tests in 50.56 s at
+`00576ab`. Three additional title tests exposed subjects lost after
+a date, year range or promotional offer. Independent static review
+approved the follow-up at `f175e26` for local testing. The expanded
+selection passed all 302 tests in 55.21 s at that revision. Ruff and
+format checks passed on 12 files and isolated mypy on seven source files.
+
+The checks used synthetic audio levels, temporary project data and
+simulated responses. They covered citation offsets within each text
+part and rejection reasons without logging response content. This
+iteration excluded the full suite, CI, real audio, provider calls and
+installer validation.
+
+## Here Dev weather citations
+
+2026-12-20 · Windows, Qt offscreen. The initial run had 11 failures,
+14 passes and 44 deselections. At `52e23fc`, all 69 focused tests passed
+in 2.82 s. An expanded synthetic selection passed 313 tests in 47.77 s.
+Ruff and format passed on six files and isolated mypy on three source
+files. No full suite, CI or installer checks ran.
+
+**R19 · Real provider, 2026-12-20.** The user authorized exactly three
+requests with a synthetic city and no session data. All requested
+`gpt-4.1-mini`. Calls 1 and 3 reported `gpt-4.1-mini-2025-04-14`.
+The provider reported no monetary cost figure for any call.
+
+| Call | HTTP | Input tokens | Output tokens | Total tokens | Result |
+| --- | --- | --- | --- | --- | --- |
+| 1 · Previous code | 200 | 8,583 | 961 | 9,544 | The 3,296-character answer exceeded the 1,400-character limit. |
+| 2 · `filters` variant | 400 | Unreported | Unreported | Unreported | Variant discarded. |
+| 3 · Current prompt | 200 | 8,656 | 76 | 8,732 | 12 HTTPS sources, one verified annotation, no weather feed. Here accepted the reply. |
+
+This exhausts the authorization. The checks did not verify forecast
+accuracy, user audio or results at the user's location. They cannot
+establish the cause of the historical `citation_rejected` event.
+
+## Here Dev indirect questions and controls
+
+2026-12-20 · Windows, Qt offscreen, synthetic data. The two initial
+selections for indirect questions and concise answers had 7 failures
+and 56 passes, then 4 failures and 40 passes. At `f92e9ee`, 116 passed
+in 5.91 s, including negations and numbered items. The close button
+and ring menu initially had 8 failures and 31 passes. At `3f2feec`,
+40 passed in 10.38 s, including pause and resuming after **Silenciar**.
+
+The expanded selection passed 436 tests in 61.99 s across assistant,
+desktop integration, menus, cancellation, capture, lifecycle and tray.
+Local report `build/halo-dev-controls/halo-hints-broad.xml`. Ruff and
+format checks passed. With `here` mapped, mypy on the same nine files
+reported only the existing `_requests` error at `src/ui/app.py:51` on
+both `3a2dfe3` and `3f2feec`. This check excluded the full suite, CI,
+live provider calls, real audio and installer validation.
+
+## Here Dev reading, recall and judge
+
+2026-12-20 · Windows, Qt offscreen, synthetic inputs on `codex/here-dev`
+since `4043113`. Independent review approved these changes for local use.
+
+| Change | Initial results | Follow-up |
+| --- | --- | --- |
+| Reading time · `d1ff0ba` | 13 failures | 68 passed in 9.63 s |
+| Weather and echoes · `28b7ec1`, `a49441d` | 7 and 8 failures | 130 passed in 6.92 s and 83 in 2.84 s. The expanded selection also covered the later weekday fix |
+| Meeting recall · `a7f62e3` | 1 failure, 8 errors, 3 passes. Review added 4 and 2 failing cases | Covered stale replies, context digests, fallback and vetoes in the selections below |
+| Judge harness · `2963e11` | 11 failures | 11 passed |
+
+After adjustments, 128 passed and one skipped in 6.49 s. The final
+expanded selection at `2963e11` had 515 passes and one skip in 61.90 s
+(`build/halo-dev-controls/halo-context-final.xml`, exit 0). Both skipped
+the opt-in live judge test. Ruff passed on 18 files and mypy on eight
+modules. A manual Qt offscreen check of **Medio** gave 8 s for two words
+and 14 s for a four-sentence example with 17 words.
+
+R19 · The separate live run used all four calls authorized for this
+exercise on 2026-12-20. Only synthetic text was sent. No web, library
+or audio was used. The provider reported 1,946 tokens and no cost figure.
+
+| Call | Model | HTTP | Input | Output | Total |
+| --- | --- | --- | --- | --- | --- |
+| Answer 1 | `gpt-4.1-mini-2025-04-14` | 200 | 207 | 11 | 218 |
+| Answer 2 | `gpt-4.1-mini-2025-04-14` | 200 | 207 | 11 | 218 |
+| Calibration | `gpt-4.1-2025-04-14` | 200 | 737 | 181 | 918 |
+| Evaluation | `gpt-4.1-2025-04-14` | 200 | 486 | 106 | 592 |
+
+The live test **failed** (`build/halo-dev-controls/halo-judge.xml`).
+The judge accepted all four correct answers (two mini, two local)
+but matched only six of seven calibration controls. It missed an
+invented owner and weekday in “Nico confirma el horario el martes.”
+An added heuristic checks names, weekdays and numbers. Offline replay
+matched 7/7 controls and 4/4 answers. No further live calls were made.
+This work excluded CI, real audio and installation. Stable 0.5.0 was
+unchanged.
+
+## Here Dev web sources
+
+2026-12-20 · R19. One additional authorized live request used synthetic
+text for Montevideo, Uruguay, without audio or library data. HTTP 200,
+`gpt-4.1-mini-2025-04-14`, 8,713 input and 291 output tokens (9,004
+total). The provider reported no cost figure. The lookup took 2.77 s.
+Halo returned one line (25 characters, three words) with eight HTTPS
+pages and no direct citation (`sources_only`). Forecast accuracy
+remains unverified. One test passed in 4.44 s
+(`build/halo-dev-controls/halo-weather-evidence.xml`).
+
+Initial synthetic selections had 6, 3 and 1 failures. Review exposed
+nine more. Only synthetic tests ran after the final filter and menu
+lifecycle fixes. At `4503d32`, 133 passed and one skipped in 4.44 s.
+The expanded selection had 557 passes and two skips in 65.54 s
+(`build/halo-dev-controls/halo-web-final.xml`). Both live tests
+(weather and judge) require opt-in. Ruff passed on 11 files and mypy
+on seven modules. Here Dev restarted on **Testeo** without recording.
+No CI run, stable installation change or merge to `main`.
+
+## Here Dev settings and library selection
+
+2026-12-20 · Local `codex/here-dev` since `45efc4a`. Settings started
+with 12 failures and four passes. All 16 passed in 3.62 s at `f476c5a`.
+Selection started with eight failures, then five failures and one pass.
+The focused checks passed 26 tests in 11.41 s. After removing the
+preliminary `lexists` check, 19 passed in 9.96 s at `44b6073`, including
+Qt with a temporary library, preservation of external files and
+cancellation after partial publication. Both changes passed review.
+
+A blocked preview interrupted the first expanded run. One failing
+message check was fixed by putting the detail on a separate line.
+The final runs overlap by one test. Reports are in `build/halo-dev-controls/`.
+
+| Report | Passed | Skipped | Time |
+| --- | --- | --- | --- |
+| `library-selection-final2.xml` | 199 | 1 (exclusive host heartbeat) | 106.24 s |
+| `library-selection-capture.xml` | 12 | 0 | 7.41 s |
+
+Ruff passed on 16 files and mypy on eight modules. After restarting
+Here Dev, the settings buttons and **Testeo** were checked. No real
+recordings were exported or deleted. No OpenAI calls, CI run, change
+to the stable installation or merge to `main`.
+
+## Here Dev task recall and rain
+
+2026-12-20 · Local `codex/here-dev` since `d5bed8c`. The initial task
+recall tests had 24 failures and six passes. Short answers had five
+failures and one pass. `7036027` expanded conversational task recall.
+`66b6fe4` preserved rain queries and shortened factual answers.
+All 49 focused tests passed after distinguishing morning from tomorrow
+and the day after tomorrow, and preserving multiline lists without
+bullets. Independent review approved local testing. Ruff passed on
+seven files and mypy on four modules.
+
+Reports in `build/halo-dev-controls/` cover two separate runs.
+
+| Report | Result | Scope |
+| --- | --- | --- |
+| `halo-rain.xml` | 457 passed, two skipped in 36.11 s | Offline checks. Live judge and weather checks skipped. |
+| `rain-live.xml` | Three passed in 4.65 s | Two synthetic checks and one authorized, billable R19 call before the final period changes. |
+
+The live `rain` check used synthetic text for Montevideo, Uruguay, with
+no audio or library data. The lookup took 2.89 s (HTTP 200, 8,832 tokens).
+The reply mentioned rain in seven words and 37 characters with one
+direct HTTPS citation. Forecast accuracy and microphone behavior remain
+unverified. Here Dev restarted on **Testeo** with **Tiempo real** and
+**Asistencia** enabled, without recording. Hourly limits, stable 0.5.0
+and `main` were unchanged. No CI run.
+
+## Here Dev project recall and live memory
+
+2026-12-20 · Local `codex/here-dev`. Initial checks for project tasks
+and the linked file failed nine and four cases respectively. `5d09f95`
+combined both sources with current tasks and recognized singular
+questions. Independent review approved local testing. Guides followed
+in `071bb40`.
+
+Dynamic recall started with 20 failures and five passes. The saved
+review module was missing and live memory consent and dispatch checks
+failed. At `5f9069d`, independent review by `echo_red` approved the
+fixes for distinct actions on the same object, casual speech, restored
+interpretations and automatic cards showing historical tasks.
+
+| Report in `build/halo-dev-controls/` | Passed | Skipped | Time | Static checks |
+| --- | --- | --- | --- | --- |
+| `halo-three-sources-final.xml` | 513 | 2 | 50.18 s | Ruff 8 files, mypy 5 modules |
+| `hybrid-confirmed.xml` | 615 | 2 | 60.83 s | Ruff check and format 19 files, mypy 13 modules |
+
+Both runs used synthetic inputs. The live weather and judge checks
+were disabled. No network calls, microphone capture or installed build
+verification were part of these checks.
+
+## Here Dev question classification
+
+2026-12-20 · Local `codex/here-dev`, `fdaadd9`. Initial checks had 15
+failures and three passes. After fixes and independent review, 645 passed
+and three skipped in 70.94 s (`build/halo-dev-controls/intent-confirmed.xml`).
+Ruff passed on eight files and mypy on six modules. Here Dev restarted
+on **Testeo** with **Tiempo real** and **Asistencia** enabled, without recording.
+
+The live provider smoke failed (`build/halo-dev-controls/intent-provider.xml`).
+Of three synthetic questions, only the museum question routed to search.
+Temperature and task recall returned insufficient answers. After a prompt
+change, an isolated fourth call classified temperature in 1.39 s. This
+exhausted the four authorized calls, all using synthetic text. No follow-up
+web request ran. The web answer and microphone capture remain unverified.
+
+## Here Dev Track 3B
+
+2026-12-20 · Independent adversarial review gave **GO** on
+`b558b0122d4f7ed9f08f165adbb301bbcfaff34c`. The focused Windows run on
+that revision covered 35 files across Realtime, VAD, assistant, Halo,
+dynamic recall, Dev, desktop integration, capture options, logging,
+diagnostics and the application controller. With Qt offscreen, synthetic
+audio and mocked HTTP transport, pytest reported **825 passed, 3 skipped,
+10 warnings in 61.61s (0:01:01)**.
+
+The intent, judge and weather provider smokes were disabled. All warnings
+came from deprecated `Path.is_reserved()` calls during context-file tests.
+This is Level 2 evidence only. Real microphone capture and live OpenAI
+behavior remain uncertified.
+
+## Here Dev microphone calibration and Halo
+
+2026-12-20 · Independent adversarial review gave **GO** on
+`cb9cccfcabf6d13167eb761f2b1a9306df60bc77`. The focused Windows regression
+on that clean code revision (35 files, Qt offscreen, synthetic audio,
+mocked HTTP) returned **901 passed, 3 skipped, 10 warnings in 60.41s (0:01:00)**.
+This is **Level 2**. The intent, judge and weather smokes were disabled.
+All ten warnings concerned `Path.is_reserved()` in context-file tests.
+
+**Offline calibration.** The reported read-only replay of microphone input
+detected 10/10 speech stretches and 284/284 speech packets with zero silent
+false triggers. Only aggregate counts are recorded here.
+
+**Separate user-authorized OpenAI checks** reported for `5f303cf` and
+`cb9cccf` used synthetic inputs. With `language="es"`, `gpt-live-transcribe`
+accurately transcribed Spanish TTS at half level to simulate dual-source
+mixing. Three seconds of silence before and after produced no hallucinations.
+All **6/6** Halo cases passed. They covered current Montevideo temperature,
+hat and UV advice using 90-second context, tomorrow's Meteoblue forecast,
+local task routing, silence for `chatter` and a direct answer in Italian.
+
+These checks leave live recording with the user's microphone uncertified.
+The user still needs to verify it in Here Dev under **Testeo**.
+
+## Here Dev V2, N1 y N2
+
+2026-12-21 · **Nivel 2** en Windows. V2 recibió **GO** independiente en
+`2cfa2b1` y la integración recibió **GO** adversarial independiente en
+`2f5c4b80cb48d1b50f17537ee713974676e9c1aa`. Con Qt sin pantalla y clave
+sintética, pytest reunió 844 casos en 26 archivos y devolvió
+`843 passed, 1 skipped in 170.14s (0:02:50)`. Solo se omitió la prueba
+en vivo de clima de `test_halo_weather_smoke.py`.
+
+La selección cubrió captura, recuperación, cambio de dispositivo, niveles,
+alertas, interfaz, doble transcripción y memoria. Los casos semánticos y
+de conversación V2 están en `test_halo_semantic.py` y
+`test_halo_conversation_sim.py`. Se incluyeron también
+`test_assistant_local.py` y `test_halo_project_tasks.py`.
+
+En la prueba autorizada de V2 con OpenAI y datos sintéticos, la doble
+pasada distinguió hablantes A y B sin alucinaciones en los silencios.
+Halo eligió `local_recall` por sinónimo y el consolidador cerró 2/2 tareas
+expresadas con sinónimos. La enumeración WASAPI de solo lectura en la PC
+detectó 4 micrófonos y 7 salidas loopback. Ambas comprobaciones se
+realizaron por separado de pytest.
+
+**Nivel 3 pendiente.** Falta que el usuario grabe con su micrófono en Here
+Dev y compruebe el cambio físico de auriculares y salidas reales, los
+avisos por canal y la continuidad del audio guardado.
+
+## Here Dev Live Channel V3
+
+2026-12-21 · **GO** adversarial independiente en
+`c160934a11dd937bbb26e4e34b2eceb3820481f1`. **Nivel 2** en Windows con
+Qt sin pantalla y clave sintética. La regresión de 11 archivos cubrió
+dictado, doble pasada, Realtime, VAD, diagnóstico, controlador, Halo,
+cambio de dispositivo y alertas. Pytest informó `287 passed in 37.62s`.
+
+En la prueba autorizada con OpenAI, realizada por separado, se usaron
+dos señales sintéticas con `gpt-live-transcribe`, micrófono a bajo nivel
+a 44,1 kHz y sistema a 48 kHz. Se observaron 23 actualizaciones parciales
+palabra por palabra antes de confirmar los turnos, dos frases confirmadas
+exactas y cero alucinaciones. Queda pendiente el Nivel 3 con dispositivos
+reales del usuario.
+
+## Here Dev M-A y M-B
+
+2026-12-21 · **Nivel 2** en Windows, Qt sin pantalla y clave sintética.
+Revisión adversarial independiente con **GO** en
+`d3aa7641d5032deb7ad64b7b1ab668e5fdb1dc9a`. La selección de diez archivos
+cubrió cupos, diálogo, títulos, hablantes, aportaciones y reproducción,
+además de los ajustes de `0fa7836` al aviso de silencio y al selector de
+intervalo. Pytest informó `465 passed, 1 skipped in 50.99s`. Se omitió
+la prueba de clima con proveedor real.
+
+Otra corrida sobre evidencia web, menú de fuentes, respuestas remotas y
+registro de eventos dio `282 passed in 5.64s`. Ambas usaron datos
+sintéticos. No se certificaron búsquedas en vivo ni hardware.
+
+## Here 0.6.0
+
+2026-12-21 · El código `0938878c9def28dedbbc764fb8b137d3c7d7cfbf` recibió
+**GO** adversarial independiente. Se informaron dos corridas de Nivel 2
+por separado, con 650 y 1001 pruebas aprobadas.
+
+Las tres consultas autorizadas con OpenAI pasaron. Se preguntó por el
+presidente de EE. UU., por «presidente» con Uruguay configurado en el
+campo de ciudad y por el último modelo de OpenAI. En el tercer caso,
+el proveedor devolvió «GPT-6.3 Astra» con cinco fuentes verificadas por
+Halo. Se registra la respuesta observada en esa fecha. La validación de
+enlaces no certifica por sí sola la exactitud del contenido.
+
+En la preparación local de 0.6.0, `uv sync --frozen --dev` y `uv build`
+pasaron. El wheel y el paquete fuente llevan la versión 0.6.0. Con Qt
+sin pantalla y clave sintética, la selección de siete archivos dio
+`246 passed, 1 skipped in 26.40s`. Faltó PowerShell 7 para verificar
+la instalación del wheel y el paso de la versión a Inno Setup.
+Antes del merge a `main` deben pasar CI en Windows y **Windows package**
+en el HEAD del PR. Quedan pendientes el instalador y su prueba local.

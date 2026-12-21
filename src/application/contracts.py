@@ -7,6 +7,7 @@ from typing import Protocol
 import numpy as np
 from here.application.models import ApplicationEvent, ApplicationSnapshot, StartRequest
 from here.output.metadata import ChunkMetadata
+from here.recording.control import OpenedSource
 from here.transcription.client import TranscriptionResult
 
 EventListener = Callable[[ApplicationEvent], None]
@@ -37,6 +38,8 @@ class ApplicationController(Protocol):
     def subscribe(self, listener: EventListener) -> Unsubscribe: ...
 
     def start(self, request: StartRequest) -> None: ...
+
+    def switch_device(self, source: str, device_id: int | None) -> tuple[OpenedSource, ...]: ...
 
     def pause(self) -> None: ...
 

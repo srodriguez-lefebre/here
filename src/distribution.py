@@ -24,7 +24,9 @@ class ApplicationMutex:
     """Keep the Inno application mutex alive without preventing multiple launches."""
 
     def __init__(self, name: str = APP_MUTEX):
-        self.name = name
+        from here.config.paths import is_development
+
+        self.name = name + ".dev" if name == APP_MUTEX and is_development() else name
         self.handle = None
 
     def __enter__(self):
