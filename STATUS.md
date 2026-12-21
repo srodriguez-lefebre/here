@@ -5,14 +5,14 @@ docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
-## Preparación de Here 0.6.0 para main
+## Here 0.6.0 integrada e instalada
 
-2026-12-21 · El código de `codex/here-dev` recibió **GO** adversarial
-independiente en `0938878`. Pasaron las tres consultas autorizadas con
-OpenAI. La [verificación previa al PR](docs/development/ACCEPTANCE.md#here-060)
-confirmó la versión y los paquetes Python. Antes de integrar a `main`
-faltan CI en Windows y **Windows package** sobre el HEAD del PR. La
-instalación de 0.6.0 y la prueba física de audio siguen pendientes.
+2026-12-21 · El [PR #49](https://github.com/srodriguez-lefebre/here/pull/49)
+se integró en `main` en `845230f` tras el **GO** independiente y la CI
+verde en `bd4afa4`. [Nivel 2](docs/development/DELIVERY.md#here-060-pr-49)
+verificado en Windows. La actualización local de 0.5.0 a 0.6.0 conservó
+el perfil. Para el Nivel 3 queda probar el micrófono y los auriculares
+físicos del usuario.
 
 ## Prueba local de Here Dev · Halo y Biblioteca
 
