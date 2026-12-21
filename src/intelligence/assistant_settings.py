@@ -35,6 +35,10 @@ def read_preferences(path: Path, *, strict_io: bool = False) -> Preferences | No
             return None
         defaults = asdict(Preferences())
         # Only an explicit, current setting can enable automatic requests.
+        if type(data.setdefault("project_context", False)) is not bool:
+            return None
+        if data["project_context"] and data.keys() != defaults.keys():
+            return None
         if type(data.setdefault("final_memory_ai", False)) is not bool:
             return None
         if data["final_memory_ai"] and data.keys() != defaults.keys():

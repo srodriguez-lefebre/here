@@ -109,7 +109,7 @@ def speak(assistant, qtbot, monkeypatch):
         for payload in sent:
             assert payload["store"] is False
             checked = payload
-            if assistant.prefs.live_memory:
+            if assistant.prefs.project_context:
                 data = json.loads(payload["input"])
                 assert set(data.pop("open_tasks")) == {"revisar Nacar", "enviar el informe Coral"}
                 checked = dict(payload, input=data)

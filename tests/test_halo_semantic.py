@@ -1,6 +1,7 @@
 """Synthetic, offline checks of Halo's contextual semantic boundary."""
 
 import json
+import re
 from dataclasses import replace
 from threading import Event
 
@@ -431,7 +432,11 @@ def test_semantic_project_digest_requires_both_permissions(sem, ai, live):
         open_tasks=("imprimir menú", *unsafe, "a" * 121, *(f"tarea {i}" for i in range(20))),
         project_topics=("cafetera", *unsafe, "b" * 61, *(f"tema {i}" for i in range(20))),
     )
-    data = json.loads(sem._request_data(payload, replace(PREFS, ai=ai, live_memory=live)))
+    data = json.loads(
+        sem._request_data(
+            payload, replace(PREFS, ai=ai, project_context=live, live_memory=not live)
+        )
+    )
     assert (
         data["has_project_tasks"] and data["has_project_prices"] and data["has_project_decisions"]
     )
@@ -445,3 +450,35 @@ def test_semantic_project_digest_requires_both_permissions(sem, ai, live):
             assert not any(secret in json.dumps(data[key], ensure_ascii=False) for secret in unsafe)
         else:
             assert key not in data and label not in json.dumps(data, ensure_ascii=False)
+
+
+@pytest.mark.parametrize("field", ["search_query", "user_goal"])
+@pytest.mark.parametrize("term", ["Nácar", "Na\u0301car", "contrato Nacar", "Coral"])
+def test_web_rejects_digest_only_terms(sem, field, term):
+    payload = sem.SemanticInput(
+        HAT, open_tasks=("revisar contrato Nacar",), project_topics=("Coral",)
+    )
+    raw = json.dumps(dict(WEB, **{field: term}))
+    assert sem.decode_outcome(raw, payload, PREFS) == sem.SemanticOutcome(
+        "silent", reason="private_info"
+    )
+
+
+def test_web_allows_public_terms_in_utterance_or_consented_turns(sem):
+    payload = sem.SemanticInput(
+        "¿Cómo está el clima?",
+        recent_turns=("Voy a Colonia",),
+        open_tasks=("clima Montevideo",),
+        project_topics=("Colonia",),
+    )
+    raw = json.dumps(dict(WEB, search_query="clima Colonia"))
+    assert sem.decode_outcome(raw, payload, PREFS).reason == "private_info"
+    assert (
+        sem.decode_outcome(raw, payload, replace(PREFS, conversation_context=True)).action
+        == "web_search"
+    )
+    assert sem.decode_outcome(json.dumps(WEB), payload, PREFS).action == "web_search"
+
+
+def test_local_topic_prompt_requests_short_keywords(sem):
+    assert re.search(r"1\s*(?:a|–|-)\s*3\s+(?:palabras|keywords)", sem.INSTRUCTIONS)

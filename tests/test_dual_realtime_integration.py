@@ -94,27 +94,30 @@ def test_dual_pipeline_saves_diarized_evidence_or_falls_back(tmp_path, fails):
     assert [(row["text"], row["speaker"]) for row in segments] == [(text, "A")]
 
 
-def test_final_memory_consent(assistant, qtbot, tmp_path):
+@pytest.mark.parametrize("name", ["final_memory_ai", "project_context"])
+def test_memory_consent(assistant, qtbot, tmp_path, name):
     dialog = AssistantDialog(
         assistant.host, assistant.prefs, [], assistant._source, assistant._vote
     )
     qtbot.addWidget(dialog)
-    control = dialog.final_memory_ai
+    control = getattr(dialog, name)
     assert not control.isEnabled() and not control.isChecked()
     dialog.ai.click()
     assert control.isEnabled() and not control.isChecked()
     control.click()
     path = project_file(tmp_path, "demo")
     assert save(path, dialog.preferences())
-    assert load(path).final_memory_ai and not load(path).live_memory
+    assert getattr(load(path), name) and not load(path).live_memory
     dialog.ai.click()
     assert not control.isEnabled() and not control.isChecked()
-    assert not dialog.preferences().final_memory_ai
+    assert not getattr(dialog.preferences(), name)
 
 
-@pytest.mark.parametrize("live_memory", [True, False])
-def test_semantic_project_digest_requires_consent(assistant, live_memory, qtbot, monkeypatch):
-    assistant.prefs = replace(assistant.prefs, ai=True, live_memory=live_memory)
+@pytest.mark.parametrize("project_context", [True, False])
+def test_semantic_project_digest_requires_consent(assistant, project_context, qtbot, monkeypatch):
+    assistant.prefs = replace(
+        assistant.prefs, ai=True, live_memory=not project_context, project_context=project_context
+    )
     assistant.set_context(
         [
             dict(
@@ -135,7 +138,7 @@ def test_semantic_project_digest_requires_consent(assistant, live_memory, qtbot,
     assistant.feed("Qué lindo día, no sé qué temperatura hará afuera.")
     qtbot.waitUntil(lambda: len(calls) == 1)
     payload = calls[0]
-    if live_memory:
+    if project_context:
         assert any("contrato" in task for task in payload.open_tasks)
         assert any("monitor" in topic for topic in payload.project_topics)
     else:
@@ -256,3 +259,26 @@ def test_revoke_prior_during_replay(home, tmp_path, monkeypatch):
     monkeypatch.setattr(memory_consolidator, "consolidate", send)
     store.finish(home._controller, OTHER_MEETING_ID)
     send.assert_not_called()
+
+
+def test_legacy_live_memory_grants_no_project_context(tmp_path):
+    path = project_file(tmp_path, "demo")
+    data = asdict(Preferences(enabled=True, ai=True, live_memory=True))
+    data.pop("project_context", None)
+    data.pop("final_memory_ai")
+    path.write_text(json.dumps(data), encoding="utf8")
+    prefs = load(path)
+    assert prefs.live_memory
+    payload = semantic.SemanticInput("¿Y mañana?", open_tasks=("Nacar",), project_topics=("Coral",))
+    body = json.loads(semantic._request_data(payload, prefs))
+    assert "open_tasks" not in body and "project_topics" not in body
+    assert not prefs.project_context
+
+
+@pytest.mark.parametrize("invalid", [1, "yes", None])
+def test_invalid_project_permission(tmp_path, invalid):
+    path = project_file(tmp_path, "demo")
+    data = asdict(Preferences(enabled=True, ai=True))
+    data["project_context"] = invalid
+    path.write_text(json.dumps(data), encoding="utf8")
+    assert not load(path).enabled

@@ -206,6 +206,13 @@ class AssistantDialog(QDialog):
         self.live_memory = _Checkbox("Actualizar la memoria en vivo con IA")
         self.live_memory.setChecked(p.ai and p.live_memory)
         self.live_memory.setEnabled(p.ai)
+        self.project_context = _Checkbox("Usar títulos de tareas y temas del proyecto en vivo")
+        self.project_context.setToolTip(
+            "Comparte con OpenAI solo títulos breves de tareas abiertas y etiquetas de temas "
+            "del proyecto. No incluye transcripciones ni reuniones privadas."
+        )
+        self.project_context.setChecked(p.ai and p.project_context)
+        self.project_context.setEnabled(p.ai)
         self.final_memory_ai = _Checkbox("Consolidar memoria del proyecto con IA al finalizar")
         self.final_memory_ai.setToolTip(
             "Al guardar una reunión no privada, envía la transcripción final, las tareas abiertas "
@@ -221,11 +228,12 @@ class AssistantDialog(QDialog):
         stack.addWidget(self.conversation_context)
         stack.addWidget(self.meeting_context)
         stack.addWidget(self.live_memory)
+        stack.addWidget(self.project_context)
         stack.addWidget(self.final_memory_ai)
         stack.addWidget(
             label(
-                "La memoria en vivo envía a OpenAI posibles cambios, títulos de tareas y temas "
-                "del proyecto. Usa el cupo de consultas.",
+                "La memoria en vivo envía a OpenAI frases con posibles cambios de tareas "
+                "o acuerdos. Usa el cupo de consultas.",
                 "note",
             )
         )
@@ -303,11 +311,13 @@ class AssistantDialog(QDialog):
         self.conversation_context.setEnabled(enabled)
         self.meeting_context.setEnabled(enabled)
         self.live_memory.setEnabled(enabled)
+        self.project_context.setEnabled(enabled)
         self.final_memory_ai.setEnabled(enabled)
         if not enabled:
             self.conversation_context.setChecked(False)
             self.meeting_context.setChecked(False)
             self.live_memory.setChecked(False)
+            self.project_context.setChecked(False)
             self.final_memory_ai.setChecked(False)
 
     @staticmethod
@@ -361,6 +371,7 @@ class AssistantDialog(QDialog):
             ai=self.ai.isChecked(),
             conversation_context=self.ai.isChecked() and self.conversation_context.isChecked(),
             meeting_context=self.ai.isChecked() and self.meeting_context.isChecked(),
+            project_context=self.ai.isChecked() and self.project_context.isChecked(),
             final_memory_ai=self.ai.isChecked() and self.final_memory_ai.isChecked(),
             live_memory=self.ai.isChecked() and self.live_memory.isChecked(),
             web=self.web.isChecked(),

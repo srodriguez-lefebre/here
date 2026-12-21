@@ -2,6 +2,7 @@
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, replace
 from threading import Event
 from time import monotonic
@@ -148,7 +149,9 @@ tareas terminadas, cerradas o actualizadas y comentarios de estado, devolvé sil
 not_helpful o chatter. La memoria ya procesa esos cambios automáticamente.
 Si aparecen open_tasks o project_topics, usalos solo para reconocer preguntas o dudas
 del proyecto. Para «¿En qué quedó lo del local?» o «¿Cuánto salía la cafetera?» elegí
-local_recall con la etiqueta exacta coincidente en local_topic, sin adivinar. Nunca copies
+local_recall sin adivinar. Para local_topic usá solo 1 a 3 palabras clave de la etiqueta,
+por ejemplo «cafetera», «entrega» o «monitor», o "" para pendientes generales. Nunca uses
+frases largas en local_topic. Nunca copies
 estos datos en búsquedas ni respuestas. Para saludos, charla, acuses y cierres usá silent.
 Nunca inventes datos de reuniones ni los busques en la web.
 web_search: solo weather, places, exchange, concepts o search. search_query pública de hasta
@@ -182,7 +185,7 @@ def _request_data(payload: SemanticInput, prefs: Preferences) -> str:
         "has_project_decisions": payload.has_project_decisions is True,
         "has_project_prices": payload.has_project_prices is True,
     }
-    if prefs.ai is True and prefs.live_memory is True:
+    if prefs.ai is True and prefs.project_context is True:
         data["open_tasks"] = [s for s in payload.open_tasks if _safe(s, 120)][:15]
         data["project_topics"] = [s for s in payload.project_topics if _safe(s, 60)][:15]
     if prefs.conversation_context is True:
@@ -198,6 +201,28 @@ def _request_data(payload: SemanticInput, prefs: Preferences) -> str:
 
 def _silent(reason: str = "invalid_response") -> SemanticOutcome:
     return SemanticOutcome("silent", reason=reason)
+
+
+_STOPWORDS = frozenset(
+    "para como cuando donde cual cuales cuanto porque desde hasta entre sobre esta este estos "
+    "estas tiene hacer algo unas unos pero tambien todo todos toda todas puede pueden".split()
+)
+
+
+def _leaks_project_terms(payload: SemanticInput, prefs: Preferences, search: str) -> bool:
+    if not (payload.open_tasks or payload.project_topics):
+        return False
+
+    def tokens(text: str) -> set[str]:
+        text = unicodedata.normalize("NFKC", text)
+        return set(re.findall(r"[^\W_]{4,}", normalized(text)))
+
+    labels = " ".join((*payload.open_tasks, *payload.project_topics))
+    public = tokens(prefs.city) | tokens(payload.utterance)
+    if prefs.conversation_context is True:
+        public.update(tokens(" ".join(payload.recent_turns)))
+    private = tokens(labels) - public - _STOPWORDS
+    return not private.isdisjoint(tokens(search))
 
 
 def decode_outcome(
@@ -250,6 +275,8 @@ def decode_outcome(
         return SemanticOutcome(action, local_target=target, local_topic=topic, reason=reason)
     urgent = directed or is_urgent(payload.utterance, prefs)
     if query:
+        if _leaks_project_terms(payload, prefs, f"{query} {goal}"):
+            return _silent("private_info")
         if not prefs.web or category not in remote._WEB:
             return _silent("permission_denied")
         title = intent._WEB[category][1]

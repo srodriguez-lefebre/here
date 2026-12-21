@@ -90,7 +90,7 @@ def _detect(engine: Engine, text: str, prefs: Preferences, received: float) -> _
     # Snapshot both scopes here and select the visible one in delivery order.
     live_update = any(c.group == "tasks" and not c.includes_prior for c in cards)
     project_tasks = engine.project_task_snapshot() if live_update else None
-    digest = engine.live_project_digest() if prefs.ai and prefs.live_memory else ((), ())
+    digest = engine.live_project_digest() if prefs.ai and prefs.project_context else ((), ())
     return _Detection(
         cards, changed, engine.project_memory_hints(), received, project_tasks, digest
     )
@@ -711,7 +711,9 @@ class HaloAssistant(QObject):
             del self.seen[oldest]
         if card.intent == "classify":
             self._prune()
-            tasks, topics = detection.digest if detection and p.ai and p.live_memory else ((), ())
+            tasks, topics = (
+                detection.digest if detection and p.ai and p.project_context else ((), ())
+            )
             payload = semantic.SemanticInput(
                 card.query,
                 tuple(line for _, line in self._recent_turns) if p.conversation_context else (),

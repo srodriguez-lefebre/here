@@ -39,6 +39,7 @@ class Preferences:
     live_memory: bool = False
     conversation_context: bool = False
     final_memory_ai: bool = False
+    project_context: bool = False
 
 
 @dataclass(frozen=True)
