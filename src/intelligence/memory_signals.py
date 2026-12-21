@@ -11,6 +11,8 @@ _SENSITIVE = re.compile(
 )
 _UNCERTAIN = re.compile(
     r"[?¿]|\b(?:si|quiz[aá]s?|tal vez|podr[ií]amos|podr[ií]a|supongamos|"
+    r"capaz(?: que)?|probablemente|posiblemente|puede que|creo que|supongo que|"
+    r"a lo mejor|deber[ií]a|"
     r"tampoco|nunca|no(?! hace falta\b))\b|^(?:qu[eé]|cu[aá]l|cu[aá]ndo|qui[eé]n|c[oó]mo)\b",
     re.I,
 )
@@ -42,9 +44,13 @@ _SIGNAL = re.compile(
 )
 
 
+def uncertain(sentence: str) -> bool:
+    return bool(_UNCERTAIN.search(sentence))
+
+
 def _statement(sentence: str) -> str:
     raw = sentence.strip(" .!;")
-    if not raw or not raw.isprintable() or _UNCERTAIN.search(raw) or _SENSITIVE.search(raw):
+    if not raw or not raw.isprintable() or uncertain(raw) or _SENSITIVE.search(raw):
         return ""
     if re.search(r"\b(?:hay|habr[ií]a) que saber\b", raw, re.I):
         return ""

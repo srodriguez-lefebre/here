@@ -128,7 +128,53 @@ def test_completion_requires_unique_object_or_disambiguating_verb():
     assert _match("mandé el contrato", choices) is None
     assert _match("revisé el contrato", choices) == choices[0]
     choices.append("revisar el contrato de alquiler antes de firmar")
-    assert _match("mandé el contrato de alquiler antes de firmar", choices) == choices[-1]
+    assert _match("mandé el contrato de alquiler antes de firmar", choices) is None
+    assert _match("cerré el contrato de alquiler", choices) == choices[-1]
+
+
+@pytest.mark.parametrize(
+    "verb, action",
+    [
+        ("mandé", "enviar"),
+        ("envié", "mandar"),
+        ("solicité", "pedir"),
+        ("pedí", "solicitar"),
+        ("agendé", "reservar"),
+        ("reservé", "agendar"),
+        ("contacté", "llamar"),
+        ("llamé", "contactar"),
+    ],
+)
+def test_completion_accepts_synonyms(verb, action):
+    task = f"{action} el presupuesto"
+    assert _match(f"{verb} el presupuesto", [task]) == task
+
+
+@pytest.mark.parametrize("verb, action", [("pagué", "pedir"), ("compré", "probar")])
+def test_conflicting_completion_cannot_close_only_task(verb, action):
+    assert _match(f"{verb} el equipo", [f"{action} el equipo"]) is None
+
+
+def test_list_as_an_object_is_not_generic_completion():
+    assert _match("envié la lista de clientes", ["enviar el correo de clientes"]) is None
+    assert (
+        _match(
+            "la lista de clientes",
+            ["revisar la lista de clientes"],
+            "La lista de clientes ya quedó enviada.",
+        )
+        is None
+    )
+
+
+@pytest.mark.parametrize("state", ["cerrado", "revisado"])
+def test_passive_completion_matches_unique_task(state):
+    engine = _session(
+        False,
+        f"El contrato de alquiler ya quedó {state}.",
+        initial="Hay que revisar el contrato de alquiler antes de firmar.",
+    )
+    assert "contrato" not in _ask(engine)
 
 
 @pytest.mark.parametrize("saved", [False, True])
@@ -143,7 +189,7 @@ def test_natural_closures_replay_with_comma_pronoun_and_passive(saved):
     assert [c.subject for c in parse(printed)] == ["imprimí las veinte copias"]
     engine = _session(
         saved,
-        "Ya mandé el contrato de alquiler antes de firmar.",
+        "Ya revisé el contrato de alquiler antes de firmar.",
         printed,
         "La entrega del proveedor ya quedó cerrada.",
         initial=initial,
@@ -158,7 +204,45 @@ def test_natural_closures_replay_with_comma_pronoun_and_passive(saved):
 )
 def test_completion_verbs_ignore_accents(verb):
     (change,) = parse(f"Ya, {verb} el contrato.")
-    assert _match(change.subject, ["gestionar el contrato"]) == "gestionar el contrato"
+    action = {
+        "envie": "enviar",
+        "mande": "mandar",
+        "imprimi": "imprimir",
+        "pedi": "pedir",
+        "pague": "pagar",
+        "reserve": "reservar",
+    }.get(verb, "gestionar")
+    task = f"{action} el contrato"
+    assert _match(change.subject, [task]) == task
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    [
+        "Capaz",
+        "Capaz que",
+        "Probablemente",
+        "Posiblemente",
+        "Puede que",
+        "Creo que",
+        "Supongo que",
+        "A lo mejor",
+        "Debería",
+    ],
+)
+def test_speculative_completion_never_changes_pending_tasks(prefix):
+    phrase = f"{prefix} ya envié el contrato."
+    assert not relevant(phrase) and not parse(phrase)
+    for saved in (False, True):
+        engine = _session(saved, phrase, initial="Hay que enviar el contrato.")
+        assert "enviar el contrato" in _ask(engine)
+
+
+def test_uncertainty_guard_does_not_hide_explicit_checking_tasks():
+    phrase = "Hay que comprobar si queda café."
+    for saved in (False, True):
+        engine = _session(saved, phrase)
+        assert "comprobar si queda café" in _ask(engine)
 
 
 @pytest.mark.parametrize("prefix", ["No", "Quizás", "Tal vez", "Si", "¿"])

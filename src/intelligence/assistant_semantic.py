@@ -55,13 +55,14 @@ _CUE = re.compile(
 )
 _UNSAFE = re.compile(r"[<>{}\[\]]|INSUFFICIENT|\b(?:privad\w*|dni|contrasena)\b", re.I)
 _RECALL_REQUEST = re.compile(
-    r"\b(?:recorda(?:me)?|decime|mostrame|no se|no me acuerdo|hay algo|"
-    r"(?:que|cual(?:es)?|cuantos?) (?:nos )?(?:faltan?|quedan?|restan?|tenemos|"
-    r"tareas?|compromisos?|pendientes?))\b"
+    r"(?:^|[,;.!])\s*(?:(?:bueno|bien|si|che|y)\s+)*"
+    r"(?:recorda(?:me)?|decime|mostrame|no se|no me acuerdo|hay algo|"
+    r"nos (?:faltan?|quedan?|restan?)|que|cual(?:es)?|cuantos?)\b"
 )
+_TASK_TOPIC = re.compile(r"\b(?:tareas?|pendientes?|compromisos?)\b")
 _TASK_STATUS = re.compile(
-    r"\b(?:ya|imprimi|mande|envie|termine|cerre|quedo|cerrad[oa]s?|terminad[oa]s?|"
-    r"resuelt[oa]s?|completad[oa]s?)\b"
+    r"\b(?:ya|imprimi|mande|envie|termine|cerre|quedo|hice|hicimos|cerramos|"
+    r"cerrad[oa]s?|terminad[oa]s?|resuelt[oa]s?|complet\w*)\b"
 )
 
 
@@ -71,9 +72,7 @@ def _asks_about_tasks(utterance: str, directed: bool) -> bool:
         return True
     # A status update may itself mention pending tasks or use a connective "que".
     return not _TASK_STATUS.search(text) and bool(
-        re.search(
-            r"^(?:que|cual(?:es)?|cuantos?)\b|\b(?:faltan?|quedan?|restan?|pendientes?)\b", text
-        )
+        re.search(r"\b(?:faltan?|quedan?|restan?|pendientes?)\b", text)
     )
 
 
@@ -229,9 +228,10 @@ def decode_outcome(
     if target:
         if _TARGETS[target] not in prefs.categories:
             return _silent("permission_denied")
-        if target in ("tasks", "commitments") and not _asks_about_tasks(
-            payload.utterance, directed
-        ):
+        task_recall = target in ("tasks", "commitments") or (
+            target == "project_search" and _TASK_TOPIC.search(normalized(topic))
+        )
+        if task_recall and not _asks_about_tasks(payload.utterance, directed):
             return _silent("not_helpful")
         return SemanticOutcome(action, local_target=target, local_topic=topic, reason=reason)
     urgent = directed or is_urgent(payload.utterance, prefs)

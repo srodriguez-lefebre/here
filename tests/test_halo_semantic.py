@@ -92,10 +92,14 @@ def sem():
         ("Sí, manejar eso también", False),
         ("Ya terminé las tareas pendientes", False),
         ("Ya mandé lo que faltaba", False),
+        ("Ya hice lo que tenemos pendiente.", False),
+        ("Bueno, sí, hicimos lo que tenemos pendiente.", False),
+        ("Cerramos las tareas pendientes.", False),
         ("¿Qué tareas quedan?", True),
         ("No sé qué falta cerrar", True),
         ("¿Qué nos resta resolver del encuentro?", True),
         ("Ya imprimí las copias, qué falta hacer", True),
+        ("Ya imprimí las copias, nos queda algo más", True),
         ("Recordame los compromisos", True),
     ],
 )
@@ -107,6 +111,32 @@ def test_task_recall_requires_a_request(sem, target, phrase, expected):
     if expected:
         assert result.action == "local_recall" and result.local_target == target
     else:
+        assert result == sem.SemanticOutcome("silent", reason="not_helpful")
+
+
+@pytest.mark.parametrize(
+    "phrase, topic, expected",
+    [
+        ("Ya terminé las tareas pendientes.", "tareas pendientes", "silent"),
+        ("Ya hice lo que tenemos pendiente.", "compromisos del proyecto", "silent"),
+        ("No sé qué falta cerrar", "tareas pendientes", "local_recall"),
+        ("Ya hice el cálculo.", "presupuesto del proyecto", "local_recall"),
+    ],
+)
+def test_project_search_checks_task_topics_only(sem, phrase, topic, expected):
+    raw = json.dumps(
+        dict(
+            BASE,
+            action="local_recall",
+            category="questions",
+            local_target="project_search",
+            local_topic=topic,
+            reason="helpful",
+        )
+    )
+    result = sem.decode_outcome(raw, sem.SemanticInput(phrase), PREFS)
+    assert result.action == expected
+    if expected == "silent":
         assert result == sem.SemanticOutcome("silent", reason="not_helpful")
 
 

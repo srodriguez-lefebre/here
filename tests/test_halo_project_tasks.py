@@ -48,7 +48,7 @@ def test_cafe_faro_closures_keep_every_remaining_file_task():
     assert initial.title == "Pendientes · 8"
     for count, phrase in enumerate(
         (
-            "Ya mandé el contrato de alquiler antes de firmar.",
+            "El contrato de alquiler ya quedó revisado.",
             "Ya, la pedí y también imprimí las veinte copias.",
             "La entrega del proveedor ya quedó cerrada.",
         ),
@@ -73,6 +73,24 @@ def test_background_completion_refreshes_remaining_project_tasks():
     assert " ".join(card.title.split()) == "Pendientes · 2 / 1 resuelto"
     assert "contrato" not in card.body
     assert "plano" in card.body and SECOND["title"] in card.body
+
+
+@pytest.mark.parametrize("dismiss", [False, True], ids=["queued", "dismissed"])
+def test_project_scope_across_queued_task_updates(assistant, qtbot, dismiss):
+    assistant.set_context([FIRST])
+    assistant.feed("¿Qué pendientes quedan?")
+    if dismiss:
+        qtbot.waitUntil(lambda: not assistant.work)
+        assert assistant.current and "plano" in assistant.current.body
+        assistant._action("close")
+        assert assistant.current is None
+    # In the queued case Qt has not polled the recall future yet.
+    assistant.feed("Hay que llamar al taller.")
+    qtbot.waitUntil(lambda: not assistant.work)
+    card = assistant.current
+    assert card and "llamar al taller" in card.body
+    for item in ("enviar el contrato", "revisar el plano"):
+        assert (item in card.body) == (not dismiss)
 
 
 def test_open_project_list_survives_live_changes(assistant, qtbot):

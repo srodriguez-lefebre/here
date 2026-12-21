@@ -285,6 +285,10 @@ class Engine:
         )
         return cards, before != after
 
+    def project_task_snapshot(self) -> Card:
+        """Capture the full list on the same worker as the live task update."""
+        return self._notes._pending(recall=True)
+
     def project_memory_hints(self) -> dict[str, bool]:
         notes = self._notes
         return {

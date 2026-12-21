@@ -80,13 +80,16 @@ class _Detection:
     changed: bool
     hints: dict[str, bool]
     received: float
+    project_tasks: Card | None = None
 
 
-def _detect(
-    engine: Engine, text: str, prefs: Preferences, received: float, recall: bool
-) -> _Detection:
-    cards, changed = engine.process_update(text, prefs, include_unresolved=True, recall=recall)
-    return _Detection(cards, changed, engine.project_memory_hints(), received)
+def _detect(engine: Engine, text: str, prefs: Preferences, received: float) -> _Detection:
+    cards, changed = engine.process_update(text, prefs, include_unresolved=True)
+    # Earlier confirmations may still be waiting for the UI to display them.
+    # Snapshot both scopes here and select the visible one in delivery order.
+    live_update = any(c.group == "tasks" and not c.includes_prior for c in cards)
+    project_tasks = engine.project_task_snapshot() if live_update else None
+    return _Detection(cards, changed, engine.project_memory_hints(), received, project_tasks)
 
 
 def _cache_key(card: Card) -> tuple[str, str, str]:
@@ -406,14 +409,7 @@ class HaloAssistant(QObject):
         self.stable.stop()
         if self.buffer:
             self.work.append(
-                self.local.submit(
-                    _detect,
-                    self.engine,
-                    self.buffer,
-                    self.prefs,
-                    monotonic(),
-                    bool(self.current and self.current.includes_prior),
-                )
+                self.local.submit(_detect, self.engine, self.buffer, self.prefs, monotonic())
             )
             self.buffer = ""
             self.timer.start()
@@ -553,6 +549,14 @@ class HaloAssistant(QObject):
             detected = job.result()
             if isinstance(detected, _Detection):
                 cards, changed = detected.cards, detected.changed
+                if detected.project_tasks and self.current and self.current.includes_prior:
+                    full = detected.project_tasks
+                    cards = [
+                        replace(c, title=full.title, body=full.body, includes_prior=True)
+                        if c.group == "tasks" and not c.includes_prior
+                        else c
+                        for c in cards
+                    ]
             else:
                 cards, changed = detected
             if changed:

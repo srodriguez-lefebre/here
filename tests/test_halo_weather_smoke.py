@@ -4,6 +4,7 @@ import json
 import os
 import re
 from datetime import datetime, timezone
+from typing import Any
 
 import httpx
 import pytest
@@ -19,7 +20,7 @@ def _weather_report(monkeypatch, key, transport, *, rain=False):
     expected = "clima Montevideo Uruguay" + (" lluvia hoy" if rain else "")
     if request_card.category != "weather" or request_card.query != expected:
         raise ValueError("Unexpected weather detection")
-    report = dict(attempts=0, http=None, evidence="none", sources=0, length=0)
+    report: dict[str, Any] = dict(attempts=0, http=None, evidence="none", sources=0, length=0)
 
     def guard(request):
         report["attempts"] += 1
@@ -94,6 +95,7 @@ def _check_report(report):
 
 @pytest.mark.parametrize("rain", [False, True])
 def test_weather_consulted_source_without_inline_citation(monkeypatch, rain):
+    monkeypatch.setattr(remote, "_now", lambda: datetime(2026, 12, 20, 12, tzinfo=timezone.utc))
     text = "Montevideo, 20 de diciembre, 28 °C y sin lluvia próxima."
     source = {"type": "url", "url": "https://weather.example.com/montevideo"}
     reply = {

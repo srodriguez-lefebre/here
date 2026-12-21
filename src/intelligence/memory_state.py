@@ -16,9 +16,11 @@ _IGNORE = set(
 _ACTIONS = re.compile(
     r"\b(?:(confirm|revis|envi|entreg|imprim|reserv|firm|compr|llam|pag|prepar|prob|ped|"
     r"mand|cerr|termin|complet|hac|resolv|arregl|coordin|habl|gestion|sac|sub|actualiz|"
-    r"pas|dej)(?:ar|er|ir|u?e|i|o|amos|imos|aron|ieron|ad[oa]|id[oa])"
-    r"|hice|hizo|hecho|resuelto)\b"
+    r"pas|dej|solicit|agend|contact)(?:ar|er|ir|u?e|i|o|amos|imos|aron|ieron|ad[oa]s?|id[oa]s?)"
+    r"|hice|hizo|hicimos|hech[oa]s?|resuelt[oa]s?|listos?)\b"
 )
+_GENERIC = {"cerr", "termin", "complet", "hac", "resolv", "dej", "qued", "list", "hech", "pas"}
+_SYNONYMS = ({"envi", "mand"}, {"ped", "solicit"}, {"reserv", "agend"}, {"llam", "contact"})
 
 
 def _terms(value: str) -> set[str]:
@@ -33,7 +35,7 @@ def _action(value: str) -> str:
     match = _ACTIONS.search(normalized(value))
     if not match:
         return ""
-    return match[1] or ("resolv" if match[0] == "resuelto" else "hac")
+    return match[1] or ("resolv" if match[0].startswith("resuelt") else "hac")
 
 
 def _match(subject: str, choices: list[str], quote: str = "") -> str | None:
@@ -43,10 +45,15 @@ def _match(subject: str, choices: list[str], quote: str = "") -> str | None:
         return None
     verb = _action(subject) or _action(quote)
     possible = [s for s in choices if words <= _terms(s)]
-    if verb:
+    if verb and verb not in _GENERIC:
         strict = [s for s in possible if _action(s) == verb]
         if strict:
             possible = [s for s in strict if _terms(s) == words] or strict
+        elif len(possible) == 1:
+            # A synonym may confirm a unique object, never break a tie.
+            action = _action(possible[0])
+            if action and not any({verb, action} <= group for group in _SYNONYMS):
+                return None
     return possible[0] if len(possible) == 1 else None
 
 

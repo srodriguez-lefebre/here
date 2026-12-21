@@ -4,6 +4,7 @@ import re
 from dataclasses import replace
 
 from here.intelligence.assistant_types import Card
+from here.intelligence.memory_signals import uncertain
 
 _TASK = re.compile(
     r"^(?:pendientes?|tarea:|hay que|tenemos que|tengo que|falta|queda pendiente)[: ,]+"
@@ -170,11 +171,12 @@ class Notes:
         if "?" in sentence or "¿" in sentence or _RECALL.fullmatch(_RECALL_START.sub("", text)):
             return
         if done := _DONE.match(text):
-            self._close(text, done[1])
+            if not uncertain(raw):
+                self._close(text, done[1])
             return
         if task := _TASK.match(text):
             items = _task_items(raw[task.end() :])
-        elif _ASSIGNED.fullmatch(text) and not re.search(r"\b(?:no|quizas|tal vez)\b", text):
+        elif _ASSIGNED.fullmatch(text) and not uncertain(raw):
             items = [raw]
         else:
             return
@@ -239,6 +241,8 @@ class Notes:
         if "?" in sentence or "¿" in sentence:
             return None
         if m := _DONE.match(text):
+            if uncertain(raw):
+                return None
             done = m[1]
             for task in list(self.candidates):
                 if done == task or done in _done_forms(task):
@@ -262,6 +266,7 @@ class Notes:
             use_context
             and len(raw) <= 160
             and raw.isprintable()
+            and not uncertain(raw)
             and not re.search(r"\b(?:no|quizas|tampoco|tal vez|si)\b", text)
             and (match := _IMPLICIT_TASK.fullmatch(text))
         ):
