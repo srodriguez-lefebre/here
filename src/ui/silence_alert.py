@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from math import sin
@@ -15,8 +16,9 @@ from here.ui.contract import (
     OpenedSource,
     SourceMode,
 )
-from PySide6.QtCore import QEvent, QObject, QPoint, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, Qt, QTimer, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QVBoxLayout, QWidget
+from shiboken6 import isValid
 
 MIC = "microphone"
 SYSTEM = "system audio"
@@ -112,6 +114,14 @@ class SilenceMonitor:
         )
 
 
+def device_choices(devices: tuple[AudioDeviceInfo, ...], source: str):
+    counts = Counter(item.name for item in devices if item.source == source)
+    for item in devices:
+        if item.source == source:
+            suffix = f" (#{item.index})" if counts[item.name] > 1 else ""
+            yield item, item.name + suffix
+
+
 def populate_device_menu(
     menu: QMenu,
     source: str,
@@ -122,14 +132,21 @@ def populate_device_menu(
 ) -> None:
     active = next((s for s in opened_sources if s.label == source), None)
     options: list[tuple[str, int | None]] = [("Predeterminado del sistema", None)]
-    for device in devices:
-        if device.source == source:
-            suffix = " (predeterminado)" if getattr(device, "is_default", False) else ""
-            options.append((device.name.replace("&", "&&") + suffix, device.index))
+    for device, label in device_choices(devices, source):
+        suffix = " (predeterminado)" if getattr(device, "is_default", False) else ""
+        options.append((label.replace("&", "&&") + suffix, device.index))
+    matches = [
+        d.index for d in devices if active and d.source == source and d.name == active.device_name
+    ]
+    selected = (
+        active.device_index
+        if active and active.device_index in matches
+        else (matches[0] if len(matches) == 1 else None)
+    )
     for name, index in options:
         action = menu.addAction(name)
         action.setCheckable(True)
-        action.setChecked(index == (active.device_index if active else None))
+        action.setChecked(index == selected)
         action.setData(index)
         action.triggered.connect(lambda checked=False, i=index: switch(source, i))
     if refresh is not None:
@@ -225,6 +242,8 @@ class SilenceBanner(QFrame):
         row.show()
 
     def _pulse_border(self) -> None:
+        if not isValid(self) or not isValid(self._panel) or not self._pulse.isActive():
+            return
         green = int(70 + 24 * sin(time.monotonic() * 3))
         self._panel.setStyleSheet(
             f"QFrame#silencePanel {{border-color:rgb(255,{green},{green + 20});}}"
@@ -298,18 +317,47 @@ class SilenceAlertOverlay(SilenceBanner):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self._halo = overlay
+        self._closed = False
+        self._halo: QWidget | None = overlay
+        self._bubbles: set[Bubble] = set()
         overlay.installEventFilter(self)
+        overlay.destroyed.connect(self.shutdown)
+
+    def shutdown(self) -> None:
+        if not isValid(self) or self._closed:
+            return
+        self._closed = True
+        if self._halo is not None and isValid(self._halo):
+            self._halo.removeEventFilter(self)
+        self._halo = None
+        for bubble in self._bubbles:
+            if isValid(bubble):
+                bubble.removeEventFilter(self)
+        self._bubbles.clear()
+        self._pulse.stop()
+        self.hide()
+
+    def closeEvent(self, event):
+        self.shutdown()
+        super().closeEvent(event)
 
     def set_alerts(self, alerts: tuple[ChannelSilenceAlert, ...]) -> None:
+        if not isValid(self) or self._closed or self._halo is None or not isValid(self._halo):
+            return
         previous = self._display
         super().set_alerts(alerts)
         if alerts and previous != self._display:
             for bubble in self._halo.findChildren(Bubble):
-                bubble.installEventFilter(self)
+                if isValid(bubble) and bubble not in self._bubbles:
+                    self._bubbles.add(bubble)
+                    bubble.installEventFilter(self)
+                    bubble.destroyed.connect(self.shutdown)
+            self._preferred_width = self.width()
             self._anchor()
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if not isValid(self) or self._closed or not isValid(watched):
+            return False
         if self.isVisible() and event.type() in (
             QEvent.Type.Move,
             QEvent.Type.Resize,
@@ -320,25 +368,37 @@ class SilenceAlertOverlay(SilenceBanner):
         return super().eventFilter(watched, event)
 
     def _anchor(self) -> None:
-        rect = self._halo.frameGeometry()
-        bounds = self._halo.screen().availableGeometry()
-        x = max(
-            bounds.left(),
-            min(rect.center().x() - self.width() // 2, bounds.right() - self.width() + 1),
-        )
-        for bubble in self._halo.findChildren(Bubble):
-            if bubble.isVisible():
-                rect = rect.united(bubble.frameGeometry())
-        above = rect.top() - self.height() - 8
-        if above >= bounds.top():
-            self.move(x, above)
+        if not isValid(self) or self._closed or self._halo is None or not isValid(self._halo):
             return
-        below = rect.bottom() + 8
-        if below + self.height() > bounds.bottom() + 1:
-            # A tall assistant card may span both vertical candidates.
-            for side in (rect.right() + 8, rect.left() - self.width() - 8):
-                if bounds.left() <= side <= bounds.right() - self.width() + 1:
-                    y = self._halo.frameGeometry().center().y() - self.height() // 2
-                    self.move(side, max(bounds.top(), min(y, bounds.bottom() - self.height() + 1)))
-                    return
-        self.move(x, below)
+        screen = self._halo.screen()
+        if screen is None or not self.current_tier:
+            return
+        bounds = screen.availableGeometry()
+        margin = 8 if min(bounds.width(), bounds.height()) > 16 else 0
+        area = bounds.adjusted(margin, margin, -margin, -margin)
+        width = min(self._preferred_width, area.width())
+        height = min(self._panel.heightForWidth(width), area.height())
+        self.setFixedSize(width, height)
+        halo = self._halo.frameGeometry()
+        obstacles = [halo] + [
+            b.frameGeometry() for b in self._bubbles if isValid(b) and b.isVisible()
+        ]
+        right, bottom = area.right() - width + 1, area.bottom() - height + 1
+        xs = [halo.center().x() - width // 2]
+        ys: list[int] = []
+        for rect in obstacles:
+            xs.extend((rect.left() - width - margin, rect.right() + 1 + margin))
+            ys.extend((rect.top() - height - margin, rect.bottom() + 1 + margin))
+        xs.extend((area.left(), right))
+        ys.extend((halo.center().y() - height // 2, area.top(), bottom))
+
+        def overlap(candidate: QRect) -> int:
+            intersections = (candidate.intersected(rect) for rect in obstacles)
+            return sum(r.width() * r.height() for r in intersections)
+
+        positions = (
+            QRect(max(area.left(), min(x, right)), max(area.top(), min(y, bottom)), width, height)
+            for x in xs
+            for y in ys
+        )
+        self.move(min(positions, key=overlap).topLeft())

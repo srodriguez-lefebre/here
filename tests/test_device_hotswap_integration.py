@@ -100,10 +100,11 @@ def test_channel_silence_escalates_and_recovers(recording, silent_blocks):
     for tier in (1, 2, 3):
         now[0] = tier * 60 + 1
         levels = send(MIC)
+        assert levels[MIC][1] > 0.1
         if silent_blocks:
             levels = send(SYSTEM, False)
             assert levels[SYSTEM] == (0.0, 0.0)
-        assert levels[MIC][1] > 0.1
+            assert MIC not in levels
         ui._update_silence()
         assert ui.silence_monitor.channels[MIC].tier == 0
         for view in views:
@@ -112,6 +113,34 @@ def test_channel_silence_escalates_and_recovers(recording, silent_blocks):
     send(SYSTEM)
     assert all(not view.visible_sources for view in views)
     assert ui.silence_monitor.channels[SYSTEM].tier == 0
+
+
+def test_missing_microphone_is_not_refreshed_by_system(recording):
+    _, ui, now, send, _ = recording
+    send(MIC)
+    for second in range(1, 62):
+        now[0] = second
+        send(SYSTEM)
+        ui._update_silence()
+    assert ui.silence_monitor.channels[MIC].tier == 1
+    assert ui.silence_overlay.visible_sources == (MIC,)
+
+
+def test_short_pulses_survive_zero_blocks_in_same_window(recording, monkeypatch):
+    core, ui, now, send, _ = recording
+    monkeypatch.setattr(core, "_monotonic", lambda: now[0] + 10)
+    for second in range(0, 62, 2):
+        now[0] = second
+        send(SYSTEM)
+        now[0] += 0.021
+        core._capture.send(MIC)
+        now[0] += 0.021
+        core._capture.send(MIC, False)
+        now[0] += 0.04
+        levels = send(SYSTEM)
+        ui._update_silence()
+    assert ui.silence_monitor.channels[MIC].tier == 0
+    assert levels[MIC][1] > 0.1
 
 
 @pytest.mark.parametrize("route", ["alert", "halo", "capture"])

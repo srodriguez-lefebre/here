@@ -10,7 +10,7 @@ import here.recording.models as models
 import here.recording.windows as windows
 import numpy as np
 import pytest
-import soundfile as sf
+import soundfile as sf  # type: ignore[import-untyped]
 from here.application import ApplicationState, HereApplicationController, StartRequest
 from here.application.processing import SessionProcessingFailed, SessionProcessor
 from here.recording.models import RecordedAudioSource, RecordingSession
@@ -38,10 +38,14 @@ def test_reader_failure_preserves_closed_material_except_explicit_cancel(
         SimpleNamespace(PyAudio=lambda: SimpleNamespace(terminate=lambda: None)),
     )
     monkeypatch.setattr(
-        windows, "_get_default_windows_input_device", lambda: {"name": "Synthetic Mic"}
+        windows,
+        "_get_default_windows_input_device",
+        lambda: {"name": "Synthetic Mic", "maxInputChannels": 1, "defaultSampleRate": 8000},
     )
     monkeypatch.setattr(
-        windows, "_get_default_windows_loopback_device", lambda: {"name": "Synthetic Loopback"}
+        windows,
+        "_get_default_windows_loopback_device",
+        lambda: {"name": "Synthetic Loopback", "maxInputChannels": 1, "defaultSampleRate": 8000},
     )
     monkeypatch.setattr(windows, "_open_windows_input_stream", lambda *args: (object(), 8000, 1))
 
@@ -66,18 +70,22 @@ def test_reader_failure_preserves_closed_material_except_explicit_cancel(
     cancelled = threading.Event()
     if cancel:
         cancelled.set()
-    arguments = dict(
-        stop_event=threading.Event(),
-        pause_event=threading.Event(),
-        cancel_event=cancelled,
-        ready_event=threading.Event(),
-    )
+
+    def capture():
+        return windows._record_windows_controlled(
+            "both",
+            stop_event=threading.Event(),
+            pause_event=threading.Event(),
+            cancel_event=cancelled,
+            ready_event=threading.Event(),
+        )
+
     if cancel:
-        assert windows._record_windows_controlled("both", **arguments).sources == []
+        assert capture().sources == []
         assert all(not path.exists() for path in paths)
     else:
         with pytest.raises(RuntimeError) as caught:
-            windows._record_windows_controlled("both", **arguments)
+            capture()
         assert hasattr(caught.value, "session"), "capture error must expose useful partial material"
         assert caught.value.__cause__ is cause
         assert all(writer.closed for writer in writers)
@@ -113,6 +121,7 @@ def test_controller_persists_capture_failure_and_retries_without_recording(monke
     snapshot = controller.wait_until_terminal(3)
     assert snapshot.state is ApplicationState.FAILED
     assert snapshot.recoverable
+    assert snapshot.last_error is not None
     assert snapshot.last_error.stage == "capture"
     assert snapshot.session_dir is not None
     metadata = json.loads((snapshot.session_dir / "session.json").read_text())
@@ -185,7 +194,9 @@ def test_capture_writer_finalization_error_retains_material(monkeypatch, tmp_pat
         SimpleNamespace(PyAudio=lambda: SimpleNamespace(terminate=lambda: None)),
     )
     monkeypatch.setattr(
-        windows, "_get_default_windows_input_device", lambda: {"name": "Synthetic Mic"}
+        windows,
+        "_get_default_windows_input_device",
+        lambda: {"name": "Synthetic Mic", "maxInputChannels": 1, "defaultSampleRate": 8000},
     )
     monkeypatch.setattr(windows, "_open_windows_input_stream", lambda *args: (object(), 8000, 1))
     cause = OSError("finalize failed")
@@ -238,13 +249,12 @@ def test_retry_rejects_raw_audio_paths_outside_session(monkeypatch, tmp_path, un
     metadata["capture_sources"][0]["audio_file"] = unsafe
     metadata_path.write_text(json.dumps(metadata))
     observed = []
-    monkeypatch.setattr(
-        processing,
-        "materialize_normalized_session",
-        lambda *args, **kwargs: (
-            observed.append(args) or (_ for _ in ()).throw(OSError("opened unsafe path"))
-        ),
-    )
+
+    def reject_unsafe_path(*args, **kwargs):
+        observed.append(args)
+        raise OSError("opened unsafe path")
+
+    monkeypatch.setattr(processing, "materialize_normalized_session", reject_unsafe_path)
     with pytest.raises(ValueError, match="session"):
         processor.retry(caught.value.session_dir)
     assert observed == [], "unsafe source must be rejected before normalization opens it"
@@ -264,11 +274,12 @@ def test_legacy_enter_adapter_uses_shared_controlled_capture(monkeypatch, name, 
     calls = []
     stopped = []
     handle = SimpleNamespace(stop=lambda: stopped.append(True), wait=lambda: session)
-    monkeypatch.setattr(
-        windows,
-        "start_windows_recording",
-        lambda actual_mode, **kwargs: calls.append((actual_mode, kwargs)) or handle,
-    )
+
+    def start(actual_mode, **kwargs):
+        calls.append((actual_mode, kwargs))
+        return handle
+
+    monkeypatch.setattr(windows, "start_windows_recording", start)
     monkeypatch.setattr(
         windows,
         "_get_default_windows_input_device",

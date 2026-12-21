@@ -86,10 +86,12 @@ def test_programmatic_handle_stop_returns_recording(monkeypatch: pytest.MonkeyPa
     stopped = threading.Event()
     expected = RecordingSession(sources=[])
 
-    def controlled(mode: str, **kwargs: object) -> RecordingSession:
+    def controlled(
+        mode: str, *, ready_event: threading.Event, stop_event: threading.Event, **kwargs: object
+    ) -> RecordingSession:
         assert mode == "microphone"
-        kwargs["ready_event"].set()
-        kwargs["stop_event"].wait()
+        ready_event.set()
+        stop_event.wait()
         stopped.set()
         return expected
 
@@ -120,10 +122,12 @@ def test_programmatic_handle_cancel_deletes_temporary_sources(
         ]
     )
 
-    def controlled(mode: str, **kwargs: object) -> RecordingSession:
+    def controlled(
+        mode: str, *, ready_event: threading.Event, stop_event: threading.Event, **kwargs: object
+    ) -> RecordingSession:
         del mode
-        kwargs["ready_event"].set()
-        kwargs["stop_event"].wait()
+        ready_event.set()
+        stop_event.wait()
         return session
 
     monkeypatch.setattr(windows_module, "_record_windows_controlled", controlled)
@@ -148,7 +152,7 @@ def test_failed_device_startup_does_not_report_capture_ready(
     monkeypatch.setattr(
         windows_module,
         "_get_default_windows_input_device",
-        lambda: {"name": "Mic"},
+        lambda: {"name": "Mic", "maxInputChannels": 1, "defaultSampleRate": 16000},
     )
     monkeypatch.setattr(
         windows_module,
@@ -184,12 +188,12 @@ def test_partial_device_startup_preserves_owned_journal(
     monkeypatch.setattr(
         windows_module,
         "_get_default_windows_input_device",
-        lambda: {"name": "Mic"},
+        lambda: {"name": "Mic", "maxInputChannels": 1, "defaultSampleRate": 16000},
     )
     monkeypatch.setattr(
         windows_module,
         "_get_default_windows_loopback_device",
-        lambda: {"name": "Loopback"},
+        lambda: {"name": "Loopback", "maxInputChannels": 1, "defaultSampleRate": 16000},
     )
 
     def open_stream(*args: object) -> tuple[FakeControlledStream, int, int]:

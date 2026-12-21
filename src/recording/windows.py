@@ -22,7 +22,9 @@ from loguru import logger
 WINDOWS_CAPTURE_CHUNK = 1024
 
 
-SwitchQueue = queue.Queue[tuple[int | None, Future[None]]]
+Swap = Callable[[], tuple[Any, int, int]]
+SwitchQueue = queue.Queue[tuple[Swap, Future[None]]]
+SwitchHandler = Callable[[int | None], None]
 
 
 def _adapt_audio_block(
@@ -72,7 +74,6 @@ def _capture_windows_stream_to_file(
     block_sink: Callable[[str, np.ndarray, int, int], None] | None = None,
     progress_sink: Callable[[str], None] | None = None,
     switch_queue: SwitchQueue | None = None,
-    switch: Callable[[str, int | None], tuple[Any, int, int]] | None = None,
 ) -> None:
     src_rate, src_channels = sample_rate, channels
     remainder = 0
@@ -85,16 +86,18 @@ def _capture_windows_stream_to_file(
         while True:
             if stop_event.is_set():
                 break
-            if switch_queue is not None and switch is not None:
+            if switch_queue is not None:
                 try:
-                    device_id, reply = switch_queue.get_nowait()
+                    install, reply = switch_queue.get_nowait()
                 except queue.Empty:
                     pass
                 else:
                     if progress_sink:
                         progress_sink(label)
                     try:
-                        stream, src_rate, src_channels = switch(label, device_id)
+                        if not reply.set_running_or_notify_cancel():
+                            continue
+                        stream, src_rate, src_channels = install()
                     except Exception as exc:
                         reply.set_exception(exc)
                     else:
@@ -227,7 +230,8 @@ class _ThreadedWindowsRecording:
     ) -> None:
         self._journal = journal
         self.opened_sources: tuple[OpenedSource, ...] = ()
-        self._switches: dict[str, SwitchQueue] = {}
+        self._switches: dict[str, SwitchHandler] = {}
+        self._switch_locks = {label: threading.Lock() for label in ("microphone", "system audio")}
         self._sessions_root = sessions_root
         self._mode = mode
         self._block_sink = block_sink
@@ -283,16 +287,9 @@ class _ThreadedWindowsRecording:
     def switch_device(self, source: str, device_id: int | None) -> tuple[OpenedSource, ...]:
         if source not in self._switches:
             raise ValueError(f"Inactive audio source: {source}")
-        reply: Future[None] = Future()
-        try:
-            self._switches[source].put_nowait((device_id, reply))
-        except queue.Full as exc:
-            raise RuntimeError("Device switch queue full") from exc
-        while not reply.done():
-            if self._stop_event.is_set():
-                raise RuntimeError("Capture ended before device switch completed")
-            self._stop_event.wait(0.01)
-        reply.result()
+        # A timed-out open must not overtake a newer selection on this channel.
+        with self._switch_locks[source]:
+            self._switches[source](device_id)
         return self.opened_sources
 
     def pause(self) -> None:
@@ -388,6 +385,21 @@ def _get_windows_device_by_index(index: int) -> dict[str, Any]:
         p.terminate()
 
 
+def _validate_windows_device_for_source(source: str, device: dict[str, Any]) -> None:
+    if source not in {"microphone", "system audio"}:
+        raise ValueError(f"Unsupported audio source: {source}")
+    if int(device.get("index", 0)) < 0:
+        raise RuntimeError("Invalid input device index")
+    if int(device["maxInputChannels"]) <= 0:
+        raise RuntimeError("Device has no input channels")
+    if not float(device["defaultSampleRate"]) > 0:
+        raise RuntimeError("Invalid input device sample rate")
+    if "isLoopbackDevice" in device and bool(device["isLoopbackDevice"]) != (
+        source == "system audio"
+    ):
+        raise RuntimeError(f"Invalid device for {source}")
+
+
 def _open_windows_input_stream(
     p: Any,
     pyaudio: Any,
@@ -422,7 +434,7 @@ def _record_windows_controlled(
     system_device_id: int | None = None,
     sessions_root: Path | None = None,
     journal: CaptureJournal | None = None,
-    switches: dict[str, SwitchQueue] | None = None,
+    switches: dict[str, SwitchHandler] | None = None,
     opened_sink=None,
     progress_sink: Callable[[str], None] | None = None,
 ) -> RecordingSession:
@@ -437,47 +449,72 @@ def _record_windows_controlled(
     opened: dict[str, OpenedSource] = {}
     metadata_lock = threading.Lock()
 
-    def switch(label: str, device_id: int | None) -> tuple[Any, int, int]:
-        if device_id is None:
-            target = (
-                p.get_default_input_device_info()
-                if label == "microphone"
-                else p.get_default_wasapi_loopback()
-            )
-        else:
-            try:
-                target = p.get_device_info_by_index(device_id)
-            except Exception as exc:
-                raise RuntimeError(f"Windows audio device {device_id} is not available.") from exc
-        if "isLoopbackDevice" in target and bool(target["isLoopbackDevice"]) != (
-            label == "system audio"
-        ):
-            raise ValueError(f"Invalid device for {label}")
-        rate, width = int(target["defaultSampleRate"]), int(target["maxInputChannels"])
-        if rate <= 0 or width <= 0:
-            raise ValueError("Invalid input device geometry")
-        info = OpenedSource(label, str(target["name"]), int(target["index"]), rate, width)
-        replacement = _open_windows_input_stream(p, pyaudio, target, WINDOWS_CAPTURE_CHUNK)
+    # Each replacement owns a separate PyAudio instance. Stopping the readers
+    # can release their streams even while a driver is blocked in open().
+    owners: dict[str, Any] = {}
+
+    def switch(label: str, pending: SwitchQueue, device_id: int | None) -> None:
+        if stop_event.is_set():
+            raise RuntimeError("Capture ended before device switch")
+        owner = pyaudio.PyAudio()
+        replacement = None
+        previous = None
+        installed = False
         try:
-            journal.event(
-                "device_switched",
-                source=label,
-                previous_device=opened[label].device_name,
-                device_name=info.device_name,
-                device_index=info.device_index,
-                device_sample_rate=rate,
-                device_channels=width,
+            if device_id is None:
+                target = (
+                    owner.get_default_input_device_info()
+                    if label == "microphone"
+                    else owner.get_default_wasapi_loopback()
+                )
+            else:
+                target = owner.get_device_info_by_index(device_id)
+            _validate_windows_device_for_source(label, target)
+            replacement, rate, width = _open_windows_input_stream(
+                owner, pyaudio, target, WINDOWS_CAPTURE_CHUNK
             )
-        except Exception:
-            _safe_close_stream(replacement[0])
-            raise
-        _safe_close_stream(streams[label])
-        streams[label] = replacement[0]
-        with metadata_lock:
-            opened[label] = info
-            if opened_sink:
-                opened_sink(tuple(opened.values()))
-        return replacement
+            info = OpenedSource(label, str(target["name"]), int(target["index"]), rate, width)
+
+            def install() -> tuple[Any, int, int]:
+                nonlocal installed, previous
+                if stop_event.is_set():
+                    raise RuntimeError("Capture ended before device switch")
+                journal.event(
+                    "device_switched",
+                    source=label,
+                    previous_device=opened[label].device_name,
+                    device_name=info.device_name,
+                    device_index=info.device_index,
+                    device_sample_rate=rate,
+                    device_channels=width,
+                )
+                _safe_close_stream(streams[label])
+                previous = owners.get(label)
+                streams[label] = replacement
+                owners[label] = owner
+                installed = True
+                with metadata_lock:
+                    opened[label] = info
+                    if opened_sink:
+                        opened_sink(tuple(opened.values()))
+                return replacement, rate, width
+
+            reply: Future[None] = Future()
+            pending.put_nowait((install, reply))
+            # Cancellation transfers cleanup to this thread only if the reader
+            # has not claimed the stream yet.
+            while not reply.done():
+                if stop_event.wait(0.01):
+                    if reply.cancel():
+                        raise RuntimeError("Capture ended before device switch completed")
+                    break
+            reply.result()
+        finally:
+            if previous is not None:
+                previous.terminate()
+            if not installed:
+                _safe_close_stream(replacement)
+                owner.terminate()
 
     writers: list[sf.SoundFile] = []
     threads: list[threading.Thread] = []
@@ -500,6 +537,8 @@ def _record_windows_controlled(
             )
             devices.append(("system audio", system))
 
+        for label, device in devices:
+            _validate_windows_device_for_source(label, device)
         start_time = time.perf_counter() + (0.1 if len(devices) > 1 else 0.05)
         for label, device in devices:
             logger.info("Using {label} device: {name}", label=label, name=device["name"])
@@ -514,8 +553,9 @@ def _record_windows_controlled(
                 sample_rate,
                 channels,
             )
+            pending: SwitchQueue = queue.Queue(maxsize=4)
             if switches is not None:
-                switches[label] = queue.Queue(maxsize=4)
+                switches[label] = partial(switch, label, pending)
             writer = journal.open_writer(
                 label=label,
                 sample_rate=sample_rate,
@@ -531,8 +571,7 @@ def _record_windows_controlled(
                     target=_capture_windows_stream_to_file,
                     kwargs={
                         "stream": stream,
-                        "switch_queue": switches[label] if switches is not None else None,
-                        "switch": switch,
+                        "switch_queue": pending if switches is not None else None,
                         "chunk": WINDOWS_CAPTURE_CHUNK,
                         "sample_rate": sample_rate,
                         "channels": channels,
@@ -567,6 +606,11 @@ def _record_windows_controlled(
                 thread.join()
         for stream in streams.values():
             _safe_close_stream(stream)
+        for owner in owners.values():
+            try:
+                owner.terminate()
+            except Exception as exc:
+                errors.append(exc)
         for writer in writers:
             try:
                 writer.close()

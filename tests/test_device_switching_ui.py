@@ -65,11 +65,66 @@ def action(menu, title):
     return next(item for item in menu.actions() if title in item.text())
 
 
+def test_duplicate_devices_refresh_and_restore(desktop, tmp_path):
+    _, ui = desktop
+    window = ui.main_window
+    projects = ProjectStore(tmp_path)
+    window._projects = projects
+    name = "A&B <USB>"
+    devices = (replace(MIC, name=name), replace(MIC, name=name, index=9))
+    window.set_available_devices(devices)
+    box = window.findChild(object, "micDeviceSelector")
+    box.setCurrentIndex(2)
+    window.set_available_devices(devices)
+    assert box.currentData() == 9
+    assert projects.project("general")["capture"]["microphone_device_name"] == name
+    window._load_project("general")
+    assert box.currentData() is None
+    assert box.itemText(1) == f"{name} (#7)"
+    assert window.findChild(object, "liveMicSelector").itemText(2) == f"{name} (#9)"
+
+
+def test_duplicate_device_menu(qtbot):
+    from here.ui.silence_alert import populate_device_menu
+    from PySide6.QtWidgets import QMenu
+
+    menu = QMenu()
+    qtbot.addWidget(menu)
+    devices = tuple(replace(MIC, name="A&B <USB>", index=i) for i in (7, 9))
+    populate_device_menu(menu, MIC.source, devices, (), lambda *_: None)
+    assert [item.text() for item in menu.actions()[1:]] == ["A&&B <USB> (#7)", "A&&B <USB> (#9)"]
+
+
+def test_live_device_reindexed_while_old_index_reused(desktop, qtbot):
+    from here.recording.control import OpenedSource
+    from here.ui.silence_alert import populate_device_menu
+    from PySide6.QtWidgets import QMenu
+
+    _, ui = desktop
+    window = ui.main_window
+    opened = (OpenedSource("microphone", "USB", 7, 48000, 1),)
+    window.set_snapshot(
+        replace(window.snapshot, state=ApplicationState.RECORDING, opened_sources=opened)
+    )
+    devices = (replace(MIC, name="Other"), replace(MIC, index=9))
+    window.set_available_devices(devices)
+    menu = QMenu()
+    qtbot.addWidget(menu)
+    populate_device_menu(menu, MIC.source, devices, opened, lambda *_: None)
+    assert window.findChild(object, "liveMicSelector").currentData() == 9
+    assert [item.data() for item in menu.actions() if item.isChecked()] == [9]
+
+
 @pytest.mark.parametrize("route", ["selector", "halo", "alert"])
-def test_switch_live(desktop, qtbot, route):
+def test_switch_live(desktop, qtbot, route, monkeypatch):
+    from here.recording.control import OpenedSource
     from here.ui.silence_alert import SilenceMonitor
 
     core, ui = desktop
+    monkeypatch.setattr(
+        "here.ui.fake_controller._opened",
+        lambda source, index: OpenedSource(source, MIC.name, index, 48000, 1),
+    )
     now = 0
     ui.silence_monitor = SilenceMonitor(monotonic=lambda: now)
     ui.main_window.findChild(object, "sourceMicrophone").click()

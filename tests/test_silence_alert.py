@@ -159,3 +159,66 @@ def test_widgets_escalate_follow_and_switch(qtbot, monitor):
         view.set_alerts(model.active_alerts())
         assert not view.isVisible()
         assert not view._pulse.isActive()
+
+
+@pytest.mark.parametrize("size", [800, 320])
+def test_alert_stays_within_screen(qtbot, monitor, monkeypatch, size):
+    from types import SimpleNamespace
+
+    from PySide6.QtCore import QRect
+
+    model, advance = monitor
+    advance(181)
+    bounds = QRect(0, 0, size, size)
+    halo = QWidget()
+    qtbot.addWidget(halo)
+    monkeypatch.setattr(halo, "screen", lambda: SimpleNamespace(availableGeometry=lambda: bounds))
+    halo.setGeometry(size // 2 - 36, size // 2 - 36, 72, 72)
+    halo.show()
+    bubble = Bubble(halo)
+    bubble.setGeometry(160, 50, 480, 600)
+    bubble.show()
+    alert = SilenceAlertOverlay(halo)
+    alert.set_alerts(model.active_alerts())
+    assert bounds.adjusted(8, 8, -8, -8).contains(alert.frameGeometry())
+
+
+@pytest.mark.parametrize("destroy", ["bubble", "halo"])
+def test_alert_deletion_while_visible(qtbot, monitor, destroy):
+    from shiboken6 import delete, isValid
+
+    model, advance = monitor
+    advance(181)
+    halo = QWidget()
+    halo.show()
+    bubble = Bubble(halo)
+    bubble.show()
+    alert = SilenceAlertOverlay(halo)
+    alert.set_alerts(model.active_alerts())
+    assert alert._pulse.isActive()
+    try:
+        delete(bubble if destroy == "bubble" else halo)
+        alert._anchor()
+        if isValid(alert):
+            assert not alert.isVisible() and not alert._pulse.isActive()
+    finally:
+        if isValid(halo):
+            delete(halo)
+
+
+def test_desktop_exit_shuts_down_visible_alert(
+    owned_desktops, qtbot, qapp, tmp_path, monkeypatch, monitor
+):
+    from here.ui.app import HereDesktop
+
+    monkeypatch.setattr(type(qapp), "quit", staticmethod(lambda: None))
+    desktop = HereDesktop(qapp, ApplicationUiAdapter(FakeApplicationController(), tmp_path))
+    qtbot.waitUntil(lambda: not desktop.jobs.busy)
+    model, advance = monitor
+    advance(181)
+    alert = desktop.silence_overlay
+    alert.set_alerts(model.active_alerts())
+    assert alert.isVisible()
+    desktop.request_exit()
+    assert not alert.isVisible() and not alert._pulse.isActive()
+    assert alert._closed

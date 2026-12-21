@@ -79,7 +79,7 @@ class HereDesktop:
         self.silence_overlay.muteRequested.connect(self._mute_channel)
         self.main_window.muteRequested.connect(self._mute_channel)
         self.application.aboutToQuit.connect(self._silence_timer.stop)
-        self.application.aboutToQuit.connect(self.silence_overlay.close)
+        self.application.aboutToQuit.connect(self.silence_overlay.shutdown)
         self.assistant: HaloAssistant | None = None
         self._assistance: AssistantSession | None = None
         self.bridge.transcriptChanged.connect(self.main_window.show_transcript)
@@ -575,7 +575,7 @@ class HereDesktop:
             self._on_exit_started()
         self._exit_intent = True
         self._silence_timer.stop()
-        self.silence_overlay.close()
+        self.silence_overlay.shutdown()
         self._hide_tray()
         self._dismiss_first_run()
         if self._settings_dialog is not None:

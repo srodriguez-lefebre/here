@@ -265,10 +265,11 @@ class HereApplicationController:
             self._captured_seconds[label] = self._captured_seconds.get(label, 0.0) + (
                 data.shape[0] / sample_rate
             )
-            self._levels[label] = (peak, rms)
             state = self._snapshot.state
             if state is not ApplicationState.RECORDING:
                 return
+            previous_peak, previous_rms = self._levels.get(label, (0.0, 0.0))
+            self._levels[label] = (max(previous_peak, peak), max(previous_rms, rms))
             if now - self._last_level_emitted < (1 / 15):
                 return
             self._last_level_emitted = now
@@ -281,6 +282,7 @@ class HereApplicationController:
                 AudioLevel(source=src, peak=p, rms=r)
                 for src, (p, r) in sorted(self._levels.items())
             )
+            self._levels.clear()
         self._emit(
             ApplicationEvent(
                 kind=EventKind.AUDIO_LEVEL,
@@ -821,6 +823,7 @@ class HereApplicationController:
             if self._snapshot.state is not ApplicationState.RECORDING or self._capture is None:
                 raise InvalidApplicationCommand("Pause is only available while recording")
             self._capture.pause()
+            self._levels.clear()
             self._pause_started_at = self._clock()
             self._append_session_event("paused")
         self._transition(ApplicationState.PAUSED)

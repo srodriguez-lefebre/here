@@ -28,7 +28,7 @@ from here.ui.intelligence import ExtractionView, IntelligenceView
 from here.ui.library import LibraryView
 from here.ui.preferences import VisualPreferences
 from here.ui.projects import ProjectBar, edit_project, populate
-from here.ui.silence_alert import SilenceBanner, active_sources
+from here.ui.silence_alert import SilenceBanner, active_sources, device_choices
 from here.ui.theme import ChoiceBox, desktop_theme, stylesheet
 from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal, Slot
 from PySide6.QtGui import QAction, QCloseEvent
@@ -48,6 +48,17 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+_DEVICE_NAME = Qt.ItemDataRole.UserRole + 1
+
+
+def _device_row_index(box: ChoiceBox, name: str, preferred: int | None = None) -> int:
+    matches = [i for i in range(1, box.count()) if box.itemData(i, _DEVICE_NAME) == name]
+    if preferred is not None:
+        for index in matches:
+            if box.itemData(index) == preferred:
+                return index
+    return matches[0] if len(matches) == 1 else 0
 
 
 def _display_error(error: object) -> str:
@@ -472,30 +483,32 @@ class MainWindow(QMainWindow):
             self.deviceSwitchRequested.emit(source, self._live_selectors[source].currentData())
         else:
             box = self._selectors[source]
-            name = box.currentText() if box.currentIndex() else ""
+            name = box.currentData(_DEVICE_NAME) or ""
             if self._device_names[source] != name:
                 self._device_names[source] = name
                 self._save_options()
 
     def set_available_devices(self, devices: tuple[AudioDeviceInfo, ...]) -> None:
         self._silence_banner.set_available_devices(devices)
+        selected = {source: box.currentData() for source, box in self._selectors.items()}
         for selectors in (self._selectors, self._live_selectors):
             for source, box in selectors.items():
                 with QSignalBlocker(box):
                     box.clear()
                     box.addItem("Predeterminado del sistema", None)
-                    for item in devices:
-                        if item.source == source:
-                            box.addItem(item.name, item.index)
-                            if getattr(item, "is_default", False):
-                                box.setItemData(0, item.name, Qt.ItemDataRole.ToolTipRole)
-        self._restore_devices()
+                    for item, label in device_choices(devices, source):
+                        box.addItem(label, item.index)
+                        box.setItemData(box.count() - 1, item.name, _DEVICE_NAME)
+                        if getattr(item, "is_default", False):
+                            box.setItemData(0, item.name, Qt.ItemDataRole.ToolTipRole)
+        self._restore_devices(selected)
         self.sync_live_devices()
 
-    def _restore_devices(self) -> None:
+    def _restore_devices(self, selected: dict[str, int | None] | None = None) -> None:
         for source, box in self._selectors.items():
             with QSignalBlocker(box):
-                box.setCurrentIndex(max(0, box.findText(self._device_names[source])))
+                preferred = selected.get(source) if selected else None
+                box.setCurrentIndex(_device_row_index(box, self._device_names[source], preferred))
 
     def selected_device_id(self, source: str) -> int | None:
         box = self._selectors.get(source)
@@ -511,10 +524,10 @@ class MainWindow(QMainWindow):
             self._show_selector(box, live and source in active)
             device = next((item for item in opened if item.label == source), None)
             with QSignalBlocker(box):
-                index = box.findData(device.device_index) if device else 0
-                if device and index < 0:
-                    index = box.findText(device.device_name)
-                box.setCurrentIndex(max(0, index))
+                index = (
+                    _device_row_index(box, device.device_name, device.device_index) if device else 0
+                )
+                box.setCurrentIndex(index)
 
     def _show_selector(self, box: ChoiceBox, visible: bool) -> None:
         box.setVisible(visible)

@@ -3,10 +3,9 @@ from __future__ import annotations
 import sys
 import types
 
+import here.recording.diagnostics as diagnostics
 import numpy as np
 import pytest
-
-import here.recording.diagnostics as diagnostics
 
 
 def _device(name: str = "Device") -> dict[str, object]:
@@ -23,7 +22,9 @@ def test_get_windows_audio_devices_returns_default_microphone_and_loopback(
 ) -> None:
     monkeypatch.setattr(diagnostics.sys, "platform", "win32")
     monkeypatch.setattr(diagnostics, "_get_default_windows_input_device", lambda: _device("Mic"))
-    monkeypatch.setattr(diagnostics, "_get_default_windows_loopback_device", lambda: _device("Loopback"))
+    monkeypatch.setattr(
+        diagnostics, "_get_default_windows_loopback_device", lambda: _device("Loopback")
+    )
 
     devices = diagnostics.get_windows_audio_devices()
 
@@ -38,6 +39,24 @@ def test_get_windows_audio_devices_rejects_non_windows(monkeypatch: pytest.Monke
 
     with pytest.raises(RuntimeError, match="Windows only"):
         diagnostics.get_windows_audio_devices()
+
+
+@pytest.mark.parametrize("source,loopback", [("microphone", True), ("system audio", False)])
+def test_wrong_direction_rejected_before_signal_open(
+    monkeypatch: pytest.MonkeyPatch, source: str, loopback: bool
+) -> None:
+    device = {**_device(), "isLoopbackDevice": loopback}
+    audio = types.SimpleNamespace(terminate=lambda: None)
+    monkeypatch.setattr(diagnostics.sys, "platform", "win32")
+    monkeypatch.setitem(sys.modules, "pyaudiowpatch", types.SimpleNamespace(PyAudio=lambda: audio))
+    monkeypatch.setattr(diagnostics, "_get_windows_device_by_index", lambda i: device)
+    monkeypatch.setattr(
+        diagnostics,
+        "_open_windows_input_stream",
+        lambda *args: pytest.fail("opened wrong direction"),
+    )
+    with pytest.raises(RuntimeError):
+        diagnostics.test_windows_audio_signal(source, device_id=7)
 
 
 def test_test_windows_audio_signal_reports_peak_and_rms(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -56,9 +75,7 @@ def test_test_windows_audio_signal_reports_peak_and_rms(monkeypatch: pytest.Monk
         def close(self) -> None:
             return None
 
-    fake_pyaudio = types.ModuleType("pyaudiowpatch")
-    fake_pyaudio.PyAudio = _FakePyAudio
-    fake_pyaudio.paInt16 = object()
+    fake_pyaudio = types.SimpleNamespace(PyAudio=_FakePyAudio, paInt16=object())
 
     monkeypatch.setattr(diagnostics.sys, "platform", "win32")
     monkeypatch.setitem(sys.modules, "pyaudiowpatch", fake_pyaudio)

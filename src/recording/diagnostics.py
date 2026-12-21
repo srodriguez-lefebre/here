@@ -13,6 +13,7 @@ from here.recording.windows import (
     _get_windows_device_by_index,
     _open_windows_input_stream,
     _safe_close_stream,
+    _validate_windows_device_for_source,
 )
 
 SIGNAL_PEAK_THRESHOLD = 0.01
@@ -154,9 +155,8 @@ def test_windows_audio_signal(
         if device_id is None
         else _get_windows_device_by_index(device_id)
     )
+    _validate_windows_device_for_source(source, device)
     device_info = _device_info(source, device, device_id is None)
-    if device_info.channels <= 0:
-        raise RuntimeError(f"Device has no input channels: {device_info.name}")
     duration_seconds = max(0.1, duration_seconds)
     chunk = WINDOWS_CAPTURE_CHUNK
     p = pyaudio.PyAudio()

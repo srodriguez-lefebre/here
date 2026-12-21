@@ -1,6 +1,7 @@
 import queue
 import sys
 import threading
+import time
 import wave
 from concurrent.futures import Future, ThreadPoolExecutor
 from itertools import count
@@ -153,6 +154,9 @@ def test_switch_in_child_preserves_live_and_disk_geometry(tmp_path, monkeypatch)
             with pytest.raises(RuntimeError):
                 handle.switch_device(MIC, index)
             heard(MIC, 7, len(blocks))
+        with pytest.raises(RuntimeError):
+            handle.switch_device(SYS, 41)
+        heard(SYS, 8, len(blocks))
         handle.switch_device(MIC, 41)
         heard(MIC, 41)
         handle.switch_device(SYS, 44)
@@ -204,7 +208,7 @@ def test_controller_switch_and_independent_levels(tmp_path):
         capture_factory=lambda *args: capture,
         live_factory=lambda *args: cast(LivePipeline, FakeLive()),
         processor=cast(SessionProcessor, processor),
-        monotonic=count(1).__next__,
+        monotonic=iter((0.02, 0.08)).__next__,
     )
     events: list[ApplicationEvent] = []
     core.subscribe(events.append)
@@ -248,7 +252,34 @@ def test_controller_switch_and_independent_levels(tmp_path):
         core.wait_until_terminal(3)
 
 
-def test_switch_timeout_does_not_abort_or_steal_next_reply(tmp_path, monkeypatch):
+@pytest.mark.parametrize("mode,loopback", [(MIC, True), ("system_audio", False)])
+def test_wrong_direction_rejected_before_initial_open(tmp_path, monkeypatch, mode, loopback):
+    device = dict(
+        name="USB", index=7, maxInputChannels=1, defaultSampleRate=48000, isLoopbackDevice=loopback
+    )
+    audio = SimpleNamespace(terminate=lambda: None)
+    monkeypatch.setitem(sys.modules, "pyaudiowpatch", SimpleNamespace(PyAudio=lambda: audio))
+    monkeypatch.setattr(windows, "_get_windows_device_by_index", lambda i: device)
+    monkeypatch.setattr(
+        windows, "_open_windows_input_stream", lambda *args: pytest.fail("opened wrong direction")
+    )
+    with pytest.raises(RuntimeError):
+        windows._record_windows_controlled(
+            mode,
+            stop_event=threading.Event(),
+            pause_event=threading.Event(),
+            cancel_event=threading.Event(),
+            ready_event=threading.Event(),
+            sessions_root=tmp_path,
+            microphone_device_id=7,
+            system_device_id=7,
+        )
+
+
+@pytest.mark.parametrize("stop_while_opening", [True, False])
+def test_switch_timeout_does_not_abort_or_steal_next_reply(
+    tmp_path, monkeypatch, stop_while_opening
+):
     backend = isolated.FAKE_BACKEND.replace(
         "    def open(self, **kwargs):",
         """
@@ -263,11 +294,13 @@ def test_switch_timeout_does_not_abort_or_steal_next_reply(tmp_path, monkeypatch
     monkeypatch.setattr(isolated, "FAKE_BACKEND", backend)
     launch, _ = isolated.factory(tmp_path)
     heard = threading.Event()
+    watchdog = 1.5
     handle = WindowsRecordingHandle(
         "microphone",
         sessions_root=tmp_path,
         helper_factory=launch,
         block_sink=lambda *args: heard.set(),
+        timeout=watchdog,
     )
     release = tmp_path / "fake_hardware.release"
     try:
@@ -275,6 +308,16 @@ def test_switch_timeout_does_not_abort_or_steal_next_reply(tmp_path, monkeypatch
         with pytest.raises(TimeoutError, match="Timed out switching audio device"):
             handle.switch_device(MIC, 12, timeout=0.1)
         isolated.wait_for(lambda: (tmp_path / "fake_hardware.opening").exists())
+        # Keep the replacement blocked beyond the reader lease. The old stream
+        # must still deliver fresh blocks after the watchdog interval.
+        time.sleep(watchdog + 0.25)
+        heard.clear()
+        assert heard.wait(1)
+        assert handle.opened_sources[0].device_index == 7
+        if stop_while_opening:
+            handle.stop()
+            assert handle.wait(5).sources[0].frames > 0
+            return
         release.touch()
         isolated.wait_for(lambda: handle.opened_sources[0].device_index == 12)
         assert handle.switch_device(MIC, 13)[0].device_index == 13
@@ -322,7 +365,7 @@ def test_fractional_reads_and_short_block_padding(monkeypatch):
     stream = SimpleNamespace(read=read, get_read_available=lambda: 2048)
     requests: windows.SwitchQueue = queue.Queue(maxsize=1)
     reply: Future[None] = Future()
-    requests.put((41, reply))
+    requests.put((lambda: (stream, 44100, 2), reply))
     windows._capture_windows_stream_to_file(
         stream,
         chunk=1024,
@@ -335,7 +378,6 @@ def test_fractional_reads_and_short_block_padding(monkeypatch):
         label=MIC,
         written_frames=[0],
         switch_queue=requests,
-        switch=lambda *_: (stream, 44100, 2),
     )
     assert not errors and reply.done()
     assert sum(reads) == 1024 * 100 * 44100 // 48000
