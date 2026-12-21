@@ -1,4 +1,4 @@
-"""Opt-in contextual routing. No project text, search tool or persistent state."""
+"""Opt-in contextual routing. Bounded project labels, no search tool or persistent state."""
 
 import json
 import re
@@ -27,6 +27,8 @@ class SemanticInput:
     has_project_prices: bool = False
     # Local only: cleaning the utterance removes wake words and question marks.
     directed: bool = False
+    open_tasks: tuple[str, ...] = ()
+    project_topics: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -144,6 +146,10 @@ Usá local_recall con tasks o commitments solo si piden recordar qué queda por 
 se prometió, por ejemplo «¿Qué tareas quedan?» o «No sé qué falta hacer». Para avisos de
 tareas terminadas, cerradas o actualizadas y comentarios de estado, devolvé silent con
 not_helpful o chatter. La memoria ya procesa esos cambios automáticamente.
+Si aparecen open_tasks o project_topics, usalos solo para reconocer preguntas o dudas
+del proyecto. Para «¿En qué quedó lo del local?» o «¿Cuánto salía la cafetera?» elegí
+local_recall con la etiqueta exacta coincidente en local_topic, sin adivinar. Nunca copies
+estos datos en búsquedas ni respuestas. Para saludos, charla, acuses y cierres usá silent.
 Nunca inventes datos de reuniones ni los busques en la web.
 web_search: solo weather, places, exchange, concepts o search. search_query pública de hasta
 140 caracteres y user_goal de hasta 160 con la pregunta o decisión exacta, período y lugar.
@@ -176,6 +182,9 @@ def _request_data(payload: SemanticInput, prefs: Preferences) -> str:
         "has_project_decisions": payload.has_project_decisions is True,
         "has_project_prices": payload.has_project_prices is True,
     }
+    if prefs.ai is True and prefs.live_memory is True:
+        data["open_tasks"] = [s for s in payload.open_tasks if _safe(s, 120)][:15]
+        data["project_topics"] = [s for s in payload.project_topics if _safe(s, 60)][:15]
     if prefs.conversation_context is True:
         turns: list[str] = []
         remaining = 1800
@@ -210,6 +219,11 @@ def decode_outcome(
         if reason in ("helpful", "needs_web") or any(not isinstance(data[k], str) for k in _LIMITS):
             return _silent()
         return _silent(reason)
+    if action == "local_recall" and data["local_target"]:
+        for key in ("answer", "search_query", "user_goal"):
+            if not isinstance(data[key], str):
+                return _silent()
+            data[key] = ""
     if any(data[k] != "" and not _safe(data[k], limit) for k, limit in _LIMITS.items()):
         return _silent()
     target, topic = data["local_target"], data["local_topic"].strip()

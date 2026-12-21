@@ -38,6 +38,7 @@ class Preferences:
     meeting_context: bool = False
     live_memory: bool = False
     conversation_context: bool = False
+    final_memory_ai: bool = False
 
 
 @dataclass(frozen=True)

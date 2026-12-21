@@ -391,3 +391,57 @@ def test_timeout_does_not_expose_request(sem, monkeypatch):
     outcome = sem.evaluate(sem.SemanticInput(HAT), PREFS)
     assert outcome.action == "silent" and outcome.reason == "timeout"
     assert "PRIVATE" not in repr(outcome)
+
+
+@pytest.mark.parametrize(
+    "target", ["tasks", "commitments", "project_search", "budget", "prices", "decisions"]
+)
+def test_local_recall_ignores_unused_fields(sem, target):
+    data = dict(
+        BASE,
+        action="local_recall",
+        category="tasks",
+        reason="helpful",
+        local_target=target,
+        local_topic="pendientes",
+        answer="Revisemos",
+        search_query="pendientes de hoy",
+        user_goal="Cerrar pendientes",
+    )
+    question = sem.SemanticInput("¿Qué nos falta cerrar hoy?")
+    result = sem.decode_outcome(json.dumps(data), question, PREFS)
+    assert result.action == "local_recall" and result.local_target == target
+    assert result.local_topic == "pendientes" and result.card is None
+    if target in {"tasks", "commitments", "project_search"}:
+        statement = sem.SemanticInput("Ya terminé las tareas pendientes.")
+        assert sem.decode_outcome(json.dumps(data), statement, PREFS).reason == "not_helpful"
+    for topic in ("x" * 61, "dos\nlíneas"):
+        data["local_topic"] = topic
+        assert sem.decode_outcome(json.dumps(data), question, PREFS).reason == "invalid_response"
+
+
+@pytest.mark.parametrize("ai,live", [(False, True), (True, False), (True, True)])
+def test_semantic_project_digest_requires_both_permissions(sem, ai, live):
+    unsafe = ("ana@example.com", "contraseña: secreto")
+    payload = sem.SemanticInput(
+        "¿Cuánto salía?",
+        has_project_tasks=True,
+        has_project_prices=True,
+        has_project_decisions=True,
+        open_tasks=("imprimir menú", *unsafe, "a" * 121, *(f"tarea {i}" for i in range(20))),
+        project_topics=("cafetera", *unsafe, "b" * 61, *(f"tema {i}" for i in range(20))),
+    )
+    data = json.loads(sem._request_data(payload, replace(PREFS, ai=ai, live_memory=live)))
+    assert (
+        data["has_project_tasks"] and data["has_project_prices"] and data["has_project_decisions"]
+    )
+    for key, label, limit in (
+        ("open_tasks", "imprimir menú", 120),
+        ("project_topics", "cafetera", 60),
+    ):
+        if ai and live:
+            assert label in data[key] and len(data[key]) <= 15
+            assert all(len(item) <= limit and item.isprintable() for item in data[key])
+            assert not any(secret in json.dumps(data[key], ensure_ascii=False) for secret in unsafe)
+        else:
+            assert key not in data and label not in json.dumps(data, ensure_ascii=False)

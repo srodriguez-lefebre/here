@@ -98,3 +98,25 @@ def test_completion_requires_matching_action_and_expires_commitment(reload, verb
     assert not any(
         "informe" in card.body for card in engine.process("¿Qué compromisos asumimos?", LOCAL)
     )
+
+
+@pytest.mark.parametrize("reload", [False, True])
+@pytest.mark.parametrize("verb,pending", [("revisar", True), ("firmar", True), ("enviar", False)])
+def test_specific_action_after_auxiliary(reload, verb, pending):
+    from here.intelligence import memory_review
+
+    engine = Engine()
+    lines = ["Hay que enviar el contrato.", f"Ya terminé de {verb} el contrato."]
+    if reload:
+        text = " ".join(lines)
+        index = memory_review.review(text, "r")
+        records = memory_review.recall(text, "r", index)
+        assert [line for line, _ in records] == lines
+        engine.set_context(
+            [dict(meeting_id="a", started_at="", title="Sesión", text=text, memory=records)]
+        )
+    else:
+        for line in lines:
+            engine.process(line, LOCAL)
+    answer = engine.process("¿Qué tareas nos quedan?", LOCAL)[0].body
+    assert ("enviar el contrato" in answer) is pending

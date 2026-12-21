@@ -227,9 +227,9 @@ def test_topic_recall_and_private_memory_hints():
         assert not card.query
     assert engine.recall_intent("project_search", topic="cortinas") is None
     specific = engine.recall_intent("tasks", topic="contrato")
-    assert "contrato" in specific.body and "plano" not in specific.body
+    assert specific and "contrato" in specific.body and "plano" not in specific.body
     generic = engine.recall_intent("tasks", topic="trabajo")
-    assert "contrato" in generic.body and "plano" in generic.body
+    assert generic and "contrato" in generic.body and "plano" in generic.body
 
 
 @pytest.mark.parametrize("requests", [0, 60, 120, 240, 241, -1])
@@ -263,6 +263,49 @@ def test_project_search_prefers_agreements_and_links_specific_tasks():
     engine.set_context(
         [dict(meeting_id="m", title="Taller", started_at="2026", text=agreement + " " + task)]
     )
-    assert engine.recall_intent("project_search", "instalación").quote == agreement
+    card = engine.recall_intent("project_search", "instalación")
+    assert card and card.quote == agreement
     pending = engine.recall_intent("tasks", "instalación")
-    assert pending.meeting_id == "m" and pending.quote == task
+    assert pending and pending.meeting_id == "m" and pending.quote == task
+
+
+def test_final_memory_ai_legacy_and_explicit_consent(tmp_path):
+    path = tmp_path / "settings.json"
+    data = asdict(Preferences(enabled=True, ai=True, live_memory=True, conversation_context=True))
+    data.pop("final_memory_ai", None)
+    path.write_text(json.dumps(data))
+    legacy = read_preferences(path)
+    assert legacy and legacy.live_memory and legacy.conversation_context
+    assert legacy.final_memory_ai is False
+    for flag in (True, False):
+        path.write_text(json.dumps(dict(data, final_memory_ai=flag)))
+        prefs = read_preferences(path)
+        assert prefs and prefs.final_memory_ai is flag
+    invalid: object
+    for invalid in (1, 0, "true", None, [], {}):
+        path.write_text(json.dumps(dict(data, final_memory_ai=invalid)))
+        assert read_preferences(path) is None
+    for key in ("live_memory", "conversation_context", "meeting_context"):
+        incomplete = dict(data, final_memory_ai=True, live_memory=False, conversation_context=False)
+        del incomplete[key]
+        path.write_text(json.dumps(incomplete))
+        assert read_preferences(path) is None
+
+
+def test_live_project_digest():
+    engine = Engine()
+    text = (
+        "Hay que enviar el contrato. Hay que llamar a ana@example.com. "
+        "El monitor cuesta 150 USD por unidad. Decidimos que la instalación es el jueves."
+    )
+    engine.set_context([dict(meeting_id="m", title="Ventas", text=text, started_at="2026")])
+    tasks, topics = engine.live_project_digest()
+    assert any("contrato" in task for task in tasks)
+    assert any("monitor" in topic for topic in topics)
+    assert any("instalaci" in topic for topic in topics)
+    assert "@" not in repr((tasks, topics)) and "150" not in repr(topics)
+    assert len(tasks) <= 15 and len(topics) <= 15
+    assert all(len(task) <= 120 for task in tasks)
+    assert all(len(topic) <= 60 for topic in topics)
+    engine.set_context([])
+    assert engine.live_project_digest() == ((), ())
