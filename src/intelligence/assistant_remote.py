@@ -70,26 +70,41 @@ _EMPLOYMENT = re.compile(
     r"\b(?:emplead[oa]s?|trabajador(?:a|es|as)?|empleador\w*|laboral\w*|"
     r"del trabajo|del empleo|sueldo\w*|salari\w*|liquidacion|licencia laboral)\b"
 )
-_CONTRACT = re.compile(
-    r"\b(?:contrato\w*|alquiler\w*|arrendam\w*|inquilin\w*|propietari\w*|"
-    r"clausula\w*|hipotec\w*|fianza\w*|penalidad\w*)\b"
+_RENTAL = re.compile(
+    r"\b(?:alquiler\w*|arrendam\w*|inquilin\w*|locador\w*|locatari\w*|hipotec\w*|fianza\w*|"
+    r"propietari\w* (?:del?|de la) (?:inmueble|vivienda|casa|apartamento))\b"
 )
-# Exclude only the technical phrase, so a separate rental question still counts.
-_TECHNICAL_TERM = re.compile(
-    r"\b(?:contratos? (?:de (?:la |una )?)?(?:apis?|openapi|interfaces?)|"
-    r"clausulas? (?:sql|where|select|from|join|having|group by|order by|limit))\b"
+_CONTRACT = re.compile(r"\b(?:contrato\w*|clausula\w*|penalidad\w*)\b")
+_CONTRACT_ACTION = re.compile(
+    r"\b(?:cancelar|rescindir|anular|romper|terminar)\s+(?:\w+\s+)?contrato\w*\b"
+)
+_CONTRACT_ADVICE = re.compile(
+    r"\b(?:es posible|se puede|"
+    r"como (?:cancelar|rescindir|terminar|anular|romper|renovar|reclamar))\b"
+)
+_SOFTWARE = re.compile(
+    r"\b(?:apis?|jsonschema|openapi|graphql|interfaz|interfaces|python|codigo|archivos?|"
+    r"ficheros?|directorios?|permisos?|chmod|chown|sql|where|select|from|join|having|group by|"
+    r"order by|limit)\b"
 )
 
 
 def _requires_citation(text: str) -> bool:
     """Check normalized intent and topic together, even across query and answer."""
+    advice = _ADVICE.search(text)
+    # Software context can disambiguate "contrato" or "cláusula", never rental advice.
+    contract_advice = advice or _CONTRACT_ADVICE.search(text)
     return bool(
         _REQUIRE_CITATION.search(text)
+        or (contract_advice and _RENTAL.search(text))
         or (
-            _ADVICE.search(text)
+            not _SOFTWARE.search(text)
+            and (_CONTRACT_ACTION.search(text) or (contract_advice and _CONTRACT.search(text)))
+        )
+        or (
+            advice
             and (
                 _EMPLOYMENT.search(text)
-                or _CONTRACT.search(_TECHNICAL_TERM.sub(" ", text))
                 or _INTAKE.search(text)
                 or _TAKE.search(_ORDINARY_TAKE.sub(" ", text))
             )

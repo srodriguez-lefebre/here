@@ -1626,7 +1626,9 @@ def test_rental_advice_requires_direct_source(wire, cited):
         "alquiler",
         "arrendamiento",
         "inquilino",
-        "propietario",
+        "propietario del inmueble",
+        "locador",
+        "locatario",
         "cláusula",
         "hipoteca",
         "fianza",
@@ -1654,4 +1656,58 @@ def test_contract_guard_does_not_block_technical_or_weather_queries(query):
 
 def test_technical_phrase_does_not_exempt_separate_rental_advice():
     query = "Tras revisar el contrato de la API, ¿puedo cancelar el alquiler?"
+    assert remote._requires_citation(remote.normalized(query))
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["¿Es posible cancelar mi contrato de alquiler?", "¿Cómo cancelar mi contrato de alquiler?"],
+)
+@pytest.mark.parametrize("punctuation", [".", ""])
+@pytest.mark.parametrize("cited", [True, False])
+def test_rental_action_without_puedo(wire, query, punctuation, cited):
+    body = (
+        f"Se admite cancelar el contrato{punctuation}\nSolo si avisás con 30 días de anticipación."
+    )
+    result = _summarize_reply(
+        wire, query, body, "Se admite cancelar el contrato.", labels=("contrato",) if cited else ()
+    )
+    assert result == remote._Failure("answer_too_long" if cited else "citation_missing")
+    assert len(wire[0]) == 1
+
+
+@pytest.mark.parametrize(
+    "query,answer",
+    [
+        ("¿Cómo puedo validar el contrato de mi API en Python?", "Usá jsonschema."),
+        (
+            "¿Cómo puedo identificar al propietario de un archivo en Python?",
+            "Consultá el propietario con pathlib.",
+        ),
+        (
+            "¿Cómo puedo validar el contrato de una API en Python?",
+            "Podés validar el contrato con jsonschema.",
+        ),
+        ("¿Cómo puedo validar el contrato de mi API?", "Podés validar el contrato."),
+    ],
+)
+def test_software_advice_accepts_consulted_pages(wire, query, answer):
+    calls, reply = wire
+    reply["output"][1]["content"][0].update(text=answer, annotations=[])
+    result = remote.lookup(replace(CARD, category="search", query=query), PREFS)
+    assert result and result.body == answer and result.consulted_urls == (URL,)
+    assert not result.url and len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Cancelar mi contrato",
+        "Terminar el contrato",
+        "¿Es posible renovar el alquiler?",
+        "¿Cómo reclamar la fianza?",
+        "¿Se puede anular la hipoteca?",
+    ],
+)
+def test_contract_action_requires_evidence(query):
     assert remote._requires_citation(remote.normalized(query))
