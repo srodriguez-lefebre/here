@@ -1661,11 +1661,15 @@ def test_technical_phrase_does_not_exempt_separate_rental_advice():
 
 @pytest.mark.parametrize(
     "query",
-    ["¿Es posible cancelar mi contrato de alquiler?", "¿Cómo cancelar mi contrato de alquiler?"],
+    [
+        "¿Es posible cancelar mi contrato de alquiler?",
+        "¿Cómo cancelar mi contrato de alquiler?",
+        "¿Puedo cancelar mi contrato según el Código Civil?",
+    ],
 )
 @pytest.mark.parametrize("punctuation", [".", ""])
 @pytest.mark.parametrize("cited", [True, False])
-def test_rental_action_without_puedo(wire, query, punctuation, cited):
+def test_contract_cancellation_requires_intact_cited_answer(wire, query, punctuation, cited):
     body = (
         f"Se admite cancelar el contrato{punctuation}\nSolo si avisás con 30 días de anticipación."
     )

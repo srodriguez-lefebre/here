@@ -83,7 +83,7 @@ _CONTRACT_ADVICE = re.compile(
     r"como (?:cancelar|rescindir|terminar|anular|romper|renovar|reclamar))\b"
 )
 _SOFTWARE = re.compile(
-    r"\b(?:apis?|jsonschema|openapi|graphql|interfaz|interfaces|python|codigo|archivos?|"
+    r"\b(?:apis?|jsonschema|openapi|graphql|interfaz|interfaces|python|codigo fuente|archivos?|"
     r"ficheros?|directorios?|permisos?|chmod|chown|sql|where|select|from|join|having|group by|"
     r"order by|limit)\b"
 )
