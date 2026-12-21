@@ -1582,3 +1582,76 @@ def test_sensitive_within_limit_keeps_entire_answer(wire, query, statement):
     result = remote.lookup(replace(CARD, category="search", query=query), PREFS)
     assert result and result.body == body and result.url == URL
     assert result.source_spans == ((0, len(body)),) and len(calls) == 1
+
+
+_RENT_QUERY = "¿Puedo cancelar mi contrato de alquiler?"
+
+
+@pytest.mark.parametrize("punctuation", [".", ""])
+def test_long_rental_advice_never_compacted(wire, punctuation):
+    answer = f"Podés cancelar el contrato{punctuation}\nSolo si avisás con 30 días de anticipación."
+    result = _summarize_reply(
+        wire, _RENT_QUERY, answer, "Podés cancelar el contrato.", labels=("contrato",)
+    )
+    assert result == remote._Failure("answer_too_long")
+    assert len(wire[0]) == 1
+
+
+@pytest.mark.parametrize("cited", [True, False])
+def test_rental_advice_requires_direct_source(wire, cited):
+    calls, reply = wire
+    part = reply["output"][1]["content"][0]
+    body = "Podés cancelar el contrato.\nSolo si avisás con 30 días de anticipación."
+    part["text"] = body
+    start = body.index("contrato")
+    if cited:
+        part["annotations"][0].update(start_index=start, end_index=start + len("contrato"))
+    else:
+        part["annotations"] = []
+    result = remote._request(
+        replace(CARD, category="search", query=_RENT_QUERY), PREFS, None, lambda _: None
+    )
+    assert len(calls) == 1
+    if cited:
+        assert isinstance(result, Card) and result.body == body and result.url == URL
+        assert result.source_spans == ((start, start + len("contrato")),)
+    else:
+        assert result == remote._Failure("citation_missing")
+
+
+@pytest.mark.parametrize(
+    "topic",
+    [
+        "contrato",
+        "alquiler",
+        "arrendamiento",
+        "inquilino",
+        "propietario",
+        "cláusula",
+        "hipoteca",
+        "fianza",
+        "penalidades",
+    ],
+)
+def test_contract_terms_require_advice_intent(topic):
+    assert remote._requires_citation(remote.normalized(f"¿Qué debo hacer sobre {topic}?"))
+    assert not remote._requires_citation(remote.normalized(f"Definición de {topic}"))
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "¿Cómo puedo combinar dos listas en Python?",
+        "¿Cómo puedo consumir una API en Python?",
+        "¿Cómo puedo validar el contrato de una API en Python?",
+        "¿Puedo usar la cláusula WHERE en SQL?",
+        "¿Puedo salir a caminar con este clima?",
+    ],
+)
+def test_contract_guard_does_not_block_technical_or_weather_queries(query):
+    assert not remote._requires_citation(remote.normalized(query))
+
+
+def test_technical_phrase_does_not_exempt_separate_rental_advice():
+    query = "Tras revisar el contrato de la API, ¿puedo cancelar el alquiler?"
+    assert remote._requires_citation(remote.normalized(query))

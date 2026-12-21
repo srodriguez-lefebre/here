@@ -70,6 +70,15 @@ _EMPLOYMENT = re.compile(
     r"\b(?:emplead[oa]s?|trabajador(?:a|es|as)?|empleador\w*|laboral\w*|"
     r"del trabajo|del empleo|sueldo\w*|salari\w*|liquidacion|licencia laboral)\b"
 )
+_CONTRACT = re.compile(
+    r"\b(?:contrato\w*|alquiler\w*|arrendam\w*|inquilin\w*|propietari\w*|"
+    r"clausula\w*|hipotec\w*|fianza\w*|penalidad\w*)\b"
+)
+# Exclude only the technical phrase, so a separate rental question still counts.
+_TECHNICAL_TERM = re.compile(
+    r"\b(?:contratos? (?:de (?:la |una )?)?(?:apis?|openapi|interfaces?)|"
+    r"clausulas? (?:sql|where|select|from|join|having|group by|order by|limit))\b"
+)
 
 
 def _requires_citation(text: str) -> bool:
@@ -80,6 +89,7 @@ def _requires_citation(text: str) -> bool:
             _ADVICE.search(text)
             and (
                 _EMPLOYMENT.search(text)
+                or _CONTRACT.search(_TECHNICAL_TERM.sub(" ", text))
                 or _INTAKE.search(text)
                 or _TAKE.search(_ORDINARY_TAKE.sub(" ", text))
             )
