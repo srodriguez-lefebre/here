@@ -218,6 +218,17 @@ def test_no_credential(api, monkeypatch):
         ("Ya envié el contrato.", "contrato", "enviar el control"),
         ("El pago del contrato es verde.", "contrato", "pagar el contrato"),
         ("Ya envié el contrato de la empresa.", "contrato", "enviar el contrato de la universidad"),
+        ("Mañana enviamos el contrato.", "contrato"),
+        ("El lunes enviamos el contrato.", "contrato"),
+        ("El contrato firmado es verde.", "contrato", "firmar el contrato"),
+        ("Luego enviamos el contrato.", "contrato"),
+        ("El pedido de materiales es urgente.", "materiales", "pedir materiales"),
+        ("Ya envié el contrato 123.", "contrato", "enviar el contrato 456"),
+        ("Ya envié el contrato azul.", "contrato", "enviar el contrato rojo"),
+        ("Envié el contrato azul.", "contrato", "enviar el contrato rojo"),
+        ("El contrato azul fue enviado.", "contrato", "enviar el contrato rojo"),
+        ("Ya envié el contrato A123.", "contrato", "enviar el contrato B123"),
+        ("Ya envié el contrato a123.", "contrato", "enviar el contrato a456"),
     ]
 )
 def invalid_closure(request):
@@ -349,3 +360,21 @@ def test_noun_is_not_a_completion_cue(api, quote, target):
     )
     payload = module.ConsolidationInput(quote, (target,))
     assert not module.consolidate(payload, preferences()).changes
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        "El contrato fue enviado.",
+        "El contrato está enviado.",
+        "Ya envié el contrato para mañana.",
+        "Ayer enviamos el contrato azul.",
+    ],
+)
+def test_completed_contract_has_affirmative_evidence(api, quote):
+    module, _, reply = api
+    target = "enviar el contrato"
+    item = dict(DONE, subject="contrato", quote=quote, matched_task=target)
+    reply[0] = json.dumps(dict(changes=[item]))
+    result = module.consolidate(module.ConsolidationInput(quote, (target,)), preferences())
+    assert result.changes == (memory_review.TargetedChange("done", "contrato", "", quote, target),)

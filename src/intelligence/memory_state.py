@@ -58,13 +58,19 @@ _OBLIGATION = re.compile(
     r"\b(?:hay que|habria que|tengo que|tenemos que|debo|deben?|faltan?|quedan? por|"
     r"pendientes?|voy a|vamos a)\b"
 )
+_FUTURE = re.compile(
+    r"\b(?:mañana|la proxima|el proximo|(?:semana|mes) que viene|despues|luego|pronto|en breve)\b"
+)
+_DAY_START = re.compile(
+    r"^(?:mañana|el (?:lunes|martes|miercoles|jueves|viernes|sabado|domingo))\b"
+)
 _STATUS = {
     "done": re.compile(
-        r"\b(?:(?:resuelt|cerrad|hech|terminad|completad|confirmad|enviad|mandad|entregad|"
-        r"revisad|firmad|pagad|impres|pedid|reservad|preparad|probad)[oa]s?|"
-        r"(?:est[aá]n?|qued[oó]|quedaron) (?:list|encaminad)[oa]s?|"
-        r"listos?|salieron|sali[oó]|hice|hicimos|hizo|"
-        rf"{_COMPLETION})\b",
+        r"\b(?:(?:qued[oó]|quedaron|está|están|fue|fueron|he|ha|hemos|han|ya|"
+        r"dimos por|damos por|salieron|sali[oó])\s+"
+        r"(?:resuelt|cerrad|hech|terminad|completad|confirmad|enviad|mandad|entregad|"
+        r"revisad|firmad|pagad|impres|pedid|reservad|preparad|probad|list|encaminad)[oa]s?|"
+        rf"salieron|sali[oó]|hice|hicimos|hizo|{_COMPLETION})\b",
         re.I,
     ),
     "cancel": re.compile(r"\b(?:cancel|descart|no hace falta\b|suspend|anul)", re.I),
@@ -85,8 +91,32 @@ def _missing_qualifier(text: str, other: set[str]) -> bool:
     words = re.findall(r"\w+", text)
     names = {normalized(w) for w in words[1:] if w[0].isupper()}
     qualified = re.findall(r"\b(?:de|del|para)\s+(?:(?:el|la|los|las)\s+)?(\w+)", normalized(text))
-    qualifiers = (names | set(qualified)) & _terms(text)
+    # A passive or unprefixed completion may have no parsed object. Check
+    # modifiers immediately following the shared noun in either description.
+    keys = [normalized(word) for word in words]
+    adjacent = {
+        modifier
+        for noun, modifier in zip(keys, keys[1:])
+        if noun in other
+        and modifier not in {"fue", "fueron", "estan", "quedaron", "ha", "han", "salio", "salieron"}
+    }
+    qualifiers = (names | set(qualified) | adjacent) & _terms(text)
     return any(w in names or not _overlap({w}, other) for w in qualifiers - other)
+
+
+def _prospective(text: str) -> bool:
+    if _FUTURE.search(text) and not re.search(r"\b(?:ya|ayer|recien)\b", text):
+        return True
+    return bool(_DAY_START.match(text) and re.search(r"\b\w+(?:amos|imos)\b", text))
+
+
+def _compatible_object(target: set[str], reported: set[str]) -> bool:
+    """Allow a shorter description but not competing modifiers of the same object."""
+
+    def covered(words: set[str], other: set[str]) -> bool:
+        return all(_overlap({word}, other) for word in words)
+
+    return covered(target, reported) or covered(reported, target)
 
 
 def valid_targeted_closure(quote: str, subject: str, target: str, kind: str = "done") -> bool:
@@ -104,6 +134,8 @@ def valid_targeted_closure(quote: str, subject: str, target: str, kind: str = "d
         return False
     # "No hace falta" is an explicit cancellation, not an outstanding obligation.
     intent = normalized(raw)
+    if kind == "done" and _prospective(intent):
+        return False
     if kind == "cancel":
         intent = intent.replace("no hace falta", "")
     if kind != "reopen" and _OBLIGATION.search(intent):
@@ -116,13 +148,17 @@ def valid_targeted_closure(quote: str, subject: str, target: str, kind: str = "d
     action = _action(target)
     if any(not _compatible_action(_action(text), action) for text in (quote, subject)):
         return False
+    target_ids = set(re.findall(r"\w*\d\w*", normalized(target)))
+    quote_ids = set(re.findall(r"\w*\d\w*", intent))
+    if target_ids and quote_ids and target_ids.isdisjoint(quote_ids):
+        return False
     objects, evidence = _terms(target), _terms(quote)
     if not _overlap(objects, evidence):
         return False
     if _missing_qualifier(target, evidence) and _missing_qualifier(quote, objects):
         return False
     return all(
-        _overlap(objects, terms)
+        _compatible_object(objects, terms)
         for c in parsed
         if c.kind == "done" and (terms := _terms(c.subject))
     )
