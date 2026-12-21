@@ -743,26 +743,25 @@ def test_controller_sets_spanish_hint(monkeypatch, tmp_path):
     from unittest.mock import Mock
 
     from here.application import controller
+    from here.transcription import live_feed
+    from here.transcription.dual_pipeline import DualRealtimePipeline
 
-    factory = Mock(spec=realtime.RealtimeTranscriber)
-    monkeypatch.setattr(realtime, "RealtimeTranscriber", factory)
     monkeypatch.setattr(controller, "require_provider_key", lambda: "synthetic-test-key")
+    monkeypatch.setattr(live_feed, "require_provider_key", lambda: "synthetic-test-key")
     core = controller.HereApplicationController(memory_service=Mock())
     request = controller.StartRequest(tmp_path, mode="realtime", glossary="Nácar")
     monkeypatch.setattr(controller, "LiveTranscriptionController", Mock())
     pipeline = core._start_pipeline(request, 2)
-    assert pipeline is not None
+    assert isinstance(pipeline, DualRealtimePipeline)
+    feed = pipeline._feed
+    assert isinstance(feed, live_feed.LiveDictationFeed)
+    assert feed.expected == 2 and feed.on_text == core._publish_text
+    assert feed.transcription["language"] == "es"
+    assert feed.transcription["model"] == "gpt-live-transcribe"
+    assert request.glossary in feed.transcription["prompt"]
     pipeline.request_abort()
-    factory.return_value.request_abort.assert_called_once()
-    factory.assert_called_once_with(
-        expected_source_count=2,
-        on_text=core._publish_text,
-        glossary="Nácar",
-        language="es",
-        model="gpt-4o-transcribe",
-        turn_detection="semantic_vad",
-        prompt="Español rioplatense.",
-    )
+    assert feed._stop.is_set()
+    pipeline.wait_closed()
 
 
 @pytest.mark.parametrize(

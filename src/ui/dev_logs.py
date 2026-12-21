@@ -45,6 +45,8 @@ _EVENTS = {
     "lookup_started": "Consultando",
     "lookup_completed": "Verificada",
     "lookup_failed": "Falló la consulta",
+    "realtime_turn_failed": "Error al transcribir un turno",
+    "realtime_reconnecting": "Reconectando el audio",
     "realtime_connecting": "Conectando con audio",
     "realtime_ready": "Conexión lista",
     "realtime_failed": "Falló el modo en vivo",

@@ -48,6 +48,7 @@ _HALO_EVENTS = frozenset(
     "session_start assistance_changed first_partial first_confirmed no_match "
     "card_suppressed card_fallback card_shown card_queued "
     "worker_error muted lookup_started lookup_completed lookup_failed "
+    "realtime_turn_failed realtime_reconnecting "
     "realtime_connecting realtime_ready realtime_failed realtime_fallback".split()
 )
 _HALO_FIELDS = {

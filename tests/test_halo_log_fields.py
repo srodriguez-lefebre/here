@@ -2,6 +2,7 @@
 
 import json
 from threading import Event
+from typing import Any
 
 import pytest
 from here import logging_setup as logs
@@ -24,6 +25,21 @@ def product_log(monkeypatch, tmp_path):
         yield tmp_path
     finally:
         logger.remove()
+
+
+@pytest.mark.parametrize(
+    "event,reason",
+    [("realtime_turn_failed", "api_error"), ("realtime_reconnecting", "connection_error")],
+)
+def test_live_dictation_events_are_safe_and_readable(product_log, event, reason):
+    with logger.contextualize(transcript="private-text", audio="private-pcm", key="private-key"):
+        logs.halo_log(event, mode="realtime", reason=reason)
+        logs.halo_log("realtime_unknown", mode="realtime", reason=reason)
+    [entry] = logs.recent_halo_events(product_log)
+    assert (entry["event"], entry["mode"], entry["reason"]) == (event, "realtime", reason)
+    assert all(_row(entry)[1:4])
+    raw = (product_log / "logs/here.log").read_bytes()
+    assert b"private-" not in raw and b"realtime_unknown" not in raw
 
 
 def test_halo_events_keep_safe_fields_and_survive_export(product_log):
@@ -117,10 +133,11 @@ def test_weather_citation_reasons_survive_sanitized_export_and_have_spanish_deta
     assert {e.get("reason") for e in events} == set(reasons)
     details = set()
     for event in events:
-        reason = event["reason"]
+        code = event["reason"]
+        assert isinstance(code, str)
         detail = _row(event)[3].casefold()
-        assert "http 200" in detail and reason not in detail
-        assert any(word in detail for word in reasons[reason])
+        assert "http 200" in detail and code not in detail
+        assert any(word in detail for word in reasons[code])
         details.add(detail)
     assert len(details) == len(reasons)
 
@@ -205,6 +222,7 @@ def test_cancel_during_connection_log_does_not_open_socket(wire, create, monkeyp
 
 
 def test_semantic_usage_only_exports_bounded_integer_counts(product_log):
+    bad: Any  # Deliberately exercise invalid runtime types at the logging boundary.
     for bad in (True, -1, 2.0, "synthetic-secret", 10**12 + 1):
         logs.halo_log("semantic_evaluated", reason="helpful", input_tokens=bad, output_tokens=bad)
     logs.halo_log("semantic_evaluated", reason="helpful", input_tokens=100, output_tokens=0)
