@@ -15,7 +15,7 @@ from here.intelligence.assistant_settings import project_file
 from here.intelligence.assistant_types import Preferences
 from here.memory.service import MemoryService
 from here.recording.models import RecordedAudioSource, RecordingSession
-from here.transcription import realtime
+from here.transcription import live_feed
 from here.transcription.client import TranscriptionResult
 from here.transcription.dual_pipeline import DualRealtimePipeline
 from here.transcription.segments import TranscriptSegment
@@ -33,7 +33,8 @@ from test_projects_flow import home as home
 def test_realtime_isolates_live_halo_from_diarized_archive(monkeypatch, tmp_path):
     archive, feed = Mock(), Mock()
     monkeypatch.setattr(controller, "LiveTranscriptionController", archive)
-    monkeypatch.setattr(realtime, "RealtimeTranscriber", feed)
+    assert live_feed.LiveDictationFeed.MODEL == "gpt-live-transcribe"
+    monkeypatch.setattr(live_feed, "LiveDictationFeed", feed)
     monkeypatch.setattr(controller, "require_provider_key", lambda: "synthetic-test-key")
     core = controller.HereApplicationController(memory_service=Mock())
     request = controller.StartRequest(
@@ -51,15 +52,25 @@ def test_realtime_isolates_live_halo_from_diarized_archive(monkeypatch, tmp_path
         expected_source_count=2,
         on_text=core._publish_text,
         glossary="Faro",
-        language="es",
-        model="gpt-4o-transcribe",
-        turn_detection="semantic_vad",
-        prompt="Español rioplatense.",
     )
     block = np.zeros(2400, dtype=np.int16)
     pipeline.submit_block("mic", block, 24000, 1)
     for factory in (archive, feed):
         factory.return_value.submit_block.assert_called_once_with("mic", block, 24000, 1)
+    pipeline.request_abort()
+    feed.return_value.request_abort.assert_called_once()
+    archive.return_value.request_abort.assert_called_once()
+
+
+def test_dictation_setup_failure_preserves_archive(monkeypatch, tmp_path):
+    archive = Mock()
+    monkeypatch.setattr(controller, "LiveTranscriptionController", archive)
+    monkeypatch.setattr(controller, "require_provider_key", lambda: "synthetic-test-key")
+    monkeypatch.setattr(live_feed, "LiveDictationFeed", Mock(side_effect=RuntimeError))
+    core = controller.HereApplicationController(memory_service=Mock())
+    request = controller.StartRequest(tmp_path, mode="realtime")
+    assert core._start_pipeline(request, 2) is archive.return_value
+    assert archive.call_args.kwargs["on_text"] is None
 
 
 @pytest.mark.parametrize("fails", [False, True])

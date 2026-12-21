@@ -1,0 +1,363 @@
+"""Live dictation over in-memory sockets and synthetic PCM only."""
+
+import threading
+import time
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from here.transcription import live_feed
+from here.transcription.live_feed import GentleGain, LiveDictationFeed, StreamingResampler
+from test_here_realtime import Socket
+from websockets.datastructures import Headers
+from websockets.exceptions import InvalidStatus
+from websockets.http11 import Response
+
+MIC, SYS = "microphone", "system audio"
+N = 1536
+
+
+@pytest.mark.parametrize("rate", [48000, 44100])
+def test_streaming_fir_preserves_phase_across_boundaries(rate):
+    signal = (0.5 * np.sin(2 * np.pi * 440 * np.arange(rate) / rate)).astype(np.float32)
+    for size in (round(rate * 0.064), 511):
+        fir = StreamingResampler(rate)
+        out = np.concatenate(
+            [fir.process(signal[i : i + size]) for i in range(0, len(signal), size)]
+        )
+        assert abs(len(out) - 24000) <= 1
+        assert np.max(np.abs(np.diff(out[64:]))) < 0.08
+        assert np.max(out) > 0.47
+        np.testing.assert_allclose(out, StreamingResampler(rate).process(signal), atol=1e-5)
+
+
+def test_gentle_gain_tracks_speech_without_boosting_silence_or_clipping():
+    gain = GentleGain()
+
+    def block(value):
+        return gain.process(np.full(N, value, dtype=np.float32))
+
+    silence = np.concatenate([block(0.0005) for _ in range(100)])
+    assert np.max(silence) < 0.001
+    quiet = np.concatenate([block(0.008) for _ in range(50)])
+    assert 0.024 < quiet[-1] <= 0.008 * 4.5
+    assert np.max(np.abs(np.diff(quiet))) < 1e-5
+    assert np.max(np.abs(block(1.0))) < 1
+
+
+class Wire(Socket):
+    def __init__(self):
+        super().__init__()
+        self.reply = lambda message: None
+
+    def recv(self, timeout=None):
+        message = super().recv(timeout)
+        if message == "disconnect":
+            raise ConnectionError("synthetic disconnect")
+        return message
+
+    def close(self):
+        super().close()
+        self.messages.put("disconnect")
+
+    @property
+    def config(self):
+        return self.sent[0]["session"]["audio"]["input"]
+
+
+def wait_until(condition, timeout=3):
+    deadline = time.monotonic() + timeout
+    while not condition():
+        assert time.monotonic() < deadline
+        time.sleep(0.005)
+
+
+@pytest.fixture
+def start():
+    workers = []
+
+    def create(**options):
+        calls = []
+        sockets = []
+
+        def connect(uri, **kwargs):
+            socket = Wire()
+            sockets.append(socket)
+            return socket.connect(uri, **kwargs)
+
+        options.setdefault("connect_fn", connect)
+        feed = LiveDictationFeed(
+            api_key="synthetic", on_text=lambda text, final: calls.append((text, final)), **options
+        )
+        workers.append(feed)
+        return feed, sockets, calls
+
+    yield create
+    for worker in workers:
+        worker.abort()
+        worker.cleanup()
+        worker.wait_closed()
+
+
+def send(feed, label=MIC, count=1, value=2000):
+    for _ in range(count):
+        feed.submit_block(label, np.full((N, 1), value, dtype=np.int16), 24000, 1)
+
+
+def test_bad_blocks_do_not_consume_channels_and_stereo_rate_can_change(start):
+    feed, sockets, _ = start()
+    pcm = np.full(N, 1000, dtype=np.int16)
+    for label, data, rate, channels in [
+        ("", pcm, 24000, 1),
+        ("low", pcm, 7999, 1),
+        ("high", pcm, 384001, 1),
+        ("none", pcm, 24000, 0),
+        ("empty", pcm[:0], 24000, 1),
+        ("nan", np.full(N, np.nan), 24000, 1),
+    ]:
+        feed.submit_block(label, data, rate, channels)
+    send(feed, SYS, 2)
+    wait_until(lambda: sockets and sockets[0].audio)
+    wire = sockets[0]
+    stereo = np.tile(np.array([1000, 5000], dtype=np.int16), (N * 2, 1))
+    for _ in range(4):
+        feed.submit_block(SYS, stereo, 48000, 2)
+    wait_until(lambda: len(wire.audio) >= 6 * N * 2)
+    np.testing.assert_allclose(np.frombuffer(bytes(wire.audio), dtype="<i2")[-N:], 3000, atol=1)
+    send(feed, MIC, 4)
+    send(feed, "excess", 4)
+    wait_until(lambda: len(sockets) >= 2 and sockets[1].audio)
+    assert len(sockets) == 2
+    assert sockets[1].config["noise_reduction"] == {"type": "near_field"}
+
+
+def test_blocked_connection_bounds_audio_backlog_and_preserves_newest(start):
+    wire = Wire()
+    entered, release = threading.Event(), threading.Event()
+
+    def connect(uri, **kwargs):
+        entered.set()
+        assert release.wait(3)
+        return wire.connect(uri, **kwargs)
+
+    feed, _, _ = start(connect_fn=connect)
+    send(feed, SYS)
+    assert entered.wait(2)
+    try:
+        started = time.monotonic()
+        send(feed, SYS, 180, 3000)
+        send(feed, SYS, 1, 4000)
+        assert time.monotonic() - started < 1
+    finally:
+        release.set()
+    wait_until(lambda: wire.audio and int.from_bytes(wire.audio[-2:], "little") >= 3999)
+    assert len(wire.audio) <= 129 * N * 2
+
+
+def test_word_deltas_precede_pause_and_final_text_preserves_wake_word(start):
+    feed, sockets, calls = start(glossary="<Nácar>" + " Faro" * 200)
+    send(feed, count=12)
+    wait_until(lambda: sockets and sockets[0].audio)
+    wire = sockets[0]
+    url, opts = wire.calls[0]
+    assert url == "wss://api.openai.com/v1/realtime?intent=transcription"
+    assert opts["additional_headers"]["Authorization"] == "Bearer synthetic"
+    assert opts["logger"].disabled
+    assert wire.config["format"] == {"type": "audio/pcm", "rate": 24000}
+    assert wire.config["noise_reduction"] == {"type": "near_field"}
+    assert wire.config["turn_detection"] is None
+    transcription = wire.config["transcription"]
+    assert transcription["model"] == "gpt-live-transcribe"
+    assert transcription["language"] == "es"
+    prompt = transcription["prompt"]
+    assert "Transcripción literal en español rioplatense." in prompt
+    assert "Nácar" in prompt and "<" not in prompt and ">" not in prompt
+    assert len(prompt) < 700
+    wire.transcript("a", "Javier,", final=False)
+    wire.transcript("a", "", final=False)
+    wire.transcript("a", " escuchame", final=False)
+    wait_until(lambda: len(calls) >= 2)
+    assert calls == [("Javier,", False), ("Javier, escuchame", False)]
+    assert not wire.commits
+    send(feed, count=15, value=0)
+    wait_until(lambda: wire.commits)
+    wire.acknowledge("a")
+    wire.transcript("a", "Javier, escuchame.")
+    wait_until(lambda: calls[-1][1])
+    result = feed.complete()
+    assert calls[-1] == ("Javier, escuchame.", True)
+    assert result.raw_text == result.final_text == "Javier, escuchame."
+    assert result.chunks == result.segments == feed.chunk_metadata() == []
+
+
+def test_two_channels_lazy_open_preroll_unity_gain_and_independent_partials(start):
+    feed, sockets, calls = start(expected_source_count=2)
+    send(feed, SYS, 24, 0)
+    send(feed, MIC, 12)
+    wait_until(lambda: sockets and sockets[0].audio)
+    assert len(sockets) == 1
+    mic = sockets[0]
+    assert mic.config["noise_reduction"] == {"type": "near_field"}
+    assert max(np.frombuffer(bytes(mic.audio), dtype="<i2")) > 2000
+    send(feed, SYS, 5)
+    wait_until(lambda: len(sockets) == 2 and len(sockets[1].audio) >= 9 * N * 2)
+    system = sockets[1]
+    assert "noise_reduction" not in system.config
+    assert system.config["turn_detection"] is None
+    pcm = np.frombuffer(bytes(system.audio), dtype="<i2")
+    assert not pcm[: 5 * N].any()
+    np.testing.assert_allclose(pcm[-N:], 2000, atol=1)
+    mic.transcript("same", "Hola", final=False)
+    wait_until(lambda: calls)
+    system.transcript("same", "Chau", final=False)
+    wait_until(lambda: "Chau" in calls[-1][0])
+    assert "Hola" in calls[-1][0]
+    mic.transcript("same", "Hola.")
+    wait_until(lambda: calls[-1] == ("Hola.", True))
+    system.transcript("same", "Chau.")
+    wait_until(lambda: calls[-1] == ("Hola.\nChau.", True))
+
+
+@pytest.mark.parametrize("voiced,quiet", [(20, 0), (12, 3)])
+def test_hard_cap_and_soft_cap_with_brief_pause(start, voiced, quiet):
+    feed, sockets, calls = start(soft_turn_seconds=0.64, hard_turn_seconds=1.28)
+    send(feed, count=voiced)
+    send(feed, count=quiet, value=0)
+    wait_until(lambda: sockets and sockets[0].commits)
+    assert sockets[0].commits == [(voiced + quiet) * N * 2]
+
+
+def test_failed_turn_and_empty_commit_do_not_end_session(start):
+    feed, sockets, calls = start()
+    send(feed, count=12)
+    send(feed, count=15, value=0)
+    wait_until(lambda: sockets and sockets[0].commits)
+    wire = sockets[0]
+    wire.receive("error", error={"code": "input_audio_buffer_commit_empty"})
+    wire.transcript("bad", "fallido", final=False)
+    wire.receive(
+        "conversation.item.input_audio_transcription.failed",
+        item_id="bad",
+        error={"code": "transcription_error"},
+    )
+    send(feed, count=12)
+    send(feed, count=15, value=0)
+    wait_until(lambda: len(wire.commits) == 2)
+    wire.transcript("next", "Hola", final=False)
+    wire.transcript("next", "Hola.")
+    wait_until(lambda: calls and calls[-1][1])
+    assert calls[-2:] == [("Hola", False), ("Hola.", True)]
+    assert all(text for text, _ in calls)
+    assert not wire.closed.is_set() and len(sockets) == 1
+
+
+def test_rotation_during_idle_keeps_confirmed_text(start, monkeypatch):
+    now = 0.0
+    monkeypatch.setattr(live_feed, "time", SimpleNamespace(monotonic=lambda: now))
+    feed, sockets, calls = start()
+    send(feed, count=10)
+    send(feed, count=15, value=0)
+    wait_until(lambda: sockets and sockets[0].commits)
+    sockets[0].transcript("a", "Primero.")
+    wait_until(lambda: calls and calls[-1][1])
+    now = 46 * 60
+    send(feed, value=0)
+    wait_until(lambda: len(sockets) == 2)
+    assert sockets[0].closed.is_set()
+    send(feed, count=8)
+    wait_until(lambda: sockets[1].audio)
+    sockets[1].transcript("a", "Segundo.")
+    wait_until(lambda: calls[-1] == ("Primero.\nSegundo.", True))
+
+
+def test_rotation_drains_pending_confirmation(start, monkeypatch):
+    now = 0.0
+    monkeypatch.setattr(live_feed, "time", SimpleNamespace(monotonic=lambda: now))
+    feed, sockets, calls = start()
+    send(feed, count=10)
+    wait_until(lambda: sockets and sockets[0].audio)
+    now = 2701
+    send(feed, count=15, value=0)
+    wait_until(lambda: sockets[0].commits)
+    assert not sockets[0].closed.wait(0.15)
+    sockets[0].transcript("last", "Final.")
+    wait_until(lambda: len(sockets) == 2)
+    assert calls == [("Final.", True)]
+
+
+def test_callback_can_request_full_abort(start):
+    feed, sockets, _ = start()
+    returned = threading.Event()
+
+    def abort(text, final):
+        feed.abort()
+        returned.set()
+
+    feed.on_text = abort
+    send(feed)
+    wait_until(lambda: sockets and sockets[0].audio)
+    sockets[0].transcript("a", "Listo.")
+    assert returned.wait(2)
+    feed.wait_closed()
+
+
+def test_reconnect_after_receive_failure_clears_stale_partial(start):
+    feed, sockets, calls = start()
+    send(feed, count=10)
+    wait_until(lambda: sockets and sockets[0].audio)
+    sockets[0].transcript("a", "viejo", final=False)
+    wait_until(lambda: calls)
+    sockets[0].messages.put("disconnect")
+    assert sockets[0].closed.wait(2)
+
+    def recovered():
+        send(feed)
+        time.sleep(0.03)
+        return len(sockets) == 2 and sockets[1].audio
+
+    wait_until(recovered)
+    sockets[1].transcript("b", "nuevo", final=False)
+    sockets[1].transcript("b", "nuevo.")
+    wait_until(lambda: calls[-1][1])
+    assert calls[-2:] == [("nuevo", False), ("nuevo.", True)]
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_fatal_authentication_failure_does_not_retry(start, status):
+    attempts = []
+
+    def reject(*args, **kwargs):
+        attempts.append(status)
+        raise InvalidStatus(Response(status, "Unauthorized", Headers(), b""))
+
+    feed, _, _ = start(connect_fn=reject)
+    send(feed)
+    wait_until(lambda: attempts)
+    for _ in range(8):
+        send(feed)
+        time.sleep(0.1)
+    assert attempts == [status]
+
+
+@pytest.mark.parametrize("invalidate", [True, False])
+def test_shutdown_unblocks_receivers_and_joins_both_channels(start, invalidate):
+    baseline = set(threading.enumerate())
+    feed, sockets, _ = start(expected_source_count=2)
+    send(feed, MIC, 5)
+    send(feed, SYS, 5)
+    wait_until(lambda: len(sockets) == 2 and all(s.audio for s in sockets))
+    workers = set(threading.enumerate()) - baseline
+    assert workers
+    started = time.monotonic()
+    if invalidate:
+        feed.invalidate(RuntimeError("synthetic failure"))
+    else:
+        feed.request_abort()
+    assert all(s.closed.wait(1) for s in sockets)
+    feed.abort()
+    feed.cleanup()
+    feed.wait_closed()
+    assert not any(thread.is_alive() for thread in workers)
+    assert time.monotonic() - started < 2
+    send(feed)
+    assert len(sockets) == 2

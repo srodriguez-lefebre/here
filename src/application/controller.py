@@ -342,17 +342,13 @@ class HereApplicationController:
         if request.mode != "realtime":
             return archive
         from here.transcription.dual_pipeline import DualRealtimePipeline
-        from here.transcription.realtime import RealtimeTranscriber
+        from here.transcription.live_feed import LiveDictationFeed
 
         try:
-            feed = RealtimeTranscriber(
+            feed = LiveDictationFeed(
                 expected_source_count=count,
                 on_text=self._publish_text,
                 glossary=request.glossary,
-                language="es",
-                model="gpt-4o-transcribe",
-                turn_detection="semantic_vad",
-                prompt="Español rioplatense.",
             )
         except Exception:
             # The optional live feed must never cost us the archive.
