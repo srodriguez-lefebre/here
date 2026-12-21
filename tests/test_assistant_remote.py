@@ -575,6 +575,73 @@ def test_weather_goal_rejects_filler_and_current_only_for_future(wire, text, goa
     assert remote.lookup(replace(CARD, goal=goal), PREFS) is None
 
 
+def _hourly_rows():
+    rows = ["Pronóstico meteorológico por hora:"]
+    for hour in range(24):
+        suffix = "a.m." if hour < 12 else "p.m."
+        detail = {15: "83°F (28°C), Soleado", 18: "78°F (25°C), Tormentas eléctricas"}
+        rows.append(f"* {hour % 12 or 12}:00 {suffix}: {detail.get(hour, '72°F (22°C), Nublado')}")
+    return rows
+
+
+@pytest.mark.parametrize(
+    "intro",
+    [
+        "No hay datos para mañana. Este es el pronóstico de hoy.",
+        "No hay datos para mañana.\nEl 22 de diciembre, 24 °C.",
+        "No encontré información para mañana.",
+        "Pronóstico no disponible para mañana.",
+        "Sin datos para mañana.",
+        "Pronóstico de hoy.",
+        "Condiciones actuales: Algunas nubes, 75°F (24°C)",
+    ],
+)
+def test_hourly_widget_rejects_conflicting_intro(wire, intro):
+    part = wire[1]["output"][1]["content"][0]
+    part.update(text="\n".join([intro, *_hourly_rows()]), annotations=[])
+    card = replace(CARD, query="clima Montevideo Uruguay mañana", goal="Pronóstico para mañana")
+    assert remote.lookup(card, replace(PREFS, city="Montevideo")) is None
+
+
+@pytest.mark.parametrize(
+    "period, summary",
+    [
+        ("mañana", "No hay lluvia mañana."),
+        ("mañana", "No hay riesgo de tormentas para mañana."),
+        ("pasado mañana", "Pasado mañana por la mañana, 20 °C."),
+    ],
+)
+def test_future_forecast_distinguishes_dayparts_and_absent_rain(period, summary):
+    result = remote._compact_weather(summary, (), consulted=True, query=f"clima Rosario {period}")
+    assert result == (summary, ())
+
+
+@pytest.mark.parametrize("goal", ["¿Y mañana cómo va a estar?", ""])
+@pytest.mark.parametrize("marker_only", [False, True])
+def test_cited_calendar_summary_before_long_widget(wire, goal, marker_only):
+    url = "https://www.meteoblue.com/es/tiempo/montevideo"
+    summary = (
+        "El 22 de diciembre de 2026, en Montevideo, Uruguay, se espera una temperatura "
+        "máxima de 29°C y mínima de 24°C, con posibilidad de tormentas locales y chubascos."
+    )
+    lead = f"{summary} ([meteoblue.com]({url}))"
+    widget = "\n".join(_hourly_rows()).replace("Nublado", "Nublado con intervalos de sol")
+    output = wire[1]["output"]
+    output[0]["action"]["sources"][0]["url"] = url
+    part = output[1]["content"][0]
+    part["text"] = (
+        f"{lead}\n\n## Clima para Montevideo, Montevideo, Uruguay:\n"
+        f"Condiciones actuales: Algunas nubes, 75°F (24°C)\n\n{widget}"
+    )
+    assert len(part["text"]) > 1400
+    start = lead.index("[") if marker_only else 0
+    part["annotations"][0].update(url=url, start_index=start, end_index=len(lead))
+    card = replace(CARD, query="clima Montevideo Uruguay mañana", goal=goal)
+    result = remote.lookup(card, replace(PREFS, city="Montevideo"))
+    assert result and result.body == summary and result.url == url
+    assert result.source_spans == ((0, len(summary)),)
+
+
 @pytest.mark.parametrize("period", ["mañana", "pasado mañana"])
 @pytest.mark.parametrize("goal", [True, False])
 def test_verified_hourly_forecast_without_summary(wire, period, goal):
@@ -586,11 +653,7 @@ def test_verified_hourly_forecast_without_summary(wire, period, goal):
         else "",
     )
     part = wire[1]["output"][1]["content"][0]
-    rows = ["Pronóstico meteorológico por hora:"]
-    for hour in range(24):
-        suffix = "a.m." if hour < 12 else "p.m."
-        detail = {15: "83°F (28°C), Soleado", 18: "78°F (25°C), Tormentas eléctricas"}
-        rows.append(f"* {hour % 12 or 12}:00 {suffix}: {detail.get(hour, '72°F (22°C), Nublado')}")
+    rows = _hourly_rows()
     part.update(text="\n".join(rows), annotations=[])
     prefs = replace(PREFS, city="Montevideo")
     result = remote.lookup(card, prefs)
@@ -622,7 +685,8 @@ def test_weather_goal_preserved_through_search_and_usage(wire, cited):
     assert (result.url, result.consulted_urls) == ((URL, ()) if cited else ("", (URL,)))
     assert (result.input_tokens, result.output_tokens) == (123, 24)
     request = json.loads(calls[0].content)
-    assert GOAL in request["instructions"] + request["input"]
+    assert request["input"] == f"{card.query}\nObjetivo: {GOAL}"
+    assert GOAL not in request["instructions"]
     assert "PRIVATE" not in request["input"]
 
 

@@ -55,14 +55,15 @@ def speak(assistant, qtbot, monkeypatch):
             },
         ]
     )
-    calls, replies = [], []
+    calls = []
+    replies: list[object] = []
 
     def handle(request):
         calls.append(json.loads(request.content))
         if not replies:
             return httpx.Response(400, json={})
         response = replies.pop(0)
-        output = []
+        output: list[dict[str, object]] = []
         if isinstance(response, str):
             output.append(
                 dict(
@@ -213,7 +214,7 @@ def test_walk_and_hat_context_and_disk_privacy(assistant, speak, consent, tmp_pa
             assert WALK in request["recent_turns"]
         else:
             assert "recent_turns" not in request and WALK not in first["input"]
-        assert json.loads(second["input"]) == {"query": query, "untrusted_user_goal": goal}
+        assert second["input"] == f"{query}\nObjetivo: {goal}"
         assert assistant.current.body == ADVICE and assistant.current.consulted_urls == (URL,)
         assert not assistant.current.url
     finally:
@@ -414,12 +415,16 @@ def test_session_diagnostics_reset_on_revocation(assistant, speak, monkeypatch, 
     dialog.close()
 
 
+def _assert_budget_notice(assistant):
+    assert assistant.current.title == "Cupo horario alcanzado"
+
+
 def test_one_notice_when_second_request_and_new_questions_blocked(assistant, speak, monkeypatch):
     now = monotonic()
     monkeypatch.setattr(assistant_halo, "monotonic", lambda: now)
     assistant.prefs = replace(assistant.prefs, requests=1)
     speak(HAT, weather("clima Montevideo UV", "¿Llevar gorro hoy?"))
-    assert assistant.current.title == "Cupo horario alcanzado"
+    _assert_budget_notice(assistant)
     assert assistant.current.urgent and assistant.bubble.isVisible()
     assistant._action("close")
     speak("¿Cómo se dice gracias en italiano?")
@@ -436,7 +441,7 @@ def test_one_notice_when_second_request_and_new_questions_blocked(assistant, spe
     now += 2700
     speak(HAT, SILENT)
     speak("¿Cómo se dice gracias en francés?")
-    assert assistant.current.title == "Cupo horario alcanzado"
+    _assert_budget_notice(assistant)
 
 
 def test_budget_latch_is_per_project_survives_preferences_and_rearms(assistant, speak):
@@ -444,7 +449,7 @@ def test_budget_latch_is_per_project_survives_preferences_and_rearms(assistant, 
     assistant._apply_preferences(prefs)
     speak(HAT, SILENT)
     speak("¿Necesito abrigo?")
-    assert assistant.current.title == "Cupo horario alcanzado"
+    _assert_budget_notice(assistant)
     assert not assistant.history and assistant.telemetry_snapshot()["cards_shown"] == 0
     assistant._apply_preferences(replace(prefs, reading_time="long"))
     speak(HAT)
@@ -453,14 +458,14 @@ def test_budget_latch_is_per_project_survives_preferences_and_rearms(assistant, 
     assistant._apply_preferences(prefs)
     speak(HAT, SILENT)
     speak("¿Necesito abrigo?")
-    assert assistant.current.title == "Cupo horario alcanzado"
+    _assert_budget_notice(assistant)
     assistant.set_project("demo")
     speak(HAT)
     assert assistant.current is None
     assistant._apply_preferences(replace(prefs, requests=2))
     speak(HAT, SILENT)
     speak("¿Necesito abrigo?")
-    assert assistant.current.title == "Cupo horario alcanzado"
+    _assert_budget_notice(assistant)
 
 
 def test_live_memory_shares_exhaustion_notice(assistant, speak):
@@ -469,7 +474,7 @@ def test_live_memory_shares_exhaustion_notice(assistant, speak):
     speak("Dimos por confirmada la reserva del hotel.")
     assert assistant._batch and assistant.current is None
     assistant._send_changes()
-    assert assistant.current.title == "Cupo horario alcanzado"
+    _assert_budget_notice(assistant)
     assert assistant.telemetry_snapshot()["budget_blocked"] == 1
     assistant._action("close")
     speak("¿Necesito abrigo?")
@@ -484,7 +489,7 @@ def test_full_card_quota_prevents_spending_and_context_refresh_preserves_notice(
     assistant.prefs = replace(assistant.prefs, hourly=3)
     speak(WALK, SILENT)
     speak(HAT)
-    assert assistant.current.title == "Cupo horario alcanzado"
+    _assert_budget_notice(assistant)
     assistant.set_context([])
     speak("¿Qué hora es en París?")
     assert not assistant.history

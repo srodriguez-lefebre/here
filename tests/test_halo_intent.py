@@ -40,7 +40,8 @@ def _web(category, query, goal):
 
 
 def _reply(text, *, citation=None):
-    output, annotations = [], []
+    output: list[dict[str, object]] = []
+    annotations = []
     if citation:
         output.append(
             {
@@ -76,7 +77,8 @@ def ask(assistant, qtbot, monkeypatch):
             },
         ]
     )
-    calls, replies = [], []
+    calls = []
+    replies: list[object] = []
 
     def handle(request):
         calls.append(json.loads(request.content))
@@ -150,7 +152,7 @@ def test_routed_web_lookup_spends_two_requests_and_one_card(
         question, _web(category, query, question), web_result=_reply(answer, citation=URL)
     )
     _assert_semantic(first, question)
-    assert json.loads(second["input"]) == {"query": query, "untrusted_user_goal": question}
+    assert second["input"] == f"{query}\nObjetivo: {question}"
     assert second["tools"] == [{"type": "web_search"}] and second["max_tool_calls"] == 1
     assert second["include"] == ["web_search_call.action.sources"]
     shown, requests = assistant.limits["demo"]
@@ -344,7 +346,7 @@ def test_reject_current_conditions_for_tomorrow(assistant, ask, topic):
         _web("weather", f"clima {CITY} {topic} mañana", goal),
         web_result=_reply("Hoy, 21 °C.", citation=URL),
     )
-    assert json.loads(query["input"])["untrusted_user_goal"] == goal
+    assert query["input"] == f"clima {CITY} {topic} mañana\nObjetivo: {goal}"
     assert all("21" not in c.body for c in assistant.history)
 
 
