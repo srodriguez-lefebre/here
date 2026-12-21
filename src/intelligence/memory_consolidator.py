@@ -1,6 +1,7 @@
 """One optional pass over a final non-private transcript supplied by the save host."""
 
 import json
+import re
 from dataclasses import dataclass
 from threading import Event
 from time import monotonic
@@ -106,13 +107,24 @@ def _verify(raw: str, transcript: str, original: str, tasks: list[str]) -> tuple
             continue
         target = item["matched_task"]
         kind, value, quote = item["kind"], item["value"], item["quote"]
+        if quote not in order and 12 <= len(quote.strip()) <= 400:
+            # Restore the full statement before checking for omitted negations.
+            fragment = re.compile(rf"(?<!\w){re.escape(quote.strip())}(?!\w)")
+            matches = [line for line in order if fragment.search(line)]
+            if len(matches) == 1:
+                quote = matches[0]
         if quote not in order or (kind in review._KINDS[:4] and value):
             continue
-        change = Change(kind, item["subject"], value, quote)
+        subject = item["subject"]
+        change = Change(kind, subject, value, quote)
         if target:
-            if target not in tasks or not valid_targeted_closure(quote, change.subject, target):
+            if target not in tasks:
                 continue
-            change = review.TargetedChange(kind, change.subject, value, quote, target)
+            if review._span(quote, subject) is None:
+                subject = quote.strip(" .!;")
+            if not valid_targeted_closure(quote, subject, target, kind):
+                continue
+            change = review.TargetedChange(kind, subject, value, quote, target)
         # Use the exact same kind, target and word-boundary rules as persisted replay.
         if review._encode(change):
             verified[change] = None

@@ -9,7 +9,7 @@ from here.intelligence.assistant_notes import Notes, normalized
 from here.intelligence.assistant_types import Card
 from here.intelligence.memory_changes import Change
 from here.intelligence.memory_review import TargetedChange
-from here.intelligence.memory_signals import _statement
+from here.intelligence.memory_signals import _COMPLETION, _OPEN, _statement, parse
 
 _IGNORE = set(
     "el la los las a al de del para por en con un una lo se le ya ayer hoy antes "
@@ -54,11 +54,49 @@ def _compatible_action(verb: str, action: str) -> bool:
     )
 
 
-def valid_targeted_closure(quote: str, subject: str, target: str) -> bool:
-    """An exact task label cannot override contradictory evidence."""
+_STATUS = {
+    "done": re.compile(
+        rf"\b(?:ya|(?:resuelt|cerrad|hech|terminad|completad|confirmad)[oa]s?|"
+        rf"est[aá]n? list[oa]s?|listos?|salieron|sali[oó]|qued[oó]|hice|hicimos|hizo|"
+        rf"{_COMPLETION})\b",
+        re.I,
+    ),
+    "cancel": re.compile(r"\b(?:cancel|descart|no hace falta\b|suspend|anul)", re.I),
+    "reopen": re.compile(r"\b(?:reabr|volv|otra vez\b|de nuevo\b|pendiente)", re.I),
+}
+
+
+def _stems(text: str) -> set[str]:
+    return {word[:4] for word in _terms(text)}
+
+
+def valid_targeted_closure(quote: str, subject: str, target: str, kind: str = "done") -> bool:
+    """Require affirmative evidence about the requested action and its object."""
+    raw = _statement(quote)
+    if not raw or kind not in _STATUS:
+        return False
+    # A stressed noun such as café is not evidence of a past-tense action.
+    past_action = kind == "done" and any(
+        match[0].endswith(("e", "i", "o", "amos", "imos", "aron", "ieron"))
+        for match in _ACTIONS.finditer(normalized(raw))
+    )
+    if not past_action and not _STATUS[kind].search(raw):
+        return False
+    parsed = parse(quote)
+    if kind != "reopen" and (_OPEN.match(raw) or any(c.kind == "open" for c in parsed)):
+        return False
+    if kind == "done" and (_STATUS["cancel"].search(raw) or _STATUS["reopen"].search(raw)):
+        return False
     action = _action(target)
-    return bool(_statement(quote)) and all(
-        _compatible_action(_action(text), action) for text in (quote, subject)
+    if any(not _compatible_action(_action(text), action) for text in (quote, subject)):
+        return False
+    objects = _stems(target)
+    if objects.isdisjoint(_stems(quote)):
+        return False
+    return all(
+        not objects.isdisjoint(terms)
+        for c in parsed
+        if c.kind == "done" and (terms := _stems(c.subject))
     )
 
 
@@ -98,7 +136,7 @@ class Memory:
         if isinstance(change, TargetedChange) and (
             not target.strip()
             or kind not in ("done", "cancel", "reopen")
-            or not valid_targeted_closure(change.quote, subject, target)
+            or not valid_targeted_closure(change.quote, subject, target, kind)
         ):
             return False
         if kind in ("done", "cancel"):

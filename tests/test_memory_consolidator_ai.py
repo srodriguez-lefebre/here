@@ -110,10 +110,10 @@ def test_invalid_items_do_not_discard_grounded_sibling(api):
         dict(
             changes=[
                 dict(DONE, quote=question),
-                dict(DONE, quote=FIRST[3:]),
+                dict(DONE, quote="Lo de la"),
                 dict(DONE, quote="Ya terminó la máquina de café."),
                 dict(DONE, matched_task="Otra tarea"),
-                dict(DONE, subject="máqui"),
+                dict(DONE, subject="máqui", matched_task=""),
                 dict(DONE, value=12),
                 dict(DONE, extra=""),
                 dict(DECISION, value="martes"),
@@ -209,6 +209,9 @@ def test_no_credential(api, monkeypatch):
         ("Ya imprimí el menú.", "menú"),
         ("Ya terminé de revisar el contrato.", "contrato"),
         ("Ya terminé de firmar el contrato.", "contrato"),
+        ("Ya envié el presupuesto.", "presupuesto"),
+        ("El contrato es verde.", "contrato"),
+        ("Hay que enviar el contrato.", "contrato"),
     ]
 )
 def invalid_closure(request):
@@ -249,3 +252,83 @@ def test_prompt_models_synonym_target_and_multiple_changes(api):
     prompt = calls[0]["instructions"]
     assert FIRST in prompt and TASK in prompt and "matched_task" in prompt
     assert "multiple" in prompt.casefold() and "sentence" in prompt.casefold()
+
+
+def test_rejected_target_preserves_local_closure():
+    quote = "Ya envié el contrato."
+    wrong = memory_review.TargetedChange("done", "contrato", "", quote, "firmar el contrato")
+    engine = Engine()
+    engine.set_context(
+        [
+            dict(
+                context_file="Tasks.txt",
+                text="Hay que enviar el contrato. Hay que firmar el contrato.",
+            ),
+            dict(
+                meeting_id="a", title="Test", text=quote, started_at="", memory=[(quote, (wrong,))]
+            ),
+        ]
+    )
+    assert engine.live_project_digest()[0] == ("firmar el contrato",)
+
+
+def test_target_titles_and_shortened_quotes_round_trip(api):
+    module, _, reply = api
+    first = "Lo de la máquina de café ya quedó resuelto por escrito."
+    second = "Genial, y las copias del menú ya salieron de la imprenta."
+    text = f"Speaker A: {first}\nSpeaker B: {second}"
+    reply[0] = json.dumps(
+        dict(
+            changes=[
+                dict(DONE, subject=TASK, quote=first),
+                dict(
+                    DONE, subject=OTHER, matched_task=OTHER, quote=second.removeprefix("Genial, ")
+                ),
+            ]
+        )
+    )
+    result = module.consolidate(module.ConsolidationInput(text, (TASK, OTHER)), preferences())
+    assert [(c.quote, c.subject) for c in result.changes] == [
+        (first, first[:-1]),
+        (second, second[:-1]),
+    ]
+    spoken = memory_review.spoken(text)
+    index = json.loads(json.dumps(memory_review.review(spoken, "r", result.changes)))
+    assert index["version"] == 2
+    records = memory_review.recall(spoken, "r", index)
+    assert records == [(first, result.changes[:1]), (second, result.changes[1:])]
+    engine = Engine()
+    engine.set_context(
+        [
+            dict(context_file="Tasks.txt", text=f"Hay que {TASK}. Hay que {OTHER}."),
+            dict(meeting_id="a", title="Test", text=spoken, started_at="", memory=records),
+        ]
+    )
+    assert engine.live_project_digest()[0] == ()
+
+
+@pytest.mark.parametrize(
+    "text", ["No, ya envié el contrato.", "Ayer ya envié el contrato. Sí, ya envié el contrato."]
+)
+def test_partial_evidence_requires_unique_affirmative_sentence(api, text):
+    module, _, reply = api
+    target = "enviar el contrato"
+    change = dict(DONE, quote="ya envié el contrato.", subject=target, matched_task=target)
+    reply[0] = json.dumps(dict(changes=[change]))
+    assert not module.consolidate(module.ConsolidationInput(text, (target,)), preferences()).changes
+
+
+@pytest.mark.parametrize(
+    "quote,target",
+    [
+        ("La máquina de café es verde.", TASK),
+        ("La lista de clientes es verde.", "enviar la lista de clientes"),
+    ],
+)
+def test_noun_is_not_a_completion_cue(api, quote, target):
+    module, _, reply = api
+    reply[0] = json.dumps(
+        dict(changes=[dict(DONE, quote=quote, subject=target, matched_task=target)])
+    )
+    payload = module.ConsolidationInput(quote, (target,))
+    assert not module.consolidate(payload, preferences()).changes

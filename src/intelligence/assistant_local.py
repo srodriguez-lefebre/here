@@ -245,17 +245,19 @@ class Engine:
             title = source.removeprefix("Proyecto · ")
             self._project.index(sentence, mid, title)
             self._evidence.append((sentence, mid, title))
-        # A verified target supersedes a heuristic closure on the same sentence.
         changes = parse(sentence)
-        if any(isinstance(h, TargetedChange) for h in hints):
-            changes = [
-                c
-                for c in (*changes, *hints)
-                if isinstance(c, TargetedChange) or c.kind not in ("done", "cancel", "reopen")
-            ]
-        if not any(c.kind in ("done", "cancel", "reopen") for c in changes):
+        targets = [h for h in hints if isinstance(h, TargetedChange)]
+        applied = False
+        for hint in targets:
+            applied |= self._baseline.apply(hint, self._project, source, mid)
+        closures = ("done", "cancel", "reopen")
+        if applied:
+            changes = [c for c in (*changes, *hints) if c.kind not in closures]
+        elif not any(c.kind in closures for c in changes):
             self._project.index_task(sentence, source, mid)
-        for change in changes or hints:
+        if not applied and not changes:
+            changes = [h for h in hints if not isinstance(h, TargetedChange)]
+        for change in changes:
             self._baseline.apply(change, self._project, source, mid)
 
     def enrich(
