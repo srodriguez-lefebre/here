@@ -96,7 +96,10 @@ _FORECAST_PROMPT = (
     "'pronóstico por hora (site:weather.com OR site:meteoblue.com OR site:accuweather.com)'. "
     "Use a regular HTTPS page, not a weather feed or widget. Cite it inline once. "
     "No headings, weekly forecast, Fahrenheit, tables or lists. "
-    "Return INSUFFICIENT if no current forecast can be cited."
+    "Never stop after a weather widget or hourly list. End with one Rioplatense Spanish "
+    "summary sentence (at most 20 words). For future forecasts include the requested "
+    "day, Celsius range and rain or storm outlook. "
+    "Return INSUFFICIENT if no current forecast can be cited. "
 )
 _RAIN_QUERY = re.compile(r" lluvia (hoy|mañana|pasado mañana|esta mañana|esta tarde|esta noche)$")
 _FORECAST_QUERY = re.compile(
@@ -285,6 +288,41 @@ def _rain_period_matches(value: str, period: str, *, require_period: bool = Fals
     return not actual or actual == period or (period == "hoy" and actual.startswith("esta "))
 
 
+_HOURLY_ROW = re.compile(
+    r"\* (1[0-2]|0?[1-9]):00 ([ap])\.m\.: -?\d+°F \((-?\d+)°C\), ([\w ,.-]+)", re.I
+)
+
+
+def _hourly_summary(
+    text: str, period: str, consulted: bool, spans: tuple[tuple[int, int], ...]
+) -> str | None:
+    """Summarize only a complete, ordered local day, using the reported Celsius values."""
+    header = "Pronóstico meteorológico por hora:"
+    if text.count(header) != 1:
+        return None
+    before, _, block = text.partition(header)
+    if not consulted and not any(end > len(before) + len(header) for _, end in spans):
+        return None
+    if period and rain_period(normalized(before)) not in ("", period):
+        return None
+    rows = block.strip().splitlines()
+    if len(rows) != 24:
+        return None
+    temperatures = []
+    rain = storm = False
+    for hour, row in enumerate(rows):
+        match = _HOURLY_ROW.fullmatch(row)
+        if not match or int(match[1]) % 12 + 12 * (match[2].lower() == "p") != hour:
+            return None
+        temperatures.append(int(match[3]))
+        condition = normalized(match[4])
+        storm |= bool(re.match(r"tormentas?\b", condition))
+        rain |= bool(re.match(r"lluvias?\b", condition))
+    outlook = ", con tormentas" if storm else ", con lluvia" if rain else ""
+    label = period.capitalize() if period else "Pronóstico"
+    return f"{label}: {min(temperatures)} a {max(temperatures)} °C{outlook}."
+
+
 def _compact_weather(
     text: str,
     spans: tuple[tuple[int, int], ...],
@@ -311,8 +349,9 @@ def _compact_weather(
             (max(a, start) - start, min(b, end) - start) for a, b in spans if a < end and b > start
         )
 
+    period = rain_period(normalized(goal + " " + query))
+    future = period in ("mañana", "pasado mañana")
     if goal:
-        period = rain_period(normalized(goal + " " + query))
         # A widget can bracket the answer with a current reading and a daily table.
         # Prefer actionable advice over a standalone condition, retaining original offsets.
         condition_span = None
@@ -358,6 +397,9 @@ def _compact_weather(
                 condition_span = span
         if condition_span:
             return excerpt(*condition_span)
+        if period in ("", "hoy", "mañana", "pasado mañana"):
+            if hourly := _hourly_summary(text, period, consulted, spans):
+                return hourly, ()
         return _Failure("answer_rejected")
 
     if rain:
@@ -398,10 +440,15 @@ def _compact_weather(
         if (
             short(last)
             and not _WEATHER_BLOCK.match(last)
+            and (not future or rain_period(normalized(last)) == period)
             and (consulted or any(b > start for _, b in spans))
             and re.search(r"°\s*C\b|lluvia|llover|precipitaciones", last, re.I)
         ):
             return excerpt(start, len(text))
+        if future:
+            if hourly := _hourly_summary(text, period, consulted, spans):
+                return hourly, ()
+            return _Failure("answer_rejected")
         conditions = list(_CURRENT.finditer(text))
         if len(conditions) != 1:
             return _Failure("answer_rejected")

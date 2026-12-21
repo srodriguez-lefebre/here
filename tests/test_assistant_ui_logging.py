@@ -246,7 +246,9 @@ def test_suppression_queue_and_mute_do_not_log_card_contents(assistant, events):
 )
 def test_lookup_fallback_preserves_card_and_omits_query_and_exception(assistant, events, reason):
     halo = assistant
-    card = Card("search", PRIVATE, PRIVATE, query=PRIVATE, url=PRIVATE, urgent=True)
+    card = Card(
+        "search", PRIVATE, PRIVATE, query=PRIVATE, url=PRIVATE, urgent=True, wake_directed=True
+    )
     if reason in {"busy", "request_limit"}:
         halo.prefs = replace(halo.prefs, requests=0 if reason == "request_limit" else 4)
         if reason == "busy":

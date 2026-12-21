@@ -13,6 +13,29 @@ from here.intelligence.assistant_types import Preferences
 PREFS = Preferences(enabled=True, ai=True, web=True, city="Montevideo")
 
 
+def test_silent_chatter_ignores_unused_task_routing(sem):
+    payload = sem.SemanticInput("Bueno, dale, perfecto, después lo vemos tranquilos")
+    raw = json.dumps(
+        dict(
+            BASE,
+            category="tasks",
+            local_target="tasks",
+            local_topic="conversación para realizar luego",
+        )
+    )
+    assert sem.decode_outcome(raw, payload, PREFS) == sem.SemanticOutcome(
+        action="silent", reason="chatter"
+    )
+
+
+@pytest.mark.parametrize(
+    "change", [{"answer": 1}, {"reason": "helpful"}, {"local_target": "bogus"}]
+)
+def test_silent_still_validates_schema(sem, change):
+    raw = json.dumps(dict(BASE, **change))
+    assert sem.decode_outcome(raw, sem.SemanticInput(COMMENT), PREFS).reason == "invalid_response"
+
+
 def test_long_unresolved_turn_keeps_one_complete_query():
     first = ("Vamos a ver el clima de la ciudad " * 5).strip()
     last = ("Me interesa la temperatura de la ciudad " * 5).strip()

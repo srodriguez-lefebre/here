@@ -575,6 +575,37 @@ def test_weather_goal_rejects_filler_and_current_only_for_future(wire, text, goa
     assert remote.lookup(replace(CARD, goal=goal), PREFS) is None
 
 
+@pytest.mark.parametrize("period", ["mañana", "pasado mañana"])
+@pytest.mark.parametrize("goal", [True, False])
+def test_verified_hourly_forecast_without_summary(wire, period, goal):
+    card = replace(
+        CARD,
+        query=f"clima Montevideo {period}",
+        goal=f"Conocer el pronóstico del tiempo para {period} en Montevideo Uruguay"
+        if goal
+        else "",
+    )
+    part = wire[1]["output"][1]["content"][0]
+    rows = ["Pronóstico meteorológico por hora:"]
+    for hour in range(24):
+        suffix = "a.m." if hour < 12 else "p.m."
+        detail = {15: "83°F (28°C), Soleado", 18: "78°F (25°C), Tormentas eléctricas"}
+        rows.append(f"* {hour % 12 or 12}:00 {suffix}: {detail.get(hour, '72°F (22°C), Nublado')}")
+    part.update(text="\n".join(rows), annotations=[])
+    prefs = replace(PREFS, city="Montevideo")
+    result = remote.lookup(card, prefs)
+    assert result and result.body == f"{period.capitalize()}: 22 a 28 °C, con tormentas."
+    assert result.consulted_urls == (URL,) and not result.source_spans
+    unrelated = remote._compact_weather(
+        "Dato citado.\n" + part["text"], ((0, 11),), goal=card.goal, query=card.query
+    )
+    assert isinstance(unrelated, remote._Failure)
+    part["text"] = "\n".join(rows[:-1])
+    assert remote.lookup(card, prefs) is None
+    part["text"] = "Condiciones actuales: Nublado, 72°F (22°C)"
+    assert remote.lookup(card, prefs) is None
+
+
 @pytest.mark.parametrize("cited", [True, False])
 def test_weather_goal_preserved_through_search_and_usage(wire, cited):
     calls, reply = wire

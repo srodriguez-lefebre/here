@@ -374,10 +374,13 @@ class _Stream:
             if self.voiced:
                 strong = level >= self.noise_floor * 2.5 and voice_fraction > 0.35
             else:
+                # A low fundamental can have modest crest. Require persistent
+                # movement and energy across bands to exclude a lone carrier.
+                harmonic_onset = moving and float(spec.max()) ** 2 < 0.90
                 strong = (
                     level >= max(0.0025, self.noise_floor * 3.5)
                     and voice_fraction > 0.45
-                    and crest > 2.6
+                    and (crest > 2.6 or harmonic_onset)
                 )
             # Sustained vowels can be spectrally steady too. A high crest
             # and multiple harmonics distinguish them from simple beats.

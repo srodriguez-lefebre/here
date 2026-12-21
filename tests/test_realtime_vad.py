@@ -85,6 +85,15 @@ def test_stationary_hum_after_digital_silence_stays_local(stream):
     stream.owner._connection.send.assert_not_called()
 
 
+def test_quiet_single_carrier_does_not_start_a_turn(stream):
+    _feed(stream, 20, 0)
+    t = np.arange(3 * 24000) / 24000
+    tone = 0.004 * np.sin(2 * np.pi * 120 * t) * (1 + 0.4 * np.sin(2 * np.pi * 6 * t))
+    for packet in tone.astype(np.float32).reshape(-1, 2400):
+        stream.append(packet)
+    assert stream.owner._connection.send.call_count == 0
+
+
 def test_quiet_modulated_tone_does_not_start_a_turn(stream):
     _feed(stream, 20, 0)
     for _ in range(30):
@@ -170,19 +179,31 @@ def test_stationary_two_tone_hum_stays_local(stream, first, second):
 
 
 @pytest.mark.parametrize("fundamental", [110, 120, 130])
-def test_low_pitched_harmonic_speech_commits_on_pause(stream, fundamental):
+@pytest.mark.parametrize("sources", [1, 2])
+def test_low_pitched_harmonic_speech_commits_on_pause(stream, fundamental, sources):
     t = np.arange(3 * 24000) / 24000
     phase = 2 * np.pi * fundamental * t
     speech = sum(np.sin(n * phase) / n for n in range(1, 9))
     speech *= 1 + 0.20 * np.sin(2 * np.pi * 6 * t)
-    speech *= 0.009 / np.sqrt(np.mean(speech**2))
-    for packet in speech.astype(np.float32).reshape(-1, 2400):
+    speech *= (0.008 if sources == 2 else 0.009) / np.sqrt(np.mean(speech**2))
+    mixer = realtime._Mixer(expected=sources)
+    mixer.append(("mic", speech.astype(np.float32), 24000, 1))
+    if sources == 2:
+        mixer.append(("system", np.zeros(speech.size, dtype=np.float32), 24000, 1))
+    rng = np.random.default_rng(42)
+    lead = 20 if sources == 2 else 0
+    for _ in range(lead):
+        stream.append(rng.normal(0, 0.0003, 2400).astype(np.float32))
+    assert stream.owner._connection.send.call_count == 0
+    for packet in mixer.packets():
+        if sources == 2:
+            packet += rng.normal(0, 0.0003, 2400).astype(np.float32)
         stream.append(packet)
     assert stream.voiced and not stream.pending
     _feed(stream, 6, 0)
     assert len(stream.pending) == 1 and not stream.voiced
-    assert stream.pending[0].start == 0
-    assert stream.pending[0].end >= speech.size
+    assert stream.pending[0].start <= lead * 2400
+    assert stream.pending[0].end >= lead * 2400 + speech.size
 
 
 @pytest.mark.parametrize(

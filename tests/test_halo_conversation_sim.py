@@ -114,6 +114,23 @@ def speak(assistant, qtbot, monkeypatch):
     return turn
 
 
+@pytest.mark.parametrize(("level", "wake"), [(0, "Here, "), (2, "Here, "), (0, "")])
+def test_turn_respects_wake_boundary_and_independent_eligibility(assistant, speak, level, wake):
+    assistant.prefs = replace(assistant.prefs, intensity=level, conversation_context=False)
+    (payload,) = speak(f"El cliente es Nacar. {wake}¿qué temperatura hace afuera?", SILENT)
+    assert json.loads(payload["input"])["utterance"] == "qué temperatura hace afuera"
+
+
+@pytest.mark.parametrize("wake", ["", "Here, "])
+def test_direct_weather_failure_needs_wake_word(assistant, speak, wake):
+    speak(f"{wake}¿Qué clima hay?", "INSUFFICIENT")
+    assert assistant.telemetry_snapshot()["web_calls"] == 1
+    if wake:
+        assert "No pude verificar" in assistant.current.body
+    else:
+        assert assistant.current is None
+
+
 def test_single_turn_weather_routes_once(assistant, speak):
     assistant.prefs = replace(assistant.prefs, intensity=2, conversation_context=False)
     phrase = "Oh, qué buen día, la verdad. Me gustaría saber qué temperatura hace afuera"

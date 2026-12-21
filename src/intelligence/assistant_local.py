@@ -169,7 +169,10 @@ def resolve_completion(text: str, prefs: Preferences) -> Card | None:
             category, query = fact
             title = "Distancia" if category == "search" else "Concepto"
             return replace(
-                _online(category, title, query, prefs), urgent=is_urgent(text, prefs), origin=text
+                _online(category, title, query, prefs),
+                urgent=is_urgent(text, prefs),
+                origin=text,
+                wake_directed=bool(_address(text, prefs)),
             )
     return None
 
@@ -348,6 +351,9 @@ class Engine:
         topic = _norm(topic.strip())
         if intent in ("tasks", "commitments"):
             terms = " ".join(t for t in re.findall(r"\w+", topic) if t not in _TASK_META)
+            if intent == "commitments" and not terms:
+                if commitments := self._memory.recall("que compromisos asumimos"):
+                    return commitments
             if terms and (match := self._topic_card(intent, terms)):
                 return match
             return self._notes._pending(recall=True)
@@ -380,6 +386,8 @@ class Engine:
         for sentence in _sentences(text):
             prior, previous_marker = previous_marker, None
             offset = _address(sentence, prefs)
+            if offset and not prefs.conversation_context:
+                cards = [c for c in cards if c.intent != "classify" or c.wake_directed]
             directed = bool(offset or self._listening)
             raw = sentence[offset:].strip(" ¿?!;.")
             self._listening = directed and not raw
@@ -395,10 +403,16 @@ class Engine:
             for card in detected:
                 if card.group:
                     cards = [old for old in cards if old.group != card.group]
-                card = replace(card, urgent=trigger, origin=sentence)
+                card = replace(card, urgent=trigger, origin=sentence, wake_directed=directed)
                 if card.intent == "classify":
-                    card = replace(card, wake_directed=directed)
-                    if prior:
+                    from here.intelligence.assistant_semantic import should_evaluate
+
+                    if not prefs.conversation_context and not should_evaluate(
+                        card.query, sentence, prefs, directed=directed
+                    ):
+                        cards.append(card)
+                        continue
+                    if prior and not directed and not prior.wake_directed:
                         combined = f"{prior.query}. {card.query}"
                         cards.pop()
                         if len(combined) <= 260 and not _SENSITIVE.search(_norm(combined)):

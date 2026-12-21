@@ -332,7 +332,7 @@ def test_failed_passive_distance_stays_quiet_and_counts_toward_budget(
         ("Tacuarembó y Montevideo", "No pude verificar"),
         ("Salto y Paysandú", "Sin consulta disponible"),
     ):
-        a.feed(f"¿Cuál es la distancia entre {cities}?")
+        a.feed(f"Here, ¿Cuál es la distancia entre {cities}?")
         qtbot.waitUntil(lambda: not a.work and not a.pending)
         assert a.current and a.current.body.startswith(reason)
         assert calls == ["search"]

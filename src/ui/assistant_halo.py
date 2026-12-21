@@ -655,7 +655,15 @@ class HaloAssistant(QObject):
                         return
                     for future, (deadline, pending, cancel) in self.pending.items():
                         if _key(pending) in (key, target):
-                            self.pending[future] = (deadline, replace(pending, urgent=True), cancel)
+                            self.pending[future] = (
+                                deadline,
+                                replace(
+                                    pending,
+                                    urgent=True,
+                                    wake_directed=pending.wake_directed or card.wake_directed,
+                                ),
+                                cancel,
+                            )
                             return
                     previous = next((c for c in reversed(self.history) if _key(c) == target), None)
                     if previous and not self.bubble.pin.isChecked():
@@ -845,7 +853,15 @@ class HaloAssistant(QObject):
             for job, (deadline, pending, cancel) in self.pending.items():
                 if _cache_key(pending) == _cache_key(card):
                     if card.urgent:
-                        self.pending[job] = (deadline, replace(pending, urgent=True), cancel)
+                        self.pending[job] = (
+                            deadline,
+                            replace(
+                                pending,
+                                urgent=True,
+                                wake_directed=pending.wake_directed or card.wake_directed,
+                            ),
+                            cancel,
+                        )
                     return
         if card.category in _WEB and (cached := self._web_cache.get(_cache_key(card))):
             self._cache_hit(card)
@@ -871,14 +887,14 @@ class HaloAssistant(QObject):
             return
         # A failed guess should not interrupt the conversation. Only surface
         # the failure if asked directly, without repeating the network call.
-        if card.intent == "web":
+        if card.category in _WEB and card.wake_directed:
             topic = _cache_key(card)[:2]
-            if not card.wake_directed or any(
+            if any(
                 key[:2] == topic and monotonic() - stamp < 60
                 for key, (stamp, _) in self._web_cache.items()
             ):
                 return
-        if card.category in _WEB and not card.urgent:
+        if card.category in _WEB and not card.wake_directed:
             key = _key(card)
             if key in self.seen:
                 self.seen[key] = (self.seen[key][0], "unavailable" if unavailable else "failed")

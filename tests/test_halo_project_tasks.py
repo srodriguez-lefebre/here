@@ -50,6 +50,19 @@ def test_conversational_recall_uses_explicit_project_and_live_tasks_locally(ques
     assert FIRST["title"] in card.body and SECOND["title"] in card.body
 
 
+def test_commitment_recall_preserves_quotes_before_pending_fallback():
+    engine = Engine()
+    for phrase in ("Me comprometo a enviar el informe", "Ana debe pedir los costos el lunes"):
+        engine.process(phrase, OPTED_IN)
+    card = engine.recall_intent("commitments")
+    assert card.title == "Compromisos"
+    assert "Me comprometo a enviar el informe" in card.body
+    assert "Ana debe pedir los costos el lunes" in card.body
+    assert (
+        engine.recall_intent("commitments", "informe").quote == "Me comprometo a enviar el informe"
+    )
+
+
 def test_questions_are_not_assignments_and_repeated_tasks_appear_once():
     engine = Engine()
     engine.set_context(

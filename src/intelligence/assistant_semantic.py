@@ -178,9 +178,14 @@ def decode_outcome(
         return _silent()
     if any(data[k] not in choices for k, choices in _ENUMS.items()):
         return _silent()
+    action, category, reason = data["action"], data["category"], data["reason"]
+    if action == "silent":
+        # No routing text survives a silent decision. Validate its shape only.
+        if reason in ("helpful", "needs_web") or any(not isinstance(data[k], str) for k in _LIMITS):
+            return _silent()
+        return _silent(reason)
     if any(data[k] != "" and not _safe(data[k], limit) for k, limit in _LIMITS.items()):
         return _silent()
-    action, category, reason = data["action"], data["category"], data["reason"]
     target, topic = data["local_target"], data["local_topic"].strip()
     query, goal = data["search_query"].strip(), data["user_goal"].strip()
     answer = data["answer"].strip()
@@ -192,8 +197,6 @@ def decode_outcome(
         or bool(goal) != (action == "web_search")
     ):
         return _silent()
-    if action == "silent":
-        return _silent(reason)
     if category not in prefs.categories:
         return _silent("permission_denied")
     if target:
