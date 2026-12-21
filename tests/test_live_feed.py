@@ -154,6 +154,33 @@ def test_blocked_connection_bounds_audio_backlog_and_preserves_newest(start):
     assert len(wire.audio) <= 129 * N * 2
 
 
+def test_capture_pause_survives_blocked_connect_and_pads_only_first_tail(start):
+    wire = Wire()
+    entered, release = threading.Event(), threading.Event()
+
+    def connect(uri, **kwargs):
+        entered.set()
+        assert release.wait(5)
+        return wire.connect(uri, **kwargs)
+
+    feed, _, _ = start(connect_fn=connect)
+    try:
+        send(feed, SYS, 12, 2000)
+        feed.submit_block(SYS, np.full(N // 2, 2000, dtype=np.int16), 24000, 1)
+        assert entered.wait(2)
+        time.sleep(1.05)
+        send(feed, SYS, 12, 4000)
+    finally:
+        release.set()
+    wait_until(lambda: len(wire.commits) >= 2)
+    assert wire.commits == [13 * N * 2, 25 * N * 2]
+    pcm = np.frombuffer(bytes(wire.audio), dtype="<i2")
+    split = 12 * N + N // 2
+    np.testing.assert_array_equal(pcm[:split], 2000)
+    np.testing.assert_array_equal(pcm[split : 13 * N], 0)
+    np.testing.assert_array_equal(pcm[13 * N :], 4000)
+
+
 def test_word_deltas_precede_pause_and_final_text_preserves_wake_word(start):
     feed, sockets, calls = start(glossary="<Nácar>" + " Faro" * 200)
     send(feed, count=12)
@@ -213,7 +240,7 @@ def test_two_channels_lazy_open_preroll_unity_gain_and_independent_partials(star
     wait_until(lambda: "Chau" in calls[-1][0])
     assert "Hola" in calls[-1][0]
     mic.transcript("same", "Hola.")
-    wait_until(lambda: calls[-1] == ("Hola.", True))
+    wait_until(lambda: calls[-2:] == [("Hola.", True), ("Hola.\nChau", False)])
     system.transcript("same", "Chau.")
     wait_until(lambda: calls[-1] == ("Hola.\nChau.", True))
 
@@ -309,10 +336,12 @@ def test_clear_ghost_partial_preserves_other_channel(start, action, other_channe
 def test_rotation_during_continuous_audio_keeps_queued_blocks(start, monkeypatch):
     now = 0.0
     monkeypatch.setattr(live_feed, "time", SimpleNamespace(monotonic=lambda: now))
+    # Cross the session limit without introducing a gap in captured speech.
+    monkeypatch.setattr(live_feed, "_ROTATE_SECONDS", 0.05)
     feed, sockets, calls = start(soft_turn_seconds=0.64, hard_turn_seconds=1.28)
     send(feed, count=10)
     wait_until(lambda: sockets and len(sockets[0].audio) == 10 * N * 2)
-    now = 2701
+    now = 0.064
     send(feed, count=30)
     wait_until(lambda: sockets[0].commits)
     sockets[0].acknowledge("a")
@@ -388,10 +417,11 @@ def test_rotation_during_idle_keeps_confirmed_text(start, monkeypatch):
 def test_rotation_drains_pending_confirmation(start, monkeypatch):
     now = 0.0
     monkeypatch.setattr(live_feed, "time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setattr(live_feed, "_ROTATE_SECONDS", 0.05)
     feed, sockets, calls = start()
     send(feed, count=10)
     wait_until(lambda: sockets and sockets[0].audio)
-    now = 2701
+    now = 0.064
     send(feed, count=15, value=0)
     wait_until(lambda: sockets[0].commits)
     assert not sockets[0].closed.wait(0.15)

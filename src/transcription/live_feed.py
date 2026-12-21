@@ -30,6 +30,7 @@ _ROTATE_SECONDS = 45 * 60
 _URL = "wss://api.openai.com/v1/realtime?intent=transcription"
 _TRANSCRIPT = "conversation.item.input_audio_transcription."
 _BACKOFF = (0.5, 1.0, 2.0, 5.0)
+_Block = tuple[np.ndarray, int, int, float]
 
 
 class StreamingResampler:
@@ -121,18 +122,18 @@ class _Channel:
         self.feed, self.label = feed, label
         self.mic = label == "microphone"
         self.lazy = label == "system audio" and feed.expected > 1
-        self.blocks: queue.Queue[tuple[np.ndarray, int, int] | None] = queue.Queue(128)
+        self.blocks: queue.Queue[_Block | None] = queue.Queue(128)
         self.worker = threading.Thread(target=self.run, name="here-dictation", daemon=True)
         self.receiver: threading.Thread | None = None
         self.threshold = 0.006 if self.mic else 0.003
-        self.last_block_at = 0.0
+        self.last_block_at: float | None = None
         self._drain = threading.Condition()
         self._pending = 0
         self._socket_lock = threading.Lock()
         self._socket: Any = None
         self.disabled = False
 
-    def put(self, block: tuple[np.ndarray, int, int] | None) -> None:
+    def put(self, block: _Block | None) -> None:
         if self.disabled:
             return
         try:
@@ -159,19 +160,28 @@ class _Channel:
             try:
                 block = self.blocks.get(timeout=0.05)
             except queue.Empty:
-                if geometry and time.monotonic() - self.last_block_at >= self.feed.pause_seconds:
-                    # Neither the FIR history nor an unfinished packet belongs to the next turn.
-                    geometry = None
-                    if pending.size:
-                        tail = np.pad(pending, (0, _PACKET - pending.size))
-                        pending = np.empty(0, np.float32)
-                        yield gain.process(tail) if gain else tail
-                yield None
-                continue
-            if block is None:
+                block = None
+            if self.feed._stop.is_set():
                 return
-            self.last_block_at = time.monotonic()
-            mono, rate, channels = block
+            # A slow connection can leave both sides of a pause in the queue.
+            at = block[3] if block is not None else time.monotonic()
+            if (
+                self.last_block_at is not None
+                and at - self.last_block_at >= self.feed.pause_seconds
+            ):
+                geometry = None
+                self.last_block_at = None
+                if pending.size:
+                    tail = np.pad(pending, (0, _PACKET - pending.size))
+                    pending = np.empty(0, np.float32)
+                    yield gain.process(tail) if gain else tail
+                # Finish the old turn before resampling the next captured block.
+                yield None
+            elif block is None:
+                yield None
+            if block is None:
+                continue
+            mono, rate, channels, self.last_block_at = block
             if geometry != (rate, channels):
                 converter = StreamingResampler(rate)
                 geometry = rate, channels
@@ -320,11 +330,10 @@ class _Channel:
                     return
                 packet = next(packets, None)
                 if packet is None:
-                    if (
-                        not sent
-                        or self.feed._stop.is_set()
-                        or time.monotonic() - self.last_block_at < self.feed.pause_seconds
-                    ):
+                    if self.last_block_at is not None or self.feed._stop.is_set():
+                        continue
+                    pre.clear()
+                    if not sent:
                         continue
                 else:
                     audible = _rms(packet) >= self.threshold
@@ -374,6 +383,8 @@ class _Channel:
         if self.lazy:
             for packet in packets:
                 if packet is None:
+                    if self.last_block_at is None:
+                        pre.clear()
                     continue
                 if _rms(packet) >= self.threshold:
                     packets = chain((packet,), packets)
@@ -474,7 +485,7 @@ class LiveDictationFeed:
                 channel = _Channel(self, label)
                 channel.worker.start()
                 self._channels[label] = channel
-            channel.put((mono, sample_rate, channels))
+            channel.put((mono, sample_rate, channels, time.monotonic()))
 
     def _notify(self, *, final: bool = False) -> None:
         visible = "\n".join(self.confirmed_lines)
@@ -500,6 +511,8 @@ class LiveDictationFeed:
             self.active_partials.pop((label, item), None)
             self.confirmed_lines.append(text)
             self._notify(final=True)
+            if self.active_partials:
+                self._notify()
 
     def clear_partials(self, label: str, item: str | None = None) -> None:
         with self._text_lock:
