@@ -27,7 +27,15 @@ SECOND = _entry(2, "Coordinación", "Ana debe pedir los costos el lunes.")
 
 
 @pytest.mark.parametrize(
-    "question", ["Bien, no sé qué tarea nos queda.", "¿Qué tarea nos quedan?", QUESTION]
+    "question",
+    [
+        "Bien, no sé qué tarea nos queda.",
+        "¿Qué tarea nos quedan?",
+        QUESTION,
+        "¿Qué tareas quedan pendientes?",
+        "¿Qué tarea queda pendiente?",
+        "¿Qué tareas nos quedan pendientes?",
+    ],
 )
 def test_conversational_recall_uses_explicit_project_and_live_tasks_locally(question):
     engine = Engine()

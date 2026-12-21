@@ -22,6 +22,10 @@ from here.intelligence.memory_changes import Change
 from here.intelligence.memory_signals import parse
 from here.intelligence.memory_state import Memory
 
+_TASK_META = frozenset(
+    "tarea tareas pendiente pendientes compromiso compromisos trabajo proyecto reunion charla "
+    "quedan queda falta faltan hacer cerrar resolver abiertas abiertos".split()
+)
 _PRICE = re.compile(
     r"(?:(?:el|la|un|una|precio de|precio del) )?([\w -]{2,70}?)"
     r"(?: cuesta | salia | costaba | sale | vale | esta a | a |: | se cotiza a | es de )"
@@ -332,8 +336,6 @@ class Engine:
                     quote=quote,
                     meeting_id=mid,
                 )
-            if intent == "tasks" and topic in ("trabajo", "tareas", "pendientes", "proyecto"):
-                return self._notes._pending(recall=True)
             if intent == "tasks":
                 return self._topic_card("commitments", topic)
             for quote, mid, _ in reversed(self._evidence):
@@ -343,13 +345,23 @@ class Engine:
 
     def recall_intent(self, intent: str, topic: str = "") -> Card | None:
         """Read current evidence on the local worker, without re-entering detection."""
-        if topic.strip() or intent in ("prices", "project_search"):
-            return self._topic_card(intent, _norm(topic.strip()))
-        if intent == "tasks":
+        topic = _norm(topic.strip())
+        if intent in ("tasks", "commitments"):
+            terms = " ".join(t for t in re.findall(r"\w+", topic) if t not in _TASK_META)
+            if terms and (match := self._topic_card(intent, terms)):
+                return match
             return self._notes._pending(recall=True)
+        if topic or intent in ("prices", "project_search"):
+            match = self._topic_card(intent, topic)
+            if (
+                not match
+                and intent == "project_search"
+                and re.search(r"\b(?:tareas?|pendientes?)\b", topic)
+            ):
+                return self._notes._pending(recall=True)
+            return match
         question = {
             "decisions": "que decidimos",
-            "commitments": "que compromisos asumimos",
             "budget": "cual es el presupuesto",
         }.get(intent)
         return self._memory.recall(question) if question else None
@@ -364,7 +376,9 @@ class Engine:
         if not prefs.enabled:
             return []
         cards: list[Card] = []
+        previous_marker = None
         for sentence in _sentences(text):
+            prior, previous_marker = previous_marker, None
             offset = _address(sentence, prefs)
             directed = bool(offset or self._listening)
             raw = sentence[offset:].strip(" ¿?!;.")
@@ -381,7 +395,24 @@ class Engine:
             for card in detected:
                 if card.group:
                     cards = [old for old in cards if old.group != card.group]
-                cards.append(replace(card, urgent=trigger, origin=sentence))
+                card = replace(card, urgent=trigger, origin=sentence)
+                if card.intent == "classify":
+                    card = replace(card, wake_directed=directed)
+                    if prior:
+                        combined = f"{prior.query}. {card.query}"
+                        cards.pop()
+                        if len(combined) <= 260 and not _SENSITIVE.search(_norm(combined)):
+                            card = replace(
+                                card,
+                                query=combined,
+                                origin=f"{prior.origin} {sentence}",
+                                urgent=prior.urgent or trigger,
+                                wake_directed=prior.wake_directed or directed,
+                            )
+                        elif prior.urgent and not trigger:
+                            card = prior
+                    previous_marker = card
+                cards.append(card)
         # A later sentence in the same chunk can supersede a pending query.
         return [
             c for c in cards if not c.context or c.context == tuple(self._notes.candidates.values())

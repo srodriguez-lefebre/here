@@ -781,7 +781,7 @@ class HaloAssistant(QObject):
         if result.action == "web_search":
             logging_setup.halo_log("semantic_routed", reason="routed_web")
             if p.web and self._available(card):
-                self._request(card)
+                self._request(replace(card, wake_directed=marker.wake_directed))
         elif result.action == "direct_answer":
             logging_setup.halo_log("semantic_routed", reason="direct_answer")
             if re.findall(r"\w+", normalized(card.body)) != re.findall(
@@ -871,7 +871,14 @@ class HaloAssistant(QObject):
             return
         # A failed guess should not interrupt the conversation. Only surface
         # the failure if asked directly, without repeating the network call.
-        if not card.urgent and card.category in ("concepts", "search"):
+        if card.intent == "web":
+            topic = _cache_key(card)[:2]
+            if not card.wake_directed or any(
+                key[:2] == topic and monotonic() - stamp < 60
+                for key, (stamp, _) in self._web_cache.items()
+            ):
+                return
+        if card.category in _WEB and not card.urgent:
             key = _key(card)
             if key in self.seen:
                 self.seen[key] = (self.seen[key][0], "unavailable" if unavailable else "failed")

@@ -11,6 +11,25 @@ from here.intelligence.assistant_local import Engine
 from here.intelligence.assistant_types import Preferences
 
 PREFS = Preferences(enabled=True, ai=True, web=True, city="Montevideo")
+
+
+def test_long_unresolved_turn_keeps_one_complete_query():
+    first = ("Vamos a ver el clima de la ciudad " * 5).strip()
+    last = ("Me interesa la temperatura de la ciudad " * 5).strip()
+    prefs = Preferences(enabled=True, ai=True, web=True, intensity=2)
+    cards = Engine().process(f"{first}. {last}.", prefs, include_unresolved=True)
+    assert [card.query for card in cards if card.intent == "classify"] == [last]
+
+
+@pytest.mark.parametrize("intent", ["tasks", "commitments", "project_search"])
+def test_task_recall_falls_back_to_pending_list(intent):
+    engine = Engine()
+    engine.process("Hay que revisar el contrato.", PREFS)
+    for topic in ("tareas pendientes", "tareas pendientes inexistentes"):
+        card = engine.recall_intent(intent, topic)
+        assert card and card.category == "tasks" and "contrato" in card.body
+
+
 HAT = "¿Llevo gorro?"
 COMMENT = "Qué lindo día, no sé qué temperatura hará afuera"
 BASE = dict(

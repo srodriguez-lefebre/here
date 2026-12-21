@@ -53,7 +53,7 @@ _RECALL = re.compile(
     r"|(?:queda|resta)(?: pendiente| (?:por )?(?:hacer|cerrar|resolver))?)"
     r"|(?:que |cuales son (?:las |los ))(?:tareas?(?: o los pendientes)?|pendientes?)"
     r"(?: (?:que )?(?:nos )?(?:quedan?|faltan|restan|tenemos|hay)"
-    r"(?: (?:por |para )?(?:trabajar|hacer|cerrar|resolver))?)?"
+    r"(?: pendientes?| (?:por |para )?(?:trabajar|hacer|cerrar|resolver))?)?"
     r"|hay algo mas (?:para|por) (?:hacer|cerrar|resolver)"
     r"|(?:hay|tenemos|nos queda) (?:algun |algo |un )?pendiente"
     r"|que (?:tenemos|quedo|nos quedo) pendiente"

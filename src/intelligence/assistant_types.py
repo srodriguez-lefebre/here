@@ -66,3 +66,4 @@ class Card:
     topic: str = ""
     input_tokens: int = 0
     output_tokens: int = 0
+    wake_directed: bool = False

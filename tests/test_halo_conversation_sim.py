@@ -114,6 +114,43 @@ def speak(assistant, qtbot, monkeypatch):
     return turn
 
 
+def test_single_turn_weather_routes_once(assistant, speak):
+    assistant.prefs = replace(assistant.prefs, intensity=2, conversation_context=False)
+    phrase = "Oh, qué buen día, la verdad. Me gustaría saber qué temperatura hace afuera"
+    first, _ = speak(phrase, weather("clima Montevideo hoy", "Temperatura actual"), "Hoy, 21 °C.")
+    assert json.loads(first["input"])["utterance"] == phrase
+    snapshot = assistant.telemetry_snapshot()
+    assert snapshot["semantic_calls"] == snapshot["web_calls"] == snapshot["cards_shown"] == 1
+
+
+@pytest.mark.parametrize("phrase", [COMMENT, "¿Qué temperatura hace afuera?"])
+def test_unsolicited_weather_failure_is_silent(assistant, speak, monkeypatch, phrase):
+    events = []
+    monkeypatch.setattr(
+        logging_setup, "halo_log", lambda event, **fields: events.append((event, fields))
+    )
+    speak(
+        phrase,
+        weather("clima Montevideo hoy", "Temperatura actual"),
+        "Hoy, 21 °C " + "soleado " * 200,
+    )
+    assert assistant.current is None
+    assert any(event == "card_fallback" for event, _ in events)
+    assert any(fields.get("reason") == "answer_too_long" for _, fields in events)
+    assert any(
+        entry["decision"] == "Sin resultado" for entry in assistant.telemetry_snapshot()["trace"]
+    )
+
+
+def test_wake_directed_weather_failure_preserves_recent_success(assistant, speak):
+    query = "clima Montevideo hoy"
+    speak(COMMENT, weather(query, "Temperatura actual"), "Hoy, 21 °C.")
+    speak(
+        "Here, ¿qué temperatura hace afuera?", weather(query, "Temperatura de hoy"), "INSUFFICIENT"
+    )
+    assert assistant.current.body == "Hoy, 21 °C."
+
+
 @pytest.mark.parametrize("level", [1, 2])
 def test_indirect_weather_and_followup(assistant, speak, level):
     assistant.prefs = replace(assistant.prefs, intensity=level)
