@@ -42,7 +42,7 @@ from here.memory.service import Conflict, InvalidInput, MemoryService, NotFound
 from here.output.metadata import SessionEventMetadata
 from here.output.ownership import LeaseBusy, owned_job, retain_for_job
 from here.output.session_writer import SessionArtifactPaths, read_session_metadata
-from here.recording.control import ControllableRecording
+from here.recording.control import ControllableRecording, OpenedSource
 from here.recording.journal import CaptureJournal
 from here.recording.models import CaptureFailed
 from here.recording.reservation import audio_reservation
@@ -277,12 +277,16 @@ class HereApplicationController:
                 peak=max((level[0] for level in self._levels.values()), default=0.0),
                 rms=max((level[1] for level in self._levels.values()), default=0.0),
             )
-            state = self._snapshot.state
+            source_levels = tuple(
+                AudioLevel(source=src, peak=p, rms=r)
+                for src, (p, r) in sorted(self._levels.items())
+            )
         self._emit(
             ApplicationEvent(
                 kind=EventKind.AUDIO_LEVEL,
                 state=state,
                 audio_level=combined,
+                source_levels=source_levels,
             )
         )
 
@@ -749,6 +753,41 @@ class HereApplicationController:
                 previous_state=previous,
             )
         )
+
+    def switch_device(self, source: str, device_id: int | None) -> tuple[OpenedSource, ...]:
+        if source not in {"microphone", "system audio"}:
+            raise ValueError(f"Unknown audio source: {source}")
+        active = {ApplicationState.RECORDING, ApplicationState.PAUSED}
+        with self._lock:
+            capture = self._capture
+            if self._snapshot.state not in active or capture is None:
+                raise InvalidApplicationCommand("Device switching requires active capture")
+            switch = getattr(capture, "switch_device", None)
+            if not callable(switch):
+                raise InvalidApplicationCommand("Capture does not support device switching")
+
+        # Keep stop and live audio delivery independent of the hardware open deadline.
+        updated: tuple[OpenedSource, ...] = tuple(switch(source, device_id))
+        with self._lock:
+            state = self._snapshot.state
+            if self._capture is not capture or state not in active:
+                return updated
+            new_name = next(item.device_name for item in updated if item.label == source)
+            self._snapshot = replace(self._snapshot, opened_sources=updated)
+            self._levels.pop(source, None)
+            self._append_session_event(
+                "device_switched",
+                details={"source": source, "device_id": device_id, "device_name": new_name},
+            )
+        self._emit(
+            ApplicationEvent(
+                kind=EventKind.STATE_CHANGED,
+                state=state,
+                previous_state=state,
+                details={"device_switched": source},
+            )
+        )
+        return updated
 
     def pause(self) -> None:
         with self._lock:

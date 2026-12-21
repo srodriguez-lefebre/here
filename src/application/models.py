@@ -129,6 +129,8 @@ class ApplicationEvent:
     # Volatile, never included in the session event log or diagnostics.
     transcript_text: str = field(default="", repr=False)
     transcript_final: bool = False
+    source_levels: tuple[AudioLevel, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "details", MappingProxyType(dict(self.details)))
+        object.__setattr__(self, "source_levels", tuple(self.source_levels))
