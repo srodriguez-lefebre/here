@@ -207,6 +207,7 @@ _STOPWORDS = frozenset(
     "a al de del el la las los en por con un una y o se que es lo le si ya mi su sin hay "
     "para como cuando donde cual cuales cuanto porque desde hasta entre sobre esta este estos "
     "estas tiene hacer algo unas unos pero tambien todo todos toda todas puede pueden "
+    "hoy ayer sol dia mes ano año bar iva usd uyu eur ars uno dos tres mas muy "
     "lunes martes miercoles jueves viernes sabado domingo enero febrero marzo abril mayo junio "
     "julio agosto septiembre octubre noviembre diciembre".split()
 )
@@ -222,7 +223,7 @@ def _search_terms(text: str, *, project: bool = False) -> set[str]:
         for word, key in zip(words, keys, strict=True)
         if key not in _STOPWORDS
         and len(key) >= 2
-        and (not project or len(key) >= 4 or any(c.isupper() or c.isdigit() for c in word))
+        and (not project or len(key) >= 3 or any(c.isupper() or c.isdigit() for c in word))
     }
     for left, right in zip(keys, keys[1:]):
         if left not in _STOPWORDS or right not in _STOPWORDS:
