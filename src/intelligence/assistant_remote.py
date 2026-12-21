@@ -155,6 +155,9 @@ _RAIN_TERMS = re.compile(
 )
 _SENSITIVE = re.compile(
     r"@|://|www\.|\b(?:sk-|password|token|secret|contraseña|clave|api[_ -]?key)"
+    r"|\b(?:pin|cvv|cvc|otp|2fa|passcode|cbu|iban|contrasena|"
+    r"c[oó]digo\s+de\s+(?:seguridad|verificaci[oó]n|acceso))\b"
+    r"|\b(?:pin|cvv|cvc|otp|passcode|c[oó]digo(?:\s+es)?[\s:#-]*)(?=\d)"
     r"|(?:\d[ -]?){9}",
     re.I,
 )
@@ -653,6 +656,10 @@ def _compact_weather(
     )
 
 
+def _within_summary_limit(text: str) -> bool:
+    return len(text) <= 260 and len(text.split()) <= 42
+
+
 def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Failure:
     messages = [item for item in output if item["type"] == "message"]
     if not messages:
@@ -830,19 +837,28 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
                 return _Failure("insufficient_answer")
     elif (
         card.category in ("concepts", "search", "questions")
-        and (len(body) > 260 or len(body.split()) > 42)
-        and "\n" not in body
+        and not _within_summary_limit(body)
         and not re.search(r"(?m)^(?:[-*•–—] |\d+[.)] )", body)
         and not _requires_citation(normalized(card.query + " " + card.goal + " " + body))
     ):
         # Keep whole sentences and list items. Validate even the discarded
         # suffix above, and never transfer a removed label to unrelated words.
-        first = re.match(r".+?[.!?](?=\s+[A-ZÁÉÍÓÚÑ])", body)
-        if first and not re.search(r"\b(?:[A-Z]|Sr|Sra|Dr|Dra|EE|UU|ej|aprox)\.$", first[0]):
-            body = first[0]
-            spans = tuple(
-                (a, min(b, len(body))) for a, b in spans if any(c.isalnum() for c in body[a:b])
-            )
+        first = body.partition("\n")[0]
+        paragraph_end = len(first)
+        for end in re.finditer(r"[.!?](?=\s+[A-ZÁÉÍÓÚÑ])", first):
+            prefix = first[: end.end()]
+            if not re.search(r"\b(?:[A-Z]|Sr|Sra|Dr|Dra|EE|UU|ej|aprox)\.$", prefix):
+                first = prefix
+                break
+        if not _within_summary_limit(first):
+            return _Failure("answer_too_long")
+        retained = tuple(
+            (a, min(b, len(first))) for a, b in spans if any(c.isalnum() for c in first[a:b])
+        )
+        # A bare source marker can refer to its paragraph, never to an earlier one.
+        if url and not retained and not any(i <= paragraph_end for i in cited_anchors):
+            return _Failure("answer_rejected")
+        body, spans = first, retained
     return replace(
         card,
         body=body,

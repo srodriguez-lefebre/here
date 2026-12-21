@@ -85,6 +85,76 @@ def test_no_implicit_consent_or_sensitive_query(wire, monkeypatch):
     assert not wire[0]
 
 
+@pytest.mark.parametrize(
+    "credential",
+    [
+        "PIN",
+        "CVV",
+        "CVC",
+        "OTP",
+        "2FA",
+        "passcode",
+        "CBU",
+        "IBAN",
+        "contrasena",
+        "código de seguridad",
+        "codigo de verificacion",
+        "código de acceso",
+    ],
+)
+def test_block_short_credentials_before_http(wire, credential):
+    text = f"Mi {credential} es 1234, quién es el presidente de Uruguay?"
+    search = replace(CARD, category="search")
+    for card in (replace(search, query=text), replace(search, goal=text)):
+        assert remote.lookup(card, PREFS) is None
+    assert not wire[0]
+    assert not remote._SENSITIVE.search("opinar sobre pintura")
+
+
+@pytest.mark.parametrize("category", ["search", "concepts", "questions"])
+@pytest.mark.parametrize("body", ["dato " * 42 + "fin.", "a" * 284 + "."])
+def test_oversized_single_sentence_is_rejected(wire, category, body):
+    output = wire[1]["output"]
+    part = output[1]["content"][0]
+    part.update(text=body, annotations=[])
+    web = category != "questions"
+    result = remote._answer(replace(CARD, category=category), output if web else output[1:], web)
+    assert isinstance(result, remote._Failure) and result.reason == "answer_too_long"
+
+
+def test_answer_with_42_words_and_250_characters_fits(wire):
+    body = "texto " * 41 + "fin."
+    assert len(body) == 250 and len(body.split()) == 42
+    wire[1]["output"][1]["content"][0].update(text=body, annotations=[])
+    result = remote.lookup(replace(CARD, category="search"), PREFS)
+    assert result and result.body == body
+
+
+@pytest.mark.parametrize("discarded", [False, True])
+def test_compact_paragraphs_never_transfer_discarded_citation(wire, discarded):
+    first = "La capital es Montevideo."
+    body = first + "\n\n" + "Otro dato " * 32 + "final."
+    part = wire[1]["output"][1]["content"][0]
+    part["text"] = body
+    word = "Otro" if discarded else "Montevideo"
+    start = body.index(word)
+    part["annotations"][0].update(start_index=start, end_index=start + len(word))
+    result = remote.lookup(replace(CARD, category="search"), PREFS)
+    if discarded:
+        assert result is None
+    else:
+        assert result and result.body == first and result.url == URL
+        assert result.source_spans == ((start, start + len(word)),)
+
+
+def test_discarded_paragraph_cannot_supply_a_hidden_citation(wire):
+    part = wire[1]["output"][1]["content"][0]
+    prefix = "La capital es Montevideo.\n" + "Otro dato " * 31
+    part["text"] = prefix + f"([weather.example.com]({URL}))"
+    part["annotations"][0].update(start_index=len(prefix), end_index=len(part["text"]))
+    assert remote.lookup(replace(CARD, category="search"), PREFS) is None
+
+
 def test_minimal_search(wire):
     result = remote.lookup(CARD, PREFS)
     assert result and result.body == "Soleado." and result.url == URL

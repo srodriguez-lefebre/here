@@ -96,6 +96,10 @@ def is_urgent(text: str, prefs: Preferences) -> bool:
 
 
 def _candidate(raw: str, trigger: bool) -> Card | None:
+    from here.intelligence.assistant_remote import _SENSITIVE as remote_sensitive
+
+    if remote_sensitive.search(raw):
+        return None
     # Never send a preceding comment captured before an opening question mark.
     question = raw.rsplit("¿", 1)[-1].strip()
     if not question or _SENSITIVE.search(_norm(question)):

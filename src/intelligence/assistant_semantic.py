@@ -288,6 +288,13 @@ def _promote_public_question(
     # Keep paired abbreviations such as EE. UU. within the question.
     text = re.split(r"\.(?!\s+[A-Z]{2}\b)\s+|[!?;]\s+", text)[-1]
     text = text[_address(text, prefs) :]
+    # An unpunctuated question may follow a private aside in the same turn.
+    text = re.split(
+        r",\s*(?=(?:qui[eé]n(?:es)?|qu[eé]|cu[aá]l(?:es)?|cu[aá]nt[oa]s?|"
+        r"cu[aá]ndo|d[oó]nde|c[oó]mo)\b)",
+        text,
+        flags=re.I,
+    )[-1]
     question = normalized(text)
     if not (intent._PUBLIC.search(question) or _CURRENT.search(question)):
         return _silent("answer_rejected")
@@ -330,6 +337,8 @@ def decode_outcome(
         if reason in ("helpful", "needs_web") or any(not isinstance(data[k], str) for k in _LIMITS):
             return _silent()
         return _silent(reason)
+    if remote._SENSITIVE.search(payload.utterance):
+        return _silent("private_info")
     if reason == "private_info" and action in ("direct_answer", "web_search"):
         return _silent(reason)
     if action == "local_recall" and data["local_target"]:

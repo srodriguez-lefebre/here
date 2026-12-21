@@ -150,6 +150,28 @@ def test_volatile_promotion_only_forwards_public_question(sem):
     assert "cliente" not in outcome.card.query + outcome.card.goal
 
 
+@pytest.mark.parametrize("prefix", ["", "Javier, "])
+@pytest.mark.parametrize("credential", ["PIN es 1234,", "PIN1234", "código es 1234"])
+def test_short_pin_never_reaches_semantic_or_web(sem, prefix, credential):
+    prefs = replace(PREFS, wake="Javier", conversation_context=False)
+    text = prefix + f"Mi {credential} quién es el presidente de Uruguay?"
+    assert not sem.should_evaluate(text, text, prefs, directed=bool(prefix))
+    assert not any(c.query for c in Engine().process(text, prefs))
+    payload = sem.SemanticInput(text, directed=bool(prefix))
+    direct = dict(BASE, action="direct_answer", reason="helpful", answer="Respuesta.")
+    for data in (direct, WEB):
+        result = sem.decode_outcome(json.dumps(data), payload, prefs)
+        assert result.action == "silent" and result.card is None
+
+
+def test_promotion_drops_declarative_clause_before_comma(sem):
+    payload = sem.SemanticInput("Mi cliente es Ana, quién es el presidente de Uruguay?")
+    raw = json.dumps(dict(BASE, action="direct_answer", reason="helpful", answer="Respuesta."))
+    result = sem.decode_outcome(raw, payload, PREFS)
+    assert result.action == "web_search"
+    assert result.card.query == result.card.goal == "quién es el presidente de Uruguay"
+
+
 def test_longer_useful_direct_answer(sem):
     answer = (
         "La fotosíntesis transforma la energía solar en energía química. "
