@@ -44,11 +44,51 @@ def test_quiet_speech_commits_on_pause(stream, level):
     assert len(stream.pending) == 1 and stream.pending[0].start == 0
 
 
+@pytest.mark.parametrize("plosive_onset", [False, True])
+@pytest.mark.parametrize("sweep", [0.25, 7])
+def test_quiet_dual_source_speech_stays_continuous(stream, plosive_onset, sweep):
+    rng = np.random.default_rng(2026)
+
+    def room():
+        return rng.normal(0, 0.0003, 2400).astype(np.float32)
+
+    for _ in range(20):
+        stream.append(room())
+    stream.owner._connection.send.assert_not_called()
+    assert not stream.pending
+
+    # Slowly changing pitch, sustained vowels, and occasional consonant bursts.
+    t = np.arange(6 * 24000) / 24000
+    phase = 2 * np.pi * (130 * t + sweep * t**2)
+    vowel = sum(np.cos(n * phase) for n in range(1, 11))
+    for i, packet in enumerate(vowel.reshape(-1, 2400)):
+        packet /= np.sqrt(np.mean(packet**2))
+        if i % 10 == (0 if plosive_onset else 5):
+            packet[1000] = 12
+            assert np.count_nonzero(np.abs(packet) > 1.2) > 12
+        mic = packet * (0.008, 0.016, 0.024)[i // 20]
+        # The second source is silent. The mixer still averages both inputs.
+        stream.append((mic * 0.5 + room()).astype(np.float32))
+        assert stream.voiced and not stream.pending
+    for _ in range(20):
+        stream.append(room())
+    assert not stream.voiced and len(stream.pending) == 1
+    assert stream.pending[0].start <= 2 * 24000
+    assert 8 * 24000 <= stream.pending[0].end <= 9 * 24000
+
+
 def test_stationary_hum_after_digital_silence_stays_local(stream):
     _feed(stream, 30, 0)
     for _ in range(180):
         stream.append(_tone(0.009))
     assert not stream.has_signal and not stream.pending
+    stream.owner._connection.send.assert_not_called()
+
+
+def test_quiet_modulated_tone_does_not_start_a_turn(stream):
+    _feed(stream, 20, 0)
+    for _ in range(30):
+        stream.append(_tone(0.003, modulated=True, frequency=180))
     stream.owner._connection.send.assert_not_called()
 
 
@@ -175,10 +215,25 @@ def test_stationary_broadband_noise_stays_local(stream, kind):
         if kind == "fan":
             noise += 0.15 * np.sin(2 * np.pi * 120 * np.arange(noise.size) / 24000)
     noise *= 0.009 / np.sqrt(np.mean(noise**2))
-    for packet in noise.astype(np.float32).reshape(-1, 2400):
+    packets = noise.astype(np.float32).reshape(-1, 2400)
+    for packet in packets:
         stream.append(packet)
     assert stream.owner._connection.send.call_count == 0
     assert not stream.pending and not stream.has_signal
+    _feed(stream, 10)
+    for packet in packets[:10]:
+        stream.append(packet)
+    assert len(stream.pending) == 1 and not stream.voiced
+
+
+def test_sudden_fan_hiss_does_not_hold_a_turn_open(stream):
+    _feed(stream, 10)
+    noise = np.random.default_rng(42).standard_normal(24000)
+    frequencies = np.fft.rfftfreq(noise.size, 1 / 24000)
+    noise = np.fft.irfft(np.fft.rfft(noise) * (frequencies >= 350) * (frequencies <= 4500))
+    for packet in (noise * 0.009 / noise.std()).astype(np.float32).reshape(-1, 2400):
+        stream.append(packet)
+    assert len(stream.pending) == 1 and not stream.voiced
 
 
 def test_loud_three_sample_click_stays_local(stream):

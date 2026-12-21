@@ -38,7 +38,7 @@ _SOFT_TURN_FRAMES = 10 * _RATE
 _SOFT_PAUSE_FRAMES = int(0.20 * _RATE)
 _TURN_FRAMES = 18 * _RATE
 _PRE_ROLL_PACKETS = 3
-_MIN_SPEECH_RMS = 0.006
+_MIN_SPEECH_RMS = 0.002
 _HANN = np.hanning(_PACKET)
 _FREQUENCIES = np.fft.rfftfreq(_PACKET, 1 / _RATE)
 _VOICE_BAND = (_FREQUENCIES >= 85) & (_FREQUENCIES <= 3400)
@@ -209,7 +209,7 @@ class _Stream:
         self.turn_start = 0
         self.started_at = _now()
         self.quiet = 0
-        self.noise_floor = 0.003
+        self.noise_floor = 0.001
         self.spectra: deque[tuple[float, np.ndarray, np.ndarray, bool, bool]] = deque(maxlen=3)
         self.last_sample = 0.0
         self.noise_spec: np.ndarray | None = None
@@ -316,7 +316,11 @@ class _Stream:
         peak = float(np.max(np.abs(samples)))
         rms = math.sqrt(float(np.mean(np.square(samples, dtype=np.float64))))
         previous, self.last_sample = self.last_sample, float(samples[-1])
-        if len(samples) >= 32 and peak > 10 * rms:
+        if (
+            len(samples) >= 32
+            and peak > 10 * rms
+            and np.count_nonzero(np.abs(samples) > 0.1 * peak) <= 12
+        ):
             self.spectra.clear()
             return False
         if rms >= _LOUD_RMS:
@@ -347,6 +351,7 @@ class _Stream:
             fine = magnitude / max(float(np.linalg.norm(magnitude)), 1e-12)
             self.spectra.append((level, spec, fine, modulated, phase_change))
             moving = self.voiced and modulated
+            stationary = changed = False
             if len(self.spectra) >= 3:
                 levels, bands, spectra, bursts, shifts = zip(*self.spectra, strict=True)
                 matrix = np.stack(bands)
@@ -362,13 +367,33 @@ class _Stream:
                 moving = sum(shifts) >= 2 or (
                     not stationary and (harmonic or (changed and all(bursts) and modulation > 0.16))
                 )
-                if modulated and changed and not moving:
-                    return False
-            elif modulated and not self.voiced:
+            # A quiet dual-source mix can be well above room noise even when
+            # its absolute level is low. Diffuse pink/fan noise also has high
+            # crest, so require concentrated voice-band energy for onset.
+            crest = peak / level
+            if self.voiced:
+                strong = level >= self.noise_floor * 2.5 and voice_fraction > 0.35
+            else:
+                strong = (
+                    level >= max(0.0025, self.noise_floor * 3.5)
+                    and voice_fraction > 0.45
+                    and crest > 2.6
+                )
+            # Sustained vowels can be spectrally steady too. A high crest
+            # and multiple harmonics distinguish them from simple beats.
+            sustained = self.voiced and crest > 2.6 and float(np.sum(fine**4)) < 1 / 8
+            if strong and (not stationary or sustained):
+                power = magnitude[_VOICE_BAND] ** 2
+                count = len(power) // 10
+                if np.partition(power, -count)[-count:].sum() > 0.70 * power.sum():
+                    return True
+            if modulated and not moving and (len(self.spectra) < 3 or changed):
                 # Keep tentative speech in pre-roll without training the noise floor.
                 return False
             novel = self.noise_spec is not None and float(spec @ self.noise_spec) < 0.90
-            if moving:
+            # At very low levels, require the stronger onset evidence above
+            # rather than triggering on faint modulated tones.
+            if moving and (self.voiced or level >= 0.006):
                 margin = 1.0 if self.voiced or novel else 1.25
                 return level >= min(0.0075, self.noise_floor * margin)
             if self.noise_spec is None:
@@ -376,7 +401,10 @@ class _Stream:
             elif len(self.spectra) > 1 and float(spec @ self.spectra[-2][1]) >= 0.94:
                 background = 0.9 * self.noise_spec + 0.1 * spec
                 self.noise_spec = background / max(float(np.linalg.norm(background)), 1e-12)
-        self.noise_floor = min(0.01, max(0.001, 0.9 * self.noise_floor + 0.1 * rms))
+        weight = 0.6 if rms < self.noise_floor else 0.1
+        self.noise_floor = min(
+            0.01, max(0.0002, self.noise_floor + weight * (rms - self.noise_floor))
+        )
         return False
 
     def _send_audio(self, samples: np.ndarray) -> None:
