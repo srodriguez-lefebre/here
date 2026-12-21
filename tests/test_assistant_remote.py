@@ -626,6 +626,7 @@ def test_future_forecast_distinguishes_dayparts_and_absent_rain(period, summary)
         ("mañana", "15 de enero de 2020", False),
         ("mañana", "21 de diciembre del 2020", False),
         ("mañana", "21 de diciembre, 2020", False),
+        ("mañana", "21 de diciembre , 2020", False),
         ("mañana", "21 de diciembre del 2026", True),
         ("mañana", "21 de diciembre, 2026", True),
         ("mañana", "31 de febrero", False),
@@ -680,6 +681,32 @@ def test_verified_domain_only_forecast_citation(wire):
     result = remote.lookup(card, replace(PREFS, city="Montevideo"))
     assert result and result.body == summary and result.url == url
     assert not result.source_spans and not result.consulted_urls
+
+
+@pytest.mark.parametrize(
+    ("prefix", "marker"),
+    [
+        ("Dato no relacionado. ", f"([weather.example.com]({URL}))"),
+        ("Dato no relacionado", "."),
+        ("Dato no relacionado.\n", f"([weather.example.com]({URL}))"),
+    ],
+    ids=["unrelated-domain", "punctuation", "standalone-domain"],
+)
+def test_future_forecast_cannot_borrow_a_hidden_citation(wire, prefix, marker):
+    part = wire[1]["output"][1]["content"][0]
+    part["text"] = f"{prefix}{marker}\nMañana, 30 °C con sol."
+    part["annotations"][0].update(start_index=len(prefix), end_index=len(prefix + marker))
+    card = replace(CARD, query="clima Rosario mañana", goal="Pronóstico para mañana")
+    assert remote.lookup(card, PREFS) is None
+
+
+def test_widget_cannot_promote_a_cited_parenthesis_to_a_forecast_link(wire):
+    part = wire[1]["output"][1]["content"][0]
+    summary = "Mañana, 30 °C con sol. "
+    part["text"] = f"{summary}([weather.example.com]({URL}))\n## Clima"
+    part["annotations"][0].update(start_index=len(summary), end_index=len(summary) + 1)
+    card = replace(CARD, query="clima Rosario mañana", goal="Pronóstico para mañana")
+    assert remote.lookup(card, PREFS) is None
 
 
 def test_current_conditions_cannot_reuse_a_historical_date(wire):

@@ -172,9 +172,10 @@ class _Failure:
     reason: str
 
 
-def _citation_markup(text: str, url: str, cited: set[int]) -> set[int]:
+def _citation_markup(text: str, url: str, cited: set[int]) -> tuple[set[int], set[int]]:
     """Hide source markup, extending verified citation ranges over their labels."""
     hidden: set[int] = set()
+    markers: set[int] = set()
     # Only the URL already checked against search evidence can supply a link.
     target = re.escape(url)
     domain = (urlsplit(url).hostname or "").removeprefix("www.")
@@ -182,33 +183,51 @@ def _citation_markup(text: str, url: str, cited: set[int]) -> set[int]:
         whole = range(*match.span())
         hidden.update(whole)
         label = (match[1] or "").strip()
-        if not label or label.casefold() in {"source", "fuente", "link", "enlace"}:
+        if not any(i in cited and text[i].isalnum() for i in whole):
             continue
-        if label.casefold().removeprefix("www.") == domain:
+        if not label or label.casefold().removeprefix("www.") in {
+            domain,
+            "source",
+            "fuente",
+            "link",
+            "enlace",
+        }:
+            markers.add(match.start())
             continue
-        if not cited.isdisjoint(whole):
-            label_indices = range(*match.span(1))
-            hidden.difference_update(label_indices)
-            cited.update(label_indices)
-    return hidden
+        label_indices = range(*match.span(1))
+        hidden.difference_update(label_indices)
+        cited.update(label_indices)
+    return hidden, markers
 
 
 def _answer_text(
     text: str, url: str, citations: list[tuple[int, int]]
-) -> tuple[str, tuple[tuple[int, int], ...]]:
+) -> tuple[str, tuple[tuple[int, int], ...], tuple[int, ...]]:
     """Fold whitespace within each line without merging list items or shifting links."""
     cited = {i for start, end in citations for i in range(start, end)}
-    hidden = _citation_markup(text, url, cited) if url else set()
+    hidden, markers = _citation_markup(text, url, cited) if url else (set(), set())
 
     # Preserve original indices through removal of empty citation parentheses.
     masked = "".join(" " if i in hidden else c for i, c in enumerate(text))
-    for empty in re.finditer(r"\(\s*\)", masked):
+    for empty in re.finditer(r"\([^\S\r\n\u2028\u2029]*\)", masked):
         hidden.update(range(*empty.span()))
 
     body: list[str] = []
     spans: list[tuple[int, int]] = []
+    anchors: list[int] = []
+    line_start = 0
+    leading_marker = False
     separator = ""
     for i, char in enumerate(text):
+        if char in "\r\n\u2028\u2029":
+            # A marker on an otherwise empty line cannot cite either neighbour.
+            line_start = len(body)
+            leading_marker = False
+        if i in markers:
+            if len(body) > line_start:
+                anchors.append(len(body))
+            else:
+                leading_marker = True
         if i in hidden:
             continue
         if char.isspace():
@@ -224,10 +243,14 @@ def _answer_text(
         if separator:
             body.append(separator)
             separator = ""
+        if leading_marker:
+            anchors.append(len(body))
+            leading_marker = False
         body.append(char)
     # Removing a standalone citation can leave only a period in its annotated range.
     visible = "".join(body)
-    return visible, tuple((a, b) for a, b in spans if any(c.isalnum() for c in visible[a:b]))
+    links = tuple((a, b) for a, b in spans if any(c.isalnum() for c in visible[a:b]))
+    return visible, links, tuple(anchors)
 
 
 _WEATHER_BLOCK = re.compile(
@@ -271,7 +294,7 @@ _MONTHS["setiembre"] = 9
 _CALENDAR_DATE = re.compile(
     rf"\b(\d+) de ({'|'.join(_MONTHS)})\b"
     # A comma can also introduce the temperature, as in "1 de enero, 30 °C".
-    r"(?:(?:\s+del?\s+|,\s*(?!\d{1,3}(?:[.,]\d+)?"
+    r"(?:(?:\s+del?\s+|\s*,\s*(?!\d{1,3}(?:[.,]\d+)?"
     r"(?:\s*(?:a|[-–])\s*\d+(?:[.,]\d+)?)?\s*(?:°|%|grados\b)))(\d+)\b)?"
 )
 _UNAVAILABLE = re.compile(
@@ -402,7 +425,7 @@ def _compact_weather(
     spans: tuple[tuple[int, int], ...],
     *,
     consulted: bool = False,
-    cited: bool = False,
+    cited_anchors: tuple[int, ...] = (),
     rain: str = "",
     goal: str = "",
     query: str = "",
@@ -423,9 +446,13 @@ def _compact_weather(
         )
 
     def excerpt(start: int, end: int) -> tuple[str, tuple[tuple[int, int], ...]]:
-        return text[start:end].replace("\n", " "), tuple(
+        links = tuple(
             (max(a, start) - start, min(b, end) - start) for a, b in spans if a < end and b > start
         )
+        # Preserve the clickable summary when a widget follows a trailing source.
+        if future and not links and end in cited_anchors and _WEATHER_BLOCK.search(text):
+            links = ((0, end - start),)
+        return text[start:end].replace("\n", " "), links
 
     if future and (widget := _WEATHER_BLOCK.search(text)):
         intro = normalized(text[: widget.start()])
@@ -458,8 +485,8 @@ def _compact_weather(
                 continue
             if future and not (
                 consulted
-                or (cited and not spans)
                 or any(a < span[1] and b > start for a, b in spans)
+                or any(start <= pos <= span[1] for pos in cited_anchors)
             ):
                 continue
             if re.search(
@@ -655,21 +682,7 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
             return label
 
         text = re.sub(r"\[([^\[\]\n]+)\]\((https://[^\s()]+)\)", plain_label, text)
-    if (
-        url
-        and card.category == "weather"
-        and _WEATHER_BLOCK.search(text)
-        and rain_period(normalized(card.goal + " " + card.query)) in ("mañana", "pasado mañana")
-    ):
-        # A trailing domain citation may annotate just the link. Associate it
-        # only with the forecast on its own line, never with the widget below.
-        domain = (urlsplit(url).hostname or "").removeprefix("www.")
-        marker = re.compile(rf"\(\[(?:www\.)?{re.escape(domain)}\]\({re.escape(url)}\)\)$", re.M)
-        for link in marker.finditer(text):
-            start = text.rfind("\n", 0, link.start()) + 1
-            if any(link.start() <= a < b <= link.end() for a, b in citations):
-                citations.append((start, link.start()))
-    body, spans = _answer_text(text, url, citations)
+    body, spans, cited_anchors = _answer_text(text, url, citations)
     if "INSUFFICIENT" in body:
         return _Failure("insufficient_answer")
     if not body or re.search(r"://|www\.|[<>]", body, re.I):
@@ -726,7 +739,7 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
             body,
             spans,
             consulted=bool(consulted),
-            cited=bool(url),
+            cited_anchors=cited_anchors,
             rain=rain[1] if rain else "",
             goal=card.goal,
             query=card.query,
