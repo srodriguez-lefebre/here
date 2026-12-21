@@ -515,7 +515,26 @@ def test_web_allows_short_public_terms_from_utterance(sem, field):
     assert sem.decode_outcome(raw, payload, PREFS).action == "web_search"
 
 
-def test_web_allows_common_today_in_project_label(sem):
+def test_web_requires_user_source_for_today_in_project_label(sem):
     payload = sem.SemanticInput(HAT, open_tasks=("llamar a ana hoy",))
     raw = json.dumps(dict(WEB, search_query="clima Montevideo hoy"))
+    assert sem.decode_outcome(raw, payload, PREFS).reason == "private_info"
+    payload = replace(payload, utterance="¿Qué clima hay hoy?")
+    assert sem.decode_outcome(raw, payload, PREFS).action == "web_search"
+
+
+@pytest.mark.parametrize("field", ["search_query", "user_goal"])
+@pytest.mark.parametrize("term", ["Lu", "noticias sobre Lu", "Sol"])
+def test_web_blocks_short_lowercase_project_names(sem, field, term):
+    payload = sem.SemanticInput(HAT, open_tasks=("llamar a lu", "llamar a sol"))
+    data = dict(WEB, search_query="clima Montevideo", user_goal="¿Llevo gorro?")
+    data[field] = term
+    assert sem.decode_outcome(json.dumps(data), payload, PREFS) == sem.SemanticOutcome(
+        "silent", reason="private_info"
+    )
+
+
+def test_web_allows_user_sourced_sol(sem):
+    payload = sem.SemanticInput("¿Hay sol hoy?", open_tasks=("llamar a lu", "llamar a sol"))
+    raw = json.dumps(dict(WEB, search_query="sol Montevideo hoy"))
     assert sem.decode_outcome(raw, payload, PREFS).action == "web_search"

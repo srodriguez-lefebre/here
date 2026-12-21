@@ -204,27 +204,18 @@ def _silent(reason: str = "invalid_response") -> SemanticOutcome:
 
 
 _STOPWORDS = frozenset(
-    "a al de del el la las los en por con un una y o se que es lo le si ya mi su sin hay "
-    "para como cuando donde cual cuales cuanto porque desde hasta entre sobre esta este estos "
-    "estas tiene hacer algo unas unos pero tambien todo todos toda todas puede pueden "
-    "hoy ayer sol dia mes ano año bar iva usd uyu eur ars uno dos tres mas muy "
-    "lunes martes miercoles jueves viernes sabado domingo enero febrero marzo abril mayo junio "
-    "julio agosto septiembre octubre noviembre diciembre".split()
+    "a al de del el en es la lo le me mi no o se si su te tu un y las los una con por para "
+    "que sin mas muy hay fue son era ser ver dar ir ya nos les mis tus sus este esta ese esa "
+    "esto eso como pero donde cuando sobre entre antes despues hasta desde cada todo toda "
+    "todos todas".split()
 )
 
 
-def _search_terms(text: str, *, project: bool = False) -> set[str]:
-    """Keep boundaries within one label, turn or field, regardless of punctuation."""
+def _search_terms(text: str) -> set[str]:
+    """Use the same boundaries and normalization for private and public terms."""
     text = unicodedata.normalize("NFKC", text)
-    words = re.findall(r"[^\W_]+", text)
-    keys = [normalized(word) for word in words]
-    terms = {
-        key
-        for word, key in zip(words, keys, strict=True)
-        if key not in _STOPWORDS
-        and len(key) >= 2
-        and (not project or len(key) >= 3 or any(c.isupper() or c.isdigit() for c in word))
-    }
+    keys = re.findall(r"[^\W_]+", normalized(text))
+    terms = {key for key in keys if len(key) >= 2 and key not in _STOPWORDS}
     for left, right in zip(keys, keys[1:]):
         if left not in _STOPWORDS or right not in _STOPWORDS:
             terms.add(f"{left} {right}")
@@ -242,7 +233,7 @@ def _leaks_project_terms(payload: SemanticInput, prefs: Preferences, query: str,
         for turn in payload.recent_turns:
             outbound -= _search_terms(turn)
     return any(
-        not outbound.isdisjoint(_search_terms(label, project=True))
+        not outbound.isdisjoint(_search_terms(label))
         for label in (*payload.open_tasks, *payload.project_topics)
     )
 
