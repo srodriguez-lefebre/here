@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from concurrent.futures import Future
 from contextlib import ExitStack
 from dataclasses import replace
 from datetime import datetime, time, timezone
@@ -248,6 +249,7 @@ class LibraryView(QWidget):
         self._project_id = "general"
         self._group = None
         self._attributes: dict[str, dict] = {}
+        self._detail_attributes: Future[dict] | None = None
         self._jobs = jobs
         self._closed = False
         self._started = False
@@ -1154,14 +1156,15 @@ class LibraryView(QWidget):
             else:
                 self._confirm_selection(*value)
         elif kind == "library-detail":
+            # The request and generation checks above own this one-shot result.
+            metadata, self._detail_attributes = self._detail_attributes, None
             if error is not None:
                 self._detail_message.setText(str(error))
             elif value is None:
                 self._detail_message.setText("La reunión ya no está disponible.")
             else:
-                if isinstance(value, tuple):
-                    value, attributes = value
-                    self._attributes[value.meeting.id] = attributes
+                if metadata is not None and metadata.done():
+                    self._attributes[value.meeting.id] = metadata.result()
                 self._render_detail(value)
         elif kind == "library-citation":
             if isinstance(error, RootAdmissionError):
@@ -1830,6 +1833,8 @@ class LibraryView(QWidget):
         )
 
     def _open_detail(self, identity):
+        if self._closed or self._deletion_jobs:
+            return
         self.close_detail()
         self._detail_panel.show()
         self._layout_reader()
@@ -1837,11 +1842,15 @@ class LibraryView(QWidget):
         self._title.setEnabled(False)
         self._save.setEnabled(False)
         store, controller = self._projects, self._controller
+        # Each read captures its own slot. Closing or replacing the detail
+        # detaches it, so a late worker can never write into the next read.
+        metadata: Future[dict] = Future()
+        self._detail_attributes = metadata
 
         def read():
             detail = controller.get_meeting(identity)
-            if detail is not None and store is not None:
-                return detail, store.get(identity)
+            if detail is not None and store is not None and metadata.set_running_or_notify_cancel():
+                metadata.set_result(store.get(identity))
             return detail
 
         self._submit("library-detail", read, self._detail_generation)
@@ -2156,8 +2165,16 @@ class LibraryView(QWidget):
     def close_detail(self):
         self._clear_detail()
 
+    def _discard_detail_attributes(self) -> None:
+        if self._detail_attributes is not None:
+            # A deletion can invalidate the meeting while get_meeting is in flight.
+            # Skip an unstarted lookup and detach any already running one.
+            self._detail_attributes.cancel()
+            self._detail_attributes = None
+
     def _clear_detail(self, *, release_playback: bool = True) -> None:
         self._detail_generation += 1
+        self._discard_detail_attributes()
         if self._delete_dialog is not None:
             self._delete_dialog.reject()
         self._requests.pop("library-delete-preview", None)
@@ -2211,6 +2228,7 @@ class LibraryView(QWidget):
         self._participant_generation += 1
         self._pending_reads.clear()
         self._requests.clear()
+        self._discard_detail_attributes()
         media_meeting = self._playback.meeting_id
         if media_meeting is None and self._clips:
             media_meeting = self._clips.player.meeting_id

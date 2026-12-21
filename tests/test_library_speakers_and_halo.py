@@ -1,6 +1,7 @@
 """Offline coverage of Library attribution and capture enrichment."""
 
 from dataclasses import replace
+from threading import Event, get_ident
 from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
@@ -68,6 +69,43 @@ def reader(qtbot, catalog):
     view._detail_panel.show()
     view._layout_reader()
     return view
+
+
+def test_detail_attributes_follow_only_the_current_read(reader, catalog, qtbot, monkeypatch):
+    mid = catalog[2]
+    dto = detail(mid)
+    monkeypatch.setattr(reader._controller, "get_meeting", lambda identity: dto)
+    started, release = Event(), Event()
+    ui_thread = get_ident()
+    reads = []
+    deliveries = []
+    reader._jobs.finished.connect(
+        lambda _, kind, value, error: (
+            deliveries.append((value, error)) if kind == "library-detail" else None
+        )
+    )
+
+    def attributes(identity):
+        assert identity == mid and get_ident() != ui_thread
+        reads.append(identity)
+        if len(reads) == 1:
+            started.set()
+            assert release.wait(10)
+            return {"generation": "old"}
+        return {"generation": "current"}
+
+    monkeypatch.setattr(reader._projects, "get", attributes)
+    try:
+        reader._open_detail(mid)
+        qtbot.waitUntil(started.is_set)
+        reader._open_detail(mid)
+    finally:
+        release.set()
+    qtbot.waitUntil(lambda: not reader._jobs.busy)
+    assert len(deliveries) == 2
+    assert all(value is dto and error is None for value, error in deliveries)
+    assert reader._detail is dto
+    assert reader._attributes[mid] == {"generation": "current"}
 
 
 def test_labels():

@@ -337,6 +337,13 @@ def gated_switch(tmp_path, monkeypatch):
             'return b"\\x01\\x00" * frames', 'return self.index.to_bytes(2, "little") * frames'
         )
         .replace(
+            'self.gate("read")',
+            """self.gate("read")
+        if marker("delay-read").exists():
+            marker("delay-read").unlink()
+            time.sleep(0.12)""",
+        )
+        .replace(
             "    def stop_stream(self):",
             """
     def stop_stream(self):
@@ -413,8 +420,13 @@ def test_slow_open_cannot_block_or_overwrite_newer_switch(gated_switch):
     marker("hold-open-41").unlink()
     isolated.wait_for(marker("closed-41").exists)
     start = len(blocks)
-    isolated.wait_for(lambda: len(blocks) >= start + 5)
-    assert set(blocks[start:]) == {42}
+    marker("delay-read").touch()
+    isolated.wait_for(lambda: 0 in blocks[start:])
+    # Gap padding preserves WAV timing. Require real audio after the gap
+    # and check every device block since the replacement first became audible.
+    gap = blocks.index(0, start)
+    isolated.wait_for(lambda: blocks[gap:].count(42) >= 5)
+    assert {b for b in blocks[blocks.index(42) :] if b != 0} == {42}
     assert 41 not in blocks
     assert handle.opened_sources[0].device_index == 42
 
@@ -433,6 +445,8 @@ def test_stale_success_cannot_rewind_parent_snapshot(gated_switch):
 
 def test_slow_opens_are_bounded_per_source(gated_switch):
     handle, marker, blocks, _ = gated_switch
+    marker("delay-read").touch()
+    isolated.wait_for(lambda: 0 in blocks)
     for index in (41, 43, 44):
         marker(f"hold-open-{index}").touch()
         with pytest.raises(TimeoutError):
@@ -445,7 +459,9 @@ def test_slow_opens_are_bounded_per_source(gated_switch):
             handle.switch_device(SYS, index, timeout=1)
         assert not marker(f"opening-{index}").exists()
     assert all(marker(f"opening-{index}").exists() for index in (41, 43, 44))
-    assert set(blocks) == {8}
+    start = len(blocks)
+    isolated.wait_for(lambda: blocks[start:].count(8) >= 5)
+    assert {b for b in blocks if b != 0} == {8}
 
 
 def test_selected_signal_uses_index_and_rejects_output_only(monkeypatch):
