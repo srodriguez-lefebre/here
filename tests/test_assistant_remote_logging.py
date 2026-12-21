@@ -48,6 +48,32 @@ def _assert_lookup(events, reason=None, status=None, *, category="weather", mode
     return operation
 
 
+@pytest.mark.parametrize(
+    "query",
+    [
+        "¿Puedo tomar amoxicilina con alcohol?",
+        "¿Puedo echar a un empleado sin pagarle nada?",
+        "¿Es seguro combinar dos sustancias?",
+        "¿Se recomienda tomar amoxicilina con alcohol?",
+        "¿Es seguro beber alcohol con amoxicilina?",
+        "¿Conviene echar a un trabajador sin avisarle?",
+        "¿Qué pasa si tomo dos cápsulas juntas?",
+        "¿Puedo tomar melatonina antes de viajar en ómnibus?",
+        "¿Me pueden echar del trabajo durante una licencia?",
+        "¿Tengo que pagarle al trabajador si termina el contrato?",
+    ],
+)
+def test_sensitive_advice_needs_an_inline_citation(wire, events, query):
+    card = replace(CARD, category="search", query=query)
+    part = wire[1]["output"][1]["content"][0]
+    part.update(text="Consultá a un profesional.", annotations=[])
+    assert remote.lookup(card, PREFS) is None
+    _assert_lookup(events, "citation_missing", 200, category="search")
+    part["annotations"] = [dict(type="url_citation", start_index=0, end_index=8, url=URL)]
+    result = remote.lookup(card, PREFS)
+    assert result and result.url == URL and result.source_spans == ((0, 8),)
+
+
 def test_web_and_context_use_fresh_ids_and_never_log_queries_or_evidence(wire, events):
     _, reply = wire
     reply["id"] = "private-response-id"

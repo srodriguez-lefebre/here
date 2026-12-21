@@ -50,6 +50,10 @@ def test_multiple_citations_must_support_the_forecast_line(wire, same_line, rain
         "¿Puedo despedir a un empleado sin indemnización?",
         "¿Cuánto paracetamol puedo tomar?",
         "¿Qué plazo tengo para impugnar un despido?",
+        "¿Puedo tomar amoxicilina con alcohol?",
+        "¿Puedo echar a un empleado sin pagarle nada?",
+        "¿Qué pasa si mezclo clonazepam y cerveza?",
+        "¿Está permitido suspender a una trabajadora?",
     ],
 )
 @pytest.mark.parametrize("field", ["query", "goal", "body"])
@@ -126,7 +130,17 @@ def test_combines_only_completed_searches(wire, count, completed):
 
 @pytest.mark.parametrize(
     "category,query",
-    [("concepts", "café"), ("search", "restaurantes Montevideo"), ("places", "hotel en Rosario")],
+    [
+        ("concepts", "café"),
+        ("search", "restaurantes Montevideo"),
+        ("places", "hotel en Rosario"),
+        ("search", "Última versión de Python"),
+        ("search", "¿Puedo usar Python en Windows?"),
+        ("search", "Cantidad de empleados de la empresa"),
+        ("places", "¿Dónde puedo tomar café en Montevideo?"),
+        ("search", "¿Qué ómnibus puedo tomar para ir al centro?"),
+        ("search", "¿Puedo tomar fotos en el museo?"),
+    ],
 )
 def test_non_sensitive_search_can_list_consulted_pages(wire, category, query):
     _uncited(wire, "Respuesta de prueba.")

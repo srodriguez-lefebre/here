@@ -340,7 +340,7 @@ def decode_outcome(
             or len(answer.split()) > 20
             or re.search(r"[¿?]", answer)
             or words == re.findall(r"\w+", normalized(payload.utterance))
-            or remote._REQUIRE_CITATION.search(combined)
+            or remote._requires_citation(combined)
             or category in {"tasks", "decisions"}
             or (
                 volatile

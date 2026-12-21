@@ -291,6 +291,19 @@ def test_reject_unsafe_and_ungrounded_answers(sem, answer):
     assert outcome.action == "silent" and outcome.card is None
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "¿Puedo tomar amoxicilina con alcohol?",
+        "¿Puedo echar a un empleado sin pagarle nada?",
+    ],
+)
+def test_sensitive_advice_cannot_bypass_search_with_direct_answer(sem, question):
+    raw = json.dumps(dict(BASE, action="direct_answer", answer="Sí.", reason="helpful"))
+    outcome = sem.decode_outcome(raw, sem.SemanticInput(question), PREFS)
+    assert outcome.action == "silent" and outcome.card is None
+
+
 @pytest.fixture
 def requests_seen(monkeypatch):
     seen = []

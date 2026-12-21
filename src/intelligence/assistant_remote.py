@@ -36,13 +36,52 @@ _REQUIRE_CITATION = re.compile(
     r"tratamiento\w*|alerg\w*|celiac\w*|dosis|embaraz\w*|intoxic\w*|alerta\w*|evacua\w*|"
     r"gluten|tacc|anafil\w*|diabet\w*|contaminacion cruzada|intolerancia\w*|alergen\w*|"
     r"ibuprofeno|aspirinas?|paracetamol|acetaminofen|naproxeno|diclofenac[oa]?|"
-    r"antibiotic\w*|analgesic\w*|anticoagulante\w*|pastillas?|comprimidos?|"
+    r"antibiotic\w*|analgesic\w*|anticoagulante\w*|pastillas?|comprimidos?|capsulas?|"
+    r"\w+cilina|\w+zepam|interaccion(?:es)? farmacologicas?|\d+\s*(?:mg|mcg)|"
     r"contraindic\w*|efectos secundarios|sintomas?|diagnostic\w*|posologia|"
     r"abogad\w*|legal\w*|ley(?:es)?|derecho\w*|impuest\w*|judicial\w*|demanda\w*|"
     r"despedir\w*|despid\w*|indemniz\w*|finiquit\w*|preaviso|rescind\w*|rescision|"
     r"impugn\w*|juicios?|denuncia\w*|delitos?|juridic\w*|litigio\w*|"
     r"financ\w*|inver\w*|cotiza\w*|banc\w*|credit\w*|prestamo\w*|acciones|dolar\w*)\b"
 )
+
+
+_ADVICE = re.compile(
+    r"\b(?:puedo|puedes?|pueden|podemos|podes|podri\w*|debo|debe\w*|"
+    r"teng[oa] que|tenemos que|hay que|oblig\w*|permitid\w*|prohibid\w*|"
+    r"conviene|aconsej\w*|recomiend\w*|recomend\w*|segur[oa]|riesg\w*|peligro\w*|"
+    r"que pasa si|sin (?:pagar\w*|aviso|avisar\w*|causa))\b"
+)
+_INTAKE = re.compile(
+    r"\b(?:inger\w*|beber|bebo|consum\w*|mezcl\w*|combin\w*|alcohol|"
+    r"administrar\w*|inyect\w*|automedic\w*)\b"
+)
+_TAKE = re.compile(r"\b(?:tomar\w*|tomo|tomando)\b")
+_TRANSIT = r"(?:omnibus|colectivo|bus|tren|taxi|subte|avion)"
+_ORDINARY_TAKE = re.compile(
+    rf"\b{_TRANSIT} (?:puedo |debo |conviene )?tomar\b|"
+    r"\btomar(?:me|se)? (?:(?:un|una|el|la) )?"
+    rf"(?:{_TRANSIT}|cafe|mate|te|fotos?|fotografias?|notas?)\b"
+)
+_EMPLOYMENT = re.compile(
+    r"\b(?:emplead[oa]s?|trabajador(?:a|es|as)?|empleador\w*|laboral\w*|"
+    r"del trabajo|del empleo|sueldo\w*|salari\w*|liquidacion|licencia laboral)\b"
+)
+
+
+def _requires_citation(text: str) -> bool:
+    """Check normalized intent and topic together, even across query and answer."""
+    return bool(
+        _REQUIRE_CITATION.search(text)
+        or (
+            _ADVICE.search(text)
+            and (
+                _EMPLOYMENT.search(text)
+                or _INTAKE.search(text)
+                or _TAKE.search(_ORDINARY_TAKE.sub(" ", text))
+            )
+        )
+    )
 
 
 _WEATHER_TERMS = re.compile(
@@ -78,7 +117,7 @@ def explicit_weather_city(query: str) -> bool:
 
 def _allow_consulted_pages(card: Card, text: str) -> bool:
     query = normalized(card.query.strip())
-    if _REQUIRE_CITATION.search(normalized(f"{query} {card.goal} {text}")):
+    if _requires_citation(normalized(f"{query} {card.goal} {text}")):
         return False
     if card.category == "weather":
         return bool(_WEATHER_TERMS.search(query))
@@ -767,7 +806,7 @@ def _answer(card: Card, output: list[dict[str, Any]], web: bool) -> Card | _Fail
         and (len(body) > 120 or len(body.split()) > 20)
         and "\n" not in body
         and not re.search(r"(?m)^(?:[-*•–—] |\d+[.)] )", body)
-        and not _REQUIRE_CITATION.search(normalized(card.query + " " + card.goal + " " + body))
+        and not _requires_citation(normalized(card.query + " " + card.goal + " " + body))
     ):
         # Keep whole sentences and list items. Validate even the discarded
         # suffix above, and never transfer a removed label to unrelated words.
@@ -965,7 +1004,7 @@ def _request(
                 result.category in assistant_intent.DIRECT.values()
                 and result.body
                 and (
-                    _REQUIRE_CITATION.search(normalized(query + " " + result.body))
+                    _requires_citation(normalized(query + " " + result.body))
                     or _SENSITIVE.search(result.body)
                 )
             ):
