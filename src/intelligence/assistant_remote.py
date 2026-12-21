@@ -528,6 +528,14 @@ def _weather_fits(text: str, goal: str) -> bool:
     return len(text) <= chars and len(text.split()) <= words
 
 
+def _weather_prose(line: str) -> bool:
+    return bool(
+        line
+        and not _DAILY_ROW.search(line)
+        and not re.search(r"[#*|]|°\s*F\b|fahrenheit|\d\s*F\b|descripción:", line, re.I)
+    )
+
+
 def _compact_weather(
     text: str,
     spans: tuple[tuple[int, int], ...],
@@ -545,12 +553,7 @@ def _compact_weather(
     future = period in ("mañana", "pasado mañana")
 
     def prose(line: str) -> bool:
-        return bool(
-            line
-            and not _DAILY_ROW.search(line)
-            and not ("\n" in text and _WEEKDAY.search(line))
-            and not re.search(r"[#*|]|°\s*F\b|fahrenheit|\d\s*F\b|descripción:", line, re.I)
-        )
+        return _weather_prose(line) and not ("\n" in text and _WEEKDAY.search(line))
 
     def short(line: str) -> bool:
         return prose(line) and _weather_fits(line, goal)
@@ -735,6 +738,41 @@ def _compact_weather(
 
 def _within_summary_limit(text: str) -> bool:
     return len(text) <= 420 and len(text.split()) <= 65
+
+
+def _private_summary_input(text: str) -> bool:
+    # Include short national IDs and grouped digits, even without a document label.
+    return bool(_SENSITIVE.search(text) or re.search(r"\d(?:[.\s-]*\d){6}", text))
+
+
+_SUMMARY_STOPWORDS = frozenset(
+    "que con sin del los las una para por como este esta hay son ser vale segun sobre entre "
+    "datos informe puede desde hasta tambien esto ese esa pero mas sus cuando todo todas".split()
+)
+
+
+def _summary_terms(text: str) -> set[str]:
+    return set(re.findall(r"\b[a-zñ]{3,}\b", normalized(text))) - _SUMMARY_STOPWORDS
+
+
+def _cited_lines(
+    original: str, selected: list[tuple[int, int]], evidence: list[_Citation]
+) -> list[tuple[str, set[str]]]:
+    lines = []
+    for start, end in selected:
+        for line in re.compile(r"[^\n]+").finditer(original, start, end):
+            links = {
+                item.url
+                for item in evidence
+                if (item.start == item.end and line.start() <= item.start <= line.end())
+                or any(
+                    c.isalnum()
+                    for c in original[max(line.start(), item.start) : min(line.end(), item.end)]
+                )
+            }
+            if links:
+                lines.append((line[0], links))
+    return lines
 
 
 def _answer(
@@ -941,16 +979,12 @@ def _answer(
             )
         else:
             needs_summary = True
+    lines: list[tuple[str, set[str]]] = []
     if cited_urls and (body != original or needs_summary):
         if not selected:
             selected.append((0, len(body)))
-        retained = {
-            item.url
-            for item in evidence
-            for start, end in selected
-            if (item.start == item.end and start <= item.start <= end)
-            or any(c.isalnum() for c in original[max(start, item.start) : min(end, item.end)])
-        }
+        lines = _cited_lines(original, selected, evidence)
+        retained = {url for _, links in lines for url in links}
         cited_urls = tuple(link for link in cited_urls if link in retained)
         if not cited_urls:
             return _Failure("answer_rejected")
@@ -960,12 +994,25 @@ def _answer(
             or not summarize
             or card.context
             or card.intent == "classify"
-            or _SENSITIVE.search(body)
+            or _private_summary_input(body)
+            or _private_summary_input(card.goal)
         ):
             return _Failure("answer_too_long")
-        body = summarize(body)
-        if not body:
+        source = "\n".join(line for line, _ in lines) if cited_urls else body
+        summary = summarize(source)
+        if not _valid_summary(card, summary, source, original):
             return _Failure("answer_too_long")
+        if cited_urls:
+            terms = _summary_terms(summary)
+            if terms & (_summary_terms(original) - _summary_terms(source)):
+                return _Failure("answer_too_long")
+            supported = {
+                url for line, links in lines if terms & _summary_terms(line) for url in links
+            }
+            cited_urls = tuple(url for url in cited_urls if url in supported)
+            if not cited_urls:
+                return _Failure("answer_too_long")
+        body = summary
         spans = ()
     multiple = len(cited_urls) > 1
     url = cited_urls[0] if len(cited_urls) == 1 else ""
@@ -1004,20 +1051,66 @@ class _Response(Protocol):
     status_code: int
 
 
-def _valid_summary(card: Card, text: str) -> bool:
+def _figures(text: str) -> set[str]:
+    # Preserve signs and units so a percentage cannot become a temperature.
+    return {
+        re.sub(r"\s+", "", number).replace(",", ".").casefold()
+        for number in re.findall(
+            r"[+-]?\d+(?:[.,:]\d+)*(?:\s*(?:%|°\s*C|mg\b|mcg\b))?", text.replace("−", "-"), re.I
+        )
+    }
+
+
+def _rain_polarities(text: str) -> list[bool]:
+    plain = normalized(text)
+    result: list[bool] = []
+    start = 0
+    for match in _RAIN_TERMS.finditer(plain):
+        clause = re.split(r"[.,;:!?]|\b(?:pero|aunque)\b", plain[start : match.start()])[-1]
+        negative = re.search(r"\b(?:sin|no|ninguna|descart\w*)\b", clause)
+        result.append(bool(negative and not re.search(r"\bno (?:se )?descart\w*", clause)))
+        start = match.end()
+    return result
+
+
+def _warnings(text: str) -> set[str]:
+    return set(
+        re.findall(
+            r"\b(?:no\b|sin\b|nunca\b|evit|prohib|contraindic|riesg|peligro|precauci|advertenc)",
+            normalized(text),
+        )
+    )
+
+
+def _valid_summary(card: Card, text: str, source: str, original: str) -> bool:
     weather = card.category == "weather"
     if (
         not text
         or "INSUFFICIENT" in text.upper()
-        or _SENSITIVE.search(text)
+        or _private_summary_input(text)
+        or not _figures(text) <= _figures(source)
         or re.search(r"[\[\]<>*#|\x60_]", text)
         or not text.isprintable()
         or len(text) > (260 if weather else 300)
         or len(text.split()) > (40 if weather else 45)
     ):
         return False
+    # An uncited line can still contain a critical warning omitted from the model input.
+    sensitive = _requires_citation(normalized(f"{card.query} {card.goal} {original}"))
+    if sensitive and _warnings(original) != _warnings(text):
+        return False
+    # With several sensitive values, membership alone cannot tell which price
+    # or dose belongs to which subject. Only accept a verbatim excerpt.
+    if sensitive and len(_figures(source)) > 1:
+        if normalized(text).strip(" .") not in normalized(source):
+            return False
     if not weather:
         return True
+    conditions = re.compile(r"\b(?:nublad|despejad|solead|torment|nevad|graniz)")
+    if not set(conditions.findall(normalized(text))) <= set(conditions.findall(normalized(source))):
+        return False
+    if not _weather_prose(text) or _rain_polarities(source) != _rain_polarities(text):
+        return False
     forecast = _FORECAST_QUERY.search(card.query)
     rain = _RAIN_QUERY.search(card.query)
     period = (
@@ -1240,8 +1333,8 @@ def _request(
                         or part.get("annotations")
                     ):
                         return ""
-                    text = part["text"].strip()
-                    return text if _valid_summary(card, text) else ""
+                    text = part["text"]
+                    return text.strip() if isinstance(text, str) else ""
                 except (
                     OpenAIError,
                     OSError,

@@ -1198,3 +1198,163 @@ def test_punctuation_only_cannot_back_sensitive_summary(wire):
     part["annotations"][0].update(start_index=len(part["text"]) - 1, end_index=len(part["text"]))
     assert remote.lookup(replace(CARD, category="search", query="dólar"), PREFS) is None
     assert len(calls) == 1
+
+
+def _summarize_reply(wire, query, original, summary, *, goal="", labels=("Python",)):
+    calls, reply = wire
+    reply["summary"] = summary
+    search, message = reply["output"]
+    part = message["content"][0]
+    part.update(text=original + " " + "según el informe " * 30, annotations=[])
+    for i, label in enumerate(labels):
+        url = URL if not i else URL + str(i)
+        search["action"]["sources"].append(dict(type="url", url=url))
+        start = original.index(label)
+        part["annotations"].append(
+            dict(type="url_citation", url=url, start_index=start, end_index=start + len(label))
+        )
+    card = replace(
+        CARD,
+        category="weather" if query.startswith("Rosario") else "search",
+        query=query,
+        goal=goal,
+    )
+    return remote._request(card, PREFS, None, lambda _: None)
+
+
+@pytest.mark.parametrize(
+    "identifier",
+    [
+        "DNI 12345678",
+        "DNI 12.345.678",
+        "CI 1 234 567-8",
+        "CUIT 20-12345678-9",
+        "CUIL 20 12345678 9",
+        "RUT 123456789",
+    ],
+)
+def test_summary_excludes_identity_numbers(wire, identifier):
+    result = _summarize_reply(wire, "Python", identifier + " Python", "Python.")
+    assert result == remote._Failure("answer_too_long") and len(wire[0]) == 1
+
+
+def test_summary_excludes_identity_in_goal(wire):
+    result = _summarize_reply(wire, "Python", "Python", "Python.", goal="DNI 12.345.678")
+    assert result == remote._Failure("answer_too_long") and len(wire[0]) == 1
+
+
+@pytest.mark.parametrize(
+    "query,original,summary",
+    [
+        ("Rosario lluvia mañana", "Mañana 24 °C sin lluvia", "Mañana 24 °C con lluvia."),
+        ("Rosario lluvia mañana", "Mañana 24 °C con lluvia", "Mañana 24 °C sin lluvia."),
+        (
+            "Rosario lluvia mañana",
+            "Mañana 24 °C no se esperan lluvias",
+            "Mañana 24 °C con lluvias.",
+        ),
+        ("Rosario temperatura mañana", "Mañana 24 °C", "Mañana 50 °C."),
+        (
+            "Rosario temperatura mañana",
+            "Mañana 24 °C y humedad 75%",
+            "Mañana 24 °C con 75 Fahrenheit.",
+        ),
+        ("Rosario temperatura mañana", "Mañana 24 °C", "- Mañana 24 °C."),
+        ("dólar", "El dólar vale 40", "El dólar vale 900."),
+        ("dólar", "El dólar vale 40,50", "El dólar vale 40."),
+        ("Python", "Python mejoró un 12%", "Python mejoró un 13%."),
+        ("medicamento", "No tomar el medicamento", "Tomar el medicamento."),
+        ("medicamento", "Evitar el medicamento por riesgo de alergia", "El medicamento es seguro."),
+    ],
+)
+def test_summary_rejects_distortion(wire, query, original, summary):
+    result = _summarize_reply(wire, query, original, summary, labels=(original,))
+    assert result == remote._Failure("answer_too_long") and len(wire[0]) == 2
+
+
+@pytest.mark.parametrize("labels", [("Python",), ("Python", "Linux")])
+def test_summary_never_inherits_unrelated_sources(wire, labels):
+    result = _summarize_reply(
+        wire,
+        "capital",
+        "La capital es Montevideo\nPython Linux",
+        "La capital es Montevideo.",
+        labels=labels,
+    )
+    assert result == remote._Failure("answer_too_long")
+    assert "Montevideo" not in json.loads(wire[0][1].content)["input"]
+
+
+def test_summary_filters_discarded_source(wire):
+    result = _summarize_reply(
+        wire,
+        "Python",
+        "Python es un lenguaje\nLinux es un sistema",
+        "Python es un lenguaje.",
+        labels=("Python", "Linux"),
+    )
+    assert isinstance(result, Card) and result.url == URL and not result.consulted_urls
+
+
+@pytest.mark.parametrize(
+    "query,text",
+    [
+        ("Rosario lluvia mañana", "Mañana 24 °C sin lluvia"),
+        ("medicamento", "No tomar el medicamento por riesgo de alergia"),
+        ("dólar", "El dólar vale 40,50 pesos"),
+    ],
+)
+def test_summary_preserves_cited_facts(wire, query, text):
+    result = _summarize_reply(wire, query, text, text + ".", labels=(text,))
+    assert isinstance(result, Card) and result.url == URL and result.body == text + "."
+
+
+def test_summary_cannot_drop_uncited_medical_warning(wire):
+    result = _summarize_reply(
+        wire,
+        "medicamento",
+        "No tomar durante el embarazo\nEl medicamento es de venta libre",
+        "El medicamento es de venta libre.",
+        labels=("medicamento",),
+    )
+    assert result == remote._Failure("answer_too_long")
+
+
+def test_summary_keeps_both_supported_sources(wire):
+    result = _summarize_reply(
+        wire,
+        "Python",
+        "Python es un lenguaje\nLinux es un sistema",
+        "Python es un lenguaje y Linux un sistema.",
+        labels=("Python", "Linux"),
+    )
+    assert isinstance(result, Card) and result.consulted_urls == (URL, URL + "1") and not result.url
+
+
+@pytest.mark.parametrize(
+    "query,original,summary,label",
+    [
+        ("dólar", "El dólar vale 40 y el euro vale 50", "El dólar vale 50.", "dólar"),
+        (
+            "Rosario temperatura mañana",
+            "Mañana 24 °C con cielo despejado",
+            "Mañana 24 °C con cielo nublado.",
+            "Mañana",
+        ),
+        (
+            "Rosario lluvia mañana",
+            "Mañana 24 °C con lluvia por la mañana y sin lluvia por la tarde",
+            "Mañana 24 °C sin lluvia por la mañana y con lluvia por la tarde.",
+            "Mañana",
+        ),
+        (
+            "capital",
+            "La capital es Montevideo\nEl capital de Python Linux",
+            "La capital es Montevideo.",
+            "Python",
+        ),
+    ],
+)
+def test_summary_preserves_associations(wire, query, original, summary, label):
+    result = _summarize_reply(wire, query, original, summary, labels=(label,))
+    assert result == remote._Failure("answer_too_long")
