@@ -25,13 +25,25 @@ desactivados por defecto. Requieren asistencia e IA habilitadas.
   heurístico.
 - **Consolidar memoria del proyecto con IA al finalizar** (`final_memory_ai`)
   permite una consulta adicional a OpenAI al guardar una nueva revisión
-  activa de una reunión no privada. Es independiente del cupo en vivo.
+  activa de una reunión no privada. Requiere `requests > 0` y no consume
+  el cupo en vivo. En la misma respuesta pide un título breve en español.
+  Filtra posibles identificadores nacionales y otros datos sensibles,
+  conserva los títulos manuales y usa el título local si descarta la propuesta.
   Tras verificar permisos y fuentes, envía hasta 48.000 caracteres de la
   transcripción final filtrada, 40 tareas abiertas y 25 datos conocidos.
   En **Tiempo real** usa el texto de archivo diarizado con el modelo
   predeterminado. Las etiquetas de hablante se quitan al verificar las citas.
   Si falla, se conserva la revisión local. `memory_consolidated` registra
   el resultado y, cuando están disponibles, los conteos de tokens.
+
+### Aportaciones de Halo
+
+En **Tiempo real** y **Por intervalos**, Biblioteca conserva hasta 100
+aportes mostrados por Halo en reuniones no privadas. Guarda categoría,
+título, texto, cita y enlace válido cuando corresponden, con el tiempo de
+grabación sin pausas. Las actualizaciones del mismo grupo dentro de cinco
+segundos conservan la marca inicial. Marcar la reunión como privada elimina
+los aportes. Este registro es independiente de la traza en memoria.
 
 ## Host contract
 
@@ -78,8 +90,7 @@ which caps at 120 seconds.
 
 Web and contextual replies preserve line breaks between items and any
 numbering supplied by the model. Local lists use bullets. The renderer
-underlines cited words using `Card.source_spans`. All web spans in one
-reply must refer to the same validated HTTPS URL in the search results.
+underlines cited words using `Card.source_spans` for a single cited URL.
 When a citation has no useful label, the capsule adds **Saber más**.
 For pages consulted without a direct citation, **Fuentes** opens a
 chooser. The same list appears under **Ver fuentes** in history.
@@ -129,9 +140,18 @@ multiplier validate both and map 3–5 seconds to `short`, 6–10 to `medium`
 and 11–30 to `long` in `reading_time`. Missing `meeting_context`,
 `conversation_context` and `live_memory` flags default to false.
 Enabling `conversation_context` requires a boolean in the complete current schema.
-**Consultas por hora** (`requests`, integer 0–240) limits online attempts.
-Zero blocks live assistant requests. Exhausting a positive allowance triggers
-one notice per project until capacity returns. Local assistance continues.
+**Consultas por hora** (`requests`, entero de 0 a 600) limita los intentos
+proactivos. Cero bloquea la red de Halo, incluida la consolidación final.
+Con asistencia, IA y consultas habilitadas, llamar a Halo por su nombre
+(`wake`) exime al pedido y su búsqueda de ambos cupos y de la espera entre
+tarjetas. Siguen vigentes los permisos y el máximo de tres trabajos simultáneos.
+
+Cada proyecto combina límites por hora móvil con dos reservas que se
+recargan al ritmo configurado por hora. La capacidad de ráfaga es
+`min(3, hourly)` para tarjetas y `min(requests, max(8, requests // 6))`
+para consultas. Una reserva vacía frena la ráfaga. Agotar el cupo horario
+positivo de consultas genera un solo aviso hasta recuperar capacidad.
+La asistencia local continúa.
 
 Web and contextual processing have separate switches. Responses requests
 use `store=false`. Web requests allow one tool call. Ordinary lookups send
@@ -149,6 +169,15 @@ speech. **Equilibrada** (1) adds conversational cues. **Súper activa** (2)
 also considers non-noise phrases of at least three words and 12 normalized
 characters. Ungrouped, nonurgent cards have respective cooldowns of 45,
 15 and zero seconds.
+
+El evaluador recibe la iniciativa elegida. **Discreta** prioriza pedidos
+y dudas concretas, **Equilibrada** suma decisiones prácticas y **Súper
+activa** ofrece también aclaraciones y datos útiles. En este último nivel,
+Halo espera hasta 7 s desde el primer candidato no urgente. Con
+`conversation_context` agrupa hasta tres fragmentos, adelanta el envío al
+alcanzar 220 caracteres y limita la consulta a 260. Sin ese permiso conserva
+solo el último candidato sin reiniciar el reloj. Una invocación, una
+urgencia, una señal de duda o un cálculo descartan el lote pendiente.
 
 The evaluator sends the utterance (up to 260 characters), configured city,
 enabled categories, web permission and boolean hints for project tasks,
@@ -170,7 +199,7 @@ checks remembered commitments first. Unmatched topics fall back to pending tasks
 
 The evaluator can stay silent, route to local recall, answer directly or
 propose a web search. A follow-up needs web permission, an enabled category
-and a second available request on a cache miss. Search carries the user's
+and another request on a cache miss, subject to the wake exemption. Search carries the user's
 goal separately from the query. Halo caches verified web answers for ten
 minutes by category, normalized query and goal. Direct web matches skip
 evaluation. A silent decision retains only a valid silence reason
@@ -207,19 +236,23 @@ characters before compaction. Each citation range must fit its own part
 before conversion to a position in the answer.
 The contextual path requests a suggestion without a search tool.
 
-Web replies require one completed search. Halo distinguishes three cases.
+Aunque se solicita una sola llamada a la herramienta, Halo admite de una
+a cuatro operaciones web completadas y reúne sus fuentes. Para noticias,
+lanzamientos, precios, horarios y eventos recientes, la instrucción del
+evaluador exige buscar en la web si está habilitada.
 
-1. **Direct citation.** All annotations must cite the same valid HTTPS
-   page in the search results. The card stores the URL and visible spans.
-2. **Consulted pages.** Without annotations, only routine weather and
-   dining queries qualify. Heuristics check the query and reply for risk
-   cues such as allergies or emergency alerts. The first eight distinct
-   valid HTTPS pages in search order go into `Card.consulted_urls`.
-   `url` and `source_spans` stay empty. These pages establish no direct
-   link between a particular claim and a source.
-3. **Rejected answer.** Missing valid pages, malformed or conflicting
-   citations, or a missing required citation suppress the web answer.
-   Invalid citations never qualify for the consulted-pages path.
+- **Páginas citadas**. Cada cita debe apuntar a una URL HTTPS válida de la
+  evidencia. Si hay varias páginas, **Fuentes** lista hasta ocho en orden
+  de aparición (`multiple_citations`), sin atribuir todo el texto a una.
+  Una cita inválida descarta la respuesta.
+- **Páginas consultadas**. Sin citas, se exige una acción de búsqueda y
+  fuentes válidas. Solo se admiten clima reconocido, lugares, búsquedas
+  generales y conceptos de bajo riesgo. Se muestran hasta ocho páginas
+  sin atribuirles afirmaciones concretas.
+- **Temas sensibles**. Halo evalúa consulta, objetivo y respuesta. Si
+  detecta riesgos como medicación o asesoramiento laboral, financiero o jurídico,
+  exige cita directa y rechaza respuestas de memoria. Usos técnicos de
+  «combinar» o «consumir» por sí solos no indican ingesta.
 
 For single facts, the prompt targets 12 words or fewer. Halo can shorten
 a long, low-risk paragraph to its first complete sentence. Lists keep
@@ -235,8 +268,10 @@ times can satisfy a compatible requested part of the day.
 For general forecasts, Halo prefers a short summary and can extract current
 conditions in Celsius. Daily tables and Fahrenheit readings stay hidden.
 Spanish calendar dates must match the requested day against local or
-UTC time, including yearless dates across New Year. A verified domain-only
-citation can support only its own line. If no suitable summary survives,
+UTC time, including yearless dates across New Year.
+Para un pronóstico futuro con citas, la evidencia debe corresponder a la
+línea elegida. Una cita en otra fila de la tabla no la respalda.
+If no suitable summary survives,
 a sourced, period-matched block of 24 ordered hourly Celsius readings can
 provide the day's minimum and maximum and any explicit rain or storms.
 

@@ -3265,3 +3265,17 @@ a 44,1 kHz y sistema a 48 kHz. Se observaron 23 actualizaciones parciales
 palabra por palabra antes de confirmar los turnos, dos frases confirmadas
 exactas y cero alucinaciones. Queda pendiente el Nivel 3 con dispositivos
 reales del usuario.
+
+## Here Dev M-A y M-B
+
+2026-12-21 · **Nivel 2** en Windows, Qt sin pantalla y clave sintética.
+Revisión adversarial independiente con **GO** en
+`d3aa7641d5032deb7ad64b7b1ab668e5fdb1dc9a`. La selección de diez archivos
+cubrió cupos, diálogo, títulos, hablantes, aportaciones y reproducción,
+además de los ajustes de `0fa7836` al aviso de silencio y al selector de
+intervalo. Pytest informó `465 passed, 1 skipped in 50.99s`. Se omitió
+la prueba de clima con proveedor real.
+
+Otra corrida sobre evidencia web, menú de fuentes, respuestas remotas y
+registro de eventos dio `282 passed in 5.64s`. Ambas usaron datos
+sintéticos. No se certificaron búsquedas en vivo ni hardware.

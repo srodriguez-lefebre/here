@@ -5040,3 +5040,8 @@ del usuario con micrófono y cambio físico de dispositivos.
 `c160934`. [Nivel 2](ACCEPTANCE.md#here-dev-live-channel-v3) con 287 pruebas
 aprobadas. La prueba autorizada de dictado con OpenAI usó dos canales
 sintéticos. Sigue pendiente la certificación con hardware real.
+
+2026-12-21 · M-A y M-B integrados con los ajustes de captura y búsqueda web.
+**GO** adversarial independiente en `d3aa764`. La [regresión de Nivel 2](ACCEPTANCE.md#here-dev-m-a-y-m-b)
+registró 465 pruebas aprobadas y una omitida por proveedor. Otras 282
+pruebas de fuentes y respuestas web pasaron con transporte simulado.

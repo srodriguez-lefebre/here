@@ -2,6 +2,16 @@
 
 ## Here Dev on Windows
 
+En **Biblioteca**, ocultá la lista para leer los hablantes por bloque y
+saltá al audio desde **Aportaciones de Halo**. Al consolidar la memoria,
+la IA también puede proponer un título sin reemplazar el que escribiste.
+
+Halo reparte las intervenciones durante la hora. Con IA y cupo positivo,
+llamarlo por su nombre sigue disponible fuera del cupo y puede generar
+cargos. **Fuentes** distingue páginas citadas de páginas consultadas.
+El primer aviso de silencio queda en **Captura** y llega a Halo a los
+dos minutos. El selector de intervalo muestra el valor completo.
+
 Try Python edits from the [Here Dev shortcut](README.md#here-dev-on-windows)
 without rebuilding the installer. Choose **Salir** and reopen the shortcut
 to load changes. Dev keeps a separate library and permissions. Its **Logs**

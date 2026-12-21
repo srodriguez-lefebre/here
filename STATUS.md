@@ -5,6 +5,15 @@ docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
+## Prueba local de Here Dev · Halo y Biblioteca
+
+2026-12-21 · M-A y M-B, ajustes de captura y fuentes web con **GO**
+adversarial independiente en `d3aa764`. [Nivel 2](docs/development/ACCEPTANCE.md#here-dev-m-a-y-m-b)
+con 465 pruebas aprobadas y una omitida. Pasaron además 282 pruebas web.
+En **Testeo**, probá una invocación directa entre comentarios en **Súper
+activa**. Al guardar, revisá el título, los hablantes y el salto al audio
+desde **Aportaciones de Halo**. Sigue pendiente la prueba con hardware real.
+
 ## Prueba local de Here Dev · Dictado V3
 
 2026-12-21 · **GO** adversarial independiente en `c160934`.

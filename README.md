@@ -86,8 +86,9 @@ Here Dev recuerda los nombres por proyecto. Si faltan o se repiten,
 revisá la selección. Podés cambiar de dispositivo mientras grabás o en
 pausa desde **Captura** o con clic derecho en Halo, sin cortar la grabación.
 
-Si un canal queda en silencio, **Captura** y Halo muestran un aviso ámbar
-al minuto, rojo a los dos minutos y rojo más grande a los tres. Usá
+Si un canal queda en silencio, al minuto aparece un aviso ámbar solo en
+**Captura**. A los dos minutos se vuelve rojo y aparece también en Halo.
+A los tres minutos aumenta de tamaño. Usá
 **Cambiar** para elegir otro dispositivo o **×** / **Ignorar** para
 silenciar solo ese aviso. La pausa detiene ambos contadores.
 
@@ -107,7 +108,7 @@ choose **Detener asistencia**, **Activar asistencia** or **Ajustes de asistencia
 **Activar asistencia** also clears **Silenciar**. In **Solo grabar**, the
 toggle only saves the project preference.
 
-In **Preferencias**, use the **Tarjetas por hora** slider to cap replies
+In **Preferencias**, use the **Tarjetas por hora** slider to cap proactive replies
 for this project in any 60 minutes (1–60, default 24). For **Tiempo de lectura**,
 choose **Corto** (5 seconds), **Medio** (8, default) or **Largo** (12).
 Longer replies automatically get more time, up to two minutes.
@@ -115,9 +116,13 @@ Longer replies automatically get more time, up to two minutes.
 Choose **Discreta** for direct or urgent requests, **Equilibrada** for
 conversational hints or **Súper activa** to let Halo consider ordinary
 statements too. Higher initiative can use more queries.
-**Consultas por hora** limita las consultas en vivo del proyecto (0–240).
-Con cero, Halo funciona localmente en vivo. Cuando se agota un cupo positivo,
-avisa una vez y sigue en modo local hasta que se libera una consulta.
+**Consultas por hora** admite de 0 a 600. Con cero, Halo funciona
+localmente en vivo. Con IA y cupo positivo, si llamás a Halo por su nombre,
+la consulta queda fuera de los límites horarios y puede generar cargos
+incluso después de agotarlos. Halo distribuye la actividad proactiva
+durante la hora y avisa una vez al agotar el cupo. En **Súper activa**
+puede esperar hasta siete segundos para agrupar comentarios no urgentes.
+Sin permiso de contexto reciente conserva solo el último comentario apto.
 
 With live assistance on, try “¿Cuánto es tres por cinco?” while recording.
 Halo stays where you put it. The capsule opens to its left on the right
@@ -164,6 +169,7 @@ vienen desactivados y pueden generar cargos de OpenAI.
   transcripción final, tareas abiertas y datos del proyecto al guardar una
   reunión no privada. Es una consulta adicional fuera del cupo en vivo.
   Here revisa las citas y comprueba qué tarea se completó antes de cerrarla.
+  La misma consulta propone un título en español y respeta tu título manual.
 
 With **OpenAI para preguntas y sugerencias**, Halo can use one query to
 evaluate unresolved speech. It may include your city, enabled categories,
@@ -187,12 +193,11 @@ va a llover hoy.” Halo looks up rain for that city and period. If the
 forecast only gives temperature or cloud cover, Halo says it could
 not confirm rain.
 
-For routine weather and dining suggestions without a direct citation,
-click **Fuentes** to choose from up to eight HTTPS pages the search
-consulted. **Logs** marks these replies **Con fuentes**. A page on
-this list may not support every detail. Other web answers require a
-direct citation. Halo rejects answers with invalid citations or no
-valid source pages.
+En **Fuentes**, distinguí las páginas citadas de las que la búsqueda
+solo consultó. Estas últimas pueden acompañar respuestas generales sin
+respaldar cada detalle. Halo exige cita directa para orientación médica,
+laboral, legal o financiera. Para novedades y lanzamientos, probá preguntar
+qué versión salió y cuándo.
 
 To try project recall, use a test project with the agreement “Decidimos
 que la instalación es el jueves.” Ask “¿Cuándo es la instalación?” in
@@ -206,6 +211,13 @@ with Halo's decisions. This trace stays in memory. **Abrir carpeta** opens
 the event logs, which omit audio, transcripts, questions and answers.
 
 #### Library selection in Here Dev
+
+En **Biblioteca**, alterná **Ocultar lista** y **Mostrar lista** para
+ampliar la lectura. Los hablantes aparecen por defecto cuando hay
+diarización. En reuniones de varios bloques, **Hablante A · Bloque 2**
+identifica al hablante dentro de ese bloque. Abrí **Aportaciones de Halo**
+y elegí una tarjeta con marca `MM:SS` para saltar al punto del audio
+guardado. Las reuniones con marcas privadas excluyen estas aportaciones.
 
 In **Biblioteca**, return to **Reuniones** and select meeting rows with
 Ctrl-click or Shift-click. Right-click a selected row to keep the selection.
@@ -237,7 +249,8 @@ Older builds may refuse to open v4. Keep your original audio separately.
    executable and compatible model before launch. Here downloads neither.
 2. **Al finalizar**, **Por intervalos** y **Tiempo real** envían audio a
    OpenAI y pueden incluir términos del glosario. En Here Dev, ajustá el
-   intervalo de 15 a 900 segundos. **Tiempo real** usa dos vías que pueden
+   intervalo de 15 a 900 segundos. El selector muestra el valor completo
+   sin recortar los dígitos. **Tiempo real** usa dos vías que pueden
    generar cargos. `gpt-live-transcribe` recibe el micrófono y el audio del
    sistema por separado. El texto provisional puede cambiar mientras hablás.
    Halo usa las frases confirmadas. Por defecto, `gpt-4o-transcribe-diarize`

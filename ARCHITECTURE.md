@@ -120,6 +120,8 @@ Con `final_memory_ai`, una consulta al guardar la revisión final de una
 reunión compartible propone cambios. El consolidador comprueba localmente
 citas, fechas, identificadores y acciones antes de aceptar cierres.
 `memory_review` v2 vincula el cierre con el título de la tarea previa.
+`memory_consolidator` pide un título en español en esa misma llamada.
+Descarta propuestas con patrones de DNI, CI o CUIT y conserva títulos manuales.
 
 `HaloAssistant` invalidates stale requests when the list changes. `assistant_remote`
 checks permissions and input bounds, then filters proposed additions
@@ -142,6 +144,13 @@ adds a rolling 90 s of confirmed turns from this recording only. Without
 it, Halo stitches incomplete questions, commands or calculations locally
 and excludes stitched speech from semantic requests.
 
+Halo envía el nivel de iniciativa al evaluador. En **Súper activa**, agrupa
+turnos no urgentes hasta 7 s. Sin `conversation_context` solo retiene el
+último elegible. Cada proyecto combina límites móviles con dos cubos de
+fichas para dosificar consultas y tarjetas. La ráfaga de tarjetas admite
+hasta tres. Con asistencia e IA activas y `requests > 0`, las invocaciones
+`wake_directed` quedan fuera de ambos cupos, sujetos a los demás permisos.
+
 Verified web answers are cached for ten minutes by category, query and
 goal. A follow-up search on a miss costs a second query. Only a wake-directed
 web request can surface a lookup failure. Halo announces
@@ -152,8 +161,10 @@ Rotating logs may contain controlled event fields and token counts.
 Halo suppresses unanswered general questions and repeated question text.
 The capsule scales the project's reading preset to the rendered text.
 For web answers, `Card.url` and `source_spans` represent a direct citation.
-Without one, only low-risk weather and dining lookups can populate
-`consulted_urls` with up to eight distinct HTTPS pages from the search.
+Halo valida entre una y cuatro búsquedas completadas. Con varias citas
+verificadas, `consulted_urls` reúne hasta ocho enlaces y `multiple_citations`
+los distingue de páginas solo consultadas en temas generales no sensibles.
+La orientación médica, laboral, legal o financiera requiere cita directa.
 The capsule presents those pages in **Fuentes**. Missing valid pages or
 invalid citations fail validation before compaction. Search preserves the
 user's goal through weather extraction. Halo can match explicit Spanish
@@ -277,7 +288,12 @@ al adaptar frecuencia y canales. Abre y retira dispositivos WASAPI fuera
 del hilo lector, limita aperturas simultáneas y descarta resultados de
 generaciones anteriores por fuente. `source_levels` entrega picos y RMS
 recientes por ventana. `SilenceMonitor` mantiene contadores independientes
-para `SilenceBanner` y `SilenceAlertOverlay`.
+para `SilenceBanner` desde el minuto uno y `SilenceAlertOverlay` desde el dos.
+
+Biblioteca distingue hablantes por bloque y permite plegar la lista.
+Las capturas en vivo conservan hasta 100 aportaciones de Halo en metadatos
+de reuniones sin marcas privadas. El reproductor usa el tiempo grabado
+sin pausas para ubicar cada tarjeta.
 
 Cada canal de dictado recibe hasta 128 bloques en cola. Si la cola se llena,
 descarta el más antiguo de esa vía para evitar que el WebSocket bloquee la
