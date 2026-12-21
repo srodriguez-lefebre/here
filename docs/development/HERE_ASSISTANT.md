@@ -127,12 +127,20 @@ opts into `recent_turns` from this recording only, up to 12 turns and
 1,800 characters. Without consent, Halo can complete an open question,
 command or calculation locally. It never sends stitched speech for evaluation.
 
+Within one confirmed turn, Halo can combine adjacent eligible sentences
+into one evaluation (260 characters total). Wake-directed requests stay
+separate. Without conversation consent, each sentence must qualify on
+its own and a wake boundary drops earlier undirected evaluation candidates.
+Task and commitment routes use local evidence. A general commitment query
+checks remembered commitments first. Unmatched topics fall back to pending tasks.
+
 The evaluator can stay silent, route to local recall, answer directly or
 propose a web search. A follow-up needs web permission, an enabled category
 and a second available request on a cache miss. Search carries the user's
 goal separately from the query. Halo caches verified web answers for ten
 minutes by category, normalized query and goal. Direct web matches skip
-evaluation.
+evaluation. A silent decision retains only a valid silence reason
+(such as `chatter`) and discards all routing and answer text.
 
 For **Pendientes**, enable **OpenAI para preguntas y sugerencias** and
 **Usar frases de esta reunión al consultar pendientes** to allow a separate
@@ -184,12 +192,19 @@ a long, low-risk paragraph to its first complete sentence. Lists keep
 their items. A citation in a removed suffix remains accessible through
 **Saber más** without attaching its label to unrelated words.
 
-Weather replies keep one logical line of at most 30 words and 140 characters
-(160 with a goal). For a specific decision, Halo prefers actionable advice
+Weather summaries fit one line of up to 30 words and 140 characters
+(180 for future forecasts), or 35 words and 220 characters with a goal.
+Web requests with a goal put the search query and the untrusted goal on
+separate plain-text lines. For a specific decision, Halo prefers actionable advice
 around forecast tables, preserving citation offsets. Explicit Spanish clock
 times can satisfy a compatible requested part of the day.
 For general forecasts, Halo prefers a short summary and can extract current
 conditions in Celsius. Daily tables and Fahrenheit readings stay hidden.
+Spanish calendar dates must match the requested day against local or
+UTC time, including yearless dates across New Year. A verified domain-only
+citation can support only its own line. If no suitable summary survives,
+a sourced, period-matched block of 24 ordered hourly Celsius readings can
+provide the day's minimum and maximum and any explicit rain or storms.
 
 “No sé si va a llover hoy” sends only “clima Montevideo Uruguay lluvia hoy”
 when that city is configured. Recognized periods include today (default),
@@ -392,8 +407,9 @@ Negated interest and simple mentions do not trigger these lookups.
 
 “Here, averiguame esto” reuses the topic. A direct request within 60 seconds
 promotes a matching result or pending request without a second call.
-Passive `search` and `concepts` failures stay silent. A matching direct
-request can surface the failure once. After validation, Halo trims familiar
+Web failures stay silent unless the request used the wake word. Even then,
+a verified result for the same category and query in the past 60 seconds
+suppresses the failure card. After validation, Halo trims familiar
 closing offers of help while keeping conditions, numbered items and citations.
 
 Passive place recommendations use recognized

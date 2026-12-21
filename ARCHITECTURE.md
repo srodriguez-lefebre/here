@@ -31,7 +31,9 @@ Only confirmed text replaces the capture journal's transcript checkpoint.
 Here Dev requests Spanish (`"es"`). Client-side voice activity detection
 combines an adaptive RMS floor, coarse and fine spectral stationarity
 checks and modulation in the 85–3400 Hz voice band to reject isolated
-spikes and steady noise. Onset releases up to 300 ms of buffered audio.
+spikes and steady noise. Separate onset and continuation thresholds
+preserve quiet harmonic speech in a two-source mix. The spike filter
+checks peak sparsity to protect plosives. Onset releases up to 300 ms of buffered audio.
 Turns commit after a 0.55 s pause (minimum turn 0.7 s), on a shorter
 0.20 s pause after 10 s, or unconditionally at 18 s.
 
@@ -119,7 +121,9 @@ checks permissions and input bounds, then filters proposed additions
 before merging them with local tasks. History omits the request excerpts.
 The optional judge in `tests/halo_judge.py` runs only in tests.
 
-In Here Dev, `assistant_semantic.py` evaluates unresolved speech for
+In Here Dev, the local engine consolidates eligible sentences within a
+turn while keeping wake-directed requests separate. Pending tasks and
+commitments are recalled locally. `assistant_semantic.py` evaluates unresolved speech for
 silence, a direct answer, local recall or authorized web search.
 **Discreta** admits directed or urgent speech, **Equilibrada** adds
 conversational cues and **Súper activa** also considers longer statements.
@@ -130,7 +134,8 @@ it, Halo stitches incomplete questions, commands or calculations locally
 and excludes stitched speech from semantic requests.
 
 Verified web answers are cached for ten minutes by category, query and
-goal. A follow-up search on a miss costs a second query. Halo announces
+goal. A follow-up search on a miss costs a second query. Only a wake-directed
+web request can surface a lookup failure. Halo announces
 an exhausted positive request budget once until capacity returns.
 `HaloLogDialog` keeps session metrics and the per-turn trace in memory only.
 Rotating logs may contain controlled event fields and token counts.
@@ -143,7 +148,9 @@ Without one, only low-risk weather and dining lookups can populate
 The capsule presents those pages in **Fuentes**. Missing valid pages or
 invalid citations fail validation before compaction. Search preserves the
 user's goal through weather extraction. Halo can match explicit Spanish
-clock times to compatible dayparts and remaps citations to retained advice.
+clock times to compatible dayparts. `assistant_remote.py` validates Spanish
+calendar dates, keeps hidden domain citations on their source line and
+can summarize a complete day of hourly Celsius readings.
 
 Build DLL discovery uses owned Python and wheel paths and Windows system paths.
 The onedir bundle contains the audited Qt Multimedia runtime and playback plugins

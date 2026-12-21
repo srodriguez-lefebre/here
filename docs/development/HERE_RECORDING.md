@@ -28,10 +28,22 @@ In Here Dev the controller sets the transcription language hint to `"es"`.
 The client accepts an omitted echo or a matching primary language (including
 a regional variant) and rejects conflicting echoes.
 
-Client VAD analyzes 100 ms packets against an adaptive RMS floor. Coarse
-and fine spectral stationarity tests and 85–3400 Hz voice-band modulation
-help reject hum, repeating beats, steady hiss and isolated spikes. Before
-onset, the client holds up to three unsent packets (300 ms) locally and
+Client VAD analyzes 100 ms packets. The RMS noise floor starts at 0.001,
+tracks drops faster than rises and stays within 0.0002–0.01. To preserve
+plosives, the spike veto requires at least 32 samples, a peak above 10× RMS
+and at most 12 samples above 10% of peak magnitude. Otherwise RMS ≥ 0.025
+passes immediately. Full packets with AC RMS ≥ 0.002 (`_MIN_SPEECH_RMS`) qualify for coarse
+and fine spectral stationarity and 85–3400 Hz voice-band checks.
+
+For quiet dual-source mixes, the concentrated-energy path requires over
+70% of voice-band power in the strongest tenth of bins. High-SNR onset requires
+AC RMS ≥ max(0.0025, 3.5× floor), over 45% voice-band energy and either
+crest factor > 2.6 or moving harmonics across bands. Continuation needs
+2.5× floor and over 35% voice-band energy, allowing steady high-crest
+vowels with multiple harmonics. The separate motion path requires AC RMS
+≥ 0.006 for onset to avoid triggering on faint modulated tones.
+
+Before onset, the client holds up to three unsent packets (300 ms) locally and
 includes them in the next turn. The normal commit thresholds are measured
 in audio frames, including pre-roll.
 

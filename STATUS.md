@@ -22,6 +22,15 @@ usaron grabaciones sintéticas y no hicieron consultas a OpenAI.
 
 ## Prueba local de Here Dev · Halo
 
+2026-12-20 · Cierre en `cb9cccf` con **GO** adversarial independiente.
+[Nivel 2](docs/development/ACCEPTANCE.md#here-dev-microphone-calibration-and-halo)
+con 901 pruebas aprobadas, 3 omitidas y 10 advertencias. Tras calibrar
+el detector de voz, el replay local detectó 10/10 tramos y 284/284 paquetes
+de voz sin activaciones en silencio. Con OpenAI, la voz sintética en español
+se transcribió fielmente, sin texto en los silencios, y pasaron 6/6 casos
+de Halo. **Falta que el usuario certifique una grabación en vivo con su
+micrófono** en Here Dev, proyecto **Testeo**, modo **Tiempo real**.
+
 2026-12-20 · Track 3B. La revisión adversarial independiente dio **GO**
 en `b558b01`. [Nivel 2](docs/development/ACCEPTANCE.md#here-dev-track-3b)
 con audio sintético y transporte HTTP simulado. Pasaron 825 pruebas,

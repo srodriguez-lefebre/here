@@ -3200,3 +3200,27 @@ The intent, judge and weather provider smokes were disabled. All warnings
 came from deprecated `Path.is_reserved()` calls during context-file tests.
 This is Level 2 evidence only. Real microphone capture and live OpenAI
 behavior remain uncertified.
+
+## Here Dev microphone calibration and Halo
+
+2026-12-20 · Independent adversarial review gave **GO** on
+`cb9cccfcabf6d13167eb761f2b1a9306df60bc77`. The focused Windows regression
+on that clean code revision (35 files, Qt offscreen, synthetic audio,
+mocked HTTP) returned **901 passed, 3 skipped, 10 warnings in 60.41s (0:01:00)**.
+This is **Level 2**. The intent, judge and weather smokes were disabled.
+All ten warnings concerned `Path.is_reserved()` in context-file tests.
+
+**Offline calibration.** The reported read-only replay of microphone input
+detected 10/10 speech stretches and 284/284 speech packets with zero silent
+false triggers. Only aggregate counts are recorded here.
+
+**Separate user-authorized OpenAI checks** reported for `5f303cf` and
+`cb9cccf` used synthetic inputs. With `language="es"`, `gpt-live-transcribe`
+accurately transcribed Spanish TTS at half level to simulate dual-source
+mixing. Three seconds of silence before and after produced no hallucinations.
+All **6/6** Halo cases passed. They covered current Montevideo temperature,
+hat and UV advice using 90-second context, tomorrow's Meteoblue forecast,
+local task routing, silence for `chatter` and a direct answer in Italian.
+
+These checks leave live recording with the user's microphone uncertified.
+The user still needs to verify it in Here Dev under **Testeo**.

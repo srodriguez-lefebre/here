@@ -5021,3 +5021,10 @@ failed. An isolated temperature classification used the last authorized call.
 2026-12-20 · Track 3B. Independent adversarial review gave **GO** on
 `b558b01` for Here Dev. The [Level 2 regression run](ACCEPTANCE.md#here-dev-track-3b)
 used synthetic audio and mocked HTTP. Microphone and live provider checks remain open.
+
+2026-12-20 · Independent adversarial **GO** on `cb9cccf`. The focused
+[Level 2 run](ACCEPTANCE.md#here-dev-microphone-calibration-and-halo)
+returned 901 passed, 3 skipped and 10 warnings. Read-only replay detected
+10/10 stretches and 284/284 speech packets with zero silent triggers.
+Separate authorized OpenAI checks on `5f303cf` and `cb9cccf` covered Spanish
+TTS and 6/6 Halo cases. Live user microphone certification remains open.
