@@ -68,6 +68,13 @@ def test_consent(api, gate):
     assert not calls
 
 
+def test_zero_requests_disables_final_network_call(api):
+    module, calls, _ = api
+    result = module.consolidate(module.ConsolidationInput(TEXT), preferences(requests=0))
+    assert result.error == "permission_denied"
+    assert not calls
+
+
 def test_cancel_before_dispatch(api):
     module, calls, _ = api
     cancelled = Event()
@@ -101,6 +108,44 @@ def test_grounded_changes_replay_in_order(api):
     assert OTHER in pending and TASK not in pending
     damaged = json.loads(json.dumps(index).replace(json.dumps(TASK), json.dumps(OTHER)))
     assert not any(hints for _, hints in memory_review.recall(text, "r", damaged))
+
+
+def test_meeting_title_and_changes_share_one_request(api):
+    module, calls, reply = api
+    title = "Nueva fecha de inauguración"
+    reply[0] = json.dumps(dict(changes=[DECISION], title=title))
+    result = module.consolidate(module.ConsolidationInput(TEXT), preferences())
+    (request,) = calls
+    assert result.title == title
+    assert not result.error and [change.quote for change in result.changes] == [SECOND]
+    schema = request["text"]["format"]["schema"]
+    assert schema["required"] == ["changes", "title"]
+    assert schema["properties"]["title"] == {"type": "string", "maxLength": 90}
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        None,
+        42,
+        "",
+        "AB",
+        "x" * 91,
+        "Contacto con nombre@example.org",
+        "A: Nueva fecha de inauguración",
+        "“Nueva fecha de inauguración”",
+        '"Nueva fecha de inauguración"',
+        "Nueva fecha\nde inauguración",
+        "Nueva fecha\x00 de inauguración",
+    ],
+)
+def test_invalid_meeting_title_preserves_changes(api, title):
+    module, calls, reply = api
+    reply[0] = json.dumps(dict(changes=[DECISION], title=title))
+    result = module.consolidate(module.ConsolidationInput(TEXT), preferences())
+    assert len(calls) == 1
+    assert result.title == ""
+    assert not result.error and [change.quote for change in result.changes] == [SECOND]
 
 
 def test_invalid_items_do_not_discard_grounded_sibling(api):
