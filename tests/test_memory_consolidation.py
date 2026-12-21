@@ -128,3 +128,11 @@ def test_local_closure_keeps_compound_identifiers_atomic(identifier):
     engine.process(f"Hay que enviar el contrato {identifier}.", LOCAL)
     engine.process("Ya envié el contrato 2026-123.", LOCAL)
     assert identifier in engine.process("¿Qué pendientes quedan?", LOCAL)[0].body
+
+
+@pytest.mark.parametrize("when", ["a las 10:30 hs", "el 15 de mayo del 2026", "a las 10 pm"])
+def test_local_contract_id_ignores_incidental_time(when):
+    engine = Engine()
+    engine.process("Hay que enviar el contrato 2026-123.", LOCAL)
+    engine.process(f"Ya envié el contrato 2026‑123 {when}.", LOCAL)
+    assert "2026-123" not in engine.process("¿Qué pendientes quedan?", LOCAL)[0].body

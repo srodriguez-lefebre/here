@@ -219,6 +219,8 @@ def test_no_credential(api, monkeypatch):
         ("El pago del contrato es verde.", "contrato", "pagar el contrato"),
         ("Ya envié el contrato de la empresa.", "contrato", "enviar el contrato de la universidad"),
         ("Mañana enviamos el contrato.", "contrato"),
+        ("Mañana por la mañana enviamos el contrato.", "contrato"),
+        ("El lunes que viene a la mañana enviamos el contrato.", "contrato"),
         ("El lunes enviamos el contrato.", "contrato"),
         ("El contrato firmado es verde.", "contrato", "firmar el contrato"),
         ("Luego enviamos el contrato.", "contrato"),
@@ -234,6 +236,13 @@ def test_no_credential(api, monkeypatch):
         ("El contrato 2026-123 fue enviado.", "contrato", "enviar el contrato 2026-123-B"),
         ("El contrato 2026/123 fue enviado.", "contrato", "enviar el contrato 123/2026"),
         ("El contrato 2026-123 y 456 fue enviado.", "contrato", "enviar el contrato 2026-123"),
+        ("El contrato 2026‑123 fue enviado.", "contrato", "enviar el contrato 123‑2026"),
+        ("El contrato 2026‑123 fue enviado.", "contrato", "enviar el contrato 2026‑123‑B"),
+        (
+            "El contrato 2026-123 y 456 fue enviado a las 10.",
+            "contrato",
+            "enviar el contrato 2026-123",
+        ),
         ("Enviamos el contrato el lunes que viene.", "contrato"),
         ("La semana entrante enviamos el contrato.", "contrato"),
     ]
@@ -381,6 +390,10 @@ def test_noun_is_not_a_completion_cue(api, quote, target):
         "Esta mañana envié el contrato.",
         "El contrato fue enviado esta mañana.",
         "El lunes pasado enviamos el contrato.",
+        "Ayer enviamos el contrato para mañana.",
+        "Esta mañana enviamos el contrato para mañana.",
+        "Ya enviamos el contrato para mañana.",
+        "Ayer envié el contrato dos horas después.",
     ],
 )
 def test_completed_contract_has_affirmative_evidence(api, quote):
@@ -392,6 +405,18 @@ def test_exact_contract_id_closes_target(api, identifier):
     _assert_completed_contract(
         api, f"El contrato {identifier} fue enviado.", f"enviar el contrato {identifier}"
     )
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        "El contrato 2026-123 fue enviado a las 10.",
+        "El contrato 2026-123 fue enviado el 15 de mayo.",
+        "El contrato 2026‑123 fue enviado.",
+    ],
+)
+def test_contract_id_preserved_across_times_and_hyphens(api, quote):
+    _assert_completed_contract(api, quote, "enviar el contrato 2026-123")
 
 
 def _assert_completed_contract(api, quote, target):
