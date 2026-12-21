@@ -204,25 +204,46 @@ def _silent(reason: str = "invalid_response") -> SemanticOutcome:
 
 
 _STOPWORDS = frozenset(
+    "a al de del el la las los en por con un una y o se que es lo le si ya mi su sin hay "
     "para como cuando donde cual cuales cuanto porque desde hasta entre sobre esta este estos "
-    "estas tiene hacer algo unas unos pero tambien todo todos toda todas puede pueden".split()
+    "estas tiene hacer algo unas unos pero tambien todo todos toda todas puede pueden "
+    "lunes martes miercoles jueves viernes sabado domingo enero febrero marzo abril mayo junio "
+    "julio agosto septiembre octubre noviembre diciembre".split()
 )
 
 
-def _leaks_project_terms(payload: SemanticInput, prefs: Preferences, search: str) -> bool:
+def _search_terms(text: str, *, project: bool = False) -> set[str]:
+    """Keep boundaries within one label, turn or field, regardless of punctuation."""
+    text = unicodedata.normalize("NFKC", text)
+    words = re.findall(r"[^\W_]+", text)
+    keys = [normalized(word) for word in words]
+    terms = {
+        key
+        for word, key in zip(words, keys, strict=True)
+        if key not in _STOPWORDS
+        and len(key) >= 2
+        and (not project or len(key) >= 4 or any(c.isupper() or c.isdigit() for c in word))
+    }
+    for left, right in zip(keys, keys[1:]):
+        if left not in _STOPWORDS or right not in _STOPWORDS:
+            terms.add(f"{left} {right}")
+    for code in re.findall(r"[^\W_]+(?:[-‐‑–—][^\W_]+)+", text):
+        terms.add(normalized("".join(c for c in code if c.isalnum())))
+    return terms
+
+
+def _leaks_project_terms(payload: SemanticInput, prefs: Preferences, query: str, goal: str) -> bool:
     if not (payload.open_tasks or payload.project_topics):
         return False
-
-    def tokens(text: str) -> set[str]:
-        text = unicodedata.normalize("NFKC", text)
-        return set(re.findall(r"[^\W_]{4,}", normalized(text)))
-
-    labels = " ".join((*payload.open_tasks, *payload.project_topics))
-    public = tokens(prefs.city) | tokens(payload.utterance)
+    outbound = _search_terms(query) | _search_terms(goal)
+    outbound -= _search_terms(f"{payload.utterance} {prefs.city}")
     if prefs.conversation_context is True:
-        public.update(tokens(" ".join(payload.recent_turns)))
-    private = tokens(labels) - public - _STOPWORDS
-    return not private.isdisjoint(tokens(search))
+        for turn in payload.recent_turns:
+            outbound -= _search_terms(turn)
+    return any(
+        not outbound.isdisjoint(_search_terms(label, project=True))
+        for label in (*payload.open_tasks, *payload.project_topics)
+    )
 
 
 def decode_outcome(
@@ -275,7 +296,7 @@ def decode_outcome(
         return SemanticOutcome(action, local_target=target, local_topic=topic, reason=reason)
     urgent = directed or is_urgent(payload.utterance, prefs)
     if query:
-        if _leaks_project_terms(payload, prefs, f"{query} {goal}"):
+        if _leaks_project_terms(payload, prefs, query, goal):
             return _silent("private_info")
         if not prefs.web or category not in remote._WEB:
             return _silent("permission_denied")

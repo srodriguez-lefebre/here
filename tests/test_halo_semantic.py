@@ -482,3 +482,32 @@ def test_web_allows_public_terms_in_utterance_or_consented_turns(sem):
 
 def test_local_topic_prompt_requests_short_keywords(sem):
     assert re.search(r"1\s*(?:a|–|-)\s*3\s+(?:palabras|keywords)", sem.INSTRUCTIONS)
+
+
+@pytest.mark.parametrize("field", ["search_query", "user_goal"])
+@pytest.mark.parametrize(
+    "label, leaked",
+    [
+        ("llamar a Ana Paz", "Ana Paz"),
+        ("llamar a Ana Paz", "ana"),
+        ("llamar a Ana Paz", "Paz"),
+        ("llamar a Lu", "Lu"),
+        ("ana paz", "ana paz"),
+        ("revisar contrato ABC-123", "ABC-123"),
+        ("revisar contrato ABC-123", "abc 123"),
+        ("revisar contrato ABC-123", "123"),
+    ],
+)
+def test_web_rejects_short_project_identifiers(sem, field, label, leaked):
+    payload = sem.SemanticInput(HAT, open_tasks=(label,))
+    raw = json.dumps(dict(WEB, **{field: f"clima en {leaked}"}))
+    assert sem.decode_outcome(raw, payload, PREFS) == sem.SemanticOutcome(
+        "silent", reason="private_info"
+    )
+
+
+@pytest.mark.parametrize("field", ["search_query", "user_goal"])
+def test_web_allows_short_public_terms_from_utterance(sem, field):
+    payload = sem.SemanticInput("¿Qué clima hay en La Paz?", project_topics=("La Paz",))
+    raw = json.dumps(dict(WEB, **{field: "clima en La Paz"}))
+    assert sem.decode_outcome(raw, payload, PREFS).action == "web_search"
