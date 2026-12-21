@@ -136,3 +136,21 @@ def test_local_contract_id_ignores_incidental_time(when):
     engine.process("Hay que enviar el contrato 2026-123.", LOCAL)
     engine.process(f"Ya envié el contrato 2026‑123 {when}.", LOCAL)
     assert "2026-123" not in engine.process("¿Qué pendientes quedan?", LOCAL)[0].body
+
+
+@pytest.mark.parametrize(
+    "scheduled,reported",
+    [
+        ("del 16 de mayo", "del 15 de mayo"),
+        ("de las 15:30", "de las 10:30"),
+        ("de las 15:10", "de las 10:15"),
+    ],
+)
+def test_local_meeting_completion_preserves_schedule(scheduled, reported):
+    engine = Engine()
+    task = f"confirmar la reunión {scheduled}"
+    engine.process(f"Hay que {task}.", LOCAL)
+    engine.process(f"Ya confirmé la reunión {reported}.", LOCAL)
+    assert task in engine.process("¿Qué pendientes quedan?", LOCAL)[0].body
+    engine.process(f"Ya confirmé la reunión {scheduled}.", LOCAL)
+    assert task not in engine.process("¿Qué pendientes quedan?", LOCAL)[0].body

@@ -60,13 +60,13 @@ _OBLIGATION = re.compile(
 )
 _DASHES = str.maketrans(dict.fromkeys("‐‑‒–—―−", "-"))
 _INCIDENTAL_TIME = re.compile(
-    r"(?<![\w/-])(?:a las \d{1,2}(?::\d{2})?(?: ?(?:am|pm|hs?|horas?))?|"
+    r"(?<![\w/-])(?:(?:a|de) las \d{1,2}(?::\d{2})?(?: ?(?:am|pm|hs?|horas?))?|"
     r"\d{1,2}:\d{2}|(?:el |para el )?\d{1,2} de "
     r"(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|"
     r"octubre|noviembre|diciembre)(?: (?:de|del) \d{4})?)(?![\w/-])",
     re.I,
 )
-_IDENTIFIER = re.compile(r"\b(?=[a-z0-9/-]*\d)[a-z0-9]+(?:[/-][a-z0-9]+)*\b")
+_IDENTIFIER = re.compile(r"\b\d{1,2}:\d{2}\b|\b(?=[a-z0-9/-]*\d)[a-z0-9]+(?:[/-][a-z0-9]+)*\b")
 _MORNING = re.compile(r"\b(?:esta|a la|de la|por la) mañana\b")
 _FUTURE_DATE = re.compile(r"\b(?:pasado mañana|mañana|que viene|entrante|proxim[oa]s?)\b")
 _FUTURE_RELATIVE = re.compile(r"\b(?:despues|luego|pronto|en breve)\b")
@@ -76,12 +76,19 @@ _PAST_TIME = re.compile(
 )
 _DAY_START = re.compile(rf"^el {_WEEKDAY}\b")
 _DEADLINE = re.compile(
-    rf"\bpara (?:pasado mañana|mañana|(?:el |la )?(?:{_WEEKDAY}|semana|mes) (?:que viene|entrante)"
-    rf"|(?:el |la )?proxim[oa] (?:{_WEEKDAY}|semana|mes))$"
+    rf"\bpara (?:pasado mañana|mañana|el {_WEEKDAY}(?: que viene| proximo)?|"
+    rf"el proximo {_WEEKDAY}|la (?:proxima semana|semana (?:que viene|entrante))|"
+    r"el (?:proximo mes|mes (?:que viene|entrante)))\b"
 )
+_ELAPSED = re.compile(
+    r"\b(?:\d+|un|una|dos|tres|cuatro|cinco|seis|media|poc[oa]s?|vari[oa]s?) "
+    r"(?:minutos?|horas?|d[ií]as?|semanas?) despu[eé]s\b",
+    re.I,
+)
+_AGREEMENT = re.compile(r"\b(?:acordamos|decidimos|resolvimos|quedamos en) que\b")
 _STATUS = {
     "done": re.compile(
-        r"\b(?:(?:qued[oó]|quedaron|está|están|fue|fueron|he|ha|hemos|han|ya|"
+        r"\b(?:(?P<auxiliary>qued[oó]|quedaron|está|están|fue|fueron|he|ha|hemos|han|ya|"
         r"dimos por|damos por|salieron|sali[oó])\s+"
         r"(?:resuelt|cerrad|hech|terminad|completad|confirmad|enviad|mandad|entregad|"
         r"revisad|firmad|pagad|impres|pedid|reservad|preparad|probad|list|encaminad)[oa]s?|"
@@ -119,41 +126,46 @@ def _missing_qualifier(text: str, other: set[str]) -> bool:
     return any(w in names or not _overlap({w}, other) for w in qualifiers - other)
 
 
-def _object_text(text: str) -> str:
-    """Keep compound IDs intact and ignore incidental times in object comparisons."""
-    return _INCIDENTAL_TIME.sub(" ", text.translate(_DASHES))
+def _object_text(text: str, target: str) -> str:
+    """Preserve schedules that identify the task, ignoring only incidental times."""
+    text = _ELAPSED.sub(" ", text.translate(_DASHES))
+    if _INCIDENTAL_TIME.search(target):
+        return text
+    return _INCIDENTAL_TIME.sub(" ", text)
 
 
 def _identifiers(text: str) -> set[str]:
-    return set(_IDENTIFIER.findall(normalized(text)))
+    return set(_IDENTIFIER.findall(normalized(text.translate(_DASHES))))
+
+
+def _past_evidence(raw: str) -> bool:
+    text = normalized(raw)
+    return bool(
+        _PAST_TIME.search(text)
+        or _MORNING.search(text)
+        or re.search(r"\b(?:hice|hizo|salieron)\b", text)
+        or any(m["auxiliary"] for m in _STATUS["done"].finditer(raw))
+        or any(
+            raw[m.end() - 1] in "éíóÉÍÓ" or m[0].endswith(("aron", "ieron"))
+            for m in _ACTIONS.finditer(text)
+        )
+    )
 
 
 def _prospective(raw: str) -> bool:
     text = normalized(raw)
-    # The caller has already verified the completion predicate.
-    if _PAST_TIME.search(text):
-        return False
-    if _MORNING.search(text):
-        # A daypart can also qualify a future date ("mañana por la mañana").
-        timing = _MORNING.sub(" ", _DEADLINE.sub("", text))
-        return bool(_FUTURE_DATE.search(timing))
-    if _FUTURE_DATE.search(text) or _FUTURE_RELATIVE.search(text):
-        # Only a trailing deadline can qualify an already completed action.
-        deadline = _DEADLINE.search(text)
-        if not deadline:
-            return True
-        before = text[: deadline.start()]
-        if _FUTURE_DATE.search(before) or _FUTURE_RELATIVE.search(before):
-            return True
-        return not (
-            re.search(r"\b(?:hice|hizo|salieron)\b", before)
-            or any(m[0].startswith(("fue ", "fueron ")) for m in _STATUS["done"].finditer(before))
-            or any(
-                raw[m.end() - 1] in "éíóÉÍÓ" or m[0].endswith(("aron", "ieron"))
-                for m in _ACTIONS.finditer(before)
-            )
-        )
-    return bool(_DAY_START.match(text) and re.search(r"\b\w+(?:amos|imos)\b", text))
+    # An agreement can be in the past even though its subject is still a plan.
+    clauses = list(_AGREEMENT.finditer(text))
+    clause = raw[clauses[-1].end() :].strip() if clauses else raw
+    past = _past_evidence(clause)
+    if clauses and not past:
+        return True
+    timing = _ELAPSED.sub(" ", _MORNING.sub(" ", text))
+    if past:
+        timing = _DEADLINE.sub(" ", timing)
+    if _FUTURE_DATE.search(timing) or _FUTURE_RELATIVE.search(timing):
+        return True
+    return bool(not past and _DAY_START.match(text) and re.search(r"\b\w+(?:amos|imos)\b", text))
 
 
 def _compatible_object(target: set[str], reported: set[str]) -> bool:
@@ -194,7 +206,7 @@ def valid_targeted_closure(quote: str, subject: str, target: str, kind: str = "d
     action = _action(target)
     if any(not _compatible_action(_action(text), action) for text in (quote, subject)):
         return False
-    quote, target = _object_text(quote), _object_text(target)
+    quote = _object_text(quote, target)
     if _identifiers(quote) != _identifiers(target):
         return False
     objects, evidence = _terms(target), _terms(quote)
@@ -205,27 +217,27 @@ def valid_targeted_closure(quote: str, subject: str, target: str, kind: str = "d
     return all(
         _compatible_object(objects, terms)
         for c in parsed
-        if c.kind == "done" and (terms := _terms(_object_text(c.subject)))
+        if c.kind == "done" and (terms := _terms(_object_text(c.subject, target)))
     )
 
 
 def _match(subject: str, choices: list[str], quote: str = "") -> str | None:
     """Prefer an exact object. Never close two tasks on the same weak cue."""
-    subject = _object_text(subject)
-    words = _terms(subject)
-    if not words:
-        return None
     verb = _action(subject) or _action(quote)
-    ids = _identifiers(subject)
-    possible = [
-        s
-        for s in choices
-        if words <= _terms(candidate := _object_text(s)) and ids == _identifiers(candidate)
-    ]
+    possible = []
+    exact = set()
+    for candidate in choices:
+        reported = _object_text(subject, candidate)
+        words = _terms(reported)
+        terms = _terms(candidate)
+        if words and words <= terms and _identifiers(reported) == _identifiers(candidate):
+            possible.append(candidate)
+            if words == terms:
+                exact.add(candidate)
     if verb and verb not in _GENERIC:
         strict = [s for s in possible if _action(s) == verb]
         if strict:
-            possible = [s for s in strict if _terms(_object_text(s)) == words] or strict
+            possible = [s for s in strict if s in exact] or strict
         elif len(possible) == 1:
             # A synonym may confirm a unique object, never break a tie.
             action = _action(possible[0])

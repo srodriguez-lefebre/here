@@ -245,6 +245,20 @@ def test_no_credential(api, monkeypatch):
         ),
         ("Enviamos el contrato el lunes que viene.", "contrato"),
         ("La semana entrante enviamos el contrato.", "contrato"),
+        (
+            "Ya confirmé la reunión del 15 de mayo.",
+            "reunión",
+            "Confirmar la reunión del 16 de mayo",
+        ),
+        (
+            "Ya confirmé la reunión de las 10:30.",
+            "reunión",
+            "Confirmar la reunión de las 15:30",
+        ),
+        ("Ayer acordamos que mañana enviamos el contrato.", "contrato"),
+        ("Ya decidimos que el lunes que viene enviamos el contrato.", "contrato"),
+        ("El lunes que viene enviamos el contrato que preparamos ayer.", "contrato"),
+        ("Ya decidimos que enviamos el contrato.", "contrato"),
     ]
 )
 def invalid_closure(request):
@@ -394,6 +408,10 @@ def test_noun_is_not_a_completion_cue(api, quote, target):
         "Esta mañana enviamos el contrato para mañana.",
         "Ya enviamos el contrato para mañana.",
         "Ayer envié el contrato dos horas después.",
+        "Acordamos que el contrato fue enviado.",
+        "Ayer envié el contrato 2 horas después.",
+        "Decidimos que hemos enviado el contrato.",
+        "Acordamos que el contrato está enviado.",
     ],
 )
 def test_completed_contract_has_affirmative_evidence(api, quote):
