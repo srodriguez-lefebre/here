@@ -472,6 +472,7 @@ def test_credential_window_replay_partial_spoken_pin():
         "El código que me mandó el banco es. Tarea: guardar 12345678 del banco.",
         "Mi PIN es. Usuario número 123456. Tarea: guardar 1234 del banco.",
         "Mi PIN para el usuario 2026 es. Tarea: guardar 1234 del banco.",
+        "Mi PIN para el usuario: 202612. Tarea: guardar 1234 del banco.",
         "Mi PIN es. Dame 10 segundos. 12. Tarea: guardar 34.",
         "Mi PIN es de cuatro dígitos. 123. Tarea: guardar 4.",
         "Mi OTP es. 1234. Tarea: guardar 56.",
@@ -493,6 +494,15 @@ def test_credential_window_replay_preserves_all_later_tasks(prefix):
     engine.set_context([dict(context_file="demo.txt", text=text)])
     assert engine.live_project_digest()[0] == tasks
     assert "1234" not in engine.project_task_snapshot().body
+
+
+def test_credential_user_id_does_not_expose_bare_pin_in_replay(monkeypatch):
+    engine = Engine()
+    replayed = []
+    monkeypatch.setattr(engine, "_replay", lambda sentence, *args: replayed.append(sentence))
+    text = "Mi PIN para el usuario: 202612. 1234. Tarea: revisar el informe."
+    engine.set_context([dict(context_file="demo.txt", text=text)])
+    assert replayed == ["Tarea: revisar el informe."]
 
 
 def test_credential_incidental_abbreviation_stays_with_identifier():

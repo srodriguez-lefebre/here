@@ -809,10 +809,11 @@ def _credential_announcement(phrase: str) -> re.Match[str] | None:
 
 
 _ANNOUNCER = re.compile(r":|\b(?:es|son|era|eran|fue|sera|seria|queda|quedo)\b")
-_LABEL = r"\b(?:usuario|cliente|cuenta|paso|ticket|orden|pedido|caso|factura)\b\s*:?\s*"
+_ENTITY = r"\b(?:usuario|cliente|paso|ticket|orden|pedido|caso|factura)\b"
+_LABEL = rf"(?:{_ENTITY}|\bcuenta\b)\s*:?\s*"
 _ID_MARKER = r"(?:numero|nro\.?|n[°º]|id|#)"
 _ID_LABEL = re.compile(_LABEL + rf"(?:{_ID_MARKER}\s*:?\s*)?")
-_MARKED_ID_COLON = re.compile(rf"({_LABEL}{_ID_MARKER})\s*:")
+_MARKED_ID_COLON = re.compile(rf"({_LABEL}{_ID_MARKER}|{_ENTITY})\s*:")
 _DESCRIPTOR = re.compile(
     r"\b\d+\s+(?:segundos?|minutos?|digitos?|cifras?|numeros?|caracter(?:es)?)\b"
 )

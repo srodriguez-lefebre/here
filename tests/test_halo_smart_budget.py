@@ -347,6 +347,8 @@ def test_schemeless_urls_never_reused(session, qtbot, suffix):
         ("Mi PIN es.", "Un momento.", "Tarea: guardar 1234 del banco."),
         ("Mi PIN es.", "12.", "34."),
         ("Mi PIN para el usuario 2026 es.", "Tarea: guardar 1234 del banco."),
+        ("Mi PIN para el usuario: 202612.", "1234."),
+        ("Mi PIN para el usuario: 202612.", "Tarea: guardar 1234 del banco."),
         ("Mi PIN es.", "Dame 10 segundos.", "12.", "34."),
         ("El código que me mandó el banco es.", "Tarea: guardar 1234 del banco."),
         ("El código es.", "123456."),
