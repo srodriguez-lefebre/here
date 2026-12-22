@@ -458,6 +458,10 @@ def test_credential_window_replay_partial_spoken_pin():
         "Mi PIN es. Cliente nro.\n12 345 678. Tarea: guardar 1234 del banco.",
         "Mi PIN es. Cliente nro. 12/345678. Tarea: guardar 1234 del banco.",
         "Mi PIN de la cuenta: 1234.",
+        "Mi PIN de usuario: 1234.",
+        "Mi PIN del usuario: 1234.",
+        "Mi PIN del cliente: 1234.",
+        "Mi PIN para la cuenta: 202612. Tarea: guardar 1234 del banco.",
         "Mi PIN de la cuenta era 1234.",
         "Mi PIN es. Cliente nro. 12-345678. Tarea: guardar 1234 del banco.",
         "Mi PIN de la cuenta es 1234.",
@@ -496,11 +500,12 @@ def test_credential_window_replay_preserves_all_later_tasks(prefix):
     assert "1234" not in engine.project_task_snapshot().body
 
 
-def test_credential_user_id_does_not_expose_bare_pin_in_replay(monkeypatch):
+@pytest.mark.parametrize("entity", ["el usuario", "la cuenta"])
+def test_credential_user_id_does_not_expose_bare_pin_in_replay(monkeypatch, entity):
     engine = Engine()
     replayed = []
     monkeypatch.setattr(engine, "_replay", lambda sentence, *args: replayed.append(sentence))
-    text = "Mi PIN para el usuario: 202612. 1234. Tarea: revisar el informe."
+    text = f"Mi PIN para {entity}: 202612. 1234. Tarea: revisar el informe."
     engine.set_context([dict(context_file="demo.txt", text=text)])
     assert replayed == ["Tarea: revisar el informe."]
 

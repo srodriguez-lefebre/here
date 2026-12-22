@@ -348,6 +348,10 @@ def test_schemeless_urls_never_reused(session, qtbot, suffix):
         ("Mi PIN es.", "12.", "34."),
         ("Mi PIN para el usuario 2026 es.", "Tarea: guardar 1234 del banco."),
         ("Mi PIN para el usuario: 202612.", "1234."),
+        ("Mi PIN para la cuenta: 202612.", "1234."),
+        ("Mi PIN para la cuenta: 202612.", "Tarea: guardar 1234 del banco."),
+        ("Mi PIN de la cuenta nro.: 202612.", "1234."),
+        ("Mi PIN es. Cuenta: 202612.", "1234."),
         ("Mi PIN para el usuario: 202612.", "Tarea: guardar 1234 del banco."),
         ("Mi PIN es.", "Dame 10 segundos.", "12.", "34."),
         ("El código que me mandó el banco es.", "Tarea: guardar 1234 del banco."),
@@ -512,10 +516,14 @@ def test_credential_last_fragment_is_blocked_then_window_closes(session, qtbot, 
     assert halo.contributions("demo")[0]["body"] == "• enviar 1 facturas"
 
 
-@pytest.mark.parametrize("boundary", [":", " era", " eran", " fue", " será", " queda", " quedó"])
-def test_credential_account_pin_preserves_numbered_tasks(session, qtbot, boundary):
+@pytest.mark.parametrize(
+    "announcement",
+    ["de usuario:", "del usuario:", "del cliente:"]
+    + [f"de la cuenta{end}" for end in (":", " era", " eran", " fue", " será", " queda", " quedó")],
+)
+def test_credential_account_pin_preserves_numbered_tasks(session, qtbot, announcement):
     halo, _, _ = session
-    halo.feed(f"Mi PIN de la cuenta{boundary} 1234.")
+    halo.feed(f"Mi PIN {announcement} 1234.")
     tasks = tuple(f"enviar {i} facturas" for i in range(1, 11))
     for task in tasks:
         halo.feed(f"Tarea: {task}.")

@@ -809,11 +809,13 @@ def _credential_announcement(phrase: str) -> re.Match[str] | None:
 
 
 _ANNOUNCER = re.compile(r":|\b(?:es|son|era|eran|fue|sera|seria|queda|quedo)\b")
-_ENTITY = r"\b(?:usuario|cliente|paso|ticket|orden|pedido|caso|factura)\b"
-_LABEL = rf"(?:{_ENTITY}|\bcuenta\b)\s*:?\s*"
+_ENTITY = r"\b(?:usuario|cliente|cuenta|paso|ticket|orden|pedido|caso|factura)\b"
+_LABEL = rf"{_ENTITY}\s*:?\s*"
 _ID_MARKER = r"(?:numero|nro\.?|n[°º]|id|#)"
 _ID_LABEL = re.compile(_LABEL + rf"(?:{_ID_MARKER}\s*:?\s*)?")
-_MARKED_ID_COLON = re.compile(rf"({_LABEL}{_ID_MARKER}|{_ENTITY})\s*:")
+_MARKED_ID_COLON = re.compile(
+    rf"({_LABEL}{_ID_MARKER}|(?<!\bde )(?<!\bdel )(?<!\bde la ){_ENTITY})\s*:"
+)
 _DESCRIPTOR = re.compile(
     r"\b\d+\s+(?:segundos?|minutos?|digitos?|cifras?|numeros?|caracter(?:es)?)\b"
 )
@@ -863,7 +865,7 @@ class CredentialWindow:
         if match:
             minimum, target = _CREDENTIAL_LENGTHS[match[1]]
             self.optional_digits = target - minimum
-            # A colon in "cliente nro.:" belongs to the ID, unlike "PIN de la cuenta:".
+            # "Para la cuenta:" labels an ID. "De la cuenta:" introduces the PIN itself.
             tail = _MARKED_ID_COLON.sub(r"\1 ", phrase[match.end() :])
             value = _ANNOUNCER.split(tail)[-1]
             digits, self.awaiting_incidental = _credential_digits(
