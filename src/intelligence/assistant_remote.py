@@ -775,18 +775,43 @@ def _private_input(text: str) -> bool:
     return bool(_SENSITIVE.search(text) or re.search(r"\d(?:[.\s-]*\d){6}", text))
 
 
-_CREDENTIAL = re.compile(
-    r"(?:^|\s)(?:(?P<document>dni|cuit|cuil|tarjeta)|pin|cvv|cvc|otp|passcode|clave|"
-    r"contraseña|contrasena|codigo de (?:seguridad|verificacion|acceso))\b"
+_CREDENTIAL_LENGTHS = {
+    **dict.fromkeys(("pin", "cvv", "cvc"), (4, 6)),
+    **dict.fromkeys(("otp", "passcode", "codigo", "clave", "contraseña", "contrasena"), (6, 8)),
+    **dict.fromkeys(("dni", "ci", "cedula"), (8, 8)),
+    **dict.fromkeys(("cuit", "cuil", "rut"), (11, 12)),
+    "tarjeta": (16, 16),
+    "cbu": (22, 22),
+    "iban": (22, 22),
+}
+_CREDENTIAL = re.compile(r"(?:^|\s)(" + "|".join(_CREDENTIAL_LENGTHS) + r")\b")
+_ANNOUNCER = re.compile(r"\b(?:es|son|seria)\b|:")
+_INCIDENTAL = re.compile(
+    r"\b(?:usuario|cliente|cuenta|paso)\s*:?\s*\d+\b"
+    r"|\b\d+\s+(?:segundos?|minutos?|digitos?|cifras?|numeros?|caracter(?:es)?)\b"
 )
 _INDEPENDENT_NUMBER = re.compile(
     r"\b(?:\d{1,2}/\d{1,2}/\d{4}|(?:(?:python|version|release) |v)\d+(?:\.\d+)+)\b"
 )
 
 
-def _digit_count(text: str) -> int:
-    """Count spoken cardinals and literal digits without retaining their values."""
-    return sum(ch.isdigit() for ch in spoken_numbers(text))
+def _digit_count(numbers: str) -> int:
+    """Exclude labelled numbers before interpreting a colon as an announcement."""
+    value = _ANNOUNCER.split(_INCIDENTAL.sub(" ", numbers))[-1]
+    return sum(ch.isdigit() for ch in value)
+
+
+def _independent_task(action: str) -> bool:
+    # During the optional suffix, require a concrete business object. A modifier
+    # alone ("guardar 56 restantes") cannot distinguish a task from a code.
+    return bool(
+        re.match(
+            r"^(?:\w+(?:ar|er|ir) (?:\w+ )*\d+ (?:facturas?|pedidos?|presupuestos?|"
+            r"informes?|contratos?|copias?|documentos?|correos?|mensajes?|archivos?|"
+            r"productos?|unidades?|clientes?|pagos?|recibos?)\b|llamar (?:a|al) \d+\b)",
+            action,
+        )
+    )
 
 
 @dataclass
@@ -794,17 +819,21 @@ class CredentialWindow:
     """Shared live/replay guard. Only counters and a monotonic deadline survive a turn."""
 
     remaining_digits: int = 0
+    optional_digits: int = 0
     pauses: int = 0
     fragments: int = 0
     deadline: float = 0.0
 
     def blocks(self, text: str, *, now: float | None = None, wake_question: bool = False) -> bool:
-        phrase = " ".join(normalized(text).split()).strip(" .,:;!?¿¡")
+        phrase = " ".join(normalized(text).split()).strip(" .,;!?¿¡")
         # The last announcement supersedes any previous credential.
         match = next(reversed(list(_CREDENTIAL.finditer(phrase))), None)
         if match:
-            target = 7 if match["document"] else 4
-            self.remaining_digits = max(0, target - _digit_count(phrase[match.end() :]))
+            minimum, target = _CREDENTIAL_LENGTHS[match[1]]
+            self.optional_digits = target - minimum
+            self.remaining_digits = max(
+                0, target - _digit_count(spoken_numbers(phrase[match.end() :]))
+            )
             self.pauses = self.fragments = 0
             self.deadline = now + 15.0 if now is not None else 0.0
             return True
@@ -814,11 +843,15 @@ class CredentialWindow:
         if not self.remaining_digits:
             return False
 
-        task = re.match(r"^(?:tarea|pendientes?):\s*\w", phrase)
-        digits = _digit_count(_INDEPENDENT_NUMBER.sub(" ", phrase) if task else phrase)
+        task = re.match(r"^(?:tarea|pendientes?):\s*(\w.*)", phrase)
+        numbers = spoken_numbers(_INDEPENDENT_NUMBER.sub(" ", task[1]) if task else phrase)
+        digits = _digit_count(numbers)
+        if task and self.remaining_digits <= self.optional_digits and _independent_task(numbers):
+            self.remaining_digits = 0
+            return False
         if digits:
             self.remaining_digits = max(0, self.remaining_digits - digits)
-        elif task or wake_question:
+        elif (task or wake_question) and not re.search(r"\d", numbers):
             self.remaining_digits = 0
             return False
         else:

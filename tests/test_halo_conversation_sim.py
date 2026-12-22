@@ -220,6 +220,8 @@ def test_walk_and_hat_context_and_disk_privacy(assistant, speak, consent, tmp_pa
         assert "Nacar" in assistant.current.body and "Coral" in assistant.current.body
         speak("Mi clave azul.")
         speak("1234.")
+        speak("5678.")
+        assert not any("1234" in line or "5678" in line for _, line in assistant._recent_turns)
         speak(WALK, SILENT)
         query = "clima Montevideo hoy tarde sol indice UV nubosidad"
         goal = "Decidir si conviene llevar gorro hoy en Montevideo" + (

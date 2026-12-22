@@ -346,6 +346,19 @@ def test_schemeless_urls_never_reused(session, qtbot, suffix):
         ("Mi PIN es.", "A ver.", "1234."),
         ("Mi PIN es.", "Un momento.", "Tarea: guardar 1234 del banco."),
         ("Mi PIN es.", "12.", "34."),
+        ("Mi PIN para el usuario 2026 es.", "Tarea: guardar 1234 del banco."),
+        ("Mi PIN es.", "Dame 10 segundos.", "12.", "34."),
+        ("Mi PIN es.", "Usuario: 123456.", "Tarea: guardar 34."),
+        ("Mi PIN es.", "1234.", "Tarea: guardar 56 restantes."),
+        ("Mi PIN es.", "Tarea: esperar 10 segundos.", "Tarea: guardar 1234."),
+        ("Mi PIN es de cuatro dígitos.", "123.", "4."),
+        ("Mi OTP es.", "1234.", "56."),
+        ("Mi DNI es.", "1234567.", "8."),
+        ("Mi CUIT es.", "20.", "12345678.", "9."),
+        ("Mi PIN es.", "1234.", "56."),
+        ("Mi código de acceso es.", "123456.", "78."),
+        ("Mi cédula es.", "1234567.", "8."),
+        ("Mi tarjeta es.", "12345678.", "1234567.", "8."),
         ("Mi PIN es.", "Un momento que lo busco.", "Tarea: guardar 1234."),
         ("Mi PIN es doce.", "Tarea: guardar treinta y cuatro."),
         ("Mi PIN es doce, un momento.", "Tarea: guardar treinta y cuatro."),
@@ -432,7 +445,7 @@ def test_credential_fragments_do_not_extend_deadline(session, qtbot):
         ("Mi PIN es.", "Un momento.", "1.", "2.", "3.", "Tarea: guardar 4."),
         ("Mi PIN es doce, un momento.", "Tarea: guardar treinta y cuatro."),
         ("Mi PIN es un momento que lo busco.", "Tarea: guardar 1234 del banco."),
-        ("Mi DNI es doce.", "34.", "567."),
+        ("Mi DNI es doce.", "34.", "567.", "8."),
     ],
 )
 def test_credential_last_fragment_is_blocked_then_window_closes(session, qtbot, parts):
@@ -447,3 +460,57 @@ def test_credential_last_fragment_is_blocked_then_window_closes(session, qtbot, 
     drain(halo, qtbot)
     assert halo.engine.live_project_digest()[0] == ("enviar 1 facturas",)
     assert halo.contributions("demo")[0]["body"] == "• enviar 1 facturas"
+
+
+@pytest.mark.parametrize(
+    "label,minimum,maximum",
+    [
+        ("PIN CVV CVC", 4, 6),
+        ("OTP passcode código clave contraseña", 6, 8),
+        ("DNI CI cédula", 8, 8),
+        ("CUIT CUIL RUT", 11, 12),
+        ("tarjeta", 16, 16),
+        ("CBU IBAN", 22, 22),
+    ],
+)
+def test_credential_length_boundaries(label, minimum, maximum):
+    from here.intelligence.assistant_remote import CredentialWindow
+
+    for kind in label.split():
+        window = CredentialWindow()
+        assert window.blocks(f"Mi {kind} es.")
+        assert window.blocks("1" * (minimum - 1))
+        assert window.blocks("Tarea: enviar 1 facturas.")
+        assert not window.blocks("Tarea: enviar 2 facturas.")
+        assert window.blocks(f"Mi {kind} es " + "1" * minimum)
+        for _ in range(maximum - minimum):
+            assert window.blocks("2.")
+        assert not window.blocks("3.")
+
+
+@pytest.mark.parametrize(
+    "pause",
+    [
+        "Usuario: 2026",
+        "cliente 42",
+        "cuenta 5",
+        "paso 2",
+        "10 segundos",
+        "2 minutos",
+        "un segundo",
+        "un minuto",
+        "de cuatro dígitos",
+        "de 6 cifras",
+        "4 números",
+        "8 caracteres",
+        "referencia 1234:",
+        "para el usuario 2026 es",
+    ],
+)
+def test_credential_incidental_numbers_leave_all_digits_pending(pause):
+    from here.intelligence.assistant_remote import CredentialWindow
+
+    window = CredentialWindow()
+    assert window.blocks("Mi PIN es.")
+    assert window.blocks(pause)
+    assert window.remaining_digits == 6
