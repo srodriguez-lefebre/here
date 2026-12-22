@@ -214,8 +214,40 @@ def test_save_and_retry(catalog):
 
 def test_private(catalog):
     store, memory, mid = catalog
-    store.finish(memory, mid, marks=[dict(private=True, start=1, end=2)], halo_contributions=CARDS)
+    cards = [dict(card, trigger="Una pregunta privada") for card in CARDS]
+    store.finish(memory, mid, marks=[dict(private=True, start=1, end=2)], halo_contributions=cards)
     assert "halo_contributions" not in store.get(mid)
+
+
+def test_trigger_sanitized_before_storage_and_display(reader, catalog):
+    store, memory, mid = catalog
+    triggers = [
+        "OpenAI · Web · Sin cita directa · ¿Cuánto\n  cuesta?",
+        "x" * 240,
+        "x" * 210 + " DNI 12.345.678",
+        "mi contraseña es privada",
+        "Mi DNI es AB1234.",
+        "Mi tarjeta termina en 1234.",
+        "OpenAI",
+        None,
+    ]
+    cards = [dict(CARDS[0], trigger=value) for value in triggers]
+    store.finish(memory, mid, halo_contributions=cards)
+    saved = store.get(mid)["halo_contributions"]
+    assert [card.get("trigger", "") for card in saved] == [
+        "¿Cuánto cuesta?",
+        "x" * 200,
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+    ]
+    reader._render_halo({"halo_contributions": cards})
+    assert "Reconoció: «¿Cuánto cuesta?»" in reader._halo_list.item(0).text()
+    for i in range(2, len(cards)):
+        assert "Reconoció" not in reader._halo_list.item(i).text()
 
 
 def test_halo_reader(reader, catalog, monkeypatch, qtbot):

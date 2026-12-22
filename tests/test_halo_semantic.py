@@ -95,6 +95,7 @@ def test_today_is_local_and_read_at_request_time(sem, monkeypatch):
     monkeypatch.setattr(remote, "_now", lambda: datetime.fromisoformat("2031-01-01T23:30-03:00"))
     data = json.loads(sem._request_data(sem.SemanticInput(HAT), PREFS))
     assert data["today"] == "2031-01-01"
+    assert data["now_local"] == "23:30"
     assert "today" in sem.INSTRUCTIONS and "presidente" in sem.INSTRUCTIONS
 
 
@@ -189,6 +190,8 @@ def test_longer_useful_direct_answer(sem):
 @pytest.mark.parametrize(
     "phrase, expected",
     [
+        ("Hay que llamar al proveedor", False),
+        ("Falta ver eso", False),
         ("Mar, así que ya quedó la entrega del proveedor ya quedó cerrada", False),
         ("Ya, la pedí y también imprimí las veinte copias", False),
         ("Ya imprimí las veinte copias", False),
@@ -248,7 +251,7 @@ def test_project_search_checks_task_topics_only(sem, phrase, topic, expected):
     [
         COMMENT,
         "Estará lindo para salir a caminar",
-        "Estoy pensando en salir tipo 5",
+        "Estoy pensando en salir a caminar tipo 5",
     ],
 )
 def test_indirect_curiosity(sem, phrase):
@@ -335,7 +338,9 @@ def test_location_and_web_permission(sem):
     prefs = replace(PREFS, city="")
     assert sem.decode_outcome(json.dumps(WEB), payload, prefs).action == "web_search"
     raw = json.dumps(dict(WEB, search_query="clima hoy", user_goal="Decidir si llevar gorro"))
-    assert sem.decode_outcome(raw, payload, prefs).card.body == "Indicá tu ciudad en los ajustes."
+    assert sem.decode_outcome(raw, replace(payload, directed=True), prefs).action == "silent"
+    wake = replace(payload, directed=True, wake_directed=True)
+    assert sem.decode_outcome(raw, wake, prefs).card.body == "Indicá tu ciudad en los ajustes."
     assert sem.decode_outcome(raw, sem.SemanticInput(COMMENT), prefs).action == "silent"
 
 
@@ -457,12 +462,12 @@ def test_only_bounded_consented_context_and_abstract_project_hints(sem, requests
     assert (result.input_tokens, result.output_tokens) == (123, 32)
     (req,) = requests_seen
     assert req["store"] is False and not req.get("tools")
-    assert req["model"] == "gpt-4.1-mini" and req["max_output_tokens"] == 250
+    assert req["model"] == "gpt-4.1-mini" and req["max_output_tokens"] == 350
     fmt = req["text"]["format"]
     assert fmt["strict"] is True and fmt["type"] == "json_schema"
     schema = fmt["schema"]
     assert schema["additionalProperties"] is False
-    assert set(schema["required"]) == set(schema["properties"]) == set(BASE)
+    assert set(schema["required"]) == set(schema["properties"]) == set(BASE) | {"reasoning"}
     for secret in ("Nacar", "private-id", "PrivateTitle", "mail@demo.test", "clave privada"):
         assert secret not in json.dumps(req)
     data = json.loads(req["input"])
@@ -470,8 +475,8 @@ def test_only_bounded_consented_context_and_abstract_project_hints(sem, requests
     assert 0 < len(data["recent_cards"]) <= 5
     if consent:
         assert turns[-1] in data["recent_turns"]
-        assert len(data["recent_turns"]) <= 12
-        assert sum(map(len, data["recent_turns"])) <= 1800
+        assert 12 < len(data["recent_turns"]) <= 24
+        assert sum(map(len, data["recent_turns"])) <= 3200
     else:
         assert "recent_turns" not in data and turns[-1] not in json.dumps(req)
 
@@ -653,3 +658,69 @@ def test_web_allows_user_sourced_sol(sem):
     payload = sem.SemanticInput("¿Hay sol hoy?", open_tasks=("llamar a lu", "llamar a sol"))
     raw = json.dumps(dict(WEB, search_query="sol Montevideo hoy"))
     assert sem.decode_outcome(raw, payload, PREFS).action == "web_search"
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Capaz arreglamos el lunes",
+        "Parece que somos varios",
+        "Habría que ver eso",
+        "Estoy pensando en el proyecto",
+    ],
+)
+def test_balanced_ignores_fillers(sem, phrase):
+    assert not sem.should_evaluate(phrase, phrase, PREFS, directed=False)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "Puedo ayudarte a organizarlo.",
+        "Te puedo ayudar.",
+        "Enviame la lista.",
+        "Mandame todo.",
+        "Necesitás especificar la ubicación.",
+        "Sin contexto claro.",
+        "Como mencionaste, hablan de eso.",
+        "Según lo que estás leyendo.",
+        "Según indicás, sí.",
+        "Sí, se entiende que funciona.",
+        "Revisá las facturas.",
+        "Son las 15:30.",
+    ],
+)
+def test_empty_help_and_fabricated_time_are_silent(sem, answer):
+    data = dict(BASE, action="direct_answer", answer=answer, reason="helpful")
+    result = sem.decode_outcome(json.dumps(data), sem.SemanticInput("¿Qué opinás?"), PREFS)
+    assert result == sem.SemanticOutcome("silent", reason="not_helpful")
+
+
+def test_internal_decision_note_never_survives_decode(sem):
+    schema = sem.SCHEMA["properties"]
+    assert next(iter(schema)) == "reasoning"
+    assert schema["reasoning"] == {"type": "string", "maxLength": 220}
+    data: dict[str, object] = dict(WEB, reasoning="Solo interno")
+    result = sem.decode_outcome(json.dumps(data), sem.SemanticInput(HAT), PREFS)
+    assert result.action == "web_search" and "Solo interno" not in repr(result)
+    for invalid in (1, "x" * 221):
+        data["reasoning"] = invalid
+        assert (
+            sem.decode_outcome(json.dumps(data), sem.SemanticInput(HAT), PREFS).reason
+            == "invalid_response"
+        )
+
+
+def test_last_24_turns_in_context(sem):
+    turns = tuple(f"turno {n}" for n in range(30))
+    data = json.loads(
+        sem._request_data(sem.SemanticInput(HAT, turns), replace(PREFS, conversation_context=True))
+    )
+    assert data["recent_turns"] == list(turns[-24:])
+
+
+def test_quiet_turns_preserve_local_privacy_filters(sem):
+    turns = ("Mi tarjeta termina en 1234.", "El numero de cuenta es 123456.", "Mi DNI es AB1234.")
+    payload = sem.SemanticInput(HAT, turns)
+    data = json.loads(sem._request_data(payload, replace(PREFS, conversation_context=True)))
+    assert not data["recent_turns"]

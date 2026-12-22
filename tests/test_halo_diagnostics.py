@@ -4,6 +4,7 @@ from here.intelligence.assistant_types import Preferences
 from here.ui.assistant_dialog import AssistantDialog
 from here.ui.dev_logs import HaloLogDialog
 from PySide6.QtWidgets import QTabWidget, QWidget
+from test_assistant_flow import assistant as assistant
 
 
 def test_conversation_permission_and_request_limit(qtbot):
@@ -44,3 +45,46 @@ def test_session_refresh_is_independent_of_disk(qtbot, tmp_path, monkeypatch):
     snapshot["trace"] = []
     dialog.refresh()
     assert dialog.trace_table.rowCount() == 0
+
+
+def test_proactive_cadence_and_context(qtbot, tmp_path, monkeypatch):
+    from here.intelligence.assistant_types import READING_SECONDS, Card
+    from here.ui import assistant_halo
+
+    host = QWidget()
+    qtbot.addWidget(host)
+    halo = assistant_halo.HaloAssistant(host, host, tmp_path)
+    monkeypatch.setattr(assistant_halo, "monotonic", lambda: 1000.0)
+    try:
+        halo.set_project("demo")
+        halo.begin()
+        for level, delay in enumerate((120, 45, 0)):
+            halo.prefs = Preferences(enabled=True, intensity=level)
+            halo.last = 1000 - delay
+            assert halo._available(Card("questions", "Dato", "Resultado"))
+            if delay:
+                halo.last += 1
+                assert not halo._available(Card("questions", "Dato", "Resultado"))
+                assert halo._available(Card("calculation", "Cuenta", "42", urgent=True))
+        assert READING_SECONDS == dict(short=4, medium=6, long=10)
+        assert halo._recent_turns.maxlen == 24
+    finally:
+        halo.shutdown()
+
+
+def test_silent_task_update_refreshes_only_open_list(assistant, qtbot):
+    def speak(text):
+        assistant.feed(text)
+        qtbot.waitUntil(lambda: not assistant.work)
+
+    speak("Hay que enviar el contrato.")
+    assert not assistant.current
+    speak("¿Qué pendientes quedan?")
+    assert "contrato" in assistant.current.body
+    speak("Hay que pedir el presupuesto.")
+    assert "presupuesto" in assistant.current.body
+    assert assistant.telemetry_snapshot()["cards_shown"] == 1
+    assert assistant.contributions("demo")[0]["trigger"] == "¿Qué pendientes quedan?"
+    assistant._action("close")
+    speak("Tenemos que llamar al taller.")
+    assert not assistant.current

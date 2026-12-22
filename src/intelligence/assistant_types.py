@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 MAX_HOURLY_CARDS = 60
 MAX_HOURLY_REQUESTS = 600
-READING_SECONDS = {"short": 5, "medium": 8, "long": 12}
+READING_SECONDS = {"short": 4, "medium": 6, "long": 10}
 
 CATEGORIES = (
     "calculation",

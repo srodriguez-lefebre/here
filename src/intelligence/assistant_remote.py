@@ -770,6 +770,13 @@ def _private_input(text: str) -> bool:
     return bool(_SENSITIVE.search(text) or re.search(r"\d(?:[.\s-]*\d){6}", text))
 
 
+def private_speech(text: str) -> bool:
+    """Filter incidental speech before reusing it as context or a saved trigger."""
+    return _private_input(text) or bool(
+        re.search(r"\b(?:tarjeta\w*|dni|privad\w*|secreto\w*)\b|\d{6}", text, re.I)
+    )
+
+
 _SUMMARY_STOPWORDS = frozenset(
     "que con sin del los las una para por como este esta hay son ser vale segun sobre entre "
     "datos informe puede desde hasta tambien esto ese esa pero mas sus cuando todo todas "
@@ -885,9 +892,7 @@ def _answer(
         chunk = part["text"]
         length += len(chunk) + bool(chunks)
         if length > (
-            8192
-            if web and card.category in ("weather", "search", "concepts", "questions")
-            else 1400
+            8192 if web and (card.category in _WEB or card.category == "questions") else 1400
         ):
             return _Failure("answer_too_long")
         if chunk.strip() == "INSUFFICIENT":
@@ -971,6 +976,9 @@ def _answer(
     if "INSUFFICIENT" in body:
         return _Failure("insufficient_answer")
     if not body or re.search(r"://|www\.|[<>]", body, re.I):
+        return _Failure("answer_rejected")
+    plain_lookup = card.category in ("exchange", "places")
+    if plain_lookup and ("|" in body or body.endswith(":")):
         return _Failure("answer_rejected")
     # Sensitive answers must fit intact, including lists and qualifying clauses.
     sensitive = not card.context and _requires_citation(
@@ -1057,9 +1065,9 @@ def _answer(
             if not _rain_period_matches(body, forecast[2], require_period=forecast[2] != "hoy"):
                 return _Failure("insufficient_answer")
     elif (
-        card.category in ("concepts", "search", "questions")
+        card.category in ("concepts", "search", "questions", "exchange", "places")
         and not _within_summary_limit(body)
-        and len(re.findall(r"(?m)^(?:[-*•–—] |\d+[.)] )", body)) < 2
+        and (plain_lookup or len(re.findall(r"(?m)^(?:[-*•–—] |\d+[.)] )", body)) < 2)
     ):
         paragraph = body.partition("\n")[0]
         first = _sentence_prefix(paragraph, _within_summary_limit)
@@ -1080,6 +1088,8 @@ def _answer(
         cited_urls = tuple(link for link in cited_urls if link in retained)
         if not cited_urls:
             return _Failure("answer_rejected")
+    if plain_lookup and body.endswith(":"):
+        return _Failure("answer_rejected")
     if needs_summary:
         if (
             not web
@@ -1184,6 +1194,7 @@ def _valid_summary(card: Card, text: str, source: str, original: str) -> bool:
     weather = card.category == "weather"
     if (
         not text
+        or text.endswith(":")
         or "INSUFFICIENT" in text.upper()
         or _private_input(text)
         or not _figures(text) <= _figures(source)
@@ -1325,6 +1336,11 @@ def _request(
         )
     else:
         instructions = _PROMPT + "Answer the question using only input. No external facts."
+    if card.category in ("exchange", "places"):
+        instructions += (
+            " Use 1–3 short plain-text lines, no Markdown tables, headers or introductory "
+            "phrases. Give complete results, never end with a colon."
+        )
     if web:
         instructions = f"Today is {_now().date().isoformat()}. " + instructions
     key = require_provider_key()

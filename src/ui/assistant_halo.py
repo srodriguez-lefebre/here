@@ -23,10 +23,11 @@ from here.intelligence.assistant_local import (
 )
 from here.intelligence.assistant_local_numbers import spoken_numbers
 from here.intelligence.assistant_notes import normalized
-from here.intelligence.assistant_remote import _SENSITIVE, _WEB
+from here.intelligence.assistant_remote import _SENSITIVE, _WEB, private_speech
 from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
 from here.intelligence.memory_changes import Change
 from here.intelligence.memory_signals import parse, relevant
+from here.memory.projects import clean_halo_trigger
 from here.ui.assistant_card import Bubble
 from here.ui.assistant_dialog import AssistantDialog, detail
 from here.ui.assistant_preferences import load, project_file, save
@@ -88,6 +89,8 @@ class _Detection:
     received: float
     project_tasks: Card | None = None
     digest: tuple[tuple[str, ...], tuple[str, ...]] = ((), ())
+    speech: str = ""
+    live_tasks: Card | None = None
 
 
 def _detect(engine: Engine, text: str, prefs: Preferences, received: float) -> _Detection:
@@ -95,10 +98,19 @@ def _detect(engine: Engine, text: str, prefs: Preferences, received: float) -> _
     # Earlier confirmations may still be waiting for the UI to display them.
     # Snapshot both scopes here and select the visible one in delivery order.
     live_update = any(c.group == "tasks" and not c.includes_prior for c in cards)
-    project_tasks = engine.project_task_snapshot() if live_update else None
+    passive = changed and not any(c.group == "tasks" for c in cards)
+    project_tasks = engine.project_task_snapshot() if live_update or passive else None
+    live_tasks = engine.project_task_snapshot(recall=False) if passive else None
     digest = engine.live_project_digest() if prefs.ai and prefs.project_context else ((), ())
     return _Detection(
-        cards, changed, engine.project_memory_hints(), received, project_tasks, digest
+        cards,
+        changed,
+        engine.project_memory_hints(),
+        received,
+        project_tasks,
+        digest,
+        text if prefs.ai and prefs.conversation_context else "",
+        live_tasks,
     )
 
 
@@ -185,7 +197,7 @@ class HaloAssistant(QObject):
         self.remote = ThreadPoolExecutor(3, "here-lookup")
         self.work: deque[Future[_Detection] | Future[tuple[list[Card], bool]]] = deque()
         self.pending: dict[Future[Any], tuple[float, Card, Event]] = {}
-        self._recent_turns: deque[tuple[float, str]] = deque(maxlen=16)
+        self._recent_turns: deque[tuple[float, str]] = deque(maxlen=24)
         self._recent_cards: deque[tuple[float, str, str]] = deque(maxlen=5)
         self._web_cache: dict[tuple[str, str, str], tuple[float, Card]] = {}
         self._budget_notified: set[str] = set()
@@ -609,6 +621,21 @@ class HaloAssistant(QObject):
         self.bubble.overlay.removeEventFilter(self)
         self.bubble.deleteLater()
 
+    def _refresh_tasks(self, snapshot: Card) -> None:
+        """Update a visible list without a new intervention or another reading interval."""
+        current = self.current
+        if not current or current.group != "tasks" or current.request_digest:
+            return
+        updated = replace(current, title=snapshot.title, body=snapshot.body)
+        if updated == current:
+            return
+        self.current = updated
+        self.history[:] = [updated if c is current else c for c in self.history]
+        remaining = self.bubble.expiry.remainingTime()
+        self.bubble.present(updated, self.prefs)
+        if remaining >= 0:
+            self.bubble.expiry.start(remaining)
+
     def _poll(self) -> None:
         if self._memory_job and self._memory_job[0].done():
             result, cancel = self._memory_job
@@ -636,6 +663,15 @@ class HaloAssistant(QObject):
             detected = job.result()
             if isinstance(detected, _Detection):
                 cards, changed = detected.cards, detected.changed
+                if detected.live_tasks and self.current and self.current.group == "tasks":
+                    # A passive edit can refresh an already open list, never open one.
+                    snapshot = (
+                        detected.project_tasks
+                        if self.current.includes_prior
+                        else detected.live_tasks
+                    )
+                    if snapshot:
+                        self._refresh_tasks(snapshot)
                 if detected.project_tasks and self.current and self.current.includes_prior:
                     full = detected.project_tasks
                     cards = [
@@ -646,6 +682,9 @@ class HaloAssistant(QObject):
                     ]
             else:
                 cards, changed = detected
+                if cards and cards[0].group == "tasks":
+                    self._refresh_tasks(cards[0])
+                    cards = cards[1:]
             if changed:
                 self._cancel_tasks()
                 self.waiting = deque((c for c in self.waiting if not c.request_digest), maxlen=12)
@@ -678,14 +717,17 @@ class HaloAssistant(QObject):
                         self._counts["local_hits"] += 1
                         self._record(card.origin, "Local", card.category)
                     self._consider(card)
-                if (
-                    isinstance(detected, _Detection)
-                    and self.prefs.conversation_context
-                    and self.prefs.ai
-                ):
-                    line = " ".join(card.origin.split())
-                    if line and not _SENSITIVE.search(line):
+            if (
+                isinstance(detected, _Detection)
+                and self.prefs.conversation_context
+                and self.prefs.ai
+            ):
+                # Include quiet turns once, even when they produced no card.
+                for sentence in re.split(r"(?<=[.!?;])\s+|[\r\n]+", detected.speech):
+                    line = " ".join(sentence.split())
+                    if semantic._safe(line, 260) and not private_speech(line):
                         self._recent_turns.append((detected.received, line))
+                self._prune()
             if not matched and paths.is_development() and monotonic() >= self._next_quiet_log:
                 self._next_quiet_log = monotonic() + 10
                 logging_setup.halo_log("no_match")
@@ -721,6 +763,7 @@ class HaloAssistant(QObject):
                     self._fallback(card)
                 continue
             if local:
+                answer = replace(answer, origin=card.origin)
                 self.routes[_key(card)] = _key(answer)
             if card.context:
                 answer = replace(answer, context=(), query="", request_digest=_key(card)[1])
@@ -844,6 +887,7 @@ class HaloAssistant(QObject):
                 tuple(line for _, line in self._recent_turns) if p.conversation_context else (),
                 tuple((kind, summary) for _, kind, summary in self._recent_cards),
                 directed=card.wake_directed or "?" in card.origin or "¿" in card.origin,
+                wake_directed=card.wake_directed,
                 open_tasks=tasks,
                 project_topics=topics,
                 **(detection.hints if detection else {}),
@@ -898,7 +942,7 @@ class HaloAssistant(QObject):
         if (
             not card.group
             and not card.urgent
-            and now - self.last < (45, 15, 0)[self.prefs.intensity]
+            and now - self.last < (120, 45, 0)[self.prefs.intensity]
         ):
             _card_log("card_suppressed", card, "cooldown")
             return False
@@ -947,6 +991,9 @@ class HaloAssistant(QObject):
             return
         card = replace(
             result.card,
+            origin="OpenAI · " + marker.origin
+            if result.action == "direct_answer"
+            else marker.origin,
             urgent=marker.urgent or result.card.urgent,
             wake_directed=marker.wake_directed,
         )
@@ -1080,8 +1127,12 @@ class HaloAssistant(QObject):
         if card.context:
             digest = _key(card)[1]
             if not any(line.startswith("• ") for line in card.body.splitlines()):
+                if not card.wake_directed:
+                    return
                 card = replace(card, title="Pendientes", body="No pude verificar los pendientes.")
             card = replace(card, context=(), query="", request_digest=digest)
+        elif not card.wake_directed:
+            return
         elif unavailable and card.category not in ("suggestions", "questions"):
             card = replace(card, body="Sin consulta disponible. Revisá el límite por hora.")
         self._accept(card)
@@ -1107,8 +1158,11 @@ class HaloAssistant(QObject):
         entry: dict[str, object] = dict(
             category=card.category, title=card.title, body=card.body, url=card.url, quote=card.quote
         )
+        if trigger := clean_halo_trigger(card.origin):
+            entry["trigger"] = trigger
         previous = self._groups.get(card.group)
         if previous and elapsed - previous[0] <= 5:
+            previous[1].pop("trigger", None)
             previous[1].update(entry)
             entry = previous[1]
         else:
@@ -1139,7 +1193,7 @@ class HaloAssistant(QObject):
                 or card.category in _WEB
                 and (card.url or card.consulted_urls)
                 or card.category == "questions"
-                and card.origin == "OpenAI"
+                and (card.origin == "OpenAI" or card.origin.startswith("OpenAI · "))
             )
             and not _SENSITIVE.search(card.body)
         ):

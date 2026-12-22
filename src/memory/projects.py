@@ -25,6 +25,25 @@ def is_private(fields: dict) -> bool:
     return any(item.get("private") for item in fields.get("highlights", []))
 
 
+def clean_halo_trigger(text: object) -> str:
+    """Check the whole utterance before shortening it for the library."""
+    from here.intelligence.assistant_remote import private_speech
+
+    if not isinstance(text, str):
+        return ""
+    phrase = " ".join(text.split())
+    if not phrase.isprintable() or private_speech(phrase):
+        return ""
+    # Remote cards prepend attribution labels that are not part of the speech.
+    parts = phrase.removesuffix(" ·").split(" · ")
+    if parts[0] == "OpenAI":
+        parts.pop(0)
+        for label in ("Web", "Sin cita directa", "Sugerencia", "Pendientes de esta reunión"):
+            if parts and parts[0] == label:
+                parts.pop(0)
+    return " · ".join(parts)[:200].rstrip()
+
+
 def clean_halo_contributions(items: object) -> list[dict]:
     from here.intelligence.assistant_remote import valid_url
 
@@ -50,6 +69,8 @@ def clean_halo_contributions(items: object) -> list[dict]:
                 card[key] = " ".join(value.split())[:limit]
         if not card.get("category") or not card.get("title") or "body" not in card:
             continue
+        if trigger := clean_halo_trigger(item.get("trigger")):
+            card["trigger"] = trigger
         url = item.get("url")
         if isinstance(url, str) and len(url) <= 400 and valid_url(url):
             card["url"] = url

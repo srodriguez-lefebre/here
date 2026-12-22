@@ -4,7 +4,7 @@ import re
 from dataclasses import replace
 
 from here.intelligence.assistant_types import Card
-from here.intelligence.memory_signals import uncertain
+from here.intelligence.memory_signals import task_items, uncertain
 
 _TASK = re.compile(
     r"^(?:pendientes?|tarea:|hay que|tenemos que|tengo que|falta|queda pendiente)[: ,]+"
@@ -100,8 +100,14 @@ def decision_key(item: str) -> tuple[str, str] | None:
     return None
 
 
-def _task_items(value: str) -> list[str]:
-    return [item.strip() for item in re.split(r", |\s+y\s+(?=[a-z]+(?:ar|er|ir)\b)", value)]
+def task_request(raw: str) -> bool:
+    text = normalized(raw)
+    return bool(
+        _RECALL.fullmatch(_RECALL_START.sub("", text, count=1))
+        or re.match(
+            r"^(?:pendientes?:|tarea:|marca(?:me)? como (?:hecho|listo|completado)\b)", text
+        )
+    )
 
 
 def _done_forms(task: str) -> set[str]:
@@ -175,7 +181,7 @@ class Notes:
                 self._close(text, done[1])
             return
         if task := _TASK.match(text):
-            items = _task_items(raw[task.end() :])
+            items = task_items(raw[task.end() :], explicit=text.startswith(("pendiente", "tarea:")))
         elif _ASSIGNED.fullmatch(text) and not uncertain(raw):
             items = [raw]
         else:
@@ -252,7 +258,9 @@ class Notes:
                 self.completed += 1
                 return self._pending(recall=len(self.prior) != prior_count)
         if m := _TASK.match(text):
-            for item in _task_items(raw[m.end() :]):
+            for item in task_items(
+                raw[m.end() :], explicit=text.startswith(("pendiente", "tarea:"))
+            ):
                 item = item.strip()[:250]
                 if item and normalized(item) not in map(normalized, self.tasks):
                     self.candidates.pop(_DUE.sub("", normalized(item)), None)

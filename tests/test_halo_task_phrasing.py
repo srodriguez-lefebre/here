@@ -21,8 +21,8 @@ OPEN = ["• revisar el plano", "• enviar el contrato"]
 def test_recall_in_halo_after_remote_allowance_is_exhausted(assistant, qtbot, wire):
     assistant._apply_preferences(Preferences(enabled=True, ai=True, web=True, requests=0))
     assistant.feed("Hay que revisar el plano y enviar el contrato.")
-    qtbot.waitUntil(lambda: bool(assistant.current))
-    assistant._action("close")
+    qtbot.waitUntil(lambda: not assistant.work)
+    assert getattr(assistant, "current") is None
     assistant.feed("Después, ¿qué, qué pendientes quedan?")
     qtbot.waitUntil(lambda: bool(assistant.current))
     assert assistant.current.category == "tasks"
@@ -88,3 +88,15 @@ def test_incidental_mentions_do_not_trigger_recall_or_change_open_tasks(statemen
     assert not assistant.process(statement, prefs)
     (card,) = assistant.process("¿Qué pendientes quedan?", prefs)
     assert card.body.splitlines() == OPEN and card.context == (ASSIGNMENT,)
+
+
+@pytest.mark.parametrize(
+    "action", ["ir al taller", "enviarle el contrato a Ana", "enviar el contrato"]
+)
+def test_requested_list_reflects_later_passive_task_in_same_turn(action):
+    engine = LocalAssistant()
+    prefs = Preferences(enabled=True)
+    (card,) = engine.process(f"¿Qué pendientes quedan? Hay que {action}.", prefs)
+    assert action in card.body
+    assert card.origin == "¿Qué pendientes quedan?"
+    assert action in engine.process("¿Qué pendientes quedan?", prefs)[0].body

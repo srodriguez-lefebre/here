@@ -56,7 +56,7 @@ def test_desktop_saves_last_halo_contribution_after_recording_ends(
         core.set_state(ApplicationState.RECORDING)
         qtbot.waitUntil(lambda: not halo.paused)
         now += 15
-        halo._present(Card("questions", "Hora", "Son las tres."))
+        halo._present(Card("questions", "Hora", "Son las tres.", origin="¿Qué hora es?"))
         halo._present(
             Card("questions", "Cupo horario alcanzado", "Solo local.", intent="budget_notice")
         )
@@ -82,7 +82,9 @@ def test_desktop_saves_last_halo_contribution_after_recording_ends(
         assert view._halo_toggle.text() == "Aportaciones de Halo (1)"
         view._halo_toggle.click()
         assert view._halo_list.isVisible() and view._halo_list.count() == 1
-        assert view._halo_list.item(0).text() == "01:15 · Preguntas · Hora\nSon las tres."
+        assert view._halo_list.item(0).text() == (
+            "01:15 · Preguntas · Hora\nReconoció: «¿Qué hora es?»\nSon las tres."
+        )
 
         # Without a live session there is no Halo.begin() to reset the previous cards.
         assert window._projects is not None

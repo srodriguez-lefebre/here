@@ -35,8 +35,9 @@ WATER = "Para seguir trabajando habría que saber cuál es la composición del a
     ids=["corrected-route", "other-cities", "public-topic"],
 )
 def test_passive_public_lookup_matches_the_direct_question(passive, direct, category, terms):
-    (hint,) = Engine().process(passive, PREFS)
-    (question,) = Engine().process(direct, PREFS)
+    prefs = replace(PREFS, ai=category != "concepts")
+    (hint,) = Engine().process(passive, prefs)
+    (question,) = Engine().process(direct, prefs)
     assert hint.category == question.category == category
     assert not hint.urgent and question.urgent
     assert hint.query == question.query
@@ -88,11 +89,13 @@ def test_public_lookup_keeps_distance_mode_and_multiword_city_names():
 
 def test_passive_interest_does_not_preempt_explicit_tasks_or_decisions():
     engine = Engine()
-    for prefix, expected in (("Pendiente", "tasks"), ("Decidimos que", "decisions")):
+    for prefix, expected in (("Pendiente:", "tasks"), ("Decidimos que", "decisions")):
         (note,) = engine.process(f"{prefix} hay que saber cuál es la composición del agua.", PREFS)
         assert note.category == expected and not note.query
-    (hint,) = engine.process("Hay que saber cuál es la composición del agua.", PREFS)
-    assert hint.category == "concepts" and hint.query
+    (hint,) = engine.process(
+        "Hay que saber cuál es la composición del agua.", PREFS, include_unresolved=True
+    )
+    assert hint.intent == "classify" and hint.query
 
 
 @pytest.mark.parametrize("city", ["", "Córdoba"])
@@ -139,8 +142,7 @@ def test_silence(phrase):
 def test_minimal_contextual_request():
     raw = "Estamos atrasados con la entrega de Proyecto Ficticio y no llegamos al viernes"
     result = opportunity(raw, PREFS)
-    assert result and result.category == "suggestions" and result.body
-    assert result.query and "Ficticio" not in result.query and "viernes" not in result.query
+    assert result is None
     assert opportunity(raw, replace(PREFS, ai=False)) is None
 
 

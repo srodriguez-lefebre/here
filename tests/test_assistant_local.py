@@ -109,7 +109,8 @@ def test_minimized_web():
 def test_grouping():
     engine = Engine()
     for i in range(5):
-        card = engine.process(f"Hay que llamar al cliente {i}.", P)[0]
+        assert not engine.process(f"Hay que llamar al cliente {i}.", P)
+    (card,) = engine.process("¿Qué pendientes quedan?", P)
     assert card.category == "tasks"
     assert card.body.count("cliente") == 5
     assert engine.process("Decidimos cambiar el horario.", P)[0].category == "decisions"
@@ -309,3 +310,71 @@ def test_live_project_digest():
     assert all(len(topic) <= 60 for topic in topics)
     engine.set_context([])
     assert engine.live_project_digest() == ((), ())
+
+
+@pytest.mark.parametrize("phrase", ["¿Qué hora es?", "qué hora tenemos", "me decís la hora"])
+def test_listener_local_time(monkeypatch, phrase):
+    from datetime import datetime
+
+    monkeypatch.setattr(
+        "here.intelligence.assistant_local._now", lambda: datetime(2026, 12, 21, 21, 45)
+    )
+    (card,) = Engine().process(phrase, P)
+    assert card.urgent and "21:45" in card.body and not card.query
+    (foreign,) = Engine().process("¿Qué hora es en Madrid?", P)
+    assert "Madrid" in foreign.query and foreign.category == "search"
+
+
+@pytest.mark.parametrize("prefix", ["Hay que", "Tengo que", "Tenemos que", "Habría que", "Falta"])
+def test_listener_task_memory(prefix):
+    engine = Engine()
+    cards, changed = engine.process_update(
+        prefix + " enviar el contrato, llamar a Ana.", P, include_unresolved=True
+    )
+    assert not cards and changed
+    (pending,) = engine.process("¿Qué falta hacer?", P)
+    assert pending.body == "• enviar el contrato\n• llamar a Ana"
+
+
+def test_listener_junk_tasks():
+    engine = Engine()
+    engine.process("Hay que ver cómo, un cerito, o sea, los frascos, decir que voy.", P)
+    assert not engine._notes.tasks
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "¿Cuál es el tipo de cambio?",
+        "¿Qué es mi clave?",
+        "No sabemos si elegir",
+        "Estamos atrasados",
+    ],
+)
+def test_listener_no_empty_suggestions(phrase):
+    assert not Engine().process(phrase, P)
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Me gustaría saber cuánto es el cambio en Itaú del dólar",
+        "¿Qué es un átomo?",
+        "Vamos a almorzar",
+        "¿Cuál es la cotización del dólar en Itaú?",
+    ],
+)
+def test_listener_routes_unresolved(phrase):
+    prefs = Preferences(enabled=True, ai=True, web=True, city="Montevideo")
+    (marker,) = Engine().process(phrase, prefs, include_unresolved=True)
+    assert marker.intent == "classify" and marker.query == phrase.strip("¿?")
+
+
+def test_task_objects_and_fillers_match_on_replay():
+    phrase = "Hay que comprar papel, tinta y sobres, o sea, revisar el stock, ver si."
+    engine = Engine()
+    assert not engine.process(phrase, P)
+    live = engine.process("¿Qué pendientes quedan?", P)[0]
+    assert live.body == "• comprar papel, tinta y sobres\n• revisar el stock"
+    engine.set_context([{"context_file": "Contexto.txt", "text": phrase}])
+    assert engine.process("¿Qué pendientes quedan?", P)[0].body.endswith(live.body)

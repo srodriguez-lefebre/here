@@ -1715,3 +1715,33 @@ def test_software_advice_accepts_consulted_pages(wire, query, answer):
 )
 def test_contract_action_requires_evidence(query):
     assert remote._requires_citation(remote.normalized(query))
+
+
+@pytest.mark.parametrize(
+    "category,body",
+    [
+        ("exchange", "| Compra | Venta |\n|---|---|\n| 40 | 41 |"),
+        ("places", "A continuación, se presentan algunas opciones destacadas:"),
+        ("places", "| Lugar | Zona |\n| --- | --- |"),
+        ("exchange", "La cotización es:"),
+    ],
+)
+def test_lookup_no_tables_or_unfinished_cards(wire, category, body):
+    part = wire[1]["output"][1]["content"][0]
+    part["text"] = body
+    part["annotations"][0].update(start_index=0, end_index=len(body))
+    result = remote._request(
+        replace(CARD, category=category, query="Consulta pública"), PREFS, None, lambda _: None
+    )
+    assert isinstance(result, remote._Failure)
+    assert len(wire[0]) == 1
+    assert "1–3" in json.loads(wire[0][0].content)["instructions"]
+
+
+@pytest.mark.parametrize("category", ["exchange", "places"])
+def test_compact_lookup_plain_prose(wire, category):
+    part = wire[1]["output"][1]["content"][0]
+    part["text"] = "Atiende el lunes. " + "Otros datos " * 45
+    part["annotations"][0].update(start_index=0, end_index=7)
+    result = remote.lookup(replace(CARD, category=category, query="Horario"), PREFS)
+    assert result and result.body == "Atiende el lunes." and result.url == URL

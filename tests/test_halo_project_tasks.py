@@ -55,7 +55,8 @@ def test_cafe_faro_closures_keep_every_remaining_file_task():
         1,
     ):
         assert relevant(phrase)
-        (card,) = engine.process(phrase, LOCAL)
+        assert not engine.process(phrase, LOCAL)
+        (card,) = engine.process(QUESTION, LOCAL)
         suffix = "resuelto" if count == 1 else "resueltos"
         assert " ".join(card.title.split()) == f"Pendientes · {8 - count} / {count} {suffix}"
         assert name in card.body and not card.query
@@ -87,6 +88,10 @@ def test_project_scope_across_queued_task_updates(assistant, qtbot, dismiss):
     # In the queued case Qt has not polled the recall future yet.
     assistant.feed("Hay que llamar al taller.")
     qtbot.waitUntil(lambda: not assistant.work)
+    if dismiss:
+        assert assistant.current is None
+        assistant.feed("Tarea: llamar al taller.")
+        qtbot.waitUntil(lambda: not assistant.work)
     card = assistant.current
     assert card and "llamar al taller" in card.body
     for item in ("enviar el contrato", "revisar el plano"):
@@ -199,9 +204,11 @@ def test_automatic_live_task_updates_do_not_display_other_project_items():
     engine = Engine()
     engine.set_context([FIRST, SECOND])
     for phrase in ("Hay que llamar al taller.", "Ya llamé al taller."):
-        (update,) = engine.process(phrase, LOCAL)
+        assert not engine.process(phrase, LOCAL)
+        update = engine.project_task_snapshot(recall=False)
         assert "plano" not in update.body and SECOND["title"] not in update.body
-    (project_update,) = engine.process("Ya envié el contrato.", LOCAL)
+    assert not engine.process("Ya envié el contrato.", LOCAL)
+    project_update = engine.project_task_snapshot()
     assert "plano" in project_update.body and SECOND["title"] in project_update.body
     (recall,) = engine.process(QUESTION, LOCAL)
     assert "plano" in recall.body and SECOND["title"] in recall.body

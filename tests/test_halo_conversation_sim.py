@@ -530,3 +530,25 @@ def test_concurrent_routes_share_only_the_same_goal(assistant, monkeypatch):
         )
     assert assistant.telemetry_snapshot()["web_calls"] == 2
     assert [c.urgent for _, c, _ in assistant.pending.values()] == [True, False]
+
+
+def test_listener_preserves_exchange_bank_and_context(assistant, speak):
+    assistant.prefs = replace(assistant.prefs, intensity=1, conversation_context=True)
+    speak(WALK, SILENT)
+    query = "cotización dólar Banco Itaú Uruguay hoy"
+    decision = dict(
+        SILENT,
+        reasoning="Cotización solicitada",
+        action="web_search",
+        category="exchange",
+        reason="needs_web",
+        search_query=query,
+        user_goal="Cotización compra y venta del dólar en Banco Itaú Uruguay hoy en texto plano",
+    )
+    listener, web = speak(
+        "Me gustaría saber cuánto es el cambio en Itaú del dólar.", decision, "INSUFFICIENT"
+    )
+    data = json.loads(listener["input"])
+    assert "Itaú" in data["utterance"] and WALK in data["recent_turns"]
+    assert web["input"].splitlines()[0] == query
+    assert assistant.current is None

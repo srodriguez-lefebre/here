@@ -51,7 +51,7 @@ def test_wake_after_exhaustion(session, qtbot, requests):
         assert halo._available(ANSWER, reserve=True)
     for _ in range(requests):
         assert halo._reserve_request()
-    halo.feed("Javier, ¿qué hora es?")
+    halo.feed("Javier, ¿cómo funciona el radar?")
     drain(halo, qtbot)
     assert len(calls) == int(bool(requests))
     if requests:
@@ -65,9 +65,9 @@ def test_card_burst_and_refill(session):
     for _ in range(3):
         assert halo._available(ANSWER, reserve=True)
         assert not halo._available(ANSWER, reserve=True)
-        clock[0] += 15
+        clock[0] += 45
     assert not halo._available(ANSWER, reserve=True)
-    clock[0] += 105
+    clock[0] += 15
     assert halo._available(ANSWER, reserve=True)
     clock[0] += 149
     assert not halo._available(ANSWER, reserve=True)
@@ -114,7 +114,7 @@ def test_batch_consent(session, qtbot, monkeypatch, context):
 @pytest.mark.parametrize(
     "phrase",
     [
-        "Javier, ¿qué hora es?",
+        "Javier, ¿cómo funciona el radar?",
         "¿Cómo funciona el radar?",
         "No tengo claro el significado del radar.",
     ],
