@@ -453,6 +453,8 @@ def test_credential_window_replay_partial_spoken_pin():
     [
         "Mi PIN es. 1234.",
         "Mi DNI es. Un momento. 1. 2. 3. 4. 5. 6. 7. Tarea: guardar 8.",
+        "Mi PIN es. Cliente nro. 123456. Tarea: guardar 1234 del banco.",
+        "El código que me mandó el banco es. Tarea: guardar 12345678 del banco.",
         "Mi PIN es. Usuario número 123456. Tarea: guardar 1234 del banco.",
         "Mi PIN para el usuario 2026 es. Tarea: guardar 1234 del banco.",
         "Mi PIN es. Dame 10 segundos. 12. Tarea: guardar 34.",
@@ -476,3 +478,12 @@ def test_credential_window_replay_preserves_all_later_tasks(prefix):
     engine.set_context([dict(context_file="demo.txt", text=text)])
     assert engine.live_project_digest()[0] == tasks
     assert "1234" not in engine.project_task_snapshot().body
+
+
+def test_credential_incidental_abbreviation_stays_with_identifier():
+    from here.intelligence.assistant_local import _sentences
+
+    assert list(_sentences("Cliente Nro. 123456. Otro tema.")) == [
+        "Cliente Nro. 123456.",
+        "Otro tema.",
+    ]

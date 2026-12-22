@@ -784,16 +784,38 @@ _CREDENTIAL_LENGTHS = {
     "cbu": (22, 22),
     "iban": (22, 22),
 }
-_CREDENTIAL = re.compile(
-    r"(?:^|\s)(?:mi codigo (?:es|son|seria)|"
-    r"codigo (?:de (?:seguridad|verificacion|acceso|confirmacion)|"
-    r"otp|pin|sms|2fa|bancario|secreto)|"
-    r"(?P<kind>" + "|".join(k for k in _CREDENTIAL_LENGTHS if k != "codigo") + r"))\b"
+_CREDENTIAL = re.compile(r"(?<!\S)(" + "|".join(_CREDENTIAL_LENGTHS) + r")\b")
+_PUBLIC_CODE = re.compile(
+    r"^ (?:fuente|abierto|limpio|postal|qr|promocional|civil|penal|laboral|"
+    r"de (?:barras|descuento|comercio|programacion|software|python|java(?:script)?|"
+    r"typescript|js|ts|sql|html|css|php|ruby|rust|go|c|swift|kotlin))\b"
 )
+_EDIT_CODE = re.compile(
+    r"\b(?:revisar|arreglar|compilar|depurar|refactorizar|escribir|subir) (?:el )?$"
+)
+_PRIVATE_CODE = re.compile(
+    r"\b(?:banc\w*|seguridad|verificacion|acceso|confirmacion|sms|2fa|secreto|es|son|seria)\b|[:#]|\d"
+)
+
+
+def _credential_announcement(phrase: str) -> re.Match[str] | None:
+    for match in reversed(list(_CREDENTIAL.finditer(phrase))):
+        if match[1] == "codigo":
+            tail = phrase[match.end() :]
+            if _PUBLIC_CODE.match(tail):
+                continue
+            if _EDIT_CODE.search(phrase[: match.start()]) and not _PRIVATE_CODE.search(tail):
+                continue
+        return match
+    return None
+
+
 _ANNOUNCER = re.compile(r"\b(?:es|son|seria)\b|:")
+_LABEL = r"\b(?:usuario|cliente|cuenta|paso|ticket|orden|pedido|caso|factura)\b\s*:?\s*"
+_ID_MARKER = r"(?:numero|nro\.?|n[°º]|id|#)\s*:?\s*"
+_PENDING_ID = re.compile(_LABEL + _ID_MARKER + r"$")
 _INCIDENTAL = re.compile(
-    r"\b(?:usuario|cliente|cuenta|paso|ticket|orden|pedido|caso|factura)\b\s*:?\s*"
-    r"(?:(?:numero|nro\.?|n[°º]|id|#)\s*:?\s*)?\d+\b"
+    _LABEL + rf"(?:{_ID_MARKER})?\d+\b"
     r"|\b\d+\s+(?:segundos?|minutos?|digitos?|cifras?|numeros?|caracter(?:es)?)\b"
 )
 _INDEPENDENT_NUMBER = re.compile(
@@ -827,19 +849,21 @@ class CredentialWindow:
     remaining_digits: int = 0
     optional_digits: int = 0
     pauses: int = 0
+    awaiting_incidental: bool = False
     deadline: float = 0.0
 
     def blocks(self, text: str, *, now: float | None = None, wake_question: bool = False) -> bool:
         phrase = " ".join(normalized(text).split()).strip(" .,;!?¿¡")
         # The last announcement supersedes any previous credential.
-        match = next(reversed(list(_CREDENTIAL.finditer(phrase))), None)
+        match = _credential_announcement(phrase)
         if match:
-            minimum, target = _CREDENTIAL_LENGTHS[match["kind"] or "codigo"]
+            minimum, target = _CREDENTIAL_LENGTHS[match[1]]
             self.optional_digits = target - minimum
             self.remaining_digits = max(
-                0, target - _digit_count(spoken_numbers(phrase[match.end() :]))
+                0, target - _digit_count(spoken_numbers(phrase[match.end() :].removeprefix(" 2fa")))
             )
             self.pauses = 0
+            self.awaiting_incidental = bool(_PENDING_ID.search(phrase))
             self.deadline = now + 15.0 if now is not None else 0.0
             return True
 
@@ -850,6 +874,11 @@ class CredentialWindow:
 
         task = re.match(r"^(?:tarea|pendientes?):\s*(\w.*)", phrase)
         numbers = spoken_numbers(_INDEPENDENT_NUMBER.sub(" ", task[1]) if task else phrase)
+        if self.awaiting_incidental:
+            self.awaiting_incidental = False
+            if re.fullmatch(r"[\d .,/-]+", numbers):
+                return True
+        self.awaiting_incidental = bool(_PENDING_ID.search(phrase))
         digits = _digit_count(numbers)
         if task and self.remaining_digits <= self.optional_digits and _independent_task(numbers):
             self.remaining_digits = 0

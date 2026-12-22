@@ -69,7 +69,7 @@ def _private_record(text: str) -> bool:
 
 
 def _sentences(text: str) -> Iterator[str]:
-    for sentence in re.split(r"(?<=[.!?;])\s+|[\r\n]+", text):
+    for sentence in re.split(r"(?<!\bnro\.)(?<=[.!?;])\s+|[\r\n]+", text, flags=re.I):
         if sentence.strip():
             yield sentence.strip()
 

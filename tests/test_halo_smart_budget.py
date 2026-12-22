@@ -348,6 +348,15 @@ def test_schemeless_urls_never_reused(session, qtbot, suffix):
         ("Mi PIN es.", "12.", "34."),
         ("Mi PIN para el usuario 2026 es.", "Tarea: guardar 1234 del banco."),
         ("Mi PIN es.", "Dame 10 segundos.", "12.", "34."),
+        ("El código que me mandó el banco es.", "Tarea: guardar 1234 del banco."),
+        ("El código es.", "123456."),
+        ("Mi código.", "123456."),
+        ("Mi código de seguridad es.", "123456."),
+        ("Mi PIN es.", "Cliente nro.", "123456.", "Tarea: guardar 1234 del banco."),
+        ("Mi PIN para el cliente nro.", "123456.", "Tarea: guardar 1234 del banco."),
+        ("Mi PIN es.", "Usuario número", "123456.", "Tarea: guardar 1234 del banco."),
+        ("Mi PIN es.", "Cuenta #", "123456.", "Tarea: guardar 1234 del banco."),
+        ("Mi PIN es.", "Ticket id", "123456.", "Tarea: guardar 1234 del banco."),
         ("Mi PIN es.", "Usuario número 123456.", "Tarea: guardar 1234 del banco."),
         ("Mi DNI es.", "Un momento.", *[f"{n}." for n in range(1, 9)]),
         ("Mi PIN es.", "Usuario: 123456.", "Tarea: guardar 34."),
@@ -527,12 +536,20 @@ def test_credential_incidental_numbers_leave_all_digits_pending(pause):
     assert window.remaining_digits == 6
 
 
-@pytest.mark.parametrize("topic", ["el código de Python", "el código fuente", "el Código Civil"])
+@pytest.mark.parametrize(
+    "topic",
+    [
+        "revisar el código de Python",
+        "arreglar el código fuente",
+        "revisar el Código Civil",
+        "depurar el código",
+    ],
+)
 def test_credential_technical_code_is_a_normal_task(session, qtbot, topic):
     halo, _, _ = session
-    halo.feed(f"Tarea: revisar {topic}.")
+    halo.feed(f"Tarea: {topic}.")
     drain(halo, qtbot)
-    assert halo.engine.live_project_digest()[0] == (f"revisar {topic}",)
+    assert halo.engine.live_project_digest()[0] == (topic,)
     assert topic in halo.contributions("demo")[0]["body"]
 
 
