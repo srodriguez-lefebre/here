@@ -344,6 +344,18 @@ def test_schemeless_urls_never_reused(session, qtbot, suffix):
     "turns",
     [
         ("Mi PIN es.", "A ver.", "1234."),
+        ("Mi PIN es.", "Un momento.", "Tarea: guardar 1234 del banco."),
+        ("Mi PIN es.", "12.", "34."),
+        ("Mi PIN es, a ver.", "Tarea: guardar 34."),
+        ("Mi PIN es 12.", "Tarea: guardar 34."),
+        ("Mi PIN es uno dos.", "Tarea: guardar 34."),
+        ("Mi PIN es.", "¿Un momento?", "Tarea: guardar 34."),
+        ("Mi PIN es.", "1.", "2.", "3.", "4."),
+        ("Mi PIN es.", "Uno dos tres.", "Cuatro."),
+        ("Mi PIN es.", "Es doce doce."),
+        ("Mi PIN es.", "Tarea: guardar doce doce."),
+        ("Mi PIN es.", "Ya te digo.", "Tarea: guardar el número cuatro en la agenda."),
+        ("Mi PIN es.", "Tarea: guardar veintidós.", "Tarea: anotar el resto 32."),
         ("Mi PIN es.", "A ver, bueno.", "Tarea: guardar 1234."),
         ("Mi PIN es.", "Tarea: guardar uno dos, eh, tres cuatro."),
         ("Mi PIN es.", "Uno dos.", "Tres cuatro."),
@@ -374,6 +386,8 @@ def test_credential_window_privacy(session, qtbot, turns):
         ("Revisá docs.google.com/.", "probar Python 3.13"),
         ("Revisá docs.google.com/pin.", "llamar al 1234"),
         ("Mi PIN es.", "probar Python 3.13"),
+        ("Mi PIN es.", "probar v2.0"),
+        ("Mi PIN es, 1234.", "llamar al 1234"),
         ("Mi PIN es.", "revisar el 21/12/2026"),
         ("La clave es azul.", "llamar al 1234"),
         ("Mi PIN es uno dos tres cuatro.", "llamar al 1234"),
@@ -388,3 +402,14 @@ def test_credential_window_independent_task(session, qtbot, first, task):
     drain(halo, qtbot)
     assert task in halo.engine.project_task_snapshot().body
     assert task in halo.contributions("demo")[-1]["body"]
+
+
+def test_credential_fragments_do_not_extend_deadline(session, qtbot):
+    halo, clock, _ = session
+    halo.feed("Mi PIN es.")
+    clock[0] += 14
+    halo.feed("12.")
+    clock[0] += 2
+    halo.feed("Tarea: llamar al 1234.")
+    drain(halo, qtbot)
+    assert "llamar al 1234" in halo.contributions("demo")[0]["body"]

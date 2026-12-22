@@ -410,3 +410,28 @@ def test_credential_window_replay(pause):
     engine.set_context([dict(context_file="demo.txt", text=text)])
     assert "1234" not in engine.project_task_snapshot().body
     assert engine.live_project_digest()[0] == ("probar Python 3.13",)
+
+
+@pytest.mark.parametrize(
+    "blocked",
+    [
+        "Un momento. Tarea: guardar 1234 del banco.",
+        "Tarea: guardar doce doce.",
+        "12. 34. Tarea: guardar cuatro.",
+        "1. 2. 3. Tarea: guardar 4.",
+        "Uno dos tres. Tarea: anotar cuatro.",
+        "Es doce doce. Tarea: guardar 34.",
+    ],
+)
+def test_credential_window_blocks_replayed_fragments(blocked):
+    engine = Engine()
+    engine.set_context([dict(context_file="demo.txt", text=f"Mi PIN es. {blocked}")])
+    assert not engine.live_project_digest()[0]
+    assert not engine.project_task_snapshot().body.startswith("•")
+
+
+def test_credential_window_replay_expires_after_four_sentences():
+    engine = Engine()
+    text = "Mi PIN es. Esperá. Eh. A ver. Tarea: guardar 1234. Tarea: llamar al 5678."
+    engine.set_context([dict(context_file="demo.txt", text=text)])
+    assert engine.live_project_digest()[0] == ("llamar al 5678",)

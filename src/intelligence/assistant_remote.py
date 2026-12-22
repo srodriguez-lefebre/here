@@ -779,42 +779,57 @@ _PENDING_CREDENTIAL = re.compile(
     r"codigo de (?:seguridad|verificacion|acceso))"
     r"(?: (?:es|era|seria|es el|es la|numero|es el siguiente))?$"
 )
-_HESITATION = re.compile(r"\b(?:a ver|eh+|m+|espera|para|bueno|dejame ver|un segundo)\b")
+_PARTIAL_PIN = re.compile(
+    r"\bpin(?: es)?[,: ]+(?:(?:\d|cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)"
+    r"[\s,]*){1,3}$"
+)
 _NUMBER_WORD = re.compile(
-    r"cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|"
+    r"\b(?:cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|"
     r"catorce|quince|dieci\w+|veinte|veinti\w+|treinta|cuarenta|cincuenta|sesenta|"
-    r"setenta|ochenta|noventa|cien|ciento|mil"
+    r"setenta|ochenta|noventa|cien\w*|mil)\b"
+)
+_INDEPENDENT_NUMBER = re.compile(
+    r"\b(?:\d{1,2}/\d{1,2}/\d{4}|(?:(?:python|version|release) |v)\d+(?:\.\d+)+)\b"
 )
 
 
-def credential_transition(text: str, pending: bool) -> Literal["start", "hold", "value", "clear"]:
-    """Classify the next turn without retaining any part of a credential."""
+def credential_transition(text: str, pending: bool) -> Literal["start", "hold", "clear"]:
+    """Classify a turn without storing a value or extending the caller's window."""
     phrase = " ".join(normalized(text).split()).strip(" .,:;!?¿¡")
-    clauses = re.split(r"[.,;!?]\s+", phrase)
-    while len(clauses) > 1 and _HESITATION.fullmatch(clauses[-1]):
-        clauses.pop()
-    if _PENDING_CREDENTIAL.search(clauses[-1]):
-        return "start"
+    # The final may combine an unfinished lead-in and a short pause.
+    for clause in reversed(re.split(r"[.;!?]\s+", phrase)):
+        lead, _, tail = clause.partition(",")
+        if _PARTIAL_PIN.search(clause) or _PENDING_CREDENTIAL.search(clause):
+            return "start"
+        if (
+            tail
+            and _PENDING_CREDENTIAL.search(lead)
+            and len(tail.split()) <= 4
+            and not re.search(r"\d", tail)
+            and not _NUMBER_WORD.search(tail)
+        ):
+            return "start"
+        if len(clause.split()) >= 5:
+            break
     if not pending:
         return "clear"
-    # Ignore pauses between dictated digits, including multiple fillers in a row.
-    words = _HESITATION.sub(" ", " ".join(re.findall(r"\w+", phrase))).split()
-    if not words or (len(words) <= 2 and all(_NUMBER_WORD.fullmatch(w) for w in words)):
+
+    rest = _INDEPENDENT_NUMBER.sub(" ", phrase)
+    if re.search(r"\d", rest) or _NUMBER_WORD.search(rest):
         return "hold"
-    # Calendar dates and labelled versions are independent of a pending code.
-    rest = re.sub(r"\b\d{1,2}/\d{1,2}/\d{4}\b", " ", phrase)
-    rest = re.sub(r"\b(?:(?:python|version|release) |v)\d+(?:\.\d+)+\b", " ", rest)
-    if any(ch.isdigit() for ch in rest) or re.fullmatch(r"[a-z._~+/=-]{4,128}", rest):
-        return "value"
-    count = 0
-    for word in words:
-        if _NUMBER_WORD.fullmatch(word):
-            count += 1
-            if count >= 3:
-                return "value"
-        elif word != "y":
-            count = 0
-    return "clear"
+    words = re.findall(r"\w+", phrase)
+    if rest != phrase or len(words) >= 5:
+        return "clear"
+    # Short explicit requests have their own purpose, unlike pauses or code fragments.
+    if (
+        len(words) >= 2
+        and ("?" in text or "¿" in text)
+        and re.search(r"\b(?:que|como|quien|cuando|donde|cual|cuanto|cuantos|cuantas)\b", phrase)
+    ):
+        return "clear"
+    if len(words) >= 3 and re.match(r"^(?:tarea|pendientes?):", phrase):
+        return "clear"
+    return "hold"
 
 
 def private_speech(text: str) -> bool:

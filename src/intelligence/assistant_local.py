@@ -260,11 +260,17 @@ class Engine:
         from here.intelligence.assistant_remote import credential_transition
 
         # Historical records have sentence boundaries but no reliable turn timestamps.
-        pending = False
+        remaining = 0
         for sentence, hints in records:
-            step = credential_transition(sentence, pending)
-            pending = step in ("start", "hold")
-            if step == "clear" and not _private_record(sentence) and len(sentence) <= 400:
+            step = credential_transition(sentence, remaining > 0)
+            if step == "start":
+                remaining = 4
+                continue
+            if step == "hold":
+                remaining -= 1
+                continue
+            remaining = 0
+            if not _private_record(sentence) and len(sentence) <= 400:
                 self._replay(sentence, source, mid, hints)
 
     def _replay(self, sentence: str, source: str, mid: str, hints: tuple[Change, ...]) -> None:
