@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from threading import Event
 from time import monotonic
-from typing import Any, Literal, Protocol
+from typing import Any, Protocol
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -775,58 +775,60 @@ def _private_input(text: str) -> bool:
     return bool(_SENSITIVE.search(text) or re.search(r"\d(?:[.\s-]*\d){6}", text))
 
 
-_PENDING_CREDENTIAL = re.compile(
-    r"(?:^|\s)(?:pin|cvv|cvc|otp|passcode|clave|contraseña|contrasena|dni|cuit|cuil|tarjeta|"
-    r"codigo de (?:seguridad|verificacion|acceso))"
-    r"(?: (?:es|era|seria|es el|es la|numero|es el siguiente))?$"
-)
-_PIN_VALUE = re.compile(r"\bpin(?: es)?[,: ]+(.+)$")
-
-
-def _partial_pin(clause: str) -> bool:
-    match = _PIN_VALUE.search(clause)
-    if not match:
-        return False
-    digits = "".join(spoken_numbers(match[1].replace(",", " ")).split())
-    return digits.isdigit() and len(digits) < 4
-
-
-_NUMBER_WORD = re.compile(
-    r"\b(?:cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|"
-    r"catorce|quince|dieci\w+|veinte|veinti\w+|treinta|cuarenta|cincuenta|sesenta|"
-    r"setenta|ochenta|noventa|cien\w*|mil)\b"
+_CREDENTIAL = re.compile(
+    r"(?:^|\s)(?:(?P<document>dni|cuit|cuil|tarjeta)|pin|cvv|cvc|otp|passcode|clave|"
+    r"contraseña|contrasena|codigo de (?:seguridad|verificacion|acceso))\b"
 )
 _INDEPENDENT_NUMBER = re.compile(
     r"\b(?:\d{1,2}/\d{1,2}/\d{4}|(?:(?:python|version|release) |v)\d+(?:\.\d+)+)\b"
 )
 
 
-def credential_transition(
-    text: str, pending: bool, *, wake_question: bool = False
-) -> Literal["start", "hold", "fragment", "clear"]:
-    """Classify a turn without storing a value or extending the caller's window."""
-    phrase = " ".join(normalized(text).split()).strip(" .,:;!?¿¡")
-    # The final may combine an unfinished lead-in and a short pause.
-    for clause in reversed(re.split(r"[.;!?]\s+", phrase)):
-        lead, _, tail = clause.partition(",")
-        if _partial_pin(clause) or _PENDING_CREDENTIAL.search(clause):
-            return "start"
-        if (
-            tail
-            and _PENDING_CREDENTIAL.search(lead)
-            and not re.search(r"\d", tail)
-            and not _NUMBER_WORD.search(tail)
-        ):
-            return "start"
-    if not pending:
-        return "clear"
+def _digit_count(text: str) -> int:
+    """Count spoken cardinals and literal digits without retaining their values."""
+    return sum(ch.isdigit() for ch in spoken_numbers(text))
 
-    # A version or calendar date is independent only in an explicit task.
-    task = re.match(r"^(?:tarea|pendientes?):\s*\w", phrase)
-    rest = _INDEPENDENT_NUMBER.sub(" ", phrase) if task else phrase
-    if re.search(r"\d", rest) or _NUMBER_WORD.search(rest):
-        return "fragment"
-    return "clear" if task or wake_question else "hold"
+
+@dataclass
+class CredentialWindow:
+    """Shared live/replay guard. Only counters and a monotonic deadline survive a turn."""
+
+    remaining_digits: int = 0
+    pauses: int = 0
+    fragments: int = 0
+    deadline: float = 0.0
+
+    def blocks(self, text: str, *, now: float | None = None, wake_question: bool = False) -> bool:
+        phrase = " ".join(normalized(text).split()).strip(" .,:;!?¿¡")
+        # The last announcement supersedes any previous credential.
+        match = next(reversed(list(_CREDENTIAL.finditer(phrase))), None)
+        if match:
+            target = 7 if match["document"] else 4
+            self.remaining_digits = max(0, target - _digit_count(phrase[match.end() :]))
+            self.pauses = self.fragments = 0
+            self.deadline = now + 15.0 if now is not None else 0.0
+            return True
+
+        if now is not None and now >= self.deadline:
+            self.remaining_digits = 0
+        if not self.remaining_digits:
+            return False
+
+        task = re.match(r"^(?:tarea|pendientes?):\s*\w", phrase)
+        digits = _digit_count(_INDEPENDENT_NUMBER.sub(" ", phrase) if task else phrase)
+        if digits:
+            self.remaining_digits = max(0, self.remaining_digits - digits)
+        elif task or wake_question:
+            self.remaining_digits = 0
+            return False
+        else:
+            self.pauses += 1
+
+        self.fragments += 1
+        if self.fragments >= 8 or self.pauses > 3:
+            self.remaining_digits = 0
+        # Even the fragment completing the credential is private.
+        return True
 
 
 def private_speech(text: str) -> bool:

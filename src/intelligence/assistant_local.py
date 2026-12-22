@@ -257,22 +257,15 @@ class Engine:
     def _replay_records(
         self, records: Iterable[tuple[str, tuple[Change, ...]]], source: str, mid: str
     ) -> None:
-        from here.intelligence.assistant_remote import credential_transition
+        from here.intelligence.assistant_remote import CredentialWindow
 
-        # Historical records have sentence boundaries but no reliable turn timestamps.
-        remaining = 0
+        window = CredentialWindow()
         for sentence, hints in records:
-            step = credential_transition(sentence, remaining > 0)
-            if step == "start":
-                remaining = 4
-                continue
-            if step == "fragment":
-                continue
-            if step == "hold":
-                remaining -= 1
-                continue
-            remaining = 0
-            if not _private_record(sentence) and len(sentence) <= 400:
+            if (
+                not window.blocks(sentence)
+                and not _private_record(sentence)
+                and len(sentence) <= 400
+            ):
                 self._replay(sentence, source, mid, hints)
 
     def _replay(self, sentence: str, source: str, mid: str, hints: tuple[Change, ...]) -> None:

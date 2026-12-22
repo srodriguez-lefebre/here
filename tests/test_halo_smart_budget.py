@@ -348,6 +348,9 @@ def test_schemeless_urls_never_reused(session, qtbot, suffix):
         ("Mi PIN es.", "12.", "34."),
         ("Mi PIN es.", "Un momento que lo busco.", "Tarea: guardar 1234."),
         ("Mi PIN es doce.", "Tarea: guardar treinta y cuatro."),
+        ("Mi PIN es doce, un momento.", "Tarea: guardar treinta y cuatro."),
+        ("Mi PIN es un momento que lo busco.", "Tarea: guardar 1234 del banco."),
+        ("Mi DNI es doce.", "34.", "Tarea: guardar 567."),
         ("Mi PIN es treinta y cuatro.", "Tarea: guardar doce."),
         ("Mi PIN es.", "¿Dónde lo anoté?", "Tarea: guardar 1234."),
         ("Mi PIN es, a ver.", "Tarea: guardar 34."),
@@ -357,6 +360,7 @@ def test_schemeless_urls_never_reused(session, qtbot, suffix):
         ("Mi PIN es.", "1.", "2.", "3.", "4."),
         ("Mi PIN es.", "Uno dos tres.", "Cuatro."),
         ("Mi PIN es.", "Es doce doce."),
+        ("La clave es azul.", "Tarea: guardar 1234."),
         ("Mi PIN es.", "Tarea: guardar doce doce."),
         ("Mi PIN es.", "Ya te digo.", "Tarea: guardar el número cuatro en la agenda."),
         ("Mi PIN es.", "Tarea: guardar veintidós.", "Tarea: anotar el resto 32."),
@@ -393,7 +397,7 @@ def test_credential_window_privacy(session, qtbot, turns):
         ("Mi PIN es.", "probar v2.0"),
         ("Mi PIN es, 1234.", "llamar al 1234"),
         ("Mi PIN es.", "revisar el 21/12/2026"),
-        ("La clave es azul.", "llamar al 1234"),
+        ("La clave es azul.", "llamar al taller"),
         ("Mi PIN es uno dos tres cuatro.", "llamar al 1234"),
         ("Mi PIN es doce treinta y cuatro.", "llamar al 1234"),
         ("Correo a alguien@example.org.", "llamar al 1234"),
@@ -418,3 +422,28 @@ def test_credential_fragments_do_not_extend_deadline(session, qtbot):
     halo.feed("Tarea: llamar al 1234.")
     drain(halo, qtbot)
     assert "llamar al 1234" in halo.contributions("demo")[0]["body"]
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        ("Mi PIN es.", "1234."),
+        ("Mi PIN es.", "12.", "34."),
+        ("Mi PIN es.", "Un momento.", "1.", "2.", "3.", "Tarea: guardar 4."),
+        ("Mi PIN es doce, un momento.", "Tarea: guardar treinta y cuatro."),
+        ("Mi PIN es un momento que lo busco.", "Tarea: guardar 1234 del banco."),
+        ("Mi DNI es doce.", "34.", "567."),
+    ],
+)
+def test_credential_last_fragment_is_blocked_then_window_closes(session, qtbot, parts):
+    halo, _, calls = session
+    halo.prefs = replace(halo.prefs, conversation_context=True)
+    for part in parts:
+        halo.feed(part)
+    drain(halo, qtbot)
+    assert not halo._recent_turns and not halo.contributions("demo") and not calls
+    assert not halo.engine.live_project_digest()[0]
+    halo.feed("Tarea: enviar 1 facturas.")
+    drain(halo, qtbot)
+    assert halo.engine.live_project_digest()[0] == ("enviar 1 facturas",)
+    assert halo.contributions("demo")[0]["body"] == "• enviar 1 facturas"

@@ -417,13 +417,13 @@ def test_credential_window_replay(pause):
     [
         "Un momento. Tarea: guardar 1234 del banco.",
         "Tarea: guardar doce doce.",
-        "12. 34. Tarea: guardar cuatro.",
+        "12. 3. Tarea: guardar cuatro.",
         "Un momento. 1. 2. 3. Tarea: guardar 4.",
         "Un momento que lo busco. Tarea: guardar 1234.",
         "Esperá. Uno. Dos. Tres. Tarea: guardar cuatro.",
         "1. 2. 3. Tarea: guardar 4.",
         "Uno dos tres. Tarea: anotar cuatro.",
-        "Es doce doce. Tarea: guardar 34.",
+        "Es doce. Tarea: guardar 34.",
     ],
 )
 def test_credential_window_blocks_replayed_fragments(blocked):
@@ -446,3 +446,23 @@ def test_credential_window_replay_partial_spoken_pin():
     engine.set_context([dict(context_file="demo.txt", text=text)])
     assert not engine.live_project_digest()[0]
     assert not engine.project_task_snapshot().body.startswith("•")
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    [
+        "Mi PIN es. 1234.",
+        "Mi PIN es. Es doce doce.",
+        "Mi PIN es. 12. 34.",
+        "Mi PIN es un momento que lo busco. Tarea: guardar 1234 del banco.",
+        "Mi PIN es doce, un momento. Tarea: guardar treinta y cuatro.",
+        "Mi PIN es. Un momento. 1. 2. 3. Tarea: guardar 4.",
+    ],
+)
+def test_credential_window_replay_preserves_all_later_tasks(prefix):
+    engine = Engine()
+    tasks = tuple(f"enviar {i} facturas" for i in range(1, 11))
+    text = prefix + "".join(f" Tarea: {task}." for task in tasks)
+    engine.set_context([dict(context_file="demo.txt", text=text)])
+    assert engine.live_project_digest()[0] == tasks
+    assert "1234" not in engine.project_task_snapshot().body

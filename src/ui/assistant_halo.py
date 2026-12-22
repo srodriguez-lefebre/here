@@ -26,7 +26,7 @@ from here.intelligence.assistant_notes import normalized
 from here.intelligence.assistant_remote import (
     _SENSITIVE,
     _WEB,
-    credential_transition,
+    CredentialWindow,
     private_speech,
 )
 from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
@@ -242,7 +242,7 @@ class HaloAssistant(QObject):
         self.timer.setInterval(40)
         self.timer.timeout.connect(self._poll)
         self.buffer = ""
-        self._sensitive_until = 0.0
+        self._credential_window = CredentialWindow()
         self.stable = QTimer(self)
         self.stable.setSingleShot(True)
         self.stable.timeout.connect(self._flush)
@@ -448,17 +448,12 @@ class HaloAssistant(QObject):
         # Never attach an unrelated, unpunctuated preceding fragment to
         # a relevant one when preparing the opt-in remote request.
         self._counts["phrases_received"] += 1
-        # Mark only the deadline, never retain the preceding credential.
-        now = monotonic()
-        step = credential_transition(
+        blocked = self._credential_window.blocks(
             text,
-            now < self._sensitive_until,
+            now=monotonic(),
             wake_question=bool(_address(text.strip(), self.prefs) and ("?" in text or "¿" in text)),
         )
-        if step in ("hold", "fragment"):
-            return
-        self._sensitive_until = now + 15.0 if step == "start" else 0.0
-        if step != "clear" or private_speech(text):
+        if blocked or private_speech(text):
             self._flush()
             self.local.submit(self.engine.forget_prompt)
             return
@@ -594,7 +589,7 @@ class HaloAssistant(QObject):
 
     def _clear(self) -> None:
         self._discard_batch()
-        self._sensitive_until = 0.0
+        self._credential_window = CredentialWindow()
         self._recent_turns.clear()
         self._recent_cards.clear()
         self._web_cache.clear()
