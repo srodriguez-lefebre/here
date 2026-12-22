@@ -808,10 +808,11 @@ def _credential_announcement(phrase: str) -> re.Match[str] | None:
     return None
 
 
-_ANNOUNCER = re.compile(r"\b(?:es|son|seria)\b")
+_ANNOUNCER = re.compile(r":|\b(?:es|son|era|eran|fue|sera|seria|queda|quedo)\b")
 _LABEL = r"\b(?:usuario|cliente|cuenta|paso|ticket|orden|pedido|caso|factura)\b\s*:?\s*"
-_ID_MARKER = r"(?:numero|nro\.?|n[°º]|id|#)\s*:?\s*"
-_ID_LABEL = re.compile(_LABEL + rf"(?:{_ID_MARKER})?")
+_ID_MARKER = r"(?:numero|nro\.?|n[°º]|id|#)"
+_ID_LABEL = re.compile(_LABEL + rf"(?:{_ID_MARKER}\s*:?\s*)?")
+_MARKED_ID_COLON = re.compile(rf"({_LABEL}{_ID_MARKER})\s*:")
 _DESCRIPTOR = re.compile(
     r"\b\d+\s+(?:segundos?|minutos?|digitos?|cifras?|numeros?|caracter(?:es)?)\b"
 )
@@ -825,9 +826,9 @@ def _credential_digits(numbers: str, pending: bool = False) -> tuple[int, bool]:
     parts = _ID_LABEL.split(_DESCRIPTOR.sub(" ", numbers))
     for index, part in enumerate(parts):
         if index or pending:
-            parts[index], consumed = re.subn(r"\d+(?:[.-]\d+)*", "", part, count=1)
+            parts[index], consumed = re.subn(r"\d+(?:[.\-/ ]+\d+)*", "", part, count=1)
             pending = not consumed
-    value = _ANNOUNCER.split(" ".join(parts).rsplit(":", 1)[-1])[-1]
+    value = _ANNOUNCER.split(" ".join(parts))[-1]
     return sum(ch.isdigit() for ch in value), pending
 
 
@@ -861,7 +862,9 @@ class CredentialWindow:
         if match:
             minimum, target = _CREDENTIAL_LENGTHS[match[1]]
             self.optional_digits = target - minimum
-            value = _ANNOUNCER.split(phrase[match.end() :])[-1]
+            # A colon in "cliente nro.:" belongs to the ID, unlike "PIN de la cuenta:".
+            tail = _MARKED_ID_COLON.sub(r"\1 ", phrase[match.end() :])
+            value = _ANNOUNCER.split(tail)[-1]
             digits, self.awaiting_incidental = _credential_digits(
                 spoken_numbers(value.removeprefix(" 2fa"))
             )
