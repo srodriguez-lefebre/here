@@ -338,3 +338,53 @@ def test_schemeless_urls_never_reused(session, qtbot, suffix):
     halo._flush()
     drain(halo, qtbot)
     assert not halo._recent_turns and not halo.contributions("demo")
+
+
+@pytest.mark.parametrize(
+    "turns",
+    [
+        ("Mi PIN es.", "A ver.", "1234."),
+        ("Mi PIN es.", "A ver, bueno.", "Tarea: guardar 1234."),
+        ("Mi PIN es.", "Tarea: guardar uno dos, eh, tres cuatro."),
+        ("Mi PIN es.", "Uno dos.", "Tres cuatro."),
+        ("Mi PIN es. A ver.", "1234."),
+        ("Mi PIN es.", "Tarea: guardar 12.34 del banco."),
+        ("Mi PIN es.", "Uno dos tres cuatro."),
+        ("Mi PIN es uno dos tres cuatro.",),
+        ("Mi DNI es.", "Esperá.", "Veinte treinta cuarenta."),
+        ("Mi CUIT es.", "Un segundo.", "Tarea: guardar 1234 del banco."),
+    ],
+)
+def test_credential_window_privacy(session, qtbot, turns):
+    halo, _, calls = session
+    halo.prefs = replace(halo.prefs, conversation_context=True, intensity=1)
+    for turn in turns:
+        halo.feed(turn)
+    halo.feed("Javier, como funciona el radar?")
+    drain(halo, qtbot)
+    assert len(calls) == 1 and not calls[0].recent_turns
+    assert not halo.engine.live_project_digest()[0]
+    assert len(halo.contributions("demo")) == 1
+
+
+@pytest.mark.parametrize(
+    "first,task",
+    [
+        ("Tarea: revisar PIN 1234.", "probar Python 3.13"),
+        ("Revisá docs.google.com/.", "probar Python 3.13"),
+        ("Revisá docs.google.com/pin.", "llamar al 1234"),
+        ("Mi PIN es.", "probar Python 3.13"),
+        ("Mi PIN es.", "revisar el 21/12/2026"),
+        ("La clave es azul.", "llamar al 1234"),
+        ("Mi PIN es uno dos tres cuatro.", "llamar al 1234"),
+        ("Correo a alguien@example.org.", "llamar al 1234"),
+        ("Hay uno o dos días.", "llamar al 1234"),
+    ],
+)
+def test_credential_window_independent_task(session, qtbot, first, task):
+    halo, _, _ = session
+    halo.feed(first)
+    halo.feed(f"Tarea: {task}.")
+    drain(halo, qtbot)
+    assert task in halo.engine.project_task_snapshot().body
+    assert task in halo.contributions("demo")[-1]["body"]

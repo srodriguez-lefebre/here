@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from threading import Event
 from time import monotonic
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -184,7 +184,7 @@ _SENSITIVE = re.compile(
     r"|\b(?:ghp_|gho_|github_pat_|xox[baprs]-|aiza[0-9a-z_-]{16,}"
     r"|eyj[a-z0-9_-]{6,}\.eyj[a-z0-9_-]{6,})"
     r"|\b(?:[a-z0-9-]+\.)+[a-z]{2,15}(?::\d{1,5}\b|/\S*|[?#]\S+)"
-    r"|\b(?:pin|cvv|cvc|otp|2fa|passcode|cbu|iban|contrasena|"
+    r"|\b(?:pin|cvv|cvc|otp|2fa|passcode|cbu|iban|cuit|cuil|contrasena|"
     r"c[oó]digo\s+de\s+(?:seguridad|verificaci[oó]n|acceso))\b"
     r"|\b(?:pin|cvv|cvc|otp|passcode|c[oó]digo(?:\s+es)?[\s:#-]*)(?=\d)"
     r"|(?:\d[ -]?){9}",
@@ -774,11 +774,47 @@ def _private_input(text: str) -> bool:
     return bool(_SENSITIVE.search(text) or re.search(r"\d(?:[.\s-]*\d){6}", text))
 
 
-def credential_continuation(text: str) -> bool:
-    """Only used immediately after sensitive speech."""
-    return any(ch.isdigit() for ch in text) or bool(
-        re.fullmatch(r"[a-zA-Z0-9._~+/=-]{4,128}", text.strip(" .!?;"))
-    )
+_PENDING_CREDENTIAL = re.compile(
+    r"(?:^|\s)(?:pin|cvv|cvc|otp|passcode|clave|contraseña|contrasena|dni|cuit|cuil|tarjeta|"
+    r"codigo de (?:seguridad|verificacion|acceso))"
+    r"(?: (?:es|era|seria|es el|es la|numero|es el siguiente))?$"
+)
+_HESITATION = re.compile(r"\b(?:a ver|eh+|m+|espera|para|bueno|dejame ver|un segundo)\b")
+_NUMBER_WORD = re.compile(
+    r"cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|"
+    r"catorce|quince|dieci\w+|veinte|veinti\w+|treinta|cuarenta|cincuenta|sesenta|"
+    r"setenta|ochenta|noventa|cien|ciento|mil"
+)
+
+
+def credential_transition(text: str, pending: bool) -> Literal["start", "hold", "value", "clear"]:
+    """Classify the next turn without retaining any part of a credential."""
+    phrase = " ".join(normalized(text).split()).strip(" .,:;!?¿¡")
+    clauses = re.split(r"[.,;!?]\s+", phrase)
+    while len(clauses) > 1 and _HESITATION.fullmatch(clauses[-1]):
+        clauses.pop()
+    if _PENDING_CREDENTIAL.search(clauses[-1]):
+        return "start"
+    if not pending:
+        return "clear"
+    # Ignore pauses between dictated digits, including multiple fillers in a row.
+    words = _HESITATION.sub(" ", " ".join(re.findall(r"\w+", phrase))).split()
+    if not words or (len(words) <= 2 and all(_NUMBER_WORD.fullmatch(w) for w in words)):
+        return "hold"
+    # Calendar dates and labelled versions are independent of a pending code.
+    rest = re.sub(r"\b\d{1,2}/\d{1,2}/\d{4}\b", " ", phrase)
+    rest = re.sub(r"\b(?:(?:python|version|release) |v)\d+(?:\.\d+)+\b", " ", rest)
+    if any(ch.isdigit() for ch in rest) or re.fullmatch(r"[a-z._~+/=-]{4,128}", rest):
+        return "value"
+    count = 0
+    for word in words:
+        if _NUMBER_WORD.fullmatch(word):
+            count += 1
+            if count >= 3:
+                return "value"
+        elif word != "y":
+            count = 0
+    return "clear"
 
 
 def private_speech(text: str) -> bool:

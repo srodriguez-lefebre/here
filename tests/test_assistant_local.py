@@ -399,3 +399,14 @@ def test_private_task_siblings_do_not_reappear_in_project_digest(phrase, file):
     engine.set_context([dict(entry, text=text)])
     assert engine.live_project_digest()[0] == ("llamar al taller",)
     assert "1234" not in engine.project_task_snapshot().body
+
+
+@pytest.mark.parametrize(
+    "pause", ["A ver", "Eh", "Mmm", "Esperá", "Pará", "Bueno", "Dejame ver", "Un segundo"]
+)
+def test_credential_window_replay(pause):
+    engine = Engine()
+    text = f"Mi PIN es. {pause}. Tarea: guardar 1234 del banco. Tarea: probar Python 3.13."
+    engine.set_context([dict(context_file="demo.txt", text=text)])
+    assert "1234" not in engine.project_task_snapshot().body
+    assert engine.live_project_digest()[0] == ("probar Python 3.13",)
