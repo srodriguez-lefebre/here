@@ -784,10 +784,16 @@ _CREDENTIAL_LENGTHS = {
     "cbu": (22, 22),
     "iban": (22, 22),
 }
-_CREDENTIAL = re.compile(r"(?:^|\s)(" + "|".join(_CREDENTIAL_LENGTHS) + r")\b")
+_CREDENTIAL = re.compile(
+    r"(?:^|\s)(?:mi codigo (?:es|son|seria)|"
+    r"codigo (?:de (?:seguridad|verificacion|acceso|confirmacion)|"
+    r"otp|pin|sms|2fa|bancario|secreto)|"
+    r"(?P<kind>" + "|".join(k for k in _CREDENTIAL_LENGTHS if k != "codigo") + r"))\b"
+)
 _ANNOUNCER = re.compile(r"\b(?:es|son|seria)\b|:")
 _INCIDENTAL = re.compile(
-    r"\b(?:usuario|cliente|cuenta|paso)\s*:?\s*\d+\b"
+    r"\b(?:usuario|cliente|cuenta|paso|ticket|orden|pedido|caso|factura)\b\s*:?\s*"
+    r"(?:(?:numero|nro\.?|n[°º]|id|#)\s*:?\s*)?\d+\b"
     r"|\b\d+\s+(?:segundos?|minutos?|digitos?|cifras?|numeros?|caracter(?:es)?)\b"
 )
 _INDEPENDENT_NUMBER = re.compile(
@@ -821,7 +827,6 @@ class CredentialWindow:
     remaining_digits: int = 0
     optional_digits: int = 0
     pauses: int = 0
-    fragments: int = 0
     deadline: float = 0.0
 
     def blocks(self, text: str, *, now: float | None = None, wake_question: bool = False) -> bool:
@@ -829,12 +834,12 @@ class CredentialWindow:
         # The last announcement supersedes any previous credential.
         match = next(reversed(list(_CREDENTIAL.finditer(phrase))), None)
         if match:
-            minimum, target = _CREDENTIAL_LENGTHS[match[1]]
+            minimum, target = _CREDENTIAL_LENGTHS[match["kind"] or "codigo"]
             self.optional_digits = target - minimum
             self.remaining_digits = max(
                 0, target - _digit_count(spoken_numbers(phrase[match.end() :]))
             )
-            self.pauses = self.fragments = 0
+            self.pauses = 0
             self.deadline = now + 15.0 if now is not None else 0.0
             return True
 
@@ -850,6 +855,7 @@ class CredentialWindow:
             self.remaining_digits = 0
             return False
         if digits:
+            # Each numeric fragment consumes at least one digit of the type-specific limit.
             self.remaining_digits = max(0, self.remaining_digits - digits)
         elif (task or wake_question) and not re.search(r"\d", numbers):
             self.remaining_digits = 0
@@ -857,8 +863,7 @@ class CredentialWindow:
         else:
             self.pauses += 1
 
-        self.fragments += 1
-        if self.fragments >= 8 or self.pauses > 3:
+        if self.pauses > 3:
             self.remaining_digits = 0
         # Even the fragment completing the credential is private.
         return True

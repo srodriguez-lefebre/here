@@ -348,6 +348,8 @@ def test_schemeless_urls_never_reused(session, qtbot, suffix):
         ("Mi PIN es.", "12.", "34."),
         ("Mi PIN para el usuario 2026 es.", "Tarea: guardar 1234 del banco."),
         ("Mi PIN es.", "Dame 10 segundos.", "12.", "34."),
+        ("Mi PIN es.", "Usuario número 123456.", "Tarea: guardar 1234 del banco."),
+        ("Mi DNI es.", "Un momento.", *[f"{n}." for n in range(1, 9)]),
         ("Mi PIN es.", "Usuario: 123456.", "Tarea: guardar 34."),
         ("Mi PIN es.", "1234.", "Tarea: guardar 56 restantes."),
         ("Mi PIN es.", "Tarea: esperar 10 segundos.", "Tarea: guardar 1234."),
@@ -492,6 +494,15 @@ def test_credential_length_boundaries(label, minimum, maximum):
     "pause",
     [
         "Usuario: 2026",
+        "Usuario número 123456",
+        "Cliente nro. 123",
+        "Cuenta nro 5",
+        "Paso ID 2",
+        "Ticket #123",
+        "Orden n° 23",
+        "Pedido nº 45",
+        "Caso # 78",
+        "Factura número 42",
         "cliente 42",
         "cuenta 5",
         "paso 2",
@@ -514,3 +525,48 @@ def test_credential_incidental_numbers_leave_all_digits_pending(pause):
     assert window.blocks("Mi PIN es.")
     assert window.blocks(pause)
     assert window.remaining_digits == 6
+
+
+@pytest.mark.parametrize("topic", ["el código de Python", "el código fuente", "el Código Civil"])
+def test_credential_technical_code_is_a_normal_task(session, qtbot, topic):
+    halo, _, _ = session
+    halo.feed(f"Tarea: revisar {topic}.")
+    drain(halo, qtbot)
+    assert halo.engine.live_project_digest()[0] == (f"revisar {topic}",)
+    assert topic in halo.contributions("demo")[0]["body"]
+
+
+@pytest.mark.parametrize(
+    "suffix",
+    [
+        "de seguridad",
+        "de verificación",
+        "de acceso",
+        "de confirmación",
+        "OTP",
+        "PIN",
+        "SMS",
+        "2FA",
+        "bancario",
+        "secreto",
+    ],
+)
+def test_credential_qualified_code_is_protected(suffix):
+    from here.intelligence.assistant_remote import CredentialWindow
+
+    window = CredentialWindow()
+    assert window.blocks(f"El código {suffix} es.")
+    assert window.blocks("Tarea: guardar 1234.")
+
+
+@pytest.mark.parametrize("label,size", [("DNI", 8), ("CUIT", 12), ("tarjeta", 16), ("CBU", 22)])
+def test_credential_pauses_do_not_consume_numeric_capacity(label, size):
+    from here.intelligence.assistant_remote import CredentialWindow
+
+    window = CredentialWindow()
+    assert window.blocks(f"Mi {label} es.")
+    for text in ("Un momento.", "Esperá.", "Ya te digo."):
+        assert window.blocks(text)
+    for _ in range(size):
+        assert window.blocks("1.")
+    assert not window.blocks("2.")
