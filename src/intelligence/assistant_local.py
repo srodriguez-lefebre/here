@@ -1,6 +1,7 @@
 """Bounded per-recording state. Never put project evidence into lookup prompts."""
 
 import re
+from collections.abc import Iterable
 from dataclasses import replace
 from datetime import datetime
 from decimal import Decimal
@@ -56,6 +57,15 @@ _CLOCK = re.compile(r"(?:que hora (?:es|tenemos)|me decis la hora)(?: ahora| loc
 
 def _now() -> datetime:
     return datetime.now()
+
+
+def _private_record(text: str) -> bool:
+    from here.intelligence.assistant_remote import private_speech
+
+    # A labelled contract reference is an atomic key for local matching only.
+    # Outbound requests and contribution storage still screen the unmodified text.
+    local = re.sub(r"\bcontrato \d{1,5}(?:-\d{1,5})+\b", "contrato", text, flags=re.I)
+    return private_speech(local)
 
 
 def _sentences(text: str) -> Iterator[str]:
@@ -224,17 +234,15 @@ class Engine:
         meetings = [e for e in entries if not e.get("context_file")]
         for entry in entries:
             if name := entry.get("context_file"):
-                for sentence in _sentences(entry["text"][:65536]):
-                    if len(sentence) <= 400:
-                        self._replay(sentence, f"Archivo · {name}", "", ())
+                lines = _sentences(entry["text"][:65536])
+                self._replay_records(((s, ()) for s in lines), f"Archivo · {name}", "")
         for entry in sorted(meetings, key=lambda e: e["started_at"])[-40:]:
             title = " ".join(entry["title"].split())[:64] or entry["meeting_id"]
             source = f"Proyecto · {title}"
             records = entry.get("memory")
             if records is None:
-                records = ((s, ()) for s in _sentences(entry["text"]) if len(s) <= 400)
-            for sentence, hints in records:
-                self._replay(sentence, source, entry["meeting_id"], hints)
+                records = ((s, ()) for s in _sentences(entry["text"]))
+            self._replay_records(records, source, entry["meeting_id"])
             for sentence in _sentences(entry["text"][:50000]):
                 if "?" in sentence or "¿" in sentence:
                     continue
@@ -245,6 +253,18 @@ class Engine:
         self._evidence = self._evidence[-500:]
         self._prices = dict(list(self._prices.items())[-500:])
         self.reset()
+
+    def _replay_records(
+        self, records: Iterable[tuple[str, tuple[Change, ...]]], source: str, mid: str
+    ) -> None:
+        from here.intelligence.assistant_remote import credential_continuation
+
+        # Historical records have sentence boundaries but no reliable turn timestamps.
+        private = False
+        for sentence, hints in records:
+            private = _private_record(sentence) or (private and credential_continuation(sentence))
+            if not private and len(sentence) <= 400:
+                self._replay(sentence, source, mid, hints)
 
     def _replay(self, sentence: str, source: str, mid: str, hints: tuple[Change, ...]) -> None:
         if (
@@ -323,12 +343,12 @@ class Engine:
 
     def live_project_digest(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """Only task titles and topic keys. The host must check live consent and privacy."""
-        from here.intelligence.assistant_remote import _SENSITIVE
+        from here.intelligence.assistant_remote import private_speech
 
         def labels(items: tuple[str, ...], limit: int) -> tuple[str, ...]:
             result: dict[str, str] = {}
             for item in items:
-                if not item.isprintable() or _SENSITIVE.search(item):
+                if not item.isprintable() or private_speech(item):
                     continue
                 label = " ".join(item.split())
                 if 0 < len(label) <= limit:
@@ -457,6 +477,19 @@ class Engine:
             self._notes.candidates.clear()
         if not prefs.enabled:
             return []
+        # Never extract tasks from sibling clauses of a sensitive turn.
+        if _private_record(text):
+            self.forget_prompt()
+            first = next(_sentences(text), "")
+            offset = _address(first, prefs)
+            if (
+                not offset
+                or _private_record(first)
+                or not re.match(_COMMAND, _norm(first[offset:]))
+            ):
+                return []
+            # A complete, independently addressed lookup may precede private speech.
+            text = first
         cards: list[Card] = []
         previous_marker = None
         for sentence in _sentences(text):

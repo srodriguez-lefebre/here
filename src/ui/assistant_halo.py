@@ -23,7 +23,12 @@ from here.intelligence.assistant_local import (
 )
 from here.intelligence.assistant_local_numbers import spoken_numbers
 from here.intelligence.assistant_notes import normalized
-from here.intelligence.assistant_remote import _SENSITIVE, _WEB, private_speech
+from here.intelligence.assistant_remote import (
+    _SENSITIVE,
+    _WEB,
+    credential_continuation,
+    private_speech,
+)
 from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
 from here.intelligence.memory_changes import Change
 from here.intelligence.memory_signals import parse, relevant
@@ -237,6 +242,7 @@ class HaloAssistant(QObject):
         self.timer.setInterval(40)
         self.timer.timeout.connect(self._poll)
         self.buffer = ""
+        self._sensitive_until = 0.0
         self.stable = QTimer(self)
         self.stable.setSingleShot(True)
         self.stable.timeout.connect(self._flush)
@@ -442,12 +448,21 @@ class HaloAssistant(QObject):
         # Never attach an unrelated, unpunctuated preceding fragment to
         # a relevant one when preparing the opt-in remote request.
         self._counts["phrases_received"] += 1
+        # Mark only the deadline, never retain the preceding credential.
+        now = monotonic()
+        if private_speech(text):
+            self._sensitive_until = now + 15.0
+            self._flush()
+            self.local.submit(self.engine.forget_prompt)
+            return
+        if now < self._sensitive_until and credential_continuation(text):
+            return
+        self._sensitive_until = 0.0
         if self._non_urgent_batch and (
             is_urgent(text, self.prefs) or semantic._CUE.search(normalized(text))
         ):
             self._discard_batch()
-        if not private_speech(text):
-            self._queue_changes(text)
+        self._queue_changes(text)
         if self.buffer and not self.prefs.conversation_context:
             # Only the resolved card can cross this boundary. Never hand combined
             # speech to the detector, even if it could also match another intent.
@@ -575,6 +590,7 @@ class HaloAssistant(QObject):
 
     def _clear(self) -> None:
         self._discard_batch()
+        self._sensitive_until = 0.0
         self._recent_turns.clear()
         self._recent_cards.clear()
         self._web_cache.clear()

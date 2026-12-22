@@ -378,3 +378,24 @@ def test_task_objects_and_fillers_match_on_replay():
     assert live.body == "• comprar papel, tinta y sobres\n• revisar el stock"
     engine.set_context([{"context_file": "Contexto.txt", "text": phrase}])
     assert engine.process("¿Qué pendientes quedan?", P)[0].body.endswith(live.body)
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Tarea: guardar PIN. Tarea: 1234 del banco.",
+        "Tarea: guardar PIN y anotar 1234 en la agenda.",
+    ],
+)
+@pytest.mark.parametrize("file", [True, False])
+def test_private_task_siblings_do_not_reappear_in_project_digest(phrase, file):
+    engine = Engine()
+    text = phrase + " Tarea: llamar al taller."
+    entry = (
+        dict(context_file="test.txt")
+        if file
+        else dict(meeting_id="m", title="Demo", started_at="2026")
+    )
+    engine.set_context([dict(entry, text=text)])
+    assert engine.live_project_digest()[0] == ("llamar al taller",)
+    assert "1234" not in engine.project_task_snapshot().body

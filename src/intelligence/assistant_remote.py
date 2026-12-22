@@ -183,7 +183,7 @@ _SENSITIVE = re.compile(
     r"|\bauthorization\s*:|\bbearer\s+[a-z0-9._~+/=-]{6,}"
     r"|\b(?:ghp_|gho_|github_pat_|xox[baprs]-|aiza[0-9a-z_-]{16,}"
     r"|eyj[a-z0-9_-]{6,}\.eyj[a-z0-9_-]{6,})"
-    r"|\b(?:[a-z0-9-]+\.)+[a-z]{2,15}/\S+"
+    r"|\b(?:[a-z0-9-]+\.)+[a-z]{2,15}(?::\d{1,5}\b|/\S*|[?#]\S+)"
     r"|\b(?:pin|cvv|cvc|otp|2fa|passcode|cbu|iban|contrasena|"
     r"c[oó]digo\s+de\s+(?:seguridad|verificaci[oó]n|acceso))\b"
     r"|\b(?:pin|cvv|cvc|otp|passcode|c[oó]digo(?:\s+es)?[\s:#-]*)(?=\d)"
@@ -772,6 +772,13 @@ def _within_summary_limit(text: str) -> bool:
 def _private_input(text: str) -> bool:
     # Include short national IDs and grouped digits, even without a document label.
     return bool(_SENSITIVE.search(text) or re.search(r"\d(?:[.\s-]*\d){6}", text))
+
+
+def credential_continuation(text: str) -> bool:
+    """Only used immediately after sensitive speech."""
+    return any(ch.isdigit() for ch in text) or bool(
+        re.fullmatch(r"[a-zA-Z0-9._~+/=-]{4,128}", text.strip(" .!?;"))
+    )
 
 
 def private_speech(text: str) -> bool:

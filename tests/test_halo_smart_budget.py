@@ -239,7 +239,7 @@ def test_private_task_never_enters_session_contributions(session, qtbot, secret)
     halo.prefs = replace(halo.prefs, conversation_context=True)
     halo.feed(f"tarea: revisar {secret}.")
     drain(halo, qtbot)
-    assert halo.current and halo.current.category == "tasks"
+    assert not halo.current and not halo.engine.live_project_digest()[0]
     assert not halo.contributions("demo")
     assert not halo._recent_turns
 
@@ -274,10 +274,10 @@ def test_private_fields_filtered_in_session(session):
     halo._record_contribution(replace(ANSWER, title=secret))
     halo._record_contribution(replace(ANSWER, body=secret))
     halo._record_contribution(replace(ANSWER, quote=secret, origin=secret))
-    halo._record_contribution(Card("tasks", "Lista", "• revisar PIN 1234\n• probar Python 3.13"))
+    halo._record_contribution(Card("tasks", "Lista", "• revisar PIN 1234\n• probar Python"))
     answer, tasks = halo.contributions("demo")
     assert "quote" not in answer and "trigger" not in answer
-    assert tasks["body"] == "• probar Python 3.13"
+    assert tasks["body"] == "• probar Python"
 
 
 def test_private_task_split_across_bullets(session, qtbot):
@@ -285,3 +285,56 @@ def test_private_task_split_across_bullets(session, qtbot):
     halo.feed("Tarea: guardar PIN. Tarea: 1234.")
     drain(halo, qtbot)
     assert not halo.contributions("demo")
+
+
+@pytest.mark.parametrize("suffix", ["1234.", "Tarea: anotar 1234 del banco.", "AbCdEf_XyZ."])
+def test_private_followup_excluded_before_context_or_tasks(session, qtbot, suffix):
+    halo, clock, calls = session
+    halo.prefs = replace(halo.prefs, conversation_context=True)
+    halo.feed("Mi PIN es.")
+    clock[0] += 1
+    halo.feed(suffix)
+    halo.feed("Javier, como funciona el radar?")
+    drain(halo, qtbot)
+    assert len(calls) == 1 and calls[0].recent_turns == ()
+    assert not halo.engine.project_task_snapshot().body.startswith("•")
+    assert len(halo.contributions("demo")) == 1
+    halo.feed("Tarea: probar Python 3.13.")
+    drain(halo, qtbot)
+    assert "Python 3.13" in halo.contributions("demo")[-1]["body"]
+
+
+def test_private_window_expires_without_retaining_previous_text(session, qtbot):
+    halo, clock, _ = session
+    halo.feed("Mi PIN es.")
+    clock[0] += 16
+    halo.feed("Tarea: verificar Python 3.13 el 21/12/2026 a las 9 a.m.")
+    drain(halo, qtbot)
+    assert "Python 3.13" in halo.contributions("demo")[0]["body"]
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Tarea: guardar PIN. Tarea: 1234 del banco.",
+        "Tarea: guardar PIN y anotar 1234 en la agenda.",
+    ],
+)
+def test_no_sibling_task_from_private_turn(session, qtbot, phrase):
+    halo, _, _ = session
+    halo.feed(phrase)
+    drain(halo, qtbot)
+    assert not halo.contributions("demo")
+    assert not halo.engine.live_project_digest()[0]
+    assert not halo.engine.process(phrase, halo.prefs)
+    assert not halo.engine.live_project_digest()[0]
+
+
+@pytest.mark.parametrize("suffix", [":443/document/d/AbCdE", "#AbCdE", "/", "?id=abc", ":443"])
+def test_schemeless_urls_never_reused(session, qtbot, suffix):
+    halo, _, _ = session
+    halo.prefs = replace(halo.prefs, conversation_context=True)
+    halo.feed(f"Tarea: leer docs.google.com{suffix}")
+    halo._flush()
+    drain(halo, qtbot)
+    assert not halo._recent_turns and not halo.contributions("demo")

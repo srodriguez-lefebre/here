@@ -354,6 +354,10 @@ def test_ai_title(catalog, monkeypatch, title, manual):
         "AIza1234567890ABCDEF",
         "eyjabcdef.eyjabcdef.signature",
         "docs.google.com/document/d/AbCdE",
+        "docs.google.com:443/document/d/AbCdE",
+        "docs.google.com#AbCdE",
+        "docs.google.com/",
+        "docs.google.com?ref=abc",
         "PIN 1234",
         "DNI 12.345.678",
         "persona@example.org",
@@ -362,7 +366,7 @@ def test_ai_title(catalog, monkeypatch, title, manual):
 )
 def test_private_contribution_fields_filtered_before_storage(catalog, secret):
     store, memory, mid = catalog
-    clean = "Python 3.13, 21/12, 41.52, 41,52, 2/3."
+    clean = "Python 3.13, 21/12, 41.52, 41,52, 2/3, 9 a.m."
     web = dict(CARDS[0], body=clean, url="https://example.org/verified")
     tasks = dict(CARDS[1], category="tasks", body="• probar Python 3.13")
     cards = [
@@ -370,7 +374,26 @@ def test_private_contribution_fields_filtered_before_storage(catalog, secret):
         dict(web, title=secret),
         dict(web, trigger=secret, quote=secret),
         dict(tasks, body=f"• revisar {secret}"),
-        dict(tasks, body=f"• revisar {secret}\n• probar Python 3.13"),
+        dict(tasks, body=f"• revisar {secret}\n• llamar al taller"),
+        tasks,
     ]
     store.finish(memory, mid, halo_contributions=cards)
-    assert store.get(mid)["halo_contributions"] == [web, tasks]
+    assert store.get(mid)["halo_contributions"] == [
+        web,
+        dict(tasks, body="• llamar al taller"),
+        tasks,
+    ]
+
+
+def test_private_task_block_removes_numeric_siblings_and_trigger(catalog):
+    store, memory, mid = catalog
+    task = dict(CARDS[1], category="tasks", body="• llamar al taller")
+    cards = [
+        dict(
+            task,
+            body="• guardar PIN\n• anotar 1234 del banco\n• llamar al taller",
+            trigger="Tarea: 1234 del banco.",
+        )
+    ]
+    store.finish(memory, mid, halo_contributions=cards)
+    assert store.get(mid)["halo_contributions"] == [task]

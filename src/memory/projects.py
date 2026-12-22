@@ -47,8 +47,6 @@ def clean_halo_trigger(text: object) -> str:
 def _contribution_body(category: str, body: str) -> str:
     from here.intelligence.assistant_remote import private_speech
 
-    if not private_speech(body):
-        return body
     if category != "tasks":
         return ""
     # Preserve only independent, safe list entries, never an orphaned heading.
@@ -56,7 +54,7 @@ def _contribution_body(category: str, body: str) -> str:
         line
         for raw in body.splitlines()
         if (line := raw.strip()).startswith("• ")
-        and any(char.isalpha() for char in line)  # Never keep a detached PIN as a task.
+        and not any(char.isdigit() for char in line)  # A sibling can carry the PIN.
         and not private_speech(line)
     )
 
@@ -80,11 +78,13 @@ def clean_halo_contributions(items: object) -> list[dict]:
         if not math.isfinite(seconds) or seconds < 0:
             continue
         card: dict[str, str] = {}
+        private_body = False
         for key, limit in (("category", 64), ("title", 140), ("body", 400), ("quote", 240)):
             value = item.get(key)
             if not isinstance(value, str):
                 continue
-            if key == "body":
+            if key == "body" and private_speech(value):
+                private_body = True
                 value = _contribution_body(card.get("category", ""), value)
             # Check every field in full before truncating a credential or URL.
             value = " ".join(value.split())
@@ -92,7 +92,7 @@ def clean_halo_contributions(items: object) -> list[dict]:
                 card[key] = value[:limit]
         if not card.get("category") or not card.get("title") or not card.get("body"):
             continue
-        if trigger := clean_halo_trigger(item.get("trigger")):
+        if not private_body and (trigger := clean_halo_trigger(item.get("trigger"))):
             card["trigger"] = trigger
         url = item.get("url")
         if isinstance(url, str) and len(url) <= 400 and valid_url(url):
