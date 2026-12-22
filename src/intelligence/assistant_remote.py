@@ -808,7 +808,7 @@ def _credential_announcement(phrase: str) -> re.Match[str] | None:
     return None
 
 
-_ANNOUNCER = re.compile(r"\b(?:es|son|seria)\b|:")
+_ANNOUNCER = re.compile(r"\b(?:es|son|seria)\b")
 _LABEL = r"\b(?:usuario|cliente|cuenta|paso|ticket|orden|pedido|caso|factura)\b\s*:?\s*"
 _ID_MARKER = r"(?:numero|nro\.?|n[°º]|id|#)\s*:?\s*"
 _ID_LABEL = re.compile(_LABEL + rf"(?:{_ID_MARKER})?")
@@ -825,9 +825,9 @@ def _credential_digits(numbers: str, pending: bool = False) -> tuple[int, bool]:
     parts = _ID_LABEL.split(_DESCRIPTOR.sub(" ", numbers))
     for index, part in enumerate(parts):
         if index or pending:
-            parts[index], consumed = re.subn(r"\d+", "", part, count=1)
+            parts[index], consumed = re.subn(r"\d+(?:[.-]\d+)*", "", part, count=1)
             pending = not consumed
-    value = _ANNOUNCER.split(" ".join(parts))[-1]
+    value = _ANNOUNCER.split(" ".join(parts).rsplit(":", 1)[-1])[-1]
     return sum(ch.isdigit() for ch in value), pending
 
 
@@ -861,8 +861,9 @@ class CredentialWindow:
         if match:
             minimum, target = _CREDENTIAL_LENGTHS[match[1]]
             self.optional_digits = target - minimum
+            value = _ANNOUNCER.split(phrase[match.end() :])[-1]
             digits, self.awaiting_incidental = _credential_digits(
-                spoken_numbers(phrase[match.end() :].removeprefix(" 2fa"))
+                spoken_numbers(value.removeprefix(" 2fa"))
             )
             self.remaining_digits = max(0, target - digits)
             self.pauses = 0

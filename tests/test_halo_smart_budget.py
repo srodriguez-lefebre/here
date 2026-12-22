@@ -353,6 +353,8 @@ def test_schemeless_urls_never_reused(session, qtbot, suffix):
         ("Mi código.", "123456."),
         ("Mi código de seguridad es.", "123456."),
         ("Mi PIN es.", "Cliente nro.", "123456.", "Tarea: guardar 1234 del banco."),
+        ("Mi PIN es.", "Cliente nro.", "12.345.678.", "Tarea: guardar 1234 del banco."),
+        ("Mi PIN es.", "Cliente nro. 12-345678.", "Tarea: guardar 1234 del banco."),
         ("Mi PIN es.", "Cliente nro.", "Un momento.", "123456.", "Tarea: guardar 1234 del banco."),
         (
             "Mi PIN es.",
@@ -481,6 +483,7 @@ def test_credential_fragments_do_not_extend_deadline(session, qtbot):
 @pytest.mark.parametrize(
     "parts",
     [
+        ("Mi PIN de la cuenta es 1234.",),
         ("Mi PIN es.", "1234."),
         ("Mi PIN es.", "12.", "34."),
         ("Mi PIN es.", "Un momento.", "1.", "2.", "3.", "Tarea: guardar 4."),
