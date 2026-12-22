@@ -348,6 +348,11 @@ def test_schemeless_urls_never_reused(session, qtbot, suffix):
         ("Mi PIN es.", "12.", "34."),
         ("Mi PIN para el usuario 2026 es.", "Tarea: guardar 1234 del banco."),
         ("Mi PIN para el usuario: 202612.", "1234."),
+        *[
+            (f"Mi PIN para el {label}: 202612.", continuation)
+            for label in ("ID de usuario", "número de cliente", "número de cuenta")
+            for continuation in ("1234.", "Tarea: guardar 1234 del banco.")
+        ],
         ("Mi PIN para la cuenta: 202612.", "1234."),
         ("Mi PIN para la cuenta: 202612.", "Tarea: guardar 1234 del banco."),
         ("Mi PIN de la cuenta nro.: 202612.", "1234."),

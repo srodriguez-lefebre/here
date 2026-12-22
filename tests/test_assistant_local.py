@@ -462,6 +462,9 @@ def test_credential_window_replay_partial_spoken_pin():
         "Mi PIN del usuario: 1234.",
         "Mi PIN del cliente: 1234.",
         "Mi PIN para la cuenta: 202612. Tarea: guardar 1234 del banco.",
+        "Mi PIN para el ID de usuario: 202612. Tarea: guardar 1234 del banco.",
+        "Mi PIN para el número de cliente: 202612. Tarea: guardar 1234 del banco.",
+        "Mi PIN para el número de cuenta: 202612. Tarea: guardar 1234 del banco.",
         "Mi PIN de la cuenta era 1234.",
         "Mi PIN es. Cliente nro. 12-345678. Tarea: guardar 1234 del banco.",
         "Mi PIN de la cuenta es 1234.",
@@ -500,7 +503,10 @@ def test_credential_window_replay_preserves_all_later_tasks(prefix):
     assert "1234" not in engine.project_task_snapshot().body
 
 
-@pytest.mark.parametrize("entity", ["el usuario", "la cuenta"])
+@pytest.mark.parametrize(
+    "entity",
+    ["el usuario", "la cuenta", "el ID de usuario", "el número de cliente", "el número de cuenta"],
+)
 def test_credential_user_id_does_not_expose_bare_pin_in_replay(monkeypatch, entity):
     engine = Engine()
     replayed = []

@@ -814,7 +814,8 @@ _LABEL = rf"{_ENTITY}\s*:?\s*"
 _ID_MARKER = r"(?:numero|nro\.?|n[°º]|id|#)"
 _ID_LABEL = re.compile(_LABEL + rf"(?:{_ID_MARKER}\s*:?\s*)?")
 _MARKED_ID_COLON = re.compile(
-    rf"({_LABEL}{_ID_MARKER}|(?<!\bde )(?<!\bdel )(?<!\bde la ){_ENTITY})\s*:"
+    rf"((?<!\w){_ID_MARKER}\s+(?:de(?:l| la)?\s+)?{_ENTITY}|"
+    rf"{_LABEL}{_ID_MARKER}|(?<!\bde )(?<!\bdel )(?<!\bde la ){_ENTITY})\s*:"
 )
 _DESCRIPTOR = re.compile(
     r"\b\d+\s+(?:segundos?|minutos?|digitos?|cifras?|numeros?|caracter(?:es)?)\b"
