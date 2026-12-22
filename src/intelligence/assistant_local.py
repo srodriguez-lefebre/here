@@ -266,6 +266,8 @@ class Engine:
             if step == "start":
                 remaining = 4
                 continue
+            if step == "fragment":
+                continue
             if step == "hold":
                 remaining -= 1
                 continue

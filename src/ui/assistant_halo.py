@@ -450,8 +450,12 @@ class HaloAssistant(QObject):
         self._counts["phrases_received"] += 1
         # Mark only the deadline, never retain the preceding credential.
         now = monotonic()
-        step = credential_transition(text, now < self._sensitive_until)
-        if step == "hold":
+        step = credential_transition(
+            text,
+            now < self._sensitive_until,
+            wake_question=bool(_address(text.strip(), self.prefs) and ("?" in text or "¿" in text)),
+        )
+        if step in ("hold", "fragment"):
             return
         self._sensitive_until = now + 15.0 if step == "start" else 0.0
         if step != "clear" or private_speech(text):

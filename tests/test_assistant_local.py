@@ -418,6 +418,9 @@ def test_credential_window_replay(pause):
         "Un momento. Tarea: guardar 1234 del banco.",
         "Tarea: guardar doce doce.",
         "12. 34. Tarea: guardar cuatro.",
+        "Un momento. 1. 2. 3. Tarea: guardar 4.",
+        "Un momento que lo busco. Tarea: guardar 1234.",
+        "Esperá. Uno. Dos. Tres. Tarea: guardar cuatro.",
         "1. 2. 3. Tarea: guardar 4.",
         "Uno dos tres. Tarea: anotar cuatro.",
         "Es doce doce. Tarea: guardar 34.",
@@ -430,8 +433,16 @@ def test_credential_window_blocks_replayed_fragments(blocked):
     assert not engine.project_task_snapshot().body.startswith("•")
 
 
-def test_credential_window_replay_expires_after_four_sentences():
+def test_credential_window_replay_expires_after_four_non_numeric_sentences():
     engine = Engine()
-    text = "Mi PIN es. Esperá. Eh. A ver. Tarea: guardar 1234. Tarea: llamar al 5678."
+    text = "Mi PIN es. Esperá. Eh. A ver. Tarea: guardar 1234. Un momento. Tarea: llamar al 5678."
     engine.set_context([dict(context_file="demo.txt", text=text)])
     assert engine.live_project_digest()[0] == ("llamar al 5678",)
+
+
+def test_credential_window_replay_partial_spoken_pin():
+    engine = Engine()
+    text = "Mi PIN es doce. Tarea: guardar treinta y cuatro."
+    engine.set_context([dict(context_file="demo.txt", text=text)])
+    assert not engine.live_project_digest()[0]
+    assert not engine.project_task_snapshot().body.startswith("•")

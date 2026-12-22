@@ -16,6 +16,7 @@ from uuid import uuid4
 from here import logging_setup
 from here.config.settings import ProviderConfigurationError, require_provider_key
 from here.intelligence import assistant_intent
+from here.intelligence.assistant_local_numbers import spoken_numbers
 from here.intelligence.assistant_notes import normalized, task_details_supported
 from here.intelligence.assistant_opportunities import _CITIES, rain_period
 from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
@@ -779,10 +780,17 @@ _PENDING_CREDENTIAL = re.compile(
     r"codigo de (?:seguridad|verificacion|acceso))"
     r"(?: (?:es|era|seria|es el|es la|numero|es el siguiente))?$"
 )
-_PARTIAL_PIN = re.compile(
-    r"\bpin(?: es)?[,: ]+(?:(?:\d|cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)"
-    r"[\s,]*){1,3}$"
-)
+_PIN_VALUE = re.compile(r"\bpin(?: es)?[,: ]+(.+)$")
+
+
+def _partial_pin(clause: str) -> bool:
+    match = _PIN_VALUE.search(clause)
+    if not match:
+        return False
+    digits = "".join(spoken_numbers(match[1].replace(",", " ")).split())
+    return digits.isdigit() and len(digits) < 4
+
+
 _NUMBER_WORD = re.compile(
     r"\b(?:cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|"
     r"catorce|quince|dieci\w+|veinte|veinti\w+|treinta|cuarenta|cincuenta|sesenta|"
@@ -793,43 +801,32 @@ _INDEPENDENT_NUMBER = re.compile(
 )
 
 
-def credential_transition(text: str, pending: bool) -> Literal["start", "hold", "clear"]:
+def credential_transition(
+    text: str, pending: bool, *, wake_question: bool = False
+) -> Literal["start", "hold", "fragment", "clear"]:
     """Classify a turn without storing a value or extending the caller's window."""
     phrase = " ".join(normalized(text).split()).strip(" .,:;!?¿¡")
     # The final may combine an unfinished lead-in and a short pause.
     for clause in reversed(re.split(r"[.;!?]\s+", phrase)):
         lead, _, tail = clause.partition(",")
-        if _PARTIAL_PIN.search(clause) or _PENDING_CREDENTIAL.search(clause):
+        if _partial_pin(clause) or _PENDING_CREDENTIAL.search(clause):
             return "start"
         if (
             tail
             and _PENDING_CREDENTIAL.search(lead)
-            and len(tail.split()) <= 4
             and not re.search(r"\d", tail)
             and not _NUMBER_WORD.search(tail)
         ):
             return "start"
-        if len(clause.split()) >= 5:
-            break
     if not pending:
         return "clear"
 
-    rest = _INDEPENDENT_NUMBER.sub(" ", phrase)
+    # A version or calendar date is independent only in an explicit task.
+    task = re.match(r"^(?:tarea|pendientes?):\s*\w", phrase)
+    rest = _INDEPENDENT_NUMBER.sub(" ", phrase) if task else phrase
     if re.search(r"\d", rest) or _NUMBER_WORD.search(rest):
-        return "hold"
-    words = re.findall(r"\w+", phrase)
-    if rest != phrase or len(words) >= 5:
-        return "clear"
-    # Short explicit requests have their own purpose, unlike pauses or code fragments.
-    if (
-        len(words) >= 2
-        and ("?" in text or "¿" in text)
-        and re.search(r"\b(?:que|como|quien|cuando|donde|cual|cuanto|cuantos|cuantas)\b", phrase)
-    ):
-        return "clear"
-    if len(words) >= 3 and re.match(r"^(?:tarea|pendientes?):", phrase):
-        return "clear"
-    return "hold"
+        return "fragment"
+    return "clear" if task or wake_question else "hold"
 
 
 def private_speech(text: str) -> bool:
