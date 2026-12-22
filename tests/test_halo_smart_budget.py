@@ -373,7 +373,16 @@ def test_schemeless_urls_never_reused(session, qtbot, suffix):
         ("Tarea: revisar el código de recuperación.", "123456."),
         ("Tarea: revisar el código de verificación.", "123456."),
         ("Tarea: revisar el código de acceso.", "123456."),
-        ("Tarea: depurar el código.", "123456."),
+        ("Tarea: depurar el código de autenticación.", "123456."),
+        ("Tarea: compilar el código bancario.", "123456."),
+        ("Tarea: depurar el código es.", "123456."),
+        ("Mi PIN es.", "Cliente nro. Un momento, 123456.", "Tarea: guardar 1234 del banco."),
+        (
+            "Mi PIN es.",
+            "Cliente nro., un momento.",
+            "123456, listo.",
+            "Tarea: guardar 1234 del banco.",
+        ),
         ("Mi PIN para el cliente nro.", "123456.", "Tarea: guardar 1234 del banco."),
         ("Mi PIN es.", "Usuario número", "123456.", "Tarea: guardar 1234 del banco."),
         ("Mi PIN es.", "Cuenta #", "123456.", "Tarea: guardar 1234 del banco."),
@@ -557,6 +566,20 @@ def test_credential_incidental_numbers_leave_all_digits_pending(pause):
     assert window.remaining_digits == 6
 
 
+@pytest.mark.parametrize("label", ["Cliente nro.", "Usuario", "Cuenta #", "Ticket id"])
+def test_credential_incidental_pause_preserves_pin_capacity(label):
+    from here.intelligence.assistant_remote import CredentialWindow
+
+    window = CredentialWindow()
+    assert window.blocks("Mi PIN es.")
+    assert window.blocks(f"{label} Un momento, 123456.")
+    assert not window.awaiting_incidental and window.remaining_digits == 6
+    assert window.blocks(f"{label}, un momento.")
+    assert window.awaiting_incidental and window.remaining_digits == 6
+    assert window.blocks("123456, listo.")
+    assert not window.awaiting_incidental and window.remaining_digits == 6
+
+
 @pytest.mark.parametrize(
     "topic",
     [
@@ -564,6 +587,9 @@ def test_credential_incidental_numbers_leave_all_digits_pending(pause):
         "arreglar el código fuente",
         "revisar el Código Civil",
         "depurar el código de Rust",
+        "depurar el código",
+        "compilar este código",
+        "refactorizar nuestro código",
     ],
 )
 def test_credential_technical_code_is_a_normal_task(session, qtbot, topic):

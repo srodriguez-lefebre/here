@@ -790,12 +790,20 @@ _PUBLIC_CODE = re.compile(
     r"de (?:barras|descuento|comercio|programacion|software|python|java(?:script)?|"
     r"typescript|js|ts|sql|html|css|php|ruby|rust|go|c|swift|kotlin))\b"
 )
+_SOFTWARE_ACTION = re.compile(
+    r"\b(?:depurar|compilar|refactorizar|commitear|pushear|mergear|lintear|formatear) "
+    r"(?:(?:el|este|ese|mi|tu|su|nuestro) )?$"
+)
 
 
 def _credential_announcement(phrase: str) -> re.Match[str] | None:
     for match in reversed(list(_CREDENTIAL.finditer(phrase))):
-        if match[1] == "codigo" and _PUBLIC_CODE.match(phrase[match.end() :]):
-            continue
+        if match[1] == "codigo":
+            tail = phrase[match.end() :]
+            if _PUBLIC_CODE.match(tail) or (
+                not tail and _SOFTWARE_ACTION.search(phrase[: match.start()])
+            ):
+                continue
         return match
     return None
 
@@ -803,21 +811,24 @@ def _credential_announcement(phrase: str) -> re.Match[str] | None:
 _ANNOUNCER = re.compile(r"\b(?:es|son|seria)\b|:")
 _LABEL = r"\b(?:usuario|cliente|cuenta|paso|ticket|orden|pedido|caso|factura)\b\s*:?\s*"
 _ID_MARKER = r"(?:numero|nro\.?|n[°º]|id|#)\s*:?\s*"
-# Replay keeps "nro." together with the following pause, e.g. "Cliente nro. Un momento".
-_PENDING_ID = re.compile(_LABEL + _ID_MARKER + r"(?:\.\s+\D+)?$")
-_INCIDENTAL = re.compile(
-    _LABEL + rf"(?:{_ID_MARKER})?\d+\b"
-    r"|\b\d+\s+(?:segundos?|minutos?|digitos?|cifras?|numeros?|caracter(?:es)?)\b"
+_ID_LABEL = re.compile(_LABEL + rf"(?:{_ID_MARKER})?")
+_DESCRIPTOR = re.compile(
+    r"\b\d+\s+(?:segundos?|minutos?|digitos?|cifras?|numeros?|caracter(?:es)?)\b"
 )
 _INDEPENDENT_NUMBER = re.compile(
     r"\b(?:\d{1,2}/\d{1,2}/\d{4}|(?:(?:python|version|release) |v)\d+(?:\.\d+)+)\b"
 )
 
 
-def _digit_count(numbers: str) -> int:
-    """Exclude labelled numbers before interpreting a colon as an announcement."""
-    value = _ANNOUNCER.split(_INCIDENTAL.sub(" ", numbers))[-1]
-    return sum(ch.isdigit() for ch in value)
+def _credential_digits(numbers: str, pending: bool = False) -> tuple[int, bool]:
+    """Pair each incidental label with the next number, even across pauses."""
+    parts = _ID_LABEL.split(_DESCRIPTOR.sub(" ", numbers))
+    for index, part in enumerate(parts):
+        if index or pending:
+            parts[index], consumed = re.subn(r"\d+", "", part, count=1)
+            pending = not consumed
+    value = _ANNOUNCER.split(" ".join(parts))[-1]
+    return sum(ch.isdigit() for ch in value), pending
 
 
 def _independent_task(action: str) -> bool:
@@ -850,11 +861,11 @@ class CredentialWindow:
         if match:
             minimum, target = _CREDENTIAL_LENGTHS[match[1]]
             self.optional_digits = target - minimum
-            self.remaining_digits = max(
-                0, target - _digit_count(spoken_numbers(phrase[match.end() :].removeprefix(" 2fa")))
+            digits, self.awaiting_incidental = _credential_digits(
+                spoken_numbers(phrase[match.end() :].removeprefix(" 2fa"))
             )
+            self.remaining_digits = max(0, target - digits)
             self.pauses = 0
-            self.awaiting_incidental = bool(_PENDING_ID.search(phrase))
             self.deadline = now + 15.0 if now is not None else 0.0
             return True
 
@@ -865,12 +876,10 @@ class CredentialWindow:
 
         task = re.match(r"^(?:tarea|pendientes?):\s*(\w.*)", phrase)
         numbers = spoken_numbers(_INDEPENDENT_NUMBER.sub(" ", task[1]) if task else phrase)
-        digits = _digit_count(numbers)
-        if self.awaiting_incidental and digits:
-            self.awaiting_incidental = False
+        was_pending = self.awaiting_incidental
+        digits, self.awaiting_incidental = _credential_digits(numbers, was_pending)
+        if was_pending and not self.awaiting_incidental and not digits:
             return True
-        if _PENDING_ID.search(_INCIDENTAL.sub(" ", numbers)):
-            self.awaiting_incidental = True
         if task and self.remaining_digits <= self.optional_digits and _independent_task(numbers):
             self.remaining_digits = 0
             return False

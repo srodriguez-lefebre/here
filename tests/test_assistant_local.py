@@ -454,6 +454,8 @@ def test_credential_window_replay_partial_spoken_pin():
         "Mi PIN es. 1234.",
         "Mi DNI es. Un momento. 1. 2. 3. 4. 5. 6. 7. Tarea: guardar 8.",
         "Mi PIN es. Cliente nro. 123456. Tarea: guardar 1234 del banco.",
+        "Mi PIN es. Cliente nro. Un momento, 123456. Tarea: guardar 1234 del banco.",
+        "Mi PIN es. Cliente nro., un momento. 123456, listo. Tarea: guardar 1234 del banco.",
         "Mi PIN es. Cliente nro. Un momento. 123456. Tarea: guardar 1234 del banco.",
         "Mi PIN es. Cliente nro. Un momento. 123456, listo. Tarea: guardar 1234 del banco.",
         "Mi PIN es. Cliente nro. Dame 10 segundos. 123456, listo. Tarea: guardar 1234 del banco.",
