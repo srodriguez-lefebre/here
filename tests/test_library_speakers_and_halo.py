@@ -340,3 +340,37 @@ def test_ai_title(catalog, monkeypatch, title, manual):
             store.finish(controller, mid)
             controller.update_meeting.assert_called_once()
             consolidate.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [
+        "Authorization: Bearer AbCdE12345XYZ",
+        "Bearer synthetic-example",
+        "ghp_abc",
+        "gho_abc",
+        "github_pat_abc",
+        "xoxb-abc",
+        "AIza1234567890ABCDEF",
+        "eyjabcdef.eyjabcdef.signature",
+        "docs.google.com/document/d/AbCdE",
+        "PIN 1234",
+        "DNI 12.345.678",
+        "persona@example.org",
+        "https://example.org/private",
+    ],
+)
+def test_private_contribution_fields_filtered_before_storage(catalog, secret):
+    store, memory, mid = catalog
+    clean = "Python 3.13, 21/12, 41.52, 41,52, 2/3."
+    web = dict(CARDS[0], body=clean, url="https://example.org/verified")
+    tasks = dict(CARDS[1], category="tasks", body="• probar Python 3.13")
+    cards = [
+        dict(web, body=secret),
+        dict(web, title=secret),
+        dict(web, trigger=secret, quote=secret),
+        dict(tasks, body=f"• revisar {secret}"),
+        dict(tasks, body=f"• revisar {secret}\n• probar Python 3.13"),
+    ]
+    store.finish(memory, mid, halo_contributions=cards)
+    assert store.get(mid)["halo_contributions"] == [web, tasks]

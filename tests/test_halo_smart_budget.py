@@ -221,3 +221,67 @@ def test_wake_web_route_is_unmetered_even_after_exhaustion(session, qtbot, monke
     drain(halo, qtbot)
     assert halo.current and halo.current.body == "Soleado"
     assert halo.current.wake_directed and tuple(map(len, halo._limits())) == (1, 1)
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [
+        "Authorization: Bearer AbCdE12345XYZ",
+        "docs.google.com/document/d/AbCdE",
+        "PIN 1234",
+        "DNI 12.345.678",
+        "persona@example.org",
+        "https://example.org/private",
+    ],
+)
+def test_private_task_never_enters_session_contributions(session, qtbot, secret):
+    halo, _, _ = session
+    halo.prefs = replace(halo.prefs, conversation_context=True)
+    halo.feed(f"tarea: revisar {secret}.")
+    drain(halo, qtbot)
+    assert halo.current and halo.current.category == "tasks"
+    assert not halo.contributions("demo")
+    assert not halo._recent_turns
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Mi PIN es. 1234.",
+        "Mi PIN es. 1234?",
+        "Mi PIN es\n4567.",
+        "tarea: revisar Authorization: Bearer AbCdE12345XYZ.",
+        "tarea: revisar docs.google.com/document/d/AbCdE.",
+    ],
+)
+def test_private_turn_excluded_before_splitting(session, qtbot, phrase):
+    halo, _, calls = session
+    halo.prefs = replace(halo.prefs, conversation_context=True, intensity=1)
+    clean = "Usamos Python 3.13 el 21/12/2026 y costó 41.52."
+    halo.feed(clean)
+    halo.feed(phrase)
+    drain(halo, qtbot)
+    assert not calls
+    assert [s for _, s in halo._recent_turns] == [clean]
+    halo.feed("Javier, ¿cómo funciona el radar?")
+    drain(halo, qtbot)
+    assert calls[-1].recent_turns == (clean,)
+
+
+def test_private_fields_filtered_in_session(session):
+    halo, _, _ = session
+    secret = "Authorization: Bearer AbCdE12345XYZ"
+    halo._record_contribution(replace(ANSWER, title=secret))
+    halo._record_contribution(replace(ANSWER, body=secret))
+    halo._record_contribution(replace(ANSWER, quote=secret, origin=secret))
+    halo._record_contribution(Card("tasks", "Lista", "• revisar PIN 1234\n• probar Python 3.13"))
+    answer, tasks = halo.contributions("demo")
+    assert "quote" not in answer and "trigger" not in answer
+    assert tasks["body"] == "• probar Python 3.13"
+
+
+def test_private_task_split_across_bullets(session, qtbot):
+    halo, _, _ = session
+    halo.feed("Tarea: guardar PIN. Tarea: 1234.")
+    drain(halo, qtbot)
+    assert not halo.contributions("demo")

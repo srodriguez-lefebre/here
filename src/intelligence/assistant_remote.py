@@ -180,6 +180,10 @@ _RAIN_TERMS = re.compile(
 )
 _SENSITIVE = re.compile(
     r"@|://|www\.|\b(?:sk-|password|token|secret|contraseña|clave|api[_ -]?key)"
+    r"|\bauthorization\s*:|\bbearer\s+[a-z0-9._~+/=-]{6,}"
+    r"|\b(?:ghp_|gho_|github_pat_|xox[baprs]-|aiza[0-9a-z_-]{16,}"
+    r"|eyj[a-z0-9_-]{6,}\.eyj[a-z0-9_-]{6,})"
+    r"|\b(?:[a-z0-9-]+\.)+[a-z]{2,15}/\S+"
     r"|\b(?:pin|cvv|cvc|otp|2fa|passcode|cbu|iban|contrasena|"
     r"c[oó]digo\s+de\s+(?:seguridad|verificaci[oó]n|acceso))\b"
     r"|\b(?:pin|cvv|cvc|otp|passcode|c[oó]digo(?:\s+es)?[\s:#-]*)(?=\d)"

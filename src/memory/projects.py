@@ -44,8 +44,25 @@ def clean_halo_trigger(text: object) -> str:
     return " · ".join(parts)[:200].rstrip()
 
 
+def _contribution_body(category: str, body: str) -> str:
+    from here.intelligence.assistant_remote import private_speech
+
+    if not private_speech(body):
+        return body
+    if category != "tasks":
+        return ""
+    # Preserve only independent, safe list entries, never an orphaned heading.
+    return "\n".join(
+        line
+        for raw in body.splitlines()
+        if (line := raw.strip()).startswith("• ")
+        and any(char.isalpha() for char in line)  # Never keep a detached PIN as a task.
+        and not private_speech(line)
+    )
+
+
 def clean_halo_contributions(items: object) -> list[dict]:
-    from here.intelligence.assistant_remote import valid_url
+    from here.intelligence.assistant_remote import private_speech, valid_url
 
     saved: list[dict] = []
     if not isinstance(items, (list, tuple)):
@@ -62,12 +79,18 @@ def clean_halo_contributions(items: object) -> list[dict]:
             continue
         if not math.isfinite(seconds) or seconds < 0:
             continue
-        card = {}
+        card: dict[str, str] = {}
         for key, limit in (("category", 64), ("title", 140), ("body", 400), ("quote", 240)):
             value = item.get(key)
-            if isinstance(value, str):
-                card[key] = " ".join(value.split())[:limit]
-        if not card.get("category") or not card.get("title") or "body" not in card:
+            if not isinstance(value, str):
+                continue
+            if key == "body":
+                value = _contribution_body(card.get("category", ""), value)
+            # Check every field in full before truncating a credential or URL.
+            value = " ".join(value.split())
+            if not private_speech(value):
+                card[key] = value[:limit]
+        if not card.get("category") or not card.get("title") or not card.get("body"):
             continue
         if trigger := clean_halo_trigger(item.get("trigger")):
             card["trigger"] = trigger

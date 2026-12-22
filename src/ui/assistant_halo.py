@@ -27,7 +27,7 @@ from here.intelligence.assistant_remote import _SENSITIVE, _WEB, private_speech
 from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
 from here.intelligence.memory_changes import Change
 from here.intelligence.memory_signals import parse, relevant
-from here.memory.projects import clean_halo_trigger
+from here.memory.projects import clean_halo_contributions
 from here.ui.assistant_card import Bubble
 from here.ui.assistant_dialog import AssistantDialog, detail
 from here.ui.assistant_preferences import load, project_file, save
@@ -94,7 +94,11 @@ class _Detection:
 
 
 def _detect(engine: Engine, text: str, prefs: Preferences, received: float) -> _Detection:
-    cards, changed = engine.process_update(text, prefs, include_unresolved=True)
+    # A PIN can follow a period or newline. Do not route its suffix as a new question.
+    private = private_speech(text)
+    cards, changed = engine.process_update(text, prefs, include_unresolved=not private)
+    if private:
+        cards = [card for card in cards if not card.query]
     # Earlier confirmations may still be waiting for the UI to display them.
     # Snapshot both scopes here and select the visible one in delivery order.
     live_update = any(c.group == "tasks" and not c.includes_prior for c in cards)
@@ -109,7 +113,7 @@ def _detect(engine: Engine, text: str, prefs: Preferences, received: float) -> _
         received,
         project_tasks,
         digest,
-        text if prefs.ai and prefs.conversation_context else "",
+        text if prefs.ai and prefs.conversation_context and not private else "",
         live_tasks,
     )
 
@@ -442,7 +446,8 @@ class HaloAssistant(QObject):
             is_urgent(text, self.prefs) or semantic._CUE.search(normalized(text))
         ):
             self._discard_batch()
-        self._queue_changes(text)
+        if not private_speech(text):
+            self._queue_changes(text)
         if self.buffer and not self.prefs.conversation_context:
             # Only the resolved card can cross this boundary. Never hand combined
             # speech to the detector, even if it could also match another intent.
@@ -1155,18 +1160,30 @@ class HaloAssistant(QObject):
 
     def _record_contribution(self, card: Card) -> None:
         elapsed = self._elapsed()
-        entry: dict[str, object] = dict(
-            category=card.category, title=card.title, body=card.body, url=card.url, quote=card.quote
+        cleaned = clean_halo_contributions(
+            [
+                dict(
+                    category=card.category,
+                    title=card.title,
+                    body=card.body,
+                    url=card.url,
+                    quote=card.quote,
+                    trigger=card.origin,
+                    offset_seconds=round(elapsed, 1),
+                )
+            ]
         )
-        if trigger := clean_halo_trigger(card.origin):
-            entry["trigger"] = trigger
+        if not cleaned:
+            return
+        entry = cleaned[0]
+        entry.setdefault("url", "")
         previous = self._groups.get(card.group)
         if previous and elapsed - previous[0] <= 5:
-            previous[1].pop("trigger", None)
+            entry["offset_seconds"] = previous[1]["offset_seconds"]
+            previous[1].clear()
             previous[1].update(entry)
             entry = previous[1]
         else:
-            entry["offset_seconds"] = round(elapsed, 1)
             self._session_contributions.append(entry)
             if len(self._session_contributions) > 100:
                 removed = self._session_contributions.pop(0)
