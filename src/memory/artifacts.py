@@ -63,22 +63,29 @@ def declared_artifact_roles(metadata: SessionMetadata) -> set[str]:
 
 
 def validate_artifact_roles(
-    directory: Path, names: Iterable[str], *, require_audio_declaration: bool = False
+    directory: Path,
+    names: Iterable[str],
+    *,
+    require_audio_declaration: bool = False,
+    skip_removed_audio: bool = False,
 ) -> None:
     """A persisted hash/cleanup plan cannot itself grant a file an artifact role."""
     remaining = []
     for name in names:
         if not isinstance(name, str):
             raise ValueError("Artifact names must be strings")
-        session_artifact_path(directory, name)
-        if require_audio_declaration and Path(name).suffix.lower() == ".wav":
+        path = session_artifact_path(directory, name)
+        audio = path.suffix.lower() == ".wav"
+        if skip_removed_audio and audio and not path.exists():
+            continue
+        if require_audio_declaration and audio:
             remaining.append(name)
             continue
         if name in SESSION_ARTIFACT_NAMES or re.fullmatch(
             r"(?:audio_[0-9a-f]{32}|source_[0-9]{2,})\.wav", name
         ):
             continue
-        if Path(name).suffix.lower() != ".wav":
+        if not audio:
             raise ValueError("Persisted plan references an unknown artifact role")
         remaining.append(name)
     if remaining:
@@ -751,21 +758,20 @@ def managed_path(root: Path, relative: str, *, directory: bool = False) -> Path:
     """Validate every nested component using the shared output path policy."""
     if not relative or "\\" in relative or PureWindowsPath(relative).drive:
         raise UnsafeSessionPath("Invalid managed relative path")
-    parts = PurePosixPath(relative).parts
-    if PurePosixPath(relative).is_absolute() or any(p in {".", ".."} for p in parts):
+    path = PurePosixPath(relative)
+    parts = path.parts
+    if path.is_absolute() or ".." in parts:
         raise UnsafeSessionPath("Invalid managed relative path")
-    current = root
-    validate_session_directory(current)
-    for index, part in enumerate(parts):
-        # Validate a directory name as a filename before creating or descending it.
-        if index < len(parts) - 1 or directory:
-            if not (current / part).exists():
-                session_artifact_path(current, part)
-            current = current / part
-            validate_session_directory(current)
-        else:
-            current = session_artifact_path(current, part)
-    return current
+    # Check names before joining (including missing directories). Both output
+    # validators walk the full ancestry in order, so do that only at the leaf.
+    directories = parts if directory else parts[:-1]
+    for part in directories:
+        validate_artifact_filename(part)
+    parent = root.joinpath(*directories)
+    if directory or not parts:
+        validate_session_directory(parent)
+        return parent
+    return session_artifact_path(parent, parts[-1])
 
 
 def portable_stage_io_path(path: Path) -> Path:
