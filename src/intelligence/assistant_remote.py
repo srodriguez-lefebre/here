@@ -787,6 +787,11 @@ _CREDENTIAL_LENGTHS = {
     "iban": (22, 22),
 }
 _CREDENTIAL = re.compile(r"(?<!\S)(" + "|".join(_CREDENTIAL_LENGTHS) + r")\b")
+_DOTTED_CREDENTIAL = re.compile(
+    r"\b(?:p[.\s]+i[.\s]+n|d[.\s]+n[.\s]+i|c[.\s]+v[.\s]+[vc]|o[.\s]+t[.\s]+p"
+    r"|c[.\s]+u[.\s]+i[.\s]+[tl])(?=\b|\d)\.?",
+    re.I,
+)
 _PUBLIC_CODE = re.compile(
     r"^ (?:fuente|abierto|limpio|postal|qr|promocional|civil|penal|laboral|"
     r"de (?:barras|descuento|comercio|programacion|software|python|java(?:script)?|"
@@ -853,16 +858,21 @@ def _independent_task(action: str) -> bool:
 
 @dataclass
 class CredentialWindow:
-    """Shared live/replay guard. Only counters and a monotonic deadline survive a turn."""
+    """Shared live/replay guard. Never retain the credential or its announcement."""
 
     remaining_digits: int = 0
     optional_digits: int = 0
     pauses: int = 0
     awaiting_incidental: bool = False
     deadline: float = 0.0
+    awaiting_bearer: bool = False
 
     def blocks(self, text: str, *, now: float | None = None, wake_question: bool = False) -> bool:
-        phrase = " ".join(normalized(text).split()).strip(" .,;!?¿¡")
+        # Preserve boundaries even when the first digits touch the last initial.
+        phrase = _DOTTED_CREDENTIAL.sub(
+            lambda m: " " + re.sub(r"[.\s]+", "", m[0]) + " ", normalized(text)
+        )
+        phrase = " ".join(phrase.split()).strip(" .,;!?¿¡")
         # The last announcement supersedes any previous credential.
         match = _credential_announcement(phrase)
         if match:
@@ -915,14 +925,13 @@ def private_speech(text: str) -> bool:
     )
 
 
-_DOTTED_CREDENTIAL = re.compile(
-    r"\b(?:p\.i\.n|d\.n\.i|c\.v\.v|o\.t\.p|c\.u\.i\.[tl])(?=\b|\d)\.?", re.I
-)
+_BEARER_LEAD = re.compile(r"\bbearer\b[\s.:=,;!?]*$", re.I)
 _PRIVATE_EXCERPT = re.compile(
-    r"\bbearer\s+[^\s.,;!?]{3,}"
+    r"\bbearer\b"
     r"|\b(?:[a-z0-9-]{1,63}\.){2,}[a-z]{2,63}\b"
     r"|\b(?:(?:10|127)\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2}\b"
-    r"|\blocalhost\b|\[[0-9a-f:.]*:[0-9a-f:.]+\]|\b(?:\d{1,3}\.){3}\d{1,3}(?=:\d|/)",
+    r"|\blocalhost\b|\[[0-9a-f:.]*:[0-9a-f:.]+(?:%[0-9a-z._-]+)?\]"
+    r"|\b(?:\d{1,3}\.){3}\d{1,3}(?=:\d|/)",
     re.I,
 )
 
@@ -931,11 +940,13 @@ def _private_summary_input(
     text: str, window: CredentialWindow | None = None, *, wake_question: bool = False
 ) -> bool:
     """Redact diagnostics without changing live routing or the live guard's deadline."""
-    phrase, dotted = _DOTTED_CREDENTIAL.subn(lambda m: m[0].replace(".", "") + " ", text)
+    guard = window or CredentialWindow()
+    pending_token = guard.awaiting_bearer
+    guard.awaiting_bearer = bool(_BEARER_LEAD.search(text))
     # No wall-clock expiry for display. Consume split credentials even after a long pause.
-    if (window or CredentialWindow()).blocks(phrase, wake_question=wake_question):
+    if guard.blocks(text, wake_question=wake_question):
         return True
-    if dotted or private_speech(phrase) or _PRIVATE_EXCERPT.search(phrase):
+    if pending_token or private_speech(text) or _PRIVATE_EXCERPT.search(text):
         return True
     number = text.strip().strip(" .!?,;:¿¡()[]\"'")
     if re.fullmatch(r"\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{1,3}\.\d{1,3}", number):

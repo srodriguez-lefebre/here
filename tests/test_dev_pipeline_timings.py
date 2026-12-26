@@ -6,6 +6,7 @@ import pytest
 from here import logging_setup
 from here.config import paths
 from here.intelligence import assistant_semantic as semantic
+from here.intelligence.assistant_remote import CredentialWindow, _private_summary_input
 from here.intelligence.assistant_types import Card, Preferences, _TimingTrace
 from here.ui import assistant_halo
 from here.ui.dev_logs import HaloLogDialog
@@ -60,23 +61,35 @@ def panel(session, qtbot, tmp_path, monkeypatch):
     dialog.hide()
 
 
-def assert_masked(halo, panel):
+def assert_masked(halo, panel, *, wake_last=False):
     snapshot = halo.telemetry_snapshot()
     panel.refresh()
     assert panel.timings_table.rowCount() > 0
     for name, table in (("timings", panel.timings_table), ("trace", panel.trace_table)):
         assert len(snapshot[name]) == table.rowCount()
+        if wake_last:
+            assert snapshot[name] and "hora" in snapshot[name][-1]["excerpt"]
         for index, row in enumerate(snapshot[name]):
-            assert row["excerpt"] == "[privado]"
+            if not wake_last or index < table.rowCount() - 1:
+                assert row["excerpt"] == "[privado]"
             item = table.item(index, 1)
-            assert item is not None and item.text() == "[privado]"
-            assert item.toolTip() in ("", "[privado]")
+            assert item is not None and item.text() == row["excerpt"]
+            assert item.toolTip() in ("", row["excerpt"])
 
 
 @pytest.mark.parametrize(
     "phrase",
     [
         "Mi P.I.N. es 4832.",
+        "Mi P. I. N. es 4832.",
+        "Mi P I N es 4832.",
+        "Mi D. N. I. es 4832.",
+        "Mi D N I es 4832.",
+        "Mi C. V. V. es 483.",
+        "Mi C. V. C. es 483.",
+        "Mi O. T. P. es 4832.",
+        "Mi C. U. I. T. es 4832.",
+        "Mi C. U. I. L. es 4832.",
         "Mi d.n.i. es 4832.",
         "Mi c.v.v. es 483.",
         "Mi o.t.p. es 4832.",
@@ -85,6 +98,8 @@ def assert_masked(halo, panel):
         "Mi D.N.I.4832.",
         "C.U.I.T.4832.",
         "Bearer aB12.",
+        "Bearer: aB12.",
+        "Bearer = aB12.",
         "Abrí intranet.equipo.example.org.",
         "Abrí a.b.example.org.",
         "Abrí 192.168.1.5.",
@@ -95,6 +110,7 @@ def assert_masked(halo, panel):
         "Abrí localhost.",
         "Abrí localhost:8080/caja/ZXQ.",
         "Abrí [::1]:8000/caja/ZXQ.",
+        "Abrí [fe80::1%25eth0]:8000/caja/ZXQ.",
         "4832.",
         "4832,",
         "4832;",
@@ -110,11 +126,48 @@ def test_sensitive_excerpts_in_memory_and_open_panel(session, panel, qtbot, phra
     assert_masked(halo, panel)
 
 
-@pytest.mark.parametrize("continuation", [("1234.",), ("12.", "34.")])
-def test_delayed_pin_continuation_in_open_panel(session, panel, qtbot, continuation):
+def test_split_bearer_in_open_panel(session, panel, qtbot):
+    halo, _ = session
+    for phrase in ("Bearer.", "aB12."):
+        halo.feed(phrase)
+        drain(halo, qtbot)
+        assert_masked(halo, panel)
+    assert panel.timings_table.rowCount() == 2
+
+
+@pytest.mark.parametrize("label", ["P. I. N.", "D N I", "C. V. C.", "O. T P", "C U. I. L."])
+def test_spelled_credential_opens_window(label):
+    window = CredentialWindow()
+    assert window.blocks(f"Mi {label} es.", now=10.0)
+    assert window.blocks("48.", now=11.0)
+    assert window.blocks("32.", now=12.0)
+    assert not window.blocks("Python 3.13.", now=26.0)
+
+
+def test_bearer_masks_only_the_pending_token():
+    window = CredentialWindow()
+    for label in ("Bearer:", "Bearer =", "Authorization: Bearer."):
+        assert _private_summary_input(label, window)
+        assert _private_summary_input("aB12.", window)
+        assert not _private_summary_input("Python 3.13", window)
+    assert _private_summary_input("Bearer = aB12", window)
+    assert not _private_summary_input("41.52", window)
+
+
+@pytest.mark.parametrize(
+    "announcement,continuation",
+    [
+        ("Mi PIN es.", ("1234.",)),
+        ("Mi PIN es.", ("12.", "34.")),
+        ("Mi P. I. N. es.", ("48.", "32.")),
+    ],
+)
+def test_delayed_pin_continuation_in_open_panel(session, panel, qtbot, announcement, continuation):
     halo, clock = session
     halo.prefs = replace(halo.prefs, wake="Javier")
-    halo.feed("Mi PIN es.")
+    halo.feed(announcement)
+    drain(halo, qtbot)
+    assert_masked(halo, panel)
     clock[0] += 16
     for phrase in continuation:
         halo.feed(phrase)
@@ -124,10 +177,8 @@ def test_delayed_pin_continuation_in_open_panel(session, panel, qtbot, continuat
     assert_masked(halo, panel)
     halo.feed("Javier, ¿qué hora es?")
     drain(halo, qtbot)
-    panel.refresh()
-    assert "hora" in halo.telemetry_snapshot()["timings"][-1]["excerpt"]
-    item = panel.timings_table.item(panel.timings_table.rowCount() - 1, 1)
-    assert item is not None and "hora" in item.text()
+    assert_masked(halo, panel, wake_last=True)
+    assert panel.timings_table.rowCount() == 2 + len(continuation)
 
 
 @pytest.mark.parametrize("phrase", ["Python 3.13.", "41.52.", "21/12/2026.", "EE.UU.", "U.S.A."])
