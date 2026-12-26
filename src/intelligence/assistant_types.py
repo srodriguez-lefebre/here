@@ -52,6 +52,7 @@ class _TimingTrace:
     dispatched_at: float | None = None
     batch_at: float | None = None
     batch_seconds: float = 0.0
+    lookup_ms: dict[str, int] | None = None
     local_ms: int | None = None
     semantic_ms: int | None = None
     web_ms: int | None = None
@@ -93,6 +94,7 @@ class Card:
     wake_directed: bool = False
     includes_prior: bool = False
     multiple_citations: bool = False
+    semantic_ms: int | None = field(default=None, compare=False, repr=False)
     web_ms: int | None = field(default=None, compare=False, repr=False)
     compact_ms: int | None = field(default=None, compare=False, repr=False)
     _timing: _TimingTrace | None = field(default=None, compare=False, repr=False)

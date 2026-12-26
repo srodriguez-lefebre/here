@@ -7,9 +7,13 @@ from threading import Event
 
 import httpx
 import pytest
+from here import logging_setup
 from here.config import paths
 from here.intelligence import assistant_remote as remote
 from here.intelligence.assistant_types import Card, Preferences
+from here.ui import assistant_halo
+from test_assistant_flow import assistant as assistant
+from test_halo_log_fields import product_log as product_log
 
 URL = "https://weather.example.com/today"
 CARD = Card("weather", "Tiempo", "PRIVATE", quote="PRIVATE", query="clima Rosario")
@@ -274,12 +278,25 @@ def test_forecast_keeps_only_sources_on_the_selected_line(wire):
     assert result.source_spans == ((0, 6),) and not result.consulted_urls
 
 
-@pytest.mark.parametrize("compact", [False, True])
-def test_dev_lookup_times_only_performed_provider_calls(wire, monkeypatch, tmp_path, compact):
+@pytest.fixture
+def timed_wire(wire, monkeypatch, tmp_path):
     monkeypatch.setattr(paths, "_development_root", tmp_path)
-    calls, reply = wire
+
     # Advance the clock only when the fake transport receives each request.
-    monkeypatch.setattr(remote, "monotonic", lambda: (10.0, 12.84, 13.46)[len(calls)])
+    def clock():
+        return (10000.0, 10002.84, 10003.46)[len(wire[0])]
+
+    monkeypatch.setattr(remote, "monotonic", clock)
+    monkeypatch.setattr(assistant_halo, "monotonic", clock)
+    monkeypatch.setattr(
+        assistant_halo.semantic, "evaluate", lambda *_: pytest.fail("unexpected IA")
+    )
+    return wire
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_dev_lookup_times_only_performed_provider_calls(timed_wire, compact):
+    calls, reply = timed_wire
     card = CARD
     if compact:
         card = replace(CARD, category="concepts", query="Python", goal="Resumen")
@@ -294,8 +311,90 @@ def test_dev_lookup_times_only_performed_provider_calls(wire, monkeypatch, tmp_p
     assert result.compact_ms == (620 if compact else None)
 
 
+@pytest.mark.parametrize("category", ["suggestions", "tasks"])
+@pytest.mark.parametrize("pipeline", [False, True], ids=["lookup", "halo"])
+def test_dev_ai_lookup_never_counts_as_web(
+    timed_wire, assistant, product_log, qtbot, category, pipeline
+):
+    calls, reply = timed_wire
+    contextual = category == "tasks"
+    prefs = Preferences(enabled=True, ai=True, web=False, meeting_context=contextual)
+    assignment = "Lucía se encarga de enviar el contrato mañana."
+    question = "¿Qué pendientes hay?" if contextual else "Me preocupa el costo y la calidad."
+    answer = "• Enviar el contrato mañana (Lucía)." if contextual else "Compará las opciones."
+    reply["output"].pop(0)
+    reply["output"][0]["content"][0].update(text=answer, annotations=[])
+    if not pipeline:
+        card = Card(category, "IA", "", query=question, context=(assignment,) if contextual else ())
+        timings: dict[str, int] = {}
+        result = remote.lookup(card, prefs, timings=timings)
+        assert result and result.web_ms is None and result.compact_ms is None
+        assert timings == {"semantic_ms": 2840}
+    else:
+        assistant.prefs = prefs
+        if contextual:
+            assistant.feed(assignment)
+            qtbot.waitUntil(lambda: not assistant.work and not assistant.pending)
+        assistant.feed(question)
+        qtbot.waitUntil(lambda: not assistant.work and not assistant.pending)
+        snapshot = assistant.telemetry_snapshot()
+        row = snapshot["timings"][-1]
+        assert row["path"] == "Directo IA" and row["semantic_ms"] == 2840
+        assert row["web_ms"] is row["compact_ms"] is None
+        assert "IA " in row["breakdown"] and "Web" not in row["breakdown"]
+        assert snapshot["avg_web_ms"] is None and snapshot["avg_direct_ai_ms"] == 2840
+        events = logging_setup.recent_halo_events(product_log)
+        event = next(e for e in events if e["event"] == "pipeline_timing")
+        assert event["category"] == category and event["mode"] == "ai"
+        assert event["semantic_ms"] == 2840 and "web_ms" not in event and "compact_ms" not in event
+    assert len(calls) == 1 and not json.loads(calls[0].content).get("tools")
+
+
+@pytest.mark.parametrize("summary", [None, "INSUFFICIENT"], ids=["timeout", "rejected"])
+@pytest.mark.parametrize("pipeline", [False, True], ids=["lookup", "halo"])
+def test_dev_failed_compaction_keeps_both_call_times(
+    timed_wire, assistant, product_log, qtbot, summary, pipeline
+):
+    calls, reply = timed_wire
+    reply["summary"] = summary
+    part = reply["output"][1]["content"][0]
+    part.update(text="Hoy 24 °C con " + "viento " * 220, annotations=[])
+    if not pipeline:
+        timings: dict[str, int] = {}
+        assert remote.lookup(CARD, PREFS, timings=timings) is None
+        assert timings == {"web_ms": 2840, "compact_ms": 620}
+    else:
+        assistant.prefs = PREFS
+        assistant.feed("Qué lindo día, voy a salir.")
+        qtbot.waitUntil(lambda: not assistant.work and not assistant.pending)
+        assert len(calls) == 2
+        (row,) = assistant.telemetry_snapshot()["timings"]
+        assert row["path"] == "Error" and row["total_ms"] == 3460
+        assert row["web_ms"] == 2840 and row["compact_ms"] == 620
+        assert row["semantic_ms"] is row["ui_ms"] is None
+        assert "Web " in row["breakdown"] and "Compact 620 ms" in row["breakdown"]
+        events = logging_setup.recent_halo_events(product_log)
+        (event,) = (e for e in events if e["event"] == "pipeline_timing")
+        assert event["mode"] == "web" and event["category"] == "weather"
+        assert event["web_ms"] == 2840 and event["compact_ms"] == 620
+        assert "semantic_ms" not in event and "ui_ms" not in event
+    assert len(calls) == 2
+
+
+def test_dev_lookup_timeout_and_disabled_request(timed_wire):
+    calls, reply = timed_wire
+    reply.clear()
+    timings: dict[str, int] = {}
+    assert remote.lookup(CARD, Preferences(), timings=timings) is None
+    assert not timings and not calls
+    assert remote.lookup(CARD, PREFS, timings=timings) is None
+    assert timings == {"web_ms": 2840} and len(calls) == 1
+
+
 def test_minimal_search(wire):
-    result = remote.lookup(CARD, PREFS)
+    timings: dict[str, int] = {}
+    result = remote.lookup(CARD, PREFS, timings=timings)
+    assert not timings
     assert result and result.body == "Soleado." and result.url == URL
     assert not paths.is_development()
     assert result.web_ms is result.compact_ms is None

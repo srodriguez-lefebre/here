@@ -3,11 +3,14 @@
 from dataclasses import replace
 
 import pytest
+from here import logging_setup
 from here.config import paths
 from here.intelligence import assistant_semantic as semantic
 from here.intelligence.assistant_types import Card, Preferences, _TimingTrace
 from here.ui import assistant_halo
+from here.ui.dev_logs import HaloLogDialog
 from PySide6.QtWidgets import QWidget
+from test_halo_log_fields import product_log as product_log
 
 QUESTION = "¿Cómo funciona el radar?"
 CALC = "512 por 500."
@@ -42,6 +45,116 @@ def drain(halo, qtbot):
 def only_timing(halo):
     (row,) = halo.telemetry_snapshot()["timings"]
     return row
+
+
+@pytest.fixture
+def panel(session, qtbot, tmp_path, monkeypatch):
+    halo, _ = session
+    monkeypatch.setenv("HERE_DATA_DIR", str(tmp_path))
+    host = QWidget()
+    qtbot.addWidget(host)
+    dialog = HaloLogDialog(host, halo.telemetry_snapshot)
+    dialog.reading = True
+    dialog.show()
+    yield dialog
+    dialog.hide()
+
+
+def assert_masked(halo, panel):
+    snapshot = halo.telemetry_snapshot()
+    panel.refresh()
+    assert panel.timings_table.rowCount() > 0
+    for name, table in (("timings", panel.timings_table), ("trace", panel.trace_table)):
+        assert len(snapshot[name]) == table.rowCount()
+        for index, row in enumerate(snapshot[name]):
+            assert row["excerpt"] == "[privado]"
+            item = table.item(index, 1)
+            assert item is not None and item.text() == "[privado]"
+            assert item.toolTip() in ("", "[privado]")
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Mi P.I.N. es 4832.",
+        "Mi d.n.i. es 4832.",
+        "Mi c.v.v. es 483.",
+        "Mi o.t.p. es 4832.",
+        "Mi c.u.i.t. es 4832.",
+        "Mi c.u.i.l. es 4832.",
+        "Mi D.N.I.4832.",
+        "C.U.I.T.4832.",
+        "Bearer aB12.",
+        "Abrí intranet.equipo.example.org.",
+        "Abrí a.b.example.org.",
+        "Abrí 192.168.1.5.",
+        "Abrí 172.16.0.4.",
+        "Abrí 8.8.8.8:8888.",
+        "Abrí 10.0.0.1/caja/ZXQ.",
+        "10.0.0.1.",
+        "Abrí localhost.",
+        "Abrí localhost:8080/caja/ZXQ.",
+        "Abrí [::1]:8000/caja/ZXQ.",
+        "4832.",
+        "4832,",
+        "4832;",
+        "48321.",
+    ],
+)
+def test_sensitive_excerpts_in_memory_and_open_panel(session, panel, qtbot, phrase):
+    halo, _ = session
+    halo.feed(phrase)
+    if halo.buffer:
+        halo._flush()
+    drain(halo, qtbot)
+    assert_masked(halo, panel)
+
+
+@pytest.mark.parametrize("continuation", [("1234.",), ("12.", "34.")])
+def test_delayed_pin_continuation_in_open_panel(session, panel, qtbot, continuation):
+    halo, clock = session
+    halo.prefs = replace(halo.prefs, wake="Javier")
+    halo.feed("Mi PIN es.")
+    clock[0] += 16
+    for phrase in continuation:
+        halo.feed(phrase)
+        drain(halo, qtbot)
+    assert panel.isVisible()
+    assert len(halo.telemetry_snapshot()["timings"]) == 1 + len(continuation)
+    assert_masked(halo, panel)
+    halo.feed("Javier, ¿qué hora es?")
+    drain(halo, qtbot)
+    panel.refresh()
+    assert "hora" in halo.telemetry_snapshot()["timings"][-1]["excerpt"]
+    item = panel.timings_table.item(panel.timings_table.rowCount() - 1, 1)
+    assert item is not None and "hora" in item.text()
+
+
+@pytest.mark.parametrize("phrase", ["Python 3.13.", "41.52.", "21/12/2026.", "EE.UU.", "U.S.A."])
+def test_non_secret_versions_decimals_and_dates_remain_visible(session, panel, qtbot, phrase):
+    halo, _ = session
+    halo.feed(phrase)
+    drain(halo, qtbot)
+    panel.refresh()
+    assert phrase.rstrip(".") in only_timing(halo)["excerpt"]
+    item = panel.timings_table.item(0, 1)
+    assert item is not None and phrase.rstrip(".") in item.text()
+
+
+@pytest.mark.parametrize("reset", [True, False])
+def test_open_panel_clears_both_tables_synchronously(session, panel, qtbot, reset):
+    halo, _ = session
+    halo.feed(CALC)
+    drain(halo, qtbot)
+    panel.refresh()
+    assert panel.trace_table.rowCount() == panel.timings_table.rowCount() == 1
+    if reset:
+        halo.reset_library()
+    else:
+        halo.set_project("another")
+    # Never wait for the two-second poll to remove the previous project's fragments.
+    assert panel.trace_table.rowCount() == panel.timings_table.rowCount() == 0
+    assert not halo.telemetry_snapshot()["trace"] and not halo.telemetry_snapshot()["timings"]
 
 
 def test_local_stable_and_first_nonempty_partial(session, qtbot):
@@ -180,8 +293,8 @@ def test_direct_answer_includes_batch_wait(session, qtbot, monkeypatch, batch):
     assert halo.telemetry_snapshot()["avg_direct_ai_ms"] == row["total_ms"]
 
 
-@pytest.mark.parametrize("compact", [None, 620])
-def test_routed_web_and_cached_answer(session, qtbot, monkeypatch, compact):
+@pytest.mark.parametrize("compact,pinned", [(None, False), (620, False), (620, True)])
+def test_routed_web_and_cached_answer(session, qtbot, monkeypatch, compact, pinned, product_log):
     halo, clock = session
     halo.prefs = replace(halo.prefs, ai=True, web=True)
     marker = Card("search", "Búsqueda", "", query="radar", intent="web")
@@ -208,14 +321,29 @@ def test_routed_web_and_cached_answer(session, qtbot, monkeypatch, compact):
     assert ("Compact" in row["breakdown"]) == (compact is not None)
     assert row["total_ms"] == 3103 + (compact or 0)
     clock[0] += 90
+    halo.bubble.pin.setChecked(pinned)
     halo.feed(QUESTION)
     drain(halo, qtbot)
+    if pinned:
+        assert len(halo.waiting) == 1
+        assert only_timing(halo)["path"] == "Web"
+        clock[0] += 2.4
+        halo.bubble.pin.setChecked(False)
+        halo._action("close")
     snapshot = halo.telemetry_snapshot()
     assert snapshot["web_calls"] == 1 and snapshot["cache_hits"] == 1
     _, cached = snapshot["timings"]
     assert cached["path"] == "Caché"
     assert cached["web_ms"] is cached["compact_ms"] is None
     assert snapshot["avg_web_ms"] == row["total_ms"]
+    assert cached["ui_ms"] == (2400 if pinned else 0)
+    assert cached["total_ms"] == 263 + cached["ui_ms"]
+    events = logging_setup.recent_halo_events(product_log)
+    hit, original = [event for event in events if event["event"] == "pipeline_timing"]
+    assert original["reason"] == "routed_web"
+    assert hit["reason"] == "cache_hit" and hit["mode"] == "web"
+    assert hit["ui_ms"] == cached["ui_ms"] and hit["total_ms"] == cached["total_ms"]
+    assert "web_ms" not in hit and "compact_ms" not in hit
 
 
 @pytest.mark.parametrize("reason,path", [("chatter", "Silencio IA"), ("api_error", "Error")])

@@ -4,11 +4,12 @@ from collections.abc import Callable
 from datetime import datetime
 
 from here.config.paths import get_data_dir
+from here.intelligence.assistant_remote import _private_summary_input
 from here.intelligence.assistant_types import CATEGORIES
 from here.logging_setup import recent_halo_events
 from here.ui.assistant_dialog import NAMES
 from here.ui.theme import desktop_theme
-from PySide6.QtCore import Qt, QThreadPool, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QMetaObject, QObject, Qt, QThreadPool, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -237,6 +238,7 @@ class HaloLogDialog(QDialog):
             note = QLabel("Solo en memoria de esta sesión · nunca se guarda en disco")
             note.setProperty("role", "note")
             page.addWidget(note)
+        self._reset_connection: QMetaObject.Connection | None = None
         self.set_telemetry_provider(telemetry_provider)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
@@ -259,8 +261,19 @@ class HaloLogDialog(QDialog):
         return table
 
     def set_telemetry_provider(self, provider: Callable[[], dict] | None) -> None:
+        if self._reset_connection is not None:
+            QObject.disconnect(self._reset_connection)
+            self._reset_connection = None
         self._provider = provider
+        reset = getattr(getattr(provider, "__self__", None), "telemetryReset", None)
+        if reset is not None:
+            self._reset_connection = reset.connect(self._clear_session)
         self.kpis.setVisible(provider is not None)
+        self._clear_session()
+
+    @Slot()
+    def _clear_session(self) -> None:
+        self.kpis.clear()
         self.trace_table.setRowCount(0)
         self.timings_table.setRowCount(0)
 
@@ -286,18 +299,20 @@ class HaloLogDialog(QDialog):
             f" · Directo IA {format_ms(data.get('avg_direct_ai_ms'))}"
             f" · Web {format_ms(data.get('avg_web_ms'))} · STT {format_ms(data.get('avg_stt_ms'))}"
         )
-        trace = data.get("trace", [])
-        self.trace_table.setRowCount(len(trace))
-        for i, entry in enumerate(trace):
-            for j, key in enumerate(("time", "excerpt", "decision", "detail", "duration")):
-                self.trace_table.setItem(i, j, QTableWidgetItem(entry.get(key, "")))
-        timings = data.get("timings", [])
-        self.timings_table.setRowCount(len(timings))
-        for i, entry in enumerate(timings):
-            for j, key in enumerate(("time", "excerpt", "path", "breakdown", "total")):
-                cell = QTableWidgetItem(entry.get(key, ""))
-                cell.setToolTip(cell.text())
-                self.timings_table.setItem(i, j, cell)
+        for table, entries, columns in (
+            (self.trace_table, data.get("trace", []), ("decision", "detail", "duration")),
+            (self.timings_table, data.get("timings", []), ("path", "breakdown", "total")),
+        ):
+            table.setRowCount(len(entries))
+            for i, entry in enumerate(entries):
+                for j, key in enumerate(("time", "excerpt", *columns)):
+                    value = entry.get(key, "")
+                    if key == "excerpt" and _private_summary_input(value):
+                        value = "[privado]"
+                    cell = QTableWidgetItem(value)
+                    if table is self.timings_table:
+                        cell.setToolTip(value)
+                    table.setItem(i, j, cell)
         self.timings_table.resizeRowsToContents()
 
     def showEvent(self, event):

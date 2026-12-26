@@ -16,6 +16,21 @@ def _text(item: QTableWidgetItem | None) -> str:
     return item.text()
 
 
+def test_dialog_redacts_unfiltered_fragment_in_cells_and_tooltips(qtbot, tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "_development_root", tmp_path)
+    host = QWidget()
+    qtbot.addWidget(host)
+    secret = "Abrí [::1]:8000/caja/ZXQ."
+    dialog = HaloLogDialog(host)
+    entries = [{"excerpt": secret}, {"excerpt": "41.52"}]
+    dialog._refresh_session({"trace": entries, "timings": entries})
+    for table in (dialog.trace_table, dialog.timings_table):
+        item = table.item(0, 1)
+        assert item is not None and item.text() == "[privado]"
+        assert "ZXQ" not in item.toolTip()
+        assert _text(table.item(1, 1)) == "41.52"
+
+
 @pytest.mark.parametrize("development", [False, True])
 def test_main_window_only_creates_diagnostics_in_dev(qtbot, tmp_path, monkeypatch, development):
     monkeypatch.setenv("HERE_DATA_DIR", str(tmp_path))
