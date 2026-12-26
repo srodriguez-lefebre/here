@@ -1,20 +1,18 @@
 # Estado de here
 
-Actualizado el 2026-12-25. Para retomar, leé CLAUDE.md, este archivo,
+Actualizado el 2026-12-26. Para retomar, leé CLAUDE.md, este archivo,
 docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
-## Here 0.7.0 · Preparación del PR
+## Here 0.7.0 integrada e instalada
 
-2026-12-25 · En `codex/here-dev` se resolvieron los tres bloqueos con
-**GO** adversarial independiente en cada cierre. `20ee364` preserva las
-citas y advertencias al resumir, `6661cf8` protege credenciales dictadas
-en varios turnos y `5e30dd8` filtra datos sensibles en los diagnósticos
-de Here Dev. [Nivel 2 local](docs/development/ACCEPTANCE.md#here-070).
-Antes de integrar a `main` faltan CI en Windows y **Windows package**
-sobre el HEAD del PR. El Nivel 3 queda pendiente de la prueba del usuario
-con micrófono y auriculares reales.
+2026-12-26 · El [PR #50](https://github.com/srodriguez-lefebre/here/pull/50)
+se integró en `main` en `e353756` tras el **GO** independiente y la CI
+verde en `db26e03`. [Nivel 2 completo](docs/development/DELIVERY.md#here-070-pr-50).
+El instalador generado desde `main` actualizó esta PC de 0.6.0 a 0.7.0
+y conservó el perfil. Para el Nivel 3 queda probar el micrófono y los
+auriculares físicos del usuario.
 
 ## Here 0.6.0 integrada e instalada
 
