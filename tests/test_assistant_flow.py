@@ -357,13 +357,13 @@ def test_fragments_and_pause(assistant, qtbot, record_property):
 
 def test_pause_drops_wake_and_preserves_list(assistant, qtbot):
     a = assistant
-    a.feed("Hay que revisar.")
+    a.feed("Tarea: revisar.")
     a.feed("Che Here!")
     qtbot.waitUntil(lambda: len(a.history) == 2)
     a.pause(True)
     a.pause(False)
     a.feed("Mensaje sintético.")
-    a.feed("Hay que confirmar.")
+    a.feed("Tarea: confirmar.")
     qtbot.waitUntil(lambda: not a.work)
     assert len(a.history) == 2
     assert "revisar" in a.current.body and "confirmar" in a.current.body
@@ -376,7 +376,7 @@ def test_budget_counts_one_queued_list(assistant, qtbot):
     qtbot.waitUntil(lambda: bool(a.current))
     a.bubble.pin.trigger()
     for i in range(5):
-        a.feed(f"Hay que revisar el plano {i}.")
+        a.feed(f"Pendiente: revisar el plano {i}.")
     qtbot.waitUntil(lambda: not a.work)
     assert len(a.waiting) == 1 and "plano 4" in a.waiting[0].body
 
@@ -390,7 +390,7 @@ def test_empty_context_clears_history_votes_and_open_dialog(assistant, qtbot):
     qtbot.waitUntil(lambda: bool(a.current))
     a._action("yes")
     assert a.history[0].feedback == 1
-    a.feed("Hay que revisar.")
+    a.feed("Tarea: revisar.")
     qtbot.waitUntil(lambda: len(a.history) == 2)
     dismissed = []
 

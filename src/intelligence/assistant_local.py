@@ -1,13 +1,15 @@
 """Bounded per-recording state. Never put project evidence into lookup prompts."""
 
 import re
+from collections.abc import Iterable
 from dataclasses import replace
+from datetime import datetime
 from decimal import Decimal
 from time import monotonic
 from typing import Iterator
 
 from here.intelligence.assistant_local_numbers import numerical, spoken_numbers
-from here.intelligence.assistant_notes import Notes
+from here.intelligence.assistant_notes import Notes, task_request
 from here.intelligence.assistant_notes import normalized as _norm
 from here.intelligence.assistant_opportunities import (
     concept,
@@ -50,8 +52,24 @@ _SENSITIVE = re.compile(
 )
 
 
+_CLOCK = re.compile(r"(?:que hora (?:es|tenemos)|me decis la hora)(?: ahora| local)?(?: en (.+))?$")
+
+
+def _now() -> datetime:
+    return datetime.now()
+
+
+def _private_record(text: str) -> bool:
+    from here.intelligence.assistant_remote import private_speech
+
+    # A labelled contract reference is an atomic key for local matching only.
+    # Outbound requests and contribution storage still screen the unmodified text.
+    local = re.sub(r"\bcontrato \d{1,5}(?:-\d{1,5})+\b", "contrato", text, flags=re.I)
+    return private_speech(local)
+
+
 def _sentences(text: str) -> Iterator[str]:
-    for sentence in re.split(r"(?<=[.!?;])\s+|[\r\n]+", text):
+    for sentence in re.split(r"(?<!\bnro\.)(?<=[.!?;])\s+|[\r\n]+", text, flags=re.I):
         if sentence.strip():
             yield sentence.strip()
 
@@ -82,6 +100,7 @@ def is_urgent(text: str, prefs: Preferences) -> bool:
     text = text.strip()
     return bool(
         _address(text, prefs)
+        or _CLOCK.fullmatch(_norm(text.strip(" ¿?!;.")))
         or "?" in text
         or "cuanto es " in _norm(text)
         or "¿" in text
@@ -215,17 +234,15 @@ class Engine:
         meetings = [e for e in entries if not e.get("context_file")]
         for entry in entries:
             if name := entry.get("context_file"):
-                for sentence in _sentences(entry["text"][:65536]):
-                    if len(sentence) <= 400:
-                        self._replay(sentence, f"Archivo · {name}", "", ())
+                lines = _sentences(entry["text"][:65536])
+                self._replay_records(((s, ()) for s in lines), f"Archivo · {name}", "")
         for entry in sorted(meetings, key=lambda e: e["started_at"])[-40:]:
             title = " ".join(entry["title"].split())[:64] or entry["meeting_id"]
             source = f"Proyecto · {title}"
             records = entry.get("memory")
             if records is None:
-                records = ((s, ()) for s in _sentences(entry["text"]) if len(s) <= 400)
-            for sentence, hints in records:
-                self._replay(sentence, source, entry["meeting_id"], hints)
+                records = ((s, ()) for s in _sentences(entry["text"]))
+            self._replay_records(records, source, entry["meeting_id"])
             for sentence in _sentences(entry["text"][:50000]):
                 if "?" in sentence or "¿" in sentence:
                     continue
@@ -236,6 +253,20 @@ class Engine:
         self._evidence = self._evidence[-500:]
         self._prices = dict(list(self._prices.items())[-500:])
         self.reset()
+
+    def _replay_records(
+        self, records: Iterable[tuple[str, tuple[Change, ...]]], source: str, mid: str
+    ) -> None:
+        from here.intelligence.assistant_remote import CredentialWindow
+
+        window = CredentialWindow()
+        for sentence, hints in records:
+            if (
+                not window.blocks(sentence)
+                and not _private_record(sentence)
+                and len(sentence) <= 400
+            ):
+                self._replay(sentence, source, mid, hints)
 
     def _replay(self, sentence: str, source: str, mid: str, hints: tuple[Change, ...]) -> None:
         if (
@@ -299,9 +330,9 @@ class Engine:
         )
         return cards, before != after
 
-    def project_task_snapshot(self) -> Card:
+    def project_task_snapshot(self, *, recall: bool = True) -> Card:
         """Capture the full list on the same worker as the live task update."""
-        return self._notes._pending(recall=True)
+        return self._notes._pending(recall=recall)
 
     def consolidation_context(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """Bounded task and fact labels without meeting metadata or evidence quotes."""
@@ -314,12 +345,12 @@ class Engine:
 
     def live_project_digest(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """Only task titles and topic keys. The host must check live consent and privacy."""
-        from here.intelligence.assistant_remote import _SENSITIVE
+        from here.intelligence.assistant_remote import private_speech
 
         def labels(items: tuple[str, ...], limit: int) -> tuple[str, ...]:
             result: dict[str, str] = {}
             for item in items:
-                if not item.isprintable() or _SENSITIVE.search(item):
+                if not item.isprintable() or private_speech(item):
                     continue
                 label = " ".join(item.split())
                 if 0 < len(label) <= limit:
@@ -448,6 +479,19 @@ class Engine:
             self._notes.candidates.clear()
         if not prefs.enabled:
             return []
+        # Never extract tasks from sibling clauses of a sensitive turn.
+        if _private_record(text):
+            self.forget_prompt()
+            first = next(_sentences(text), "")
+            offset = _address(first, prefs)
+            if (
+                not offset
+                or _private_record(first)
+                or not re.match(_COMMAND, _norm(first[offset:]))
+            ):
+                return []
+            # A complete, independently addressed lookup may precede private speech.
+            text = first
         cards: list[Card] = []
         previous_marker = None
         for sentence in _sentences(text):
@@ -463,18 +507,40 @@ class Engine:
                 if directed:
                     cards.append(Card("questions", "Here", "Te escucho.", urgent=True))
                 continue
-            trigger = directed or is_urgent(sentence, prefs)
-            detected = list(self._detect(raw, sentence, prefs, trigger))
+            requested = task_request(raw)
+            trigger = directed or requested or is_urgent(sentence, prefs)
+            detected = list(self._detect(raw, sentence, prefs, trigger, directed))
             if include_unresolved and not detected and (candidate := _candidate(raw, trigger)):
                 detected.append(candidate)
             for card in detected:
+                if (
+                    not directed
+                    and card.category in ("weather", "exchange", "search", "places", "concepts")
+                    and not card.query
+                ):
+                    continue
                 if card.group == "tasks":
+                    if not (directed or requested):
+                        for i, previous in enumerate(cards):
+                            if previous.group == "tasks" and not previous.context:
+                                snapshot = self.project_task_snapshot(
+                                    recall=previous.includes_prior
+                                )
+                                cards[i] = replace(
+                                    previous, title=snapshot.title, body=snapshot.body
+                                )
+                        continue
                     if recall and not card.includes_prior:
                         card = self._notes._pending(recall=True)
                     recall = card.includes_prior
                 if card.group:
                     cards = [old for old in cards if old.group != card.group]
-                card = replace(card, urgent=trigger, origin=sentence, wake_directed=directed)
+                card = replace(
+                    card,
+                    urgent=trigger or card.category in ("calculation", "conversion", "dates"),
+                    origin=sentence,
+                    wake_directed=directed,
+                )
                 if card.intent == "classify":
                     from here.intelligence.assistant_semantic import should_evaluate
 
@@ -503,7 +569,9 @@ class Engine:
             c for c in cards if not c.context or c.context == tuple(self._notes.candidates.values())
         ]
 
-    def _detect(self, raw: str, sentence: str, prefs: Preferences, trigger: bool) -> Iterator[Card]:
+    def _detect(
+        self, raw: str, sentence: str, prefs: Preferences, trigger: bool, directed: bool
+    ) -> Iterator[Card]:
         text = _norm(raw)
         prior_constraints = self._constraints
         self._constraints = tuple(constraints_in(raw)) if prefs.ai else ()
@@ -512,6 +580,12 @@ class Engine:
         now = monotonic()
         continuing = now < self._fact_until
         self._fact_until = 0.0
+        if clock := _CLOCK.fullmatch(text):
+            if clock[1] and clock[1] != _norm(prefs.city):
+                yield _online("search", "Hora local", raw, prefs)
+            else:
+                yield Card("dates", "Hora local", _now().strftime("%H:%M"))
+            return
         if answer := self._memory.recall(text):
             yield answer
             return
@@ -545,7 +619,7 @@ class Engine:
         if subject == "":
             self._fact_until = now + 5.0
             return
-        if fact:
+        if fact and (fact[0] != "concepts" or directed or not prefs.ai):
             category, query = fact
             if category in prefs.categories:
                 self._topic = query
@@ -601,7 +675,8 @@ class Engine:
                         meeting_id=meeting,
                     )
                     return
-            yield Card("questions", "En el proyecto", "No encontré una cita para esa pregunta.")
+            if directed:
+                yield Card("questions", "En el proyecto", "No encontré una cita para esa pregunta.")
             return
         if re.search(
             r"\bno (?:voy a salir|salimos|queremos salir|quiero salir|vamos a salir)\b", text
@@ -609,7 +684,8 @@ class Engine:
             return
         if topic := concept(raw):
             self._topic = topic
-        if hint := opportunity(raw, prefs, prior_constraints):
+        options = replace(prefs, web=False) if prefs.ai and not directed else prefs
+        if hint := opportunity(raw, options, prior_constraints):
             if _query(hint.query):
                 yield hint
             return
@@ -630,6 +706,16 @@ class Engine:
                 yield card
             elif trigger:
                 yield Card("weather", "Clima", "Indicá tu ciudad en los ajustes.")
+            return
+        if m := re.match(_COMMAND, text):
+            topic = raw[m.end() :]
+            if _norm(topic) in ("esto", "eso", "mas", "mas sobre eso"):
+                topic = self._topic
+            yield _online("search", "Búsqueda", topic, prefs)
+            return
+        if prefs.ai and not directed:
+            if trigger and (candidate := _candidate(raw, True)):
+                yield candidate
             return
         if re.search(r"\b(?:tipo de cambio|cotizacion|cuanto (?:esta|vale) el dolar)\b", text):
             currency = re.search(r"\b(?:dolar(?: blue| mep| oficial)?|euro|real|usd|eur)\b", text)
@@ -656,25 +742,8 @@ class Engine:
             self._topic = _query(raw[m.end() :])
             yield _online("concepts", "Concepto", self._topic, prefs)
             return
-        if m := re.match(_COMMAND, text):
-            topic = raw[m.end() :]
-            if _norm(topic) in ("esto", "eso", "mas", "mas sobre eso"):
-                topic = self._topic
-            yield _online("search", "Búsqueda", topic, prefs)
-            return
         if m := re.match(r"^(?:hablemos del?|estamos hablando del?|el tema es) ", text):
             self._topic = _query(raw[m.end() :])
         if trigger:
             if prefs.ai and (candidate := _candidate(raw, True)):
                 yield candidate
-        elif re.search(
-            r"\b(?:no sabemos|no esta claro|nadie sabe|falta definir|no decidimos)\b", text
-        ):
-            yield Card(
-                "suggestions",
-                "Para destrabarlo",
-                "¿Quién puede confirmarlo y para cuándo?",
-                query="Cómo acordar un responsable y plazo para una decisión pendiente"
-                if prefs.ai
-                else "",
-            )

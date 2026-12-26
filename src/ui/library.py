@@ -1888,7 +1888,10 @@ class LibraryView(QWidget):
             minutes, seconds = divmod(int(offset), 60)
             key = card["category"]
             category = _HALO_CATEGORIES.get(key, key.replace("_", " ").capitalize())
-            lines = [f"{minutes:02}:{seconds:02} · {category} · {card['title']}", card["body"]]
+            lines = [f"{minutes:02}:{seconds:02} · {category} · {card['title']}"]
+            if trigger := card.get("trigger"):
+                lines.append(f"Reconoció: «{trigger}»")
+            lines.append(card["body"])
             if url := card.get("url"):
                 lines.append(urlsplit(url).netloc)
             row = QListWidgetItem("\n".join(filter(None, lines)))

@@ -214,8 +214,40 @@ def test_save_and_retry(catalog):
 
 def test_private(catalog):
     store, memory, mid = catalog
-    store.finish(memory, mid, marks=[dict(private=True, start=1, end=2)], halo_contributions=CARDS)
+    cards = [dict(card, trigger="Una pregunta privada") for card in CARDS]
+    store.finish(memory, mid, marks=[dict(private=True, start=1, end=2)], halo_contributions=cards)
     assert "halo_contributions" not in store.get(mid)
+
+
+def test_trigger_sanitized_before_storage_and_display(reader, catalog):
+    store, memory, mid = catalog
+    triggers = [
+        "OpenAI · Web · Sin cita directa · ¿Cuánto\n  cuesta?",
+        "x" * 240,
+        "x" * 210 + " DNI 12.345.678",
+        "mi contraseña es privada",
+        "Mi DNI es AB1234.",
+        "Mi tarjeta termina en 1234.",
+        "OpenAI",
+        None,
+    ]
+    cards = [dict(CARDS[0], trigger=value) for value in triggers]
+    store.finish(memory, mid, halo_contributions=cards)
+    saved = store.get(mid)["halo_contributions"]
+    assert [card.get("trigger", "") for card in saved] == [
+        "¿Cuánto cuesta?",
+        "x" * 200,
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+    ]
+    reader._render_halo({"halo_contributions": cards})
+    assert "Reconoció: «¿Cuánto cuesta?»" in reader._halo_list.item(0).text()
+    for i in range(2, len(cards)):
+        assert "Reconoció" not in reader._halo_list.item(i).text()
 
 
 def test_halo_reader(reader, catalog, monkeypatch, qtbot):
@@ -308,3 +340,60 @@ def test_ai_title(catalog, monkeypatch, title, manual):
             store.finish(controller, mid)
             controller.update_meeting.assert_called_once()
             consolidate.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [
+        "Authorization: Bearer AbCdE12345XYZ",
+        "Bearer synthetic-example",
+        "ghp_abc",
+        "gho_abc",
+        "github_pat_abc",
+        "xoxb-abc",
+        "AIza1234567890ABCDEF",
+        "eyjabcdef.eyjabcdef.signature",
+        "docs.google.com/document/d/AbCdE",
+        "docs.google.com:443/document/d/AbCdE",
+        "docs.google.com#AbCdE",
+        "docs.google.com/",
+        "docs.google.com?ref=abc",
+        "PIN 1234",
+        "DNI 12.345.678",
+        "persona@example.org",
+        "https://example.org/private",
+    ],
+)
+def test_private_contribution_fields_filtered_before_storage(catalog, secret):
+    store, memory, mid = catalog
+    clean = "Python 3.13, 21/12, 41.52, 41,52, 2/3, 9 a.m."
+    web = dict(CARDS[0], body=clean, url="https://example.org/verified")
+    tasks = dict(CARDS[1], category="tasks", body="• probar Python 3.13")
+    cards = [
+        dict(web, body=secret),
+        dict(web, title=secret),
+        dict(web, trigger=secret, quote=secret),
+        dict(tasks, body=f"• revisar {secret}"),
+        dict(tasks, body=f"• revisar {secret}\n• llamar al taller"),
+        tasks,
+    ]
+    store.finish(memory, mid, halo_contributions=cards)
+    assert store.get(mid)["halo_contributions"] == [
+        web,
+        dict(tasks, body="• llamar al taller"),
+        tasks,
+    ]
+
+
+def test_private_task_block_removes_numeric_siblings_and_trigger(catalog):
+    store, memory, mid = catalog
+    task = dict(CARDS[1], category="tasks", body="• llamar al taller")
+    cards = [
+        dict(
+            task,
+            body="• guardar PIN\n• anotar 1234 del banco\n• llamar al taller",
+            trigger="Tarea: 1234 del banco.",
+        )
+    ]
+    store.finish(memory, mid, halo_contributions=cards)
+    assert store.get(mid)["halo_contributions"] == [task]

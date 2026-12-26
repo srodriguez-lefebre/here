@@ -109,7 +109,8 @@ def test_minimized_web():
 def test_grouping():
     engine = Engine()
     for i in range(5):
-        card = engine.process(f"Hay que llamar al cliente {i}.", P)[0]
+        assert not engine.process(f"Hay que llamar al cliente {i}.", P)
+    (card,) = engine.process("¿Qué pendientes quedan?", P)
     assert card.category == "tasks"
     assert card.body.count("cliente") == 5
     assert engine.process("Decidimos cambiar el horario.", P)[0].category == "decisions"
@@ -309,3 +310,216 @@ def test_live_project_digest():
     assert all(len(topic) <= 60 for topic in topics)
     engine.set_context([])
     assert engine.live_project_digest() == ((), ())
+
+
+@pytest.mark.parametrize("phrase", ["¿Qué hora es?", "qué hora tenemos", "me decís la hora"])
+def test_listener_local_time(monkeypatch, phrase):
+    from datetime import datetime
+
+    monkeypatch.setattr(
+        "here.intelligence.assistant_local._now", lambda: datetime(2026, 12, 21, 21, 45)
+    )
+    (card,) = Engine().process(phrase, P)
+    assert card.urgent and "21:45" in card.body and not card.query
+    (foreign,) = Engine().process("¿Qué hora es en Madrid?", P)
+    assert "Madrid" in foreign.query and foreign.category == "search"
+
+
+@pytest.mark.parametrize("prefix", ["Hay que", "Tengo que", "Tenemos que", "Habría que", "Falta"])
+def test_listener_task_memory(prefix):
+    engine = Engine()
+    cards, changed = engine.process_update(
+        prefix + " enviar el contrato, llamar a Ana.", P, include_unresolved=True
+    )
+    assert not cards and changed
+    (pending,) = engine.process("¿Qué falta hacer?", P)
+    assert pending.body == "• enviar el contrato\n• llamar a Ana"
+
+
+def test_listener_junk_tasks():
+    engine = Engine()
+    engine.process("Hay que ver cómo, un cerito, o sea, los frascos, decir que voy.", P)
+    assert not engine._notes.tasks
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "¿Cuál es el tipo de cambio?",
+        "¿Qué es mi clave?",
+        "No sabemos si elegir",
+        "Estamos atrasados",
+    ],
+)
+def test_listener_no_empty_suggestions(phrase):
+    assert not Engine().process(phrase, P)
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Me gustaría saber cuánto es el cambio en Itaú del dólar",
+        "¿Qué es un átomo?",
+        "Vamos a almorzar",
+        "¿Cuál es la cotización del dólar en Itaú?",
+    ],
+)
+def test_listener_routes_unresolved(phrase):
+    prefs = Preferences(enabled=True, ai=True, web=True, city="Montevideo")
+    (marker,) = Engine().process(phrase, prefs, include_unresolved=True)
+    assert marker.intent == "classify" and marker.query == phrase.strip("¿?")
+
+
+def test_task_objects_and_fillers_match_on_replay():
+    phrase = "Hay que comprar papel, tinta y sobres, o sea, revisar el stock, ver si."
+    engine = Engine()
+    assert not engine.process(phrase, P)
+    live = engine.process("¿Qué pendientes quedan?", P)[0]
+    assert live.body == "• comprar papel, tinta y sobres\n• revisar el stock"
+    engine.set_context([{"context_file": "Contexto.txt", "text": phrase}])
+    assert engine.process("¿Qué pendientes quedan?", P)[0].body.endswith(live.body)
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Tarea: guardar PIN. Tarea: 1234 del banco.",
+        "Tarea: guardar PIN y anotar 1234 en la agenda.",
+    ],
+)
+@pytest.mark.parametrize("file", [True, False])
+def test_private_task_siblings_do_not_reappear_in_project_digest(phrase, file):
+    engine = Engine()
+    text = phrase + " Tarea: llamar al taller."
+    entry = (
+        dict(context_file="test.txt")
+        if file
+        else dict(meeting_id="m", title="Demo", started_at="2026")
+    )
+    engine.set_context([dict(entry, text=text)])
+    assert engine.live_project_digest()[0] == ("llamar al taller",)
+    assert "1234" not in engine.project_task_snapshot().body
+
+
+@pytest.mark.parametrize(
+    "pause", ["A ver", "Eh", "Mmm", "Esperá", "Pará", "Bueno", "Dejame ver", "Un segundo"]
+)
+def test_credential_window_replay(pause):
+    engine = Engine()
+    text = f"Mi PIN es. {pause}. Tarea: guardar 1234 del banco. Tarea: probar Python 3.13."
+    engine.set_context([dict(context_file="demo.txt", text=text)])
+    assert "1234" not in engine.project_task_snapshot().body
+    assert engine.live_project_digest()[0] == ("probar Python 3.13",)
+
+
+@pytest.mark.parametrize(
+    "blocked",
+    [
+        "Un momento. Tarea: guardar 1234 del banco.",
+        "Tarea: guardar doce doce.",
+        "12. 3. Tarea: guardar cuatro.",
+        "Un momento. 1. 2. 3. Tarea: guardar 4.",
+        "Un momento que lo busco. Tarea: guardar 1234.",
+        "Esperá. Uno. Dos. Tres. Tarea: guardar cuatro.",
+        "1. 2. 3. Tarea: guardar 4.",
+        "Uno dos tres. Tarea: anotar cuatro.",
+        "Es doce. Tarea: guardar 34.",
+    ],
+)
+def test_credential_window_blocks_replayed_fragments(blocked):
+    engine = Engine()
+    engine.set_context([dict(context_file="demo.txt", text=f"Mi PIN es. {blocked}")])
+    assert not engine.live_project_digest()[0]
+    assert not engine.project_task_snapshot().body.startswith("•")
+
+
+def test_credential_window_replay_expires_after_four_non_numeric_sentences():
+    engine = Engine()
+    text = "Mi PIN es. Esperá. Eh. A ver. Tarea: guardar 1234. Un momento. Tarea: llamar al 5678."
+    engine.set_context([dict(context_file="demo.txt", text=text)])
+    assert engine.live_project_digest()[0] == ("llamar al 5678",)
+
+
+def test_credential_window_replay_partial_spoken_pin():
+    engine = Engine()
+    text = "Mi PIN es doce. Tarea: guardar treinta y cuatro."
+    engine.set_context([dict(context_file="demo.txt", text=text)])
+    assert not engine.live_project_digest()[0]
+    assert not engine.project_task_snapshot().body.startswith("•")
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    [
+        "Mi PIN es. 1234.",
+        "Mi DNI es. Un momento. 1. 2. 3. 4. 5. 6. 7. Tarea: guardar 8.",
+        "Mi PIN es. Cliente nro. 123456. Tarea: guardar 1234 del banco.",
+        "Mi PIN es. Cliente nro.\n12.345.678. Tarea: guardar 1234 del banco.",
+        "Mi PIN es. Cliente nro.\n12 345 678. Tarea: guardar 1234 del banco.",
+        "Mi PIN es. Cliente nro. 12/345678. Tarea: guardar 1234 del banco.",
+        "Mi PIN de la cuenta: 1234.",
+        "Mi PIN de usuario: 1234.",
+        "Mi PIN del usuario: 1234.",
+        "Mi PIN del cliente: 1234.",
+        "Mi PIN para la cuenta: 202612. Tarea: guardar 1234 del banco.",
+        "Mi PIN para el ID de usuario: 202612. Tarea: guardar 1234 del banco.",
+        "Mi PIN para el número de cliente: 202612. Tarea: guardar 1234 del banco.",
+        "Mi PIN para el número de cuenta: 202612. Tarea: guardar 1234 del banco.",
+        "Mi PIN de la cuenta era 1234.",
+        "Mi PIN es. Cliente nro. 12-345678. Tarea: guardar 1234 del banco.",
+        "Mi PIN de la cuenta es 1234.",
+        "Mi PIN de la cuenta sería 1234.",
+        "Los dígitos del PIN de la cuenta son 1234.",
+        "Mi PIN es. Cliente nro. Un momento, 123456. Tarea: guardar 1234 del banco.",
+        "Mi PIN es. Cliente nro., un momento. 123456, listo. Tarea: guardar 1234 del banco.",
+        "Mi PIN es. Cliente nro. Un momento. 123456. Tarea: guardar 1234 del banco.",
+        "Mi PIN es. Cliente nro. Un momento. 123456, listo. Tarea: guardar 1234 del banco.",
+        "Mi PIN es. Cliente nro. Dame 10 segundos. 123456, listo. Tarea: guardar 1234 del banco.",
+        "Tarea: revisar el código de autenticación. Tarea: guardar 12345678 del banco.",
+        "El código que me mandó el banco es. Tarea: guardar 12345678 del banco.",
+        "Mi PIN es. Usuario número 123456. Tarea: guardar 1234 del banco.",
+        "Mi PIN para el usuario 2026 es. Tarea: guardar 1234 del banco.",
+        "Mi PIN para el usuario: 202612. Tarea: guardar 1234 del banco.",
+        "Mi PIN es. Dame 10 segundos. 12. Tarea: guardar 34.",
+        "Mi PIN es de cuatro dígitos. 123. Tarea: guardar 4.",
+        "Mi OTP es. 1234. Tarea: guardar 56.",
+        "Mi DNI es. 1234567. Tarea: guardar 8.",
+        "Mi CUIT es. 20. 12345678. Tarea: guardar 9.",
+        "Mi PIN es. Cliente 42. Cuenta 5. Paso 2. Tarea: guardar 1234.",
+        "Mi PIN es. 1234. Tarea: guardar 56.",
+        "Mi PIN es. Es doce doce.",
+        "Mi PIN es. 12. 34.",
+        "Mi PIN es un momento que lo busco. Tarea: guardar 1234 del banco.",
+        "Mi PIN es doce, un momento. Tarea: guardar treinta y cuatro.",
+        "Mi PIN es. Un momento. 1. 2. 3. Tarea: guardar 4.",
+    ],
+)
+def test_credential_window_replay_preserves_all_later_tasks(prefix):
+    engine = Engine()
+    tasks = tuple(f"enviar {i} facturas" for i in range(1, 11))
+    text = prefix + "".join(f" Tarea: {task}." for task in tasks)
+    engine.set_context([dict(context_file="demo.txt", text=text)])
+    assert engine.live_project_digest()[0] == tasks
+    assert "1234" not in engine.project_task_snapshot().body
+
+
+@pytest.mark.parametrize(
+    "entity",
+    ["el usuario", "la cuenta", "el ID de usuario", "el número de cliente", "el número de cuenta"],
+)
+def test_credential_user_id_does_not_expose_bare_pin_in_replay(monkeypatch, entity):
+    engine = Engine()
+    replayed = []
+    monkeypatch.setattr(engine, "_replay", lambda sentence, *args: replayed.append(sentence))
+    text = f"Mi PIN para {entity}: 202612. 1234. Tarea: revisar el informe."
+    engine.set_context([dict(context_file="demo.txt", text=text)])
+    assert replayed == ["Tarea: revisar el informe."]
+
+
+def test_credential_incidental_abbreviation_stays_with_identifier():
+    from here.intelligence.assistant_local import _sentences
+
+    assert list(_sentences("Cliente Nro. 123456. Otro tema.")) == [
+        "Cliente Nro. 123456.",
+        "Otro tema.",
+    ]

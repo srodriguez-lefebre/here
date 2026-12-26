@@ -10,6 +10,7 @@ from pathlib import Path
 from threading import Lock
 from typing import TYPE_CHECKING
 
+from here.config import paths
 from here.config.preferences import LOG_LEVELS
 from here.output.ownership import FileLease, LeaseBusy
 from here.output.paths import UnsafeSessionPath, session_artifact_path, validate_session_directory
@@ -43,7 +44,7 @@ _STAGES = {
     "shutdown",
 }
 _HALO_EVENTS = frozenset(
-    "memory_consolidated "
+    "memory_consolidated pipeline_timing "
     "semantic_evaluated semantic_silent semantic_routed cache_hit budget_notice "
     "session_start assistance_changed first_partial first_confirmed no_match "
     "card_suppressed card_fallback card_shown card_queued "
@@ -59,7 +60,7 @@ _HALO_FIELDS = {
     "mode": frozenset("web ai audio_only local deferred live realtime".split()),
     "reason": frozenset(
         "helpful not_helpful rhetorical chatter already_answered private_info needs_web "
-        "routed_web routed_local direct_answer permission_denied request_limit "
+        "routed_web routed_local direct_answer cache_hit permission_denied request_limit "
         "missing_city invalid_query sensitive_query "
         "missing_credential cancelled timeout connection_error api_error incomplete_response "
         "invalid_response unsupported_content multiple_messages answer_too_long "
@@ -112,6 +113,14 @@ _COUNTS = {
     "bytes_count",
 }
 _DURATIONS = {"duration_seconds", "elapsed_seconds"}
+_PIPELINE_DURATIONS = frozenset(
+    "stt_ms wait_ms local_ms semantic_ms web_ms compact_ms ui_ms total_ms elapsed_seconds".split()
+)
+_PIPELINE_CODES = {
+    "category": _HALO_FIELDS["category"],
+    "mode": frozenset(("local", "ai", "web")),
+    "reason": _HALO_FIELDS["reason"],
+}
 _UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 _UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 _MAX_LINE = 4096
@@ -129,31 +138,41 @@ def redact(exc: BaseException) -> str:
 
 def _event_fields(source: dict[str, object]) -> dict[str, str | int | float]:
     result: dict[str, str | int | float] = {}
-    for key, allowed in (("stage", _STAGES), ("level", LOG_LEVELS), ("error_type", _ERRORS)):
+    for key, allowed in (("stage", _STAGES), ("level", LOG_LEVELS)):
         value = source.get(key)
         if type(value) is str and value in allowed:
             result[key] = value
+    timestamp = source.get("time_utc")
+    if type(timestamp) is str and _UTC.fullmatch(timestamp):
+        result["time_utc"] = timestamp
     event = source.get("event")
+    pipeline = False
     if result.get("stage") == "halo" and type(event) is str and event in _HALO_EVENTS:
         result["event"] = event
-        for field, options in _HALO_FIELDS.items():
+        pipeline = event == "pipeline_timing"
+        codes = _PIPELINE_CODES if pipeline else _HALO_FIELDS
+        for field, options in codes.items():
             value = source.get(field)
             if type(value) is str and value in options:
                 result[field] = value
         status = source.get("http_status")
-        if type(status) is int and 100 <= status <= 599:
+        if not pipeline and type(status) is int and 100 <= status <= 599:
             result["http_status"] = status
-    for key, pattern in (("operation_id", _UUID), ("time_utc", _UTC)):
+    for key in _PIPELINE_DURATIONS if pipeline else _DURATIONS:
         value = source.get(key)
-        if type(value) is str and pattern.fullmatch(value):
+        if (type(value) is int or type(value) is float) and 0 <= value <= 10**8:
             result[key] = value
+    if pipeline:
+        return result
+    error = source.get("error_type")
+    if type(error) is str and error in _ERRORS:
+        result["error_type"] = error
+    operation = source.get("operation_id")
+    if type(operation) is str and _UUID.fullmatch(operation):
+        result["operation_id"] = operation
     for key in _COUNTS:
         value = source.get(key)
         if type(value) is int and 0 <= value <= 10**12:
-            result[key] = value
-    for key in _DURATIONS:
-        value = source.get(key)
-        if (type(value) is int or type(value) is float) and 0 <= value <= 10**8:
             result[key] = value
     return result
 
@@ -169,10 +188,14 @@ def halo_log(
     operation_id: str | None = None,
     category: str | None = None,
     mode: str | None = None,
+    **timings: float | None,
 ) -> None:
     """Log only controlled event codes, even when the product sink isn't installed yet."""
+    if event == "pipeline_timing" and not paths.is_development():
+        return
     fields = _event_fields(
         {
+            **{key: value for key, value in timings.items() if key in _PIPELINE_DURATIONS},
             "stage": "halo",
             "event": event,
             "reason": reason,
@@ -208,11 +231,14 @@ class _ProductSink:
     def __call__(self, message: Message) -> None:
         record = message.record
         fields = _event_fields(record["extra"])
+        pipeline = fields.get("event") == "pipeline_timing"
+        if pipeline and not paths.is_development():
+            return
         level = record["level"].name
         fields["level"] = level if level in LOG_LEVELS else "INFO"
         fields["time_utc"] = record["time"].astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         exception = record["exception"]
-        if exception is not None and exception.type is not None:
+        if not pipeline and exception is not None and exception.type is not None:
             fields["error_type"] = _error_name(exception.type)
         line = _encode(fields)
         if len(line) > MAX_LOG_BYTES:

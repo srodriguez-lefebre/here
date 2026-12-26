@@ -67,34 +67,6 @@ _NEIGHBORHOODS = (
     "Ciudad Vieja",
     "Tres Cruces",
 )
-# The model gets a normalized description of the obstacle, never the transcript.
-_OBSTACLES = (
-    (
-        r"atrasad[oa]s?|no llegamos (?:a|al|con)|se (?:atrasa|demora)|se nos viene encima",
-        "Cómo recuperar tiempo ante una demora en la entrega",
-        "Separá lo imprescindible de lo que puede esperar y acordá cuándo revisar el avance.",
-    ),
-    (
-        r"fuera de presupuesto|no alcanza (?:la plata|el presupuesto)|se nos va de presupuesto",
-        "Cómo reducir costos sin perder lo esencial",
-        "Compará el costo de recortar el alcance con el de hacer la entrega en etapas.",
-    ),
-    (
-        r"no nos ponemos de acuerdo|no logramos decidir|no sabemos (?:si elegir|cual elegir)",
-        "Cómo elegir entre alternativas sin consenso",
-        "Definan qué pesa más para elegir y comparen las opciones con ese criterio.",
-    ),
-    (
-        r"dependemos de|estamos (?:trabados|bloqueados)|seguimos esperando (?:que|la confirmacion)",
-        "Cómo avanzar mientras falta una confirmación externa",
-        "Identificá qué se puede adelantar y acordá cuándo volver a consultar.",
-    ),
-    (
-        r"se repite (?:el|este) (?:problema|error)|volvio a fallar|sigue fallando",
-        "Cómo diagnosticar una falla recurrente",
-        "Anotá los pasos que provocan la falla y qué cambió desde la última vez que funcionó.",
-    ),
-)
 
 
 def _fold(value: str) -> str:
@@ -281,7 +253,4 @@ def opportunity(raw: str, prefs: Preferences, previous: tuple[str, ...] = ()) ->
                     f"Definí un mínimo aceptable para cada criterio de {tradeoff}.",
                     query=f"Cómo equilibrar {tradeoff} en un proyecto con restricciones",
                 )
-        for pattern, prompt, hint in _OBSTACLES:
-            if re.search(rf"\b(?:{pattern})\b", text):
-                return Card("suggestions", "Para destrabarlo", hint, query=prompt)
     return None

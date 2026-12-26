@@ -51,7 +51,7 @@ def test_compact_response_opens_to_the_right_and_avoids_halo_at_screen_edge(halo
     assert not any(b.isVisible() for b in bubble.findChildren(QPushButton))
     assert bubble.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
     assert bubble.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus
-    assert bubble.expiry.isActive() and bubble.expiry.interval() == 8000
+    assert bubble.expiry.isActive() and bubble.expiry.interval() == 6000
 
     destination = bounds.bottomRight() - QPoint(95, 95)
     bubble.overlay.move(destination)
@@ -170,7 +170,7 @@ def test_group_grows_to_five_visible_items_and_pin_survives(halo, qtbot):
     assert bubble.pin.isChecked() and not bubble.expiry.isActive()
     assert len(halo.history) == 1
     bubble.pin.trigger()
-    assert bubble.expiry.isActive() and bubble.expiry.interval() == bubble.duration > 8000
+    assert bubble.expiry.isActive() and bubble.expiry.interval() == bubble.duration > 6000
 
 
 @pytest.mark.parametrize(
@@ -191,7 +191,7 @@ def test_reading_preset_scales_automatically_with_content(halo, body):
         return halo.bubble.expiry.interval()
 
     factors = []
-    for preset, normal in (("short", 5000), ("medium", 8000), ("long", 12000)):
+    for preset, normal in (("short", 4000), ("medium", 6000), ("long", 10000)):
         assert duration(preset, "Todo listo") == normal
         longer = duration(preset, body)
         assert normal < longer < 120000
@@ -206,7 +206,7 @@ def test_reading_duration_caps_at_two_minutes_and_resets_on_next_reply(halo):
     )
     assert halo.bubble.expiry.interval() == 120000
     halo._deliver(Card("questions", "Respuesta", "Todo listo", urgent=True))
-    assert halo.bubble.expiry.interval() == 8000
+    assert halo.bubble.expiry.interval() == 6000
 
 
 def test_rewrap_for_narrower_screen_increases_reading_time(halo, monkeypatch):
@@ -268,7 +268,9 @@ def test_capsule_unfolds_toward_center_and_resizes_without_moving_ring(halo, qtb
 def test_halo_stays_live_while_capsule_unfolds_and_retracts(qtbot, tmp_path):
     host = QWidget()
     qtbot.addWidget(host)
-    preferences = VisualPreferences(QSettings(str(tmp_path / "synthetic.ini"), QSettings.IniFormat))
+    preferences = VisualPreferences(
+        QSettings(str(tmp_path / "synthetic.ini"), QSettings.Format.IniFormat)
+    )
     adapter = ApplicationUiAdapter(FakeApplicationController(), tmp_path)
     overlay = LiveLogoOverlay(adapter, preferences)
     qtbot.addWidget(overlay)

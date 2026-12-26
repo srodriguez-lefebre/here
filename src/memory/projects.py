@@ -25,8 +25,42 @@ def is_private(fields: dict) -> bool:
     return any(item.get("private") for item in fields.get("highlights", []))
 
 
+def clean_halo_trigger(text: object) -> str:
+    """Check the whole utterance before shortening it for the library."""
+    from here.intelligence.assistant_remote import private_speech
+
+    if not isinstance(text, str):
+        return ""
+    phrase = " ".join(text.split())
+    if not phrase.isprintable() or private_speech(phrase):
+        return ""
+    # Remote cards prepend attribution labels that are not part of the speech.
+    parts = phrase.removesuffix(" ·").split(" · ")
+    if parts[0] == "OpenAI":
+        parts.pop(0)
+        for label in ("Web", "Sin cita directa", "Sugerencia", "Pendientes de esta reunión"):
+            if parts and parts[0] == label:
+                parts.pop(0)
+    return " · ".join(parts)[:200].rstrip()
+
+
+def _contribution_body(category: str, body: str) -> str:
+    from here.intelligence.assistant_remote import private_speech
+
+    if category != "tasks":
+        return ""
+    # Preserve only independent, safe list entries, never an orphaned heading.
+    return "\n".join(
+        line
+        for raw in body.splitlines()
+        if (line := raw.strip()).startswith("• ")
+        and not any(char.isdigit() for char in line)  # A sibling can carry the PIN.
+        and not private_speech(line)
+    )
+
+
 def clean_halo_contributions(items: object) -> list[dict]:
-    from here.intelligence.assistant_remote import valid_url
+    from here.intelligence.assistant_remote import private_speech, valid_url
 
     saved: list[dict] = []
     if not isinstance(items, (list, tuple)):
@@ -43,13 +77,23 @@ def clean_halo_contributions(items: object) -> list[dict]:
             continue
         if not math.isfinite(seconds) or seconds < 0:
             continue
-        card = {}
+        card: dict[str, str] = {}
+        private_body = False
         for key, limit in (("category", 64), ("title", 140), ("body", 400), ("quote", 240)):
             value = item.get(key)
-            if isinstance(value, str):
-                card[key] = " ".join(value.split())[:limit]
-        if not card.get("category") or not card.get("title") or "body" not in card:
+            if not isinstance(value, str):
+                continue
+            if key == "body" and private_speech(value):
+                private_body = True
+                value = _contribution_body(card.get("category", ""), value)
+            # Check every field in full before truncating a credential or URL.
+            value = " ".join(value.split())
+            if not private_speech(value):
+                card[key] = value[:limit]
+        if not card.get("category") or not card.get("title") or not card.get("body"):
             continue
+        if not private_body and (trigger := clean_halo_trigger(item.get("trigger"))):
+            card["trigger"] = trigger
         url = item.get("url")
         if isinstance(url, str) and len(url) <= 400 and valid_url(url):
             card["url"] = url

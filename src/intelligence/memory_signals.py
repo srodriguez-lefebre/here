@@ -18,11 +18,11 @@ _UNCERTAIN = re.compile(
     re.I,
 )
 _OPEN = re.compile(
-    r"^(?:hay que|habr[ií]a que|tenemos que|tengo que|queda pendiente|pendientes?|tarea:)"
+    r"^(?:hay que|habr[ií]a que|tenemos que|tengo que|falta|queda pendiente|pendientes?|tarea:)"
     r"[: ,]+(.+)$",
     re.I,
 )
-_ACTION = r"[a-záéíóúñ]+(?:ar|er|ir)\b"
+_ACTION = r"(?:ir|[a-záéíóúñ]+(?:ar|er|ir))(?:me|te|se|les?|nos)?(?:l[oa]s?)?\b"
 _NAME = r"[a-záéíóúñ]+(?: [a-záéíóúñ]+)?"
 _ARTICLE = r"(?:(?:el|la|los|las) )?"
 _COMPLETION = (
@@ -71,6 +71,26 @@ def parse(sentence: str) -> list[Change]:
     return _parse(raw, sentence) if raw else []
 
 
+def task_items(value: str, *, explicit: bool) -> list[str]:
+    """Split action lists only at a new infinitive; keep object lists together."""
+    items = []
+    for part in re.split(rf"(?:,\s+|\s+y\s+)(?={_ACTION})", value, flags=re.I):
+        item = re.sub(r",\s*(?:o sea|eh|bueno|este)$", "", part.strip(), flags=re.I)
+        if not explicit:
+            if not re.match(rf"{_ACTION}(?:\s+\w|$)", item, re.I):
+                continue
+            # A dangling subordinate clause does not identify an action or object.
+            if re.fullmatch(
+                rf"{_ACTION} (?:c[oó]mo|si|que(?: (?:voy|vamos|hay|es))?|el|la|los|las|un|una)",
+                item.partition(",")[0],
+                re.I,
+            ):
+                continue
+        if item:
+            items.append(item)
+    return items
+
+
 def _parse(raw: str, quote: str) -> list[Change]:
     def change(kind: str, subject: str, value: str = "") -> list[Change]:
         return [Change(kind, subject, value, quote)]
@@ -79,8 +99,8 @@ def _parse(raw: str, quote: str) -> list[Change]:
         return re.fullmatch(pattern, raw, re.I)
 
     if m := _OPEN.fullmatch(raw):
-        items = re.split(rf",\s+|\s+y\s+(?={_ACTION})", m[1], flags=re.I)
-        return [Change("open", item.strip(), "", quote) for item in items if item.strip()]
+        items = task_items(m[1], explicit=raw.lower().startswith(("pendiente", "tarea:")))
+        return [Change("open", item, "", quote) for item in items]
     if m := match(r"(?:volvemos a abrir|reabrimos|volvi[oó] a quedar pendiente) (.+)"):
         return change("reopen", m[1])
     if m := match(r"(?:cancelamos|descartamos|ya no hace falta|no hace falta) (.+)"):

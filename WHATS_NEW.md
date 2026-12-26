@@ -1,5 +1,42 @@
 # What's new
 
+## Here 0.7.0 · 2026-12-25
+
+**Halo V4 escucha en silencio por defecto.** Registra tareas sin mostrar
+una tarjeta por cada una y evita separar pendientes por una simple coma.
+Da la hora local según el reloj del equipo (`datetime.now()`). Ante una
+conversación de fondo, evita sugerencias genéricas, repreguntas y avisos
+de error no solicitados.
+
+Con tu permiso, Halo usa los últimos 90 segundos para decidir si queda
+una duda pendiente. El evaluador resume su criterio en un campo interno
+(`reasoning`) y filtra respuestas directas (`direct_answer`) que solo
+repiten la pregunta u ofrecen ayuda. Las cotizaciones y los lugares se
+muestran en texto plano. Los filtros protegen mejor los documentos y las
+credenciales, incluso si dictás un PIN en varios turnos.
+
+Los tiempos de lectura parten de 4, 6 o 10 segundos. Para tarjetas
+proactivas sin agrupar, la pausa mínima es de 0 segundos en **Súper activa**,
+45 en **Equilibrada** y 120 en **Discreta**.
+
+**Pronósticos y respuestas web.** Halo acepta más formatos de pronóstico
+y conserva hasta 420 caracteres y 65 palabras en respuestas generales.
+Para el clima admite 280 caracteres y 45 palabras, o 340 y 55 si pediste
+ayuda para decidir algo. Primero intenta acortar el texto localmente.
+Si hace falta, puede pedir un único resumen rápido a la IA sin repetir
+la búsqueda. Si una respuesta médica, legal, contractual o financiera
+no cabe completa, la descarta para preservar sus advertencias.
+
+**Biblioteca.** Cada aportación de Halo muestra **Reconoció: «…»** cuando
+se puede conservar la frase que la activó tras filtrar datos sensibles.
+
+**Solo en Here Dev.** En **Logs → Tiempos (pipeline)** podés comparar
+promedios por camino y ver cada etapa. STT mide del primer parcial a la
+confirmación. El total de Halo empieza al confirmar e incluye espera,
+procesamiento local, IA, web, resumen (`Compact`) y cola de interfaz
+(`UI`). Solo en desarrollo se guarda el evento `pipeline_timing` con
+tiempos numéricos, sin fragmentos de conversación.
+
 ## Here 0.6.0
 
 Los proyectos locales reúnen grabaciones, pendientes y preferencias.

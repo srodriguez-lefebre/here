@@ -1186,12 +1186,7 @@ def _stage_references(
 
 def _validate_delete_roles(directory: Path, names: Iterable[str]) -> None:
     """Existing WAVs still need role proof; already removed WAVs need no unlink."""
-    remaining = []
-    for name in names:
-        path = session_artifact_path(directory, name)
-        if path.suffix.lower() != ".wav" or path.exists():
-            remaining.append(name)
-    validate_artifact_roles(directory, remaining)
+    validate_artifact_roles(directory, names, skip_removed_audio=True)
 
 
 def _delete_publication_plan(directory: Path) -> dict[str, Any]:

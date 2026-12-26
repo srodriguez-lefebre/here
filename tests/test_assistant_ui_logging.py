@@ -204,11 +204,16 @@ def test_dev_explains_quiet_detector_without_logging_every_sentence(
     assistant.feed("¿Cuánto es tres por cinco?")
     qtbot.waitUntil(lambda: assistant.current is not None)
     assert "15" in assistant.current.body
-    assert events == [
+    assert [(name, fields) for name, fields in events if name != "pipeline_timing"] == [
         ("no_match", {}),
         ("no_match", {}),
         ("card_shown", {"category": "calculation"}),
     ]
+    timings = [fields for name, fields in events if name == "pipeline_timing"]
+    assert len(timings) == 5
+    assert all(fields["mode"] == "local" and fields["total_ms"] == 0 for fields in timings)
+    assert timings[-1]["category"] == "calculation"
+    assert "Hola" not in str(timings) and "cinco" not in str(timings)
 
 
 def test_suppression_queue_and_mute_do_not_log_card_contents(assistant, events):

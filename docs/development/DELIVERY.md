@@ -5054,3 +5054,43 @@ el último modelo de OpenAI. Para esta última, Halo mostró «GPT-6.3 Astra»
 con cinco fuentes verificadas. Solo cambió la versión de
 `here` en `uv.lock`. El merge a `main` queda pendiente de CI en Windows
 y **Windows package** sobre el HEAD del PR.
+
+### Here 0.6.0 PR 49
+
+2026-12-21 · [PR #49](https://github.com/srodriguez-lefebre/here/pull/49)
+de `codex/here-dev` a `main`. El subagente adversarial independiente
+revisó en modo de solo lectura el HEAD `bd4afa43f606e93ddcc66d53d35fe88e75a2e74a`
+y dio **GO** tras los ajustes de CI en `src/ui/library.py` y
+`tests/test_device_hotswap.py` y la invalidación del detalle en `select_project()`.
+Hubo GO previos en `0938878`, `0fa7836`, `c160934`, `2f5c4b8` y `2cfa2b1`.
+Se omitió Copilot por el ruling 64.
+
+En ese HEAD pasaron [Tests (windows-latest, Python 3.13)](https://github.com/srodriguez-lefebre/here/actions/runs/50897630090)
+en 22 min 21 s y [Locked Windows bundle and installer](https://github.com/srodriguez-lefebre/here/actions/runs/50897630006)
+en 7 min 10 s. El merge con `--merge --admin --match-head-commit bd4afa43f606e93ddcc66d53d35fe88e75a2e74a`
+generó `845230ff059991b2d86edc89af871c845560036a`. La rama `codex/here-dev`
+se sincronizó por fast-forward. El [empaquetado de main](https://github.com/srodriguez-lefebre/here/actions/runs/50902055610)
+pasó en 12 min 34 s.
+
+**Nivel 2.** El SHA-256 de `here-0.6.0-windows-x64-setup.exe` coincidió con
+`SHA256SUMS.txt` (`ad8b411f2a4cd1418b33735406cd5156ae56bd7cde67c3a4aced3bfdfa49dbf0`).
+La actualización silenciosa sobre 0.5.0 terminó con código 0 en
+`C:\Users\savar\AppData\Local\Programs\here\`, con `DisplayVersion = 0.6.0`
+y el perfil `%LOCALAPPDATA%\here` intacto. El Nivel 3 sigue pendiente de
+pruebas con el micrófono y los auriculares físicos del usuario.
+
+### Here 0.7.0 · Preparación del PR
+
+2026-12-25 · Tres bloqueos resueltos en `codex/here-dev`. Cada corrección
+recibió **GO** en una revisión adversarial independiente.
+
+| HEAD | Cierre |
+| --- | --- |
+| `20ee364` | La compactación conserva la relación entre texto y fuentes. El asesoramiento sensible exige cita directa y se descarta si excede los límites. |
+| `6661cf8` | Halo V4 distingue identificadores incidentales de credenciales y protege los PIN dictados por partes, incluso con pausas. |
+| `5e30dd8` | Los diagnósticos filtran credenciales deletreadas, tokens Bearer fragmentados y direcciones IPv6 con identificador de zona. |
+
+Solo cambió la versión de `here` en `uv.lock`. La
+[verificación de Nivel 2 local](ACCEPTANCE.md#here-070) precede a CI en
+Windows y **Windows package**, pendientes en el PR contra `main`. Falta
+la prueba del usuario con hardware real para el Nivel 3.

@@ -59,21 +59,21 @@ def validate_artifact_filename(filename: str) -> None:
         raise UnsafeSessionPath("Artifact must be a filename inside the session")
 
 
-def _existing_regular_artifact(path: Path) -> bool:
+def _regular_artifact_identity(path: Path) -> tuple[int, int] | None:
     try:
         info = path.lstat()
     except FileNotFoundError:
-        return False
+        return None
     if _is_redirect(info) or not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
         raise UnsafeSessionPath(f"Unsafe session artifact: {path}")
-    return True
+    return info.st_dev, info.st_ino
 
 
 def session_artifact_path(directory: Path, filename: str) -> Path:
     validate_session_directory(directory)
     validate_artifact_filename(filename)
     path = directory / filename
-    if _existing_regular_artifact(path) and not path.resolve().is_relative_to(directory.resolve()):
+    if _regular_artifact_identity(path) and not path.resolve().is_relative_to(directory.resolve()):
         raise UnsafeSessionPath("Artifact must resolve inside the session")
     return path
 
@@ -103,7 +103,7 @@ def preflight_session_artifacts(directory: Path) -> Iterator[Callable[[str], Pat
     def check(filename: str) -> Path:
         validate_artifact_filename(filename)
         path = directory / filename
-        if _existing_regular_artifact(path) and not path.resolve().is_relative_to(
+        if _regular_artifact_identity(path) and not path.resolve().is_relative_to(
             resolved_directory
         ):
             raise UnsafeSessionPath("Artifact must resolve inside the session")

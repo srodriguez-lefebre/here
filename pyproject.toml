@@ -1,6 +1,6 @@
 [project]
 name = "here"
-version = "0.6.0"
+version = "0.7.0"
 description = "CLI para grabar y transcribir audio"
 readme = "README.md"
 requires-python = ">=3.12.6"
@@ -87,3 +87,5 @@ check_untyped_defs = true
 [tool.pytest.ini_options]
 addopts = "-ra"
 testpaths = ["tests"]
+# Capture all thread stacks before CI cancels a stalled Qt test. This does not stop it.
+faulthandler_timeout = 30

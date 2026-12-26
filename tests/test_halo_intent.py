@@ -126,6 +126,7 @@ def _assert_semantic(payload, question, prefs=PREFS):
         set(schema["required"])
         == set(schema["properties"])
         == {
+            "reasoning",
             "action",
             "category",
             "reason",

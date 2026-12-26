@@ -64,7 +64,7 @@ def speak(assistant, qtbot, monkeypatch):
             return httpx.Response(400, json={})
         response = replies.pop(0)
         output: list[dict[str, object]] = []
-        if isinstance(response, str):
+        if isinstance(response, str) and "tools" in calls[-1]:
             output.append(
                 dict(
                     type="web_search_call",
@@ -72,7 +72,7 @@ def speak(assistant, qtbot, monkeypatch):
                     action={"type": "search", "sources": [{"type": "url", "url": URL}]},
                 )
             )
-        else:
+        elif not isinstance(response, str):
             response = json.dumps(response, ensure_ascii=False)
         output.append(
             dict(
@@ -166,6 +166,7 @@ def test_unsolicited_weather_failure_is_silent(assistant, speak, monkeypatch, ph
         phrase,
         weather("clima Montevideo hoy", "Temperatura actual"),
         "Hoy, 21 °C " + "soleado " * 200,
+        "INSUFFICIENT",
     )
     assert assistant.current is None
     assert any(event == "card_fallback" for event, _ in events)
@@ -218,6 +219,9 @@ def test_walk_and_hat_context_and_disk_privacy(assistant, speak, consent, tmp_pa
         speak("¿Qué pendientes quedan?")
         assert "Nacar" in assistant.current.body and "Coral" in assistant.current.body
         speak("Mi clave azul.")
+        speak("1234.")
+        speak("5678.")
+        assert not any("1234" in line or "5678" in line for _, line in assistant._recent_turns)
         speak(WALK, SILENT)
         query = "clima Montevideo hoy tarde sol indice UV nubosidad"
         goal = "Decidir si conviene llevar gorro hoy en Montevideo" + (
@@ -529,3 +533,25 @@ def test_concurrent_routes_share_only_the_same_goal(assistant, monkeypatch):
         )
     assert assistant.telemetry_snapshot()["web_calls"] == 2
     assert [c.urgent for _, c, _ in assistant.pending.values()] == [True, False]
+
+
+def test_listener_preserves_exchange_bank_and_context(assistant, speak):
+    assistant.prefs = replace(assistant.prefs, intensity=1, conversation_context=True)
+    speak(WALK, SILENT)
+    query = "cotización dólar Banco Itaú Uruguay hoy"
+    decision = dict(
+        SILENT,
+        reasoning="Cotización solicitada",
+        action="web_search",
+        category="exchange",
+        reason="needs_web",
+        search_query=query,
+        user_goal="Cotización compra y venta del dólar en Banco Itaú Uruguay hoy en texto plano",
+    )
+    listener, web = speak(
+        "Me gustaría saber cuánto es el cambio en Itaú del dólar.", decision, "INSUFFICIENT"
+    )
+    data = json.loads(listener["input"])
+    assert "Itaú" in data["utterance"] and WALK in data["recent_turns"]
+    assert web["input"].splitlines()[0] == query
+    assert assistant.current is None

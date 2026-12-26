@@ -4,11 +4,12 @@ from collections.abc import Callable
 from datetime import datetime
 
 from here.config.paths import get_data_dir
+from here.intelligence.assistant_remote import _private_summary_input
 from here.intelligence.assistant_types import CATEGORIES
 from here.logging_setup import recent_halo_events
 from here.ui.assistant_dialog import NAMES
 from here.ui.theme import desktop_theme
-from PySide6.QtCore import Qt, QThreadPool, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QMetaObject, QObject, Qt, QThreadPool, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 _EVENTS = {
+    "pipeline_timing": "Tiempos del flujo",
     "memory_consolidated": "Memoria consolidada",
     "semantic_evaluated": "Evaluación de IA",
     "semantic_silent": "IA en silencio",
@@ -108,12 +110,37 @@ _REASONS = {
 }
 _SUBJECTS = dict(zip(CATEGORIES, NAMES, strict=True))
 _SUBJECTS.update(
+    ai="IA",
+    web="Web",
     audio_only="Solo grabar",
     deferred="Al finalizar",
     local="Local",
     realtime="Tiempo real",
     live="Por intervalos",
 )
+
+
+def format_ms(value: float | None) -> str:
+    if value is None:
+        return "—"
+    if value < 1000:
+        return f"{value:.0f} ms"
+    return f"{value / 1000:.2f} s".replace(".", ",")
+
+
+def timing_breakdown(values: dict) -> str:
+    stages = (
+        ("stt_ms", "STT"),
+        ("wait_ms", "Espera"),
+        ("local_ms", "Local"),
+        ("semantic_ms", "IA"),
+        ("web_ms", "Web"),
+        ("compact_ms", "Compact"),
+        ("ui_ms", "UI"),
+    )
+    return " · ".join(
+        f"{label} {format_ms(values[key])}" for key, label in stages if values.get(key) is not None
+    )
 
 
 def _row(event: dict) -> tuple[str, ...]:
@@ -125,6 +152,14 @@ def _row(event: dict) -> tuple[str, ...]:
     if status := event.get("http_status"):
         detail = f"HTTP {status}  ·  {detail}" if detail else f"HTTP {status}"
     elapsed = event.get("elapsed_seconds")
+    if event["event"] == "pipeline_timing":
+        return (
+            time,
+            _SUBJECTS.get(event.get("category") or event.get("mode", ""), "Halo"),
+            _EVENTS["pipeline_timing"],
+            timing_breakdown(event),
+            format_ms(event.get("total_ms")),
+        )
     return (
         time,
         _SUBJECTS.get(event.get("category") or event.get("mode", ""), "Halo"),
@@ -164,9 +199,11 @@ class HaloLogDialog(QDialog):
         layout.addWidget(self.kpis)
         tabs = QTabWidget()
         layout.addWidget(tabs)
-        disk, session = QWidget(), QWidget()
+        disk, session, pipeline = QWidget(), QWidget(), QWidget()
         tabs.addTab(disk, "Eventos (disco)")
         tabs.addTab(session, "Sesión actual (memoria)")
+        tabs.addTab(pipeline, "Tiempos (pipeline)")
+        pipeline_layout = QVBoxLayout(pipeline)
         disk_layout = QVBoxLayout(disk)
         session_layout = QVBoxLayout(session)
         self.theme = desktop_theme()
@@ -185,17 +222,33 @@ class HaloLogDialog(QDialog):
         self.trace_table = self._table("Sesión actual de Halo", "Fragmento", "Decisión")
         self.trace_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         session_layout.addWidget(self.trace_table)
-        note = QLabel("Solo en memoria de esta sesión · nunca se guarda en disco")
-        note.setProperty("role", "note")
-        session_layout.addWidget(note)
+        self.timings_table = self._table(
+            "Tiempos de Halo", "Fragmento", "Camino", "Etapas", "Total"
+        )
+        self.timings_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
+        self.timings_table.setColumnWidth(1, 155)
+        total_header = self.timings_table.horizontalHeaderItem(4)
+        if total_header:
+            total_header.setToolTip("Total Halo sin el tramo previo de STT")
+        pipeline_layout.addWidget(self.timings_table)
+        pipeline_layout.addWidget(
+            QLabel("El total de Halo se mide desde la confirmación, sin STT.")
+        )
+        for page in (session_layout, pipeline_layout):
+            note = QLabel("Solo en memoria de esta sesión · nunca se guarda en disco")
+            note.setProperty("role", "note")
+            page.addWidget(note)
+        self._reset_connection: QMetaObject.Connection | None = None
         self.set_telemetry_provider(telemetry_provider)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
         self.ready.connect(self.render_events, Qt.ConnectionType.QueuedConnection)
 
-    def _table(self, name: str, subject: str, action: str) -> QTableWidget:
+    def _table(
+        self, name: str, subject: str, action: str, detail: str = "Detalle", total: str = "Duración"
+    ) -> QTableWidget:
         table = QTableWidget(0, 5)
-        table.setHorizontalHeaderLabels(["Hora", subject, action, "Detalle", "Duración"])
+        table.setHorizontalHeaderLabels(["Hora", subject, action, detail, total])
         table.verticalHeader().hide()
         table.setShowGrid(False)
         table.setStyleSheet(f"QTableWidget {{ alternate-background-color: {self.theme.canvas}; }}")
@@ -208,9 +261,21 @@ class HaloLogDialog(QDialog):
         return table
 
     def set_telemetry_provider(self, provider: Callable[[], dict] | None) -> None:
+        if self._reset_connection is not None:
+            QObject.disconnect(self._reset_connection)
+            self._reset_connection = None
         self._provider = provider
+        reset = getattr(getattr(provider, "__self__", None), "telemetryReset", None)
+        if reset is not None:
+            self._reset_connection = reset.connect(self._clear_session)
         self.kpis.setVisible(provider is not None)
+        self._clear_session()
+
+    @Slot()
+    def _clear_session(self) -> None:
+        self.kpis.clear()
         self.trace_table.setRowCount(0)
+        self.timings_table.setRowCount(0)
 
     def _refresh_session(self, data: dict) -> None:
         counters = (
@@ -230,12 +295,25 @@ class HaloLogDialog(QDialog):
             f"{counts}\nCupo {data.get('requests_used', 0)}/{data.get('requests_limit', 0)}"
             f" · Latencia media {data.get('avg_latency_ms', 0):.0f} ms"
             f" · Tokens {tokens} · ~US${data.get('estimated_cost_usd', 0):.6f} (solo tokens)"
+            f"\nPromedios · Local {format_ms(data.get('avg_local_ms'))}"
+            f" · Directo IA {format_ms(data.get('avg_direct_ai_ms'))}"
+            f" · Web {format_ms(data.get('avg_web_ms'))} · STT {format_ms(data.get('avg_stt_ms'))}"
         )
-        trace = data.get("trace", [])
-        self.trace_table.setRowCount(len(trace))
-        for i, entry in enumerate(trace):
-            for j, key in enumerate(("time", "excerpt", "decision", "detail", "duration")):
-                self.trace_table.setItem(i, j, QTableWidgetItem(entry.get(key, "")))
+        for table, entries, columns in (
+            (self.trace_table, data.get("trace", []), ("decision", "detail", "duration")),
+            (self.timings_table, data.get("timings", []), ("path", "breakdown", "total")),
+        ):
+            table.setRowCount(len(entries))
+            for i, entry in enumerate(entries):
+                for j, key in enumerate(("time", "excerpt", *columns)):
+                    value = entry.get(key, "")
+                    if key == "excerpt" and _private_summary_input(value):
+                        value = "[privado]"
+                    cell = QTableWidgetItem(value)
+                    if table is self.timings_table:
+                        cell.setToolTip(value)
+                    table.setItem(i, j, cell)
+        self.timings_table.resizeRowsToContents()
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -245,6 +323,7 @@ class HaloLogDialog(QDialog):
     def hideEvent(self, event):
         self.timer.stop()
         self.trace_table.setRowCount(0)
+        self.timings_table.setRowCount(0)
         super().hideEvent(event)
 
     @Slot()

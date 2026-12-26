@@ -193,12 +193,12 @@ def test_reset_and_permission_changes_forget_candidates(assistant, qtbot, opted_
 
 
 @pytest.fixture
-def pending_recall(assistant, qtbot, opted_in, monkeypatch):
+def pending_recall(assistant, qtbot, opted_in, monkeypatch, request):
     # Simulate a lookup that's already on the wire and cannot be unsent.
     sent = []
 
     def submit(worker, card, prefs, cancelled):
-        future = Future()
+        future: Future[object] = Future()
         assert future.set_running_or_notify_cancel()
         sent.append((card, future))
         return future
@@ -206,7 +206,7 @@ def pending_recall(assistant, qtbot, opted_in, monkeypatch):
     monkeypatch.setattr(assistant.remote, "submit", submit)
     assistant._apply_preferences(opted_in)
     assistant.feed(ASSIGNMENT)
-    assistant.feed(QUESTION)
+    assistant.feed(getattr(request, "param", QUESTION))
     qtbot.waitUntil(lambda: not assistant.work and bool(assistant.pending))
     assert len(sent) == 1 and sent[0][0].context
     return sent
@@ -223,6 +223,7 @@ def test_completion_invalidates_a_late_task_answer(assistant, qtbot, pending_rec
     assert not assistant.current or "contrato" not in assistant.current.body
 
 
+@pytest.mark.parametrize("pending_recall", ["Here, " + QUESTION], indirect=True)
 @pytest.mark.parametrize("success", [True, False], ids=["answer", "fallback"])
 def test_context_key_survives_without_retaining_fragments(assistant, pending_recall, success):
     request, future = pending_recall[0]
@@ -234,6 +235,14 @@ def test_context_key_survives_without_retaining_fragments(assistant, pending_rec
     assert _key(assistant.current) == expected
 
 
+def test_failed_passive_recall_stays_silent(assistant, pending_recall):
+    _, future = pending_recall[0]
+    future.set_result(None)
+    assistant._poll()
+    assert not assistant.current and not assistant.history and not assistant.waiting
+
+
+@pytest.mark.parametrize("pending_recall", ["Here, " + QUESTION], indirect=True)
 def test_failed_recall_does_not_claim_no_tasks_when_candidates_exist(assistant, pending_recall):
     _, future = pending_recall[0]
     future.set_result(None)
