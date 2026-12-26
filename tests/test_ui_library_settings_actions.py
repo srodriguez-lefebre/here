@@ -5,6 +5,7 @@ import re
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta
+from pathlib import Path
 from threading import Event
 
 import pytest
@@ -41,6 +42,15 @@ OTHER = "Reunión sintética para conservar"
 @pytest.fixture
 def library_roots(monkeypatch, tmp_path, request):
     _isolate_settings(monkeypatch, tmp_path)
+    # The picker supplies a local target. Sync-root confirmations have their own
+    # tests in test_ui_settings_move_location, including the cancellation path.
+    for variable in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial"):
+        monkeypatch.delenv(variable, raising=False)
+
+    def unexpected_warning(*_args, **_kwargs):
+        raise AssertionError("Local library actions must not open a blocking warning dialog")
+
+    monkeypatch.setattr(QMessageBox, "warning", unexpected_warning)
     monkeypatch.delenv("HERE_DATA_DIR", raising=False)
     monkeypatch.delenv("TRANSCRIPTIONS_DIR", raising=False)
     start = tmp_path / "starting cwd"
@@ -121,8 +131,18 @@ def test_settings_move_cancel_then_accept_and_restart_on_verified_library(
     assert not target.exists()
     assert not quit_calls
 
-    _activate(qtbot, MOVE)
-    qtbot.waitUntil(lambda: configuration_paths().data_dir == target)
+    # Reopening settings.json every Qt tick races its atomic replacement on Windows.
+    # Observe the real worker result, then verify the committed selection from disk.
+    with qtbot.waitSignal(
+        desktop.jobs.finished,
+        timeout=5000,
+        check_params_cb=lambda _request, kind, _result, _error: kind == "settings-move",
+    ) as move:
+        _activate(qtbot, MOVE)
+    _, _, result, error = move.args
+    assert error is None, error
+    assert result.status == "completed", result
+    assert configuration_paths().data_dir == target
     assert PreferencesService().load().data_dir == target
     assert not (target / "settings.json").exists()
 
@@ -184,7 +204,7 @@ def _published_files(root, meeting_id):
     detail = MemoryService(root).get_meeting(meeting_id)
     wavs = {root / asset.relative_path for asset in detail.audio_assets}
     assert wavs
-    transcripts = set()
+    transcripts: set[Path] = set()
     for directory in {wav.parent for wav in wavs}:
         receipt = json.loads((directory / "catalog.json").read_text(encoding="utf-8"))
         assert receipt["meeting"]["id"] == meeting_id
@@ -369,5 +389,6 @@ def test_delete_confirmation_distinguishes_meetings_with_the_same_title(library_
     assert SELECTED in confirmation
     assert re.search(r"biblioteca activa.*1 copias?", confirmation, re.I)
     assert MEETING_ID not in confirmation
+    assert selected.started_at is not None
     date = selected.started_at[:10]
     assert OTHER_MEETING_ID in confirmation or date in confirmation

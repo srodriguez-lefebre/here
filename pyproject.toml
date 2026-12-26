@@ -87,3 +87,5 @@ check_untyped_defs = true
 [tool.pytest.ini_options]
 addopts = "-ra"
 testpaths = ["tests"]
+# Capture all thread stacks before CI cancels a stalled Qt test. This does not stop it.
+faulthandler_timeout = 30
