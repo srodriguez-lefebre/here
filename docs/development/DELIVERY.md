@@ -5078,3 +5078,19 @@ La actualización silenciosa sobre 0.5.0 terminó con código 0 en
 `C:\Users\savar\AppData\Local\Programs\here\`, con `DisplayVersion = 0.6.0`
 y el perfil `%LOCALAPPDATA%\here` intacto. El Nivel 3 sigue pendiente de
 pruebas con el micrófono y los auriculares físicos del usuario.
+
+### Here 0.7.0 · Preparación del PR
+
+2026-12-25 · Tres bloqueos resueltos en `codex/here-dev`. Cada corrección
+recibió **GO** en una revisión adversarial independiente.
+
+| HEAD | Cierre |
+| --- | --- |
+| `20ee364` | La compactación conserva la relación entre texto y fuentes. El asesoramiento sensible exige cita directa y se descarta si excede los límites. |
+| `6661cf8` | Halo V4 distingue identificadores incidentales de credenciales y protege los PIN dictados por partes, incluso con pausas. |
+| `5e30dd8` | Los diagnósticos filtran credenciales deletreadas, tokens Bearer fragmentados y direcciones IPv6 con identificador de zona. |
+
+Solo cambió la versión de `here` en `uv.lock`. La
+[verificación de Nivel 2 local](ACCEPTANCE.md#here-070) precede a CI en
+Windows y **Windows package**, pendientes en el PR contra `main`. Falta
+la prueba del usuario con hardware real para el Nivel 3.

@@ -3300,3 +3300,27 @@ sin pantalla y clave sintética, la selección de siete archivos dio
 la instalación del wheel y el paso de la versión a Inno Setup.
 Antes del merge a `main` deben pasar CI en Windows y **Windows package**
 en el HEAD del PR. Quedan pendientes el instalador y su prueba local.
+
+## Here 0.7.0
+
+2026-12-25 · **Nivel 2 local** en Windows con Python 3.13.15, Qt sin
+pantalla y clave sintética. Los tres bloqueos recibieron **GO**
+adversarial independiente tras las correcciones de compactación y citas
+sensibles (`20ee364`), credenciales en varios turnos (`6661cf8`) y
+privacidad de los diagnósticos (`5e30dd8d4d23b94c961248dbbe15b7828352aca6`).
+
+- `uv version --short --frozen` devolvió `0.7.0`. Pasaron la sincronización
+  congelada y `uv build`. Se verificaron los metadatos del wheel y del
+  paquete fuente. El wheel se instaló sin modo editable en un entorno
+  aislado y pasó `uv pip check` y las pruebas de CLI y escritorio.
+- Distribución, Acerca de, registros y tiempos de Halo con PowerShell
+  7.4.13 dieron `142 passed, 1 skipped, 4 warnings in 138.76s (0:02:18)`.
+  Solo se omitió la comprobación de Qt Multimedia en el bundle nativo
+  (`HERE_WINDOWS_BUNDLE`). Los cuatro avisos son de obsolescencia de
+  `QApplication.setActiveWindow` en `test_ui_about.py`.
+- Los otros 16 archivos de pruebas modificados desde 0.6.0 dieron
+  `1220 passed in 86.80s (0:01:26)` en una corrida separada.
+
+Quedan pendientes CI en Windows y **Windows package** en el HEAD del PR
+contra `main`. El Nivel 3 requiere que el usuario pruebe la versión con
+su micrófono y auriculares reales.

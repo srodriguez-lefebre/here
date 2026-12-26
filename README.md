@@ -18,8 +18,8 @@ charges even for audio already sent.
 
 ## Installation
 
-For **Here 0.6.0** on Windows 11 x64, run
-`here-0.6.0-windows-x64-setup.exe` from the Windows package build.
+For **Here 0.7.0** on Windows 11 x64, run
+`here-0.7.0-windows-x64-setup.exe` from the Windows package build.
 It installs for the current user under
 `%LOCALAPPDATA%\Programs\here` and creates Start entries for here and its
 uninstaller. Exit through **Salir** before reinstalling or updating so the
@@ -100,8 +100,7 @@ unchanged. Cloud transcription and optional online queries can incur charges.
 
 The gear to the right of **Asistencia** opens **Preferencias** and
 **Historial**. The gear beside the transcription mode replaces **Opciones**
-and opens the same capture settings. These controls are available to try
-in Here Dev. The installed 0.5.0 app keeps its existing controls.
+and opens the same capture settings.
 
 While recording or paused, right-click the ring. Below **Destacar momento**,
 choose **Detener asistencia**, **Activar asistencia** or **Ajustes de asistencia**.
@@ -110,12 +109,13 @@ toggle only saves the project preference.
 
 In **Preferencias**, use the **Tarjetas por hora** slider to cap proactive replies
 for this project in any 60 minutes (1–60, default 24). For **Tiempo de lectura**,
-choose **Corto** (5 seconds), **Medio** (8, default) or **Largo** (12).
+choose **Corto** (4 seconds), **Medio** (6, default) or **Largo** (10).
 Longer replies automatically get more time, up to two minutes.
 
 Choose **Discreta** for direct or urgent requests, **Equilibrada** for
 conversational hints or **Súper activa** to let Halo consider ordinary
-statements too. Higher initiative can use more queries.
+statements too. For ordinary ungrouped cards, the minimum gaps are
+120, 45 and 0 seconds respectively. Higher initiative can use more queries.
 **Consultas por hora** admite de 0 a 600. Con cero, Halo funciona
 localmente en vivo. Con IA y cupo positivo, si llamás a Halo por su nombre,
 la consulta queda fuera de los límites horarios y puede generar cargos
@@ -137,8 +137,8 @@ To change your vote, reveal the thumbs again.
 Right-click for **Fijar**, **No repetir**, **Silenciar** or **Fuente**
 when the original phrase is available.
 
-With **Pendientes** enabled, say “Hay que revisar el plano.” Adding or
-closing a task shows open items from this recording. Ask “¿Qué tarea nos
+With **Pendientes** enabled, say “Hay que revisar el plano.” Halo tracks
+the task silently. Ask “¿Qué tarea nos
 queda?” or “¿Qué pendiente nos queda?” to include open tasks from earlier
 meetings in this project and its optional [local context file](docs/development/HERE_ASSISTANT.md#local-project-tasks).
 Halo groups earlier items by source, even after the online limit is reached.
@@ -179,8 +179,9 @@ the project has tasks, decisions or prices. Project recall runs locally.
 A follow-up web search requires **Buscar en la web con OpenAI**, the
 matching topic and another available query unless Halo can reuse a
 verified result from the last ten minutes. Halo checks sources before showing a
-web answer. It stays quiet if a general question goes unanswered or
-the reply just repeats it.
+web answer. To shorten a long answer, Halo may make one additional AI
+request without repeating the search. It stays quiet if a general
+question goes unanswered or the reply just repeats it.
 
 With **Buscar en la web con OpenAI** and **Búsquedas** enabled, try
 “No sé cuál es la distancia entre Salto y Paysandú.” Halo can look up
@@ -209,6 +210,9 @@ Open **Logs** to check the KPI strip for quota use, latency, tokens and
 estimated token cost. **Sesión actual (memoria)** pairs speech fragments
 with Halo's decisions. This trace stays in memory. **Abrir carpeta** opens
 the event logs, which omit audio, transcripts, questions and answers.
+Only Here Dev includes **Tiempos (pipeline)**. It shows the time from
+partial to confirmed speech separately from Halo's total response time.
+The `pipeline_timing` event records durations without speech excerpts.
 
 #### Library selection in Here Dev
 
@@ -217,7 +221,9 @@ ampliar la lectura. Los hablantes aparecen por defecto cuando hay
 diarización. En reuniones de varios bloques, **Hablante A · Bloque 2**
 identifica al hablante dentro de ese bloque. Abrí **Aportaciones de Halo**
 y elegí una tarjeta con marca `MM:SS` para saltar al punto del audio
-guardado. Las reuniones con marcas privadas excluyen estas aportaciones.
+guardado. **Reconoció: «…»** muestra la frase que activó la tarjeta cuando
+supera el filtro de privacidad. Las reuniones con marcas privadas excluyen
+estas aportaciones.
 
 In **Biblioteca**, return to **Reuniones** and select meeting rows with
 Ctrl-click or Shift-click. Right-click a selected row to keep the selection.
