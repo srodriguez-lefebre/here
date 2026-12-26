@@ -1,6 +1,6 @@
 """Contracts shared by local detectors, optional lookup and presentation."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 MAX_HOURLY_CARDS = 60
 MAX_HOURLY_REQUESTS = 600
@@ -42,6 +42,28 @@ class Preferences:
     project_context: bool = False
 
 
+@dataclass(slots=True)
+class _TimingTrace:
+    """Dev-only measurements for one decision, detached before caching or display."""
+
+    received_at: float
+    excerpt: str
+    stt_ms: int | None = None
+    dispatched_at: float | None = None
+    batch_at: float | None = None
+    batch_seconds: float = 0.0
+    local_ms: int | None = None
+    semantic_ms: int | None = None
+    web_ms: int | None = None
+    compact_ms: int | None = None
+    ready_at: float | None = None
+    shown_at: float | None = None
+    path: str = "Local"
+    category: str | None = None
+    mode: str = "local"
+    outcome: str = ""
+
+
 @dataclass(frozen=True)
 class Card:
     category: str
@@ -71,3 +93,6 @@ class Card:
     wake_directed: bool = False
     includes_prior: bool = False
     multiple_citations: bool = False
+    web_ms: int | None = field(default=None, compare=False, repr=False)
+    compact_ms: int | None = field(default=None, compare=False, repr=False)
+    _timing: _TimingTrace | None = field(default=None, compare=False, repr=False)

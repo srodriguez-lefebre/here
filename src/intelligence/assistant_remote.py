@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from here import logging_setup
+from here.config import paths
 from here.config.settings import ProviderConfigurationError, require_provider_key
 from here.intelligence import assistant_intent
 from here.intelligence.assistant_local_numbers import spoken_numbers
@@ -1491,6 +1492,7 @@ def _request(
     ) as client:
         if cancelled and cancelled.is_set():
             return _Failure("cancelled")
+        started = monotonic() if paths.is_development() else None
         reply = client.responses.create(
             model="gpt-4.1-mini",
             input=query,
@@ -1512,6 +1514,8 @@ def _request(
             max_tool_calls=(1 if card.category == "weather" else 2) if web else omit,
             include=["web_search_call.action.sources"] if web else omit,
         )
+        web_ms = round((monotonic() - started) * 1000) if started is not None else None
+        compact_ms = None
         if reply.status != "completed":
             return _Failure("api_error" if reply.status == "failed" else "incomplete_response")
         # Serializer warnings for unexpected tool output can echo private text.
@@ -1547,7 +1551,7 @@ def _request(
         else:
 
             def summarize(body: str) -> str:
-                nonlocal incoming, outgoing
+                nonlocal incoming, outgoing, compact_ms
                 if cancelled and cancelled.is_set():
                     return ""
                 limit = (
@@ -1556,6 +1560,7 @@ def _request(
                     else "45 palabras y 300 caracteres"
                 )
                 try:
+                    compact_start = monotonic() if started is not None else None
                     compact = client.responses.create(
                         model="gpt-4.1-mini",
                         store=False,
@@ -1572,6 +1577,8 @@ def _request(
                             {"texto": body, "objetivo": card.goal}, ensure_ascii=False
                         ),
                     )
+                    if compact_start is not None:
+                        compact_ms = round((monotonic() - compact_start) * 1000)
                     extra_in, extra_out = _usage_tokens(compact)
                     incoming += extra_in
                     outgoing += extra_out
@@ -1605,7 +1612,13 @@ def _request(
             if isinstance(answer, _Failure):
                 return answer
             result = answer
-        return replace(result, input_tokens=incoming, output_tokens=outgoing)
+        return replace(
+            result,
+            input_tokens=incoming,
+            output_tokens=outgoing,
+            web_ms=web_ms,
+            compact_ms=compact_ms,
+        )
 
 
 def lookup(card: Card, prefs: Preferences, cancelled: Event | None = None) -> Card | None:

@@ -7,6 +7,7 @@ from threading import Event
 
 import httpx
 import pytest
+from here.config import paths
 from here.intelligence import assistant_remote as remote
 from here.intelligence.assistant_types import Card, Preferences
 
@@ -273,9 +274,31 @@ def test_forecast_keeps_only_sources_on_the_selected_line(wire):
     assert result.source_spans == ((0, 6),) and not result.consulted_urls
 
 
+@pytest.mark.parametrize("compact", [False, True])
+def test_dev_lookup_times_only_performed_provider_calls(wire, monkeypatch, tmp_path, compact):
+    monkeypatch.setattr(paths, "_development_root", tmp_path)
+    calls, reply = wire
+    # Advance the clock only when the fake transport receives each request.
+    monkeypatch.setattr(remote, "monotonic", lambda: (10.0, 12.84, 13.46)[len(calls)])
+    card = CARD
+    if compact:
+        card = replace(CARD, category="concepts", query="Python", goal="Resumen")
+        reply["summary"] = "Python es un lenguaje."
+        part = reply["output"][1]["content"][0]
+        part["text"] = "Python es un lenguaje, " + "según los datos disponibles " * 20 + "."
+        part["annotations"][0].update(start_index=0, end_index=15)
+
+    result = remote.lookup(card, PREFS)
+    assert result and len(calls) == (2 if compact else 1)
+    assert result.web_ms == 2840
+    assert result.compact_ms == (620 if compact else None)
+
+
 def test_minimal_search(wire):
     result = remote.lookup(CARD, PREFS)
     assert result and result.body == "Soleado." and result.url == URL
+    assert not paths.is_development()
+    assert result.web_ms is result.compact_ms is None
     (request,) = wire[0]
     assert str(request.url) == "https://api.openai.com/v1/responses"
     assert b"PRIVATE" not in request.content

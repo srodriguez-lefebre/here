@@ -2,6 +2,7 @@
 
 import re
 from collections import deque
+from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from hashlib import sha256
@@ -29,7 +30,7 @@ from here.intelligence.assistant_remote import (
     CredentialWindow,
     private_speech,
 )
-from here.intelligence.assistant_types import CATEGORIES, Card, Preferences
+from here.intelligence.assistant_types import CATEGORIES, Card, Preferences, _TimingTrace
 from here.intelligence.memory_changes import Change
 from here.intelligence.memory_signals import parse, relevant
 from here.memory.projects import clean_halo_contributions
@@ -98,10 +99,26 @@ class _Detection:
     live_tasks: Card | None = None
 
 
-def _detect(engine: Engine, text: str, prefs: Preferences, received: float) -> _Detection:
+def _ms(seconds: float) -> int:
+    return round(max(0.0, seconds) * 1000)
+
+
+def _private_fragment(text: str) -> bool:
+    # Hypotheses and diagnostic snippets must never advance the live credential window.
+    return private_speech(text) or CredentialWindow().blocks(text)
+
+
+def _detect(
+    engine: Engine, text: str, prefs: Preferences, received: float, timing: _TimingTrace | None
+) -> _Detection:
     # A PIN can follow a period or newline. Do not route its suffix as a new question.
     private = private_speech(text)
-    cards, changed = engine.process_update(text, prefs, include_unresolved=not private)
+    started = monotonic() if timing else None
+    try:
+        cards, changed = engine.process_update(text, prefs, include_unresolved=not private)
+    finally:
+        if timing and started is not None:
+            timing.local_ms = _ms(monotonic() - started)
     if private:
         cards = [card for card in cards if not card.query]
     # Earlier confirmations may still be waiting for the UI to display them.
@@ -242,6 +259,10 @@ class HaloAssistant(QObject):
         self.timer.setInterval(40)
         self.timer.timeout.connect(self._poll)
         self.buffer = ""
+        self._turn_partial_at: float | None = None
+        self._partial_private = False
+        self._buffer_timing: _TimingTrace | None = None
+        self._detector_timings: dict[Future[Any], _TimingTrace] = {}
         self._credential_window = CredentialWindow()
         self.stable = QTimer(self)
         self.stable.setSingleShot(True)
@@ -254,10 +275,91 @@ class HaloAssistant(QObject):
             0,
         )
         self._trace: deque[dict[str, str]] = deque(maxlen=80)
+        self._timings: deque[dict[str, object]] = deque(maxlen=80)
+        self._totals: dict[str, tuple[int, int]] = {}
         self._latency = 0.0
         self._samples = 0
 
-    def _record(self, text: str, decision: str, detail: str = "", elapsed: float = 0) -> None:
+    def _sample(self, path: str, ms: int) -> None:
+        total, count = self._totals.get(path, (0, 0))
+        self._totals[path] = (total + ms, count + 1)
+
+    def _average(self, path: str) -> float | None:
+        total, count = self._totals.get(path, (0, 0))
+        return total / count if count else None
+
+    def _finish(
+        self, timing: _TimingTrace | None, path: str, reason: str, *, shown: bool = False
+    ) -> None:
+        if not timing or timing.outcome or not paths.is_development():
+            return
+        now = monotonic()
+        timing.path, timing.outcome = path, reason
+        if shown:
+            timing.shown_at = now
+        if timing.batch_at is not None:
+            timing.batch_seconds = now - timing.batch_at
+        wait_ms = (
+            _ms(timing.dispatched_at - timing.received_at + timing.batch_seconds)
+            if timing.dispatched_at is not None
+            else None
+        )
+        ui_ms = (
+            _ms(timing.shown_at - timing.ready_at)
+            if timing.shown_at is not None and timing.ready_at is not None
+            else None
+        )
+        total_ms = _ms(now - timing.received_at)
+        values = dict(
+            stt_ms=timing.stt_ms,
+            wait_ms=wait_ms,
+            local_ms=timing.local_ms,
+            semantic_ms=timing.semantic_ms,
+            web_ms=timing.web_ms,
+            compact_ms=timing.compact_ms,
+            ui_ms=ui_ms,
+            total_ms=total_ms,
+        )
+        from here.ui.dev_logs import format_ms, timing_breakdown
+
+        self._timings.append(
+            dict(
+                time=strftime("%H:%M:%S"),
+                excerpt=timing.excerpt,
+                path=path,
+                breakdown=timing_breakdown(values),
+                total=format_ms(total_ms),
+                **values,
+            )
+        )
+        if path in ("Local", "Directo IA", "Web"):
+            self._sample(path, total_ms)
+        metadata: dict[str, Any] = {key: v for key, v in values.items() if v is not None}
+        if timing.category in CATEGORIES:
+            metadata["category"] = timing.category
+        logging_setup.halo_log(
+            "pipeline_timing",
+            mode=timing.mode,
+            reason=reason,
+            elapsed_seconds=round(total_ms / 1000, 4),
+            **metadata,
+        )
+
+    def _suppress(self, card: Card, reason: str) -> None:
+        _card_log("card_suppressed", card, reason)
+        self._finish(card._timing, "Omitida", reason)
+
+    def _record(
+        self,
+        text: str,
+        decision: str,
+        detail: str = "",
+        elapsed: float = 0,
+        *,
+        timing: _TimingTrace | None = None,
+    ) -> None:
+        if timing and (timing.excerpt == "[privado]" or _private_fragment(text)):
+            text = timing.excerpt = "[privado]"
         self._trace.append(
             dict(
                 time=strftime("%H:%M:%S"),
@@ -307,6 +409,11 @@ class HaloAssistant(QObject):
             requests_limit=self.prefs.requests,
             intensity_label=("Discreta", "Equilibrada", "Súper activa")[self.prefs.intensity],
             trace=[row.copy() for row in self._trace],
+            timings=[row.copy() for row in self._timings],
+            avg_local_ms=self._average("Local"),
+            avg_direct_ai_ms=self._average("Directo IA"),
+            avg_web_ms=self._average("Web"),
+            avg_stt_ms=self._average("STT"),
         )
 
     @property
@@ -432,7 +539,14 @@ class HaloAssistant(QObject):
     def feed(self, text: str, *, final: bool = True) -> None:
         if not self.enabled or not self.active or self.paused or self.muted:
             return
+        if not text.strip():
+            return
+        dev = paths.is_development()
         if not final:
+            if dev:
+                if self._turn_partial_at is None:
+                    self._turn_partial_at = monotonic()
+                self._partial_private |= _private_fragment(text)
             # An incoming question can expedite the previous confirmed sentence.
             # Never send or retain recognition hypotheses.
             if (
@@ -443,20 +557,30 @@ class HaloAssistant(QObject):
             ):
                 self._flush()
             return
-        if not text.strip():
-            return
+        now = monotonic()
+        first, self._turn_partial_at = self._turn_partial_at, None
+        partial_private, self._partial_private = self._partial_private, False
+        timing = None
+        if dev:
+            stt_ms = _ms(now - first) if first is not None and now - first <= 60 else None
+            if stt_ms is not None:
+                self._sample("STT", stt_ms)
+            timing = _TimingTrace(now, "[privado]", stt_ms)
         # Never attach an unrelated, unpunctuated preceding fragment to
         # a relevant one when preparing the opt-in remote request.
         self._counts["phrases_received"] += 1
         blocked = self._credential_window.blocks(
             text,
-            now=monotonic(),
+            now=now,
             wake_question=bool(_address(text.strip(), self.prefs) and ("?" in text or "¿" in text)),
         )
         if blocked or private_speech(text):
             self._flush()
             self.local.submit(self.engine.forget_prompt)
+            self._finish(timing, "Omitida", "private_info")
             return
+        if timing and not partial_private:
+            timing.excerpt = text.strip()[:60]
         if self._non_urgent_batch and (
             is_urgent(text, self.prefs) or semantic._CUE.search(normalized(text))
         ):
@@ -470,7 +594,16 @@ class HaloAssistant(QObject):
                 if card:
                     self.stable.stop()
                     self.buffer = ""
-                    self.work.append(self.local.submit(_Detection, [card], False, {}, monotonic()))
+                    timing = self._buffer_timing
+                    self._buffer_timing = None
+                    if timing:
+                        if partial_private:
+                            timing.excerpt = "[privado]"
+                        timing.dispatched_at = monotonic()
+                    job = self.local.submit(_Detection, [card], False, {}, monotonic())
+                    if timing:
+                        self._detector_timings[job] = timing
+                    self.work.append(job)
                     self.timer.start()
                     return
             self._flush()
@@ -489,7 +622,11 @@ class HaloAssistant(QObject):
             )
         ):
             self._flush()
+        if not self.buffer:
+            self._buffer_timing = timing
         self.buffer = (self.buffer + " " + text.strip()).strip()
+        if self._buffer_timing and (partial_private or private_speech(self.buffer)):
+            self._buffer_timing.excerpt = "[privado]"
         if self.buffer.endswith((".", "?", "!", ";")) or len(self.buffer) >= 500:
             self._flush()
         else:
@@ -504,9 +641,14 @@ class HaloAssistant(QObject):
     def _flush(self) -> None:
         self.stable.stop()
         if self.buffer:
-            self.work.append(
-                self.local.submit(_detect, self.engine, self.buffer, self.prefs, monotonic())
-            )
+            dispatch = monotonic()
+            timing, self._buffer_timing = self._buffer_timing, None
+            if timing:
+                timing.dispatched_at = dispatch
+            job = self.local.submit(_detect, self.engine, self.buffer, self.prefs, dispatch, timing)
+            if timing:
+                self._detector_timings[job] = timing
+            self.work.append(job)
             self.buffer = ""
             self.timer.start()
 
@@ -588,7 +730,11 @@ class HaloAssistant(QObject):
         return tuple(item.copy() for item in self._session_contributions)
 
     def _clear(self) -> None:
-        self._discard_batch()
+        self._turn_partial_at = None
+        self._partial_private = False
+        self._buffer_timing = None
+        self._detector_timings.clear()
+        self._discard_batch(suppressed=False)
         self._credential_window = CredentialWindow()
         self._recent_turns.clear()
         self._recent_cards.clear()
@@ -650,7 +796,8 @@ class HaloAssistant(QObject):
         if updated == current:
             return
         self.current = updated
-        self.history[:] = [updated if c is current else c for c in self.history]
+        # The history and bubble each receive a copy without the in-flight trace.
+        self.history[:] = [updated if c == current else c for c in self.history]
         remaining = self.bubble.expiry.remainingTime()
         self.bubble.present(updated, self.prefs)
         if remaining >= 0:
@@ -676,7 +823,9 @@ class HaloAssistant(QObject):
                 self._debounce.start(1200)
         while self.work and self.work[0].done():
             job = self.work.popleft()
+            timing = self._detector_timings.pop(job, None)
             if job.exception():
+                self._finish(timing, "Error", "detector")
                 self._counts["errors"] += 1
                 logging_setup.halo_log("worker_error", reason="detector")
                 continue
@@ -707,11 +856,18 @@ class HaloAssistant(QObject):
                     cards = cards[1:]
             if changed:
                 self._cancel_tasks()
-                self.waiting = deque((c for c in self.waiting if not c.request_digest), maxlen=12)
+                self._drop_waiting(lambda c: bool(c.request_digest))
                 if self.current and self.current.request_digest:
                     self._action("close")
             matched = False
             for card in cards:
+                if timing:
+                    # One confirmation can produce multiple independent cards.
+                    branch = replace(timing, category=card.category)
+                    if card.query:
+                        branch.mode = "web" if card.category in _WEB else "ai"
+                        branch.path = "Web" if branch.mode == "web" else "Directo IA"
+                    card = replace(card, _timing=branch)
                 immediate = (
                     card.wake_directed
                     or card.urgent
@@ -730,12 +886,12 @@ class HaloAssistant(QObject):
                             self._consider(card, detection)
                         matched = True
                     else:
-                        self._record(card.origin, "Sin sugerencia")
+                        self._record(card.origin, "Sin sugerencia", timing=timing)
                 else:
                     matched = True
                     if not card.query:
                         self._counts["local_hits"] += 1
-                        self._record(card.origin, "Local", card.category)
+                        self._record(card.origin, "Local", card.category, timing=card._timing)
                     self._consider(card)
             if (
                 isinstance(detected, _Detection)
@@ -748,6 +904,8 @@ class HaloAssistant(QObject):
                     if semantic._safe(line, 260) and not private_speech(line):
                         self._recent_turns.append((detected.received, line))
                 self._prune()
+            if not matched:
+                self._finish(timing, "Sin sugerencia", "not_helpful")
             if not matched and paths.is_development() and monotonic() >= self._next_quiet_log:
                 self._next_quiet_log = monotonic() + 10
                 logging_setup.halo_log("no_match")
@@ -756,7 +914,9 @@ class HaloAssistant(QObject):
             if not future.done() and now < deadline:
                 continue
             del self.pending[future]
+            timing = card._timing
             if cancelled.is_set() or future.cancelled():
+                self._finish(timing, "Omitida", "cancelled")
                 continue
             elapsed = max(0.0, now - deadline + 15)
             if now >= deadline or future.exception():
@@ -764,7 +924,8 @@ class HaloAssistant(QObject):
                 future.cancel()
                 self._counts["errors"] += 1
                 reason = "timeout" if now >= deadline else "worker_error"
-                self._record(card.query, "Error", reason, elapsed)
+                self._record(card.query, "Error", reason, elapsed, timing=timing)
+                self._finish(timing, "Error", reason)
                 _card_log("card_fallback", card, reason)
                 self._fallback(card)
                 continue
@@ -776,7 +937,8 @@ class HaloAssistant(QObject):
             if not local:
                 self._usage(answer, elapsed)
             if not answer:
-                self._record(card.query, "Sin resultado", card.category, elapsed)
+                self._record(card.query, "Sin resultado", card.category, elapsed, timing=timing)
+                self._finish(timing, "Error", "no_result")
                 if not local:
                     self._counts["errors"] += 1
                     _card_log("card_fallback", card, "no_result")
@@ -787,17 +949,33 @@ class HaloAssistant(QObject):
                 self.routes[_key(card)] = _key(answer)
             if card.context:
                 answer = replace(answer, context=(), query="", request_digest=_key(card)[1])
+            if timing:
+                timing.web_ms, timing.compact_ms = answer.web_ms, answer.compact_ms
+                timing.category = answer.category
+                answer = replace(answer, _timing=None, web_ms=None, compact_ms=None)
             if card.category in _WEB and (answer.url or answer.consulted_urls):
                 key = _cache_key(card)
                 self._web_cache[key] = (now, answer)
                 if len(self._web_cache) > 24:
                     del self._web_cache[next(iter(self._web_cache))]
-            self._record(card.query, "Local" if local else "Consulta", answer.category, elapsed)
-            self._accept(replace(answer, urgent=card.urgent, wake_directed=card.wake_directed))
+            self._record(
+                card.query,
+                "Local" if local else "Consulta",
+                answer.category,
+                elapsed,
+                timing=timing,
+            )
+            self._accept(
+                replace(
+                    answer, urgent=card.urgent, wake_directed=card.wake_directed, _timing=timing
+                )
+            )
         if not self.work and not self.pending and not self._memory_job:
             self.timer.stop()
 
-    def _discard_batch(self) -> None:
+    def _discard_batch(self, *, suppressed: bool = True) -> None:
+        if suppressed and self._batch_marker:
+            self._finish(self._batch_marker[0]._timing, "Omitida", "cancelled")
         self._batch_timer.stop()
         self._non_urgent_batch.clear()
         self._batch_marker = None
@@ -805,6 +983,16 @@ class HaloAssistant(QObject):
     def _enqueue_batch(self, card: Card, detection: _Detection | None) -> None:
         if not self._non_urgent_batch:
             self._batch_timer.start(self._NON_URGENT_BATCH_MS)
+        if card._timing:
+            card._timing.batch_at = monotonic()
+            if self._batch_marker and (previous := self._batch_marker[0]._timing):
+                if self.prefs.conversation_context:
+                    # A combined batch starts with its first eligible fragment.
+                    if card._timing.excerpt == "[privado]":
+                        previous.excerpt = "[privado]"
+                    card = replace(card, _timing=previous)
+                else:
+                    self._finish(previous, "Omitida", "cancelled")
         self._batch_marker = card, detection
         batch = self._non_urgent_batch
         batch.append((card.query, card.origin))
@@ -818,15 +1006,20 @@ class HaloAssistant(QObject):
     def _flush_batch(self) -> None:
         marker = self._batch_marker
         fragments = tuple(self._non_urgent_batch)
-        self._discard_batch()
+        self._discard_batch(suppressed=False)
         if not marker or self.muted or self.paused or not self.active:
             return
         card, detection = marker
+        if card._timing and card._timing.batch_at is not None:
+            card._timing.batch_seconds = monotonic() - card._timing.batch_at
+            card._timing.batch_at = None
         if self.prefs.conversation_context:
             raw = ". ".join(query for query, _ in fragments)[:260].strip()
             card = replace(card, query=raw, origin=" ".join(s for _, s in fragments))
         if semantic.should_evaluate(card.query, card.origin, self.prefs, directed=False):
             self._consider(card, detection)
+        else:
+            self._finish(card._timing, "Omitida", "not_helpful")
 
     def _cancel_tasks(self) -> None:
         for key, target in list(self.routes.items()):
@@ -835,6 +1028,7 @@ class HaloAssistant(QObject):
                 self.seen.pop(key, None)
         for future, (_, pending, cancel) in list(self.pending.items()):
             if pending.context or pending.intent in ("tasks", "commitments"):
+                self._finish(pending._timing, "Omitida", "cancelled")
                 cancel.set()
                 future.cancel()
                 del self.pending[future]
@@ -842,13 +1036,14 @@ class HaloAssistant(QObject):
 
     def _consider(self, card: Card, detection: _Detection | None = None) -> None:
         p = self.prefs
+        timing = card._timing
         key = _key(card)
         if card.category not in p.categories:
-            _card_log("card_suppressed", card, "category_disabled")
+            self._suppress(card, "category_disabled")
             return
         target = self.routes.get(key, key)
         if key in self.skipped or target in self.skipped:
-            _card_log("card_suppressed", card, "skipped")
+            self._suppress(card, "skipped")
             return
         now = monotonic()
         seen_at, fallback = self.seen.get(key, (-1000.0, ""))
@@ -856,11 +1051,13 @@ class HaloAssistant(QObject):
             if card.query:
                 if card.urgent:
                     if fallback:
+                        self._finish(timing, "Omitida", "duplicate")
                         self.seen[key] = (seen_at, "")
                         self._fallback(card, unavailable=fallback == "unavailable")
                         return
                     for future, (deadline, pending, cancel) in self.pending.items():
                         if _key(pending) in (key, target):
+                            self._finish(timing, "Omitida", "duplicate")
                             self.pending[future] = (
                                 deadline,
                                 replace(
@@ -873,21 +1070,20 @@ class HaloAssistant(QObject):
                             return
                     previous = next((c for c in reversed(self.history) if _key(c) == target), None)
                     if previous and not self.bubble.pin.isChecked():
-                        self.waiting = deque(
-                            (c for c in self.waiting if _key(c) != target), maxlen=12
-                        )
+                        self._drop_waiting(lambda c: _key(c) == target)
                         if previous.category in _WEB and _cache_key(previous) in self._web_cache:
                             self._cache_hit(previous)
+                        self._finish(timing, "Caché", "cache_hit")
                         self._present(previous)
                         return
-                _card_log("card_suppressed", card, "duplicate")
+                self._suppress(card, "duplicate")
                 return
             if not card.group:
-                _card_log("card_suppressed", card, "duplicate")
+                self._suppress(card, "duplicate")
                 return
         if card.intent == "classify":
             if not self._unmetered(card) and not self._card_budget():
-                _card_log("card_suppressed", card, "card_limit")
+                self._suppress(card, "card_limit")
                 return
         elif not self._available(card, reserve=not card.query):
             return
@@ -947,24 +1143,24 @@ class HaloAssistant(QObject):
     def _available(self, card: Card, *, reserve: bool = False) -> bool:
         now = monotonic()
         if card.category not in self.prefs.categories:
-            _card_log("card_suppressed", card, "category_disabled")
+            self._suppress(card, "category_disabled")
             return False
         if _key(card) in self.skipped:
-            _card_log("card_suppressed", card, "skipped")
+            self._suppress(card, "skipped")
             return False
         if card.group and any(c and c.group == card.group for c in [self.current, *self.waiting]):
             return True
         if self._unmetered(card):
             return True
         if not self._card_budget():
-            _card_log("card_suppressed", card, "card_limit")
+            self._suppress(card, "card_limit")
             return False
         if (
             not card.group
             and not card.urgent
             and now - self.last < (120, 45, 0)[self.prefs.intensity]
         ):
-            _card_log("card_suppressed", card, "cooldown")
+            self._suppress(card, "cooldown")
             return False
         return not reserve or self._card_budget(reserve=True)
 
@@ -974,12 +1170,16 @@ class HaloAssistant(QObject):
 
     def _route(self, marker: Card, result: semantic.SemanticOutcome, cancel: Event) -> None:
         p = self.prefs
+        timing = marker._timing
+        if timing:
+            timing.semantic_ms = _ms(result.elapsed_seconds)
         if (
             cancel.is_set()
             or not (self.active and self.enabled and p.ai and "questions" in p.categories)
             or self.paused
             or self.muted
         ):
+            self._finish(timing, "Omitida", "cancelled")
             return
         self._usage(result, result.elapsed_seconds)
         logging_setup.halo_log(
@@ -989,14 +1189,23 @@ class HaloAssistant(QObject):
             output_tokens=result.output_tokens,
             elapsed_seconds=result.elapsed_seconds,
         )
-        self._record(marker.query, result.action, result.reason, result.elapsed_seconds)
+        if timing and result.reason == "private_info":
+            timing.excerpt = "[privado]"
+        self._record(
+            marker.query, result.action, result.reason, result.elapsed_seconds, timing=timing
+        )
         if result.action == "silent":
             self._counts["semantic_silent"] += 1
             if result.reason in ("api_error", "invalid_response", "timeout"):
                 self._counts["errors"] += 1
+                self._finish(timing, "Error", result.reason)
+            else:
+                self._finish(timing, "Silencio IA", result.reason)
             logging_setup.halo_log("semantic_silent", reason=result.reason)
             return
         if result.action == "local_recall":
+            if timing:
+                timing.path = "Local"
             logging_setup.halo_log("semantic_routed", reason="routed_local")
             job = self.local.submit(
                 self.engine.recall_intent, result.local_target, result.local_topic
@@ -1008,9 +1217,11 @@ class HaloAssistant(QObject):
             )
             return
         if not result.card:
+            self._finish(timing, "Error", "no_result")
             return
         card = replace(
             result.card,
+            _timing=timing,
             origin="OpenAI · " + marker.origin
             if result.action == "direct_answer"
             else marker.origin,
@@ -1018,16 +1229,24 @@ class HaloAssistant(QObject):
             wake_directed=marker.wake_directed,
         )
         self.routes[_key(marker)] = _key(card)
+        if timing:
+            timing.category = card.category
         if result.action == "web_search":
+            if timing:
+                timing.path, timing.mode = "Web", "web"
             logging_setup.halo_log("semantic_routed", reason="routed_web")
             if p.web and self._available(card):
                 self._request(card)
+            elif not p.web:
+                self._finish(timing, "Omitida", "permission_denied")
         elif result.action == "direct_answer":
             logging_setup.halo_log("semantic_routed", reason="direct_answer")
             if re.findall(r"\w+", normalized(card.body)) != re.findall(
                 r"\w+", normalized(marker.query)
             ):
                 self._accept(card)
+            else:
+                self._finish(timing, "Omitida", "already_answered")
 
     def _reserve_request(self, card: Card | None = None) -> bool:
         _, requests = self._limits()
@@ -1037,6 +1256,7 @@ class HaloAssistant(QObject):
             return False
         if len(self.pending) + bool(self._memory_job) >= 3:
             if card:
+                self._finish(card._timing, "Omitida", "busy")
                 _card_log("card_fallback", card, "busy")
                 self._fallback(card, unavailable=True)
             return False
@@ -1044,17 +1264,25 @@ class HaloAssistant(QObject):
             return True
         _, bucket = self._buckets[self.project or ""]
         if not bucket.available(reserve=True):
+            if card:
+                self._finish(card._timing, "Omitida", "request_limit")
             return False
         requests.append(monotonic())
         return True
 
     def _blocked(self, card: Card | None) -> None:
         if card:
+            self._finish(card._timing, "Omitida", "request_limit")
             _card_log("card_fallback", card, "request_limit")
         else:
             logging_setup.halo_log("card_fallback", reason="request_limit", mode="ai")
         self._counts["budget_blocked"] += 1
-        self._record(card.query if card else "Memoria en vivo", "Bloqueada", "Cupo horario")
+        self._record(
+            card.query if card else "Memoria en vivo",
+            "Bloqueada",
+            "Cupo horario",
+            timing=card._timing if card else None,
+        )
         project = self.project or ""
         if (
             self.prefs.requests
@@ -1070,7 +1298,7 @@ class HaloAssistant(QObject):
                 intent="budget_notice",
             )
             if self.current and self.bubble.pin.isChecked():
-                self.waiting.appendleft(notice)
+                self._enqueue_card(notice, first=True)
             else:
                 self._present(notice)
         if card is None:
@@ -1083,13 +1311,14 @@ class HaloAssistant(QObject):
     def _cache_hit(self, card: Card) -> None:
         self._counts["cache_hits"] += 1
         _card_log("cache_hit", card)
-        self._record(card.query, "Caché", card.category)
+        self._record(card.query, "Caché", card.category, timing=card._timing)
 
     def _request(self, card: Card, payload: semantic.SemanticInput | None = None) -> None:
         self._prune()
         if card.category in _WEB:
             for job, (deadline, pending, cancel) in self.pending.items():
                 if _cache_key(pending) == _cache_key(card):
+                    self._finish(card._timing, "Omitida", "duplicate")
                     if card.urgent:
                         self.pending[job] = (
                             deadline,
@@ -1103,6 +1332,7 @@ class HaloAssistant(QObject):
                     return
         if card.category in _WEB and (cached := self._web_cache.get(_cache_key(card))):
             self._cache_hit(card)
+            self._finish(card._timing, "Caché", "cache_hit")
             self._accept(
                 replace(
                     cached[1],
@@ -1157,18 +1387,38 @@ class HaloAssistant(QObject):
             card = replace(card, body="Sin consulta disponible. Revisá el límite por hora.")
         self._accept(card)
 
+    def _drop_waiting(self, drop: Callable[[Card], bool]) -> None:
+        retained: deque[Card] = deque(maxlen=self.waiting.maxlen)
+        for card in self.waiting:
+            if drop(card):
+                self._finish(card._timing, "Omitida", "cancelled")
+            else:
+                retained.append(card)
+        self.waiting = retained
+
+    def _enqueue_card(self, card: Card, *, first: bool = False) -> None:
+        if len(self.waiting) == self.waiting.maxlen:
+            displaced = self.waiting[-1 if first else 0]
+            self._finish(displaced._timing, "Omitida", "queue_overflow")
+        if first:
+            self.waiting.appendleft(card)
+        else:
+            self.waiting.append(card)
+
     def _deliver(self, card: Card) -> None:
+        if card._timing:
+            card._timing.ready_at = monotonic()
         if _key(card) in self.skipped:
-            _card_log("card_suppressed", card, "skipped")
+            self._suppress(card, "skipped")
             return
         if card.group:
             self.history[:] = [c for c in self.history if c.group != card.group]
-            self.waiting = deque((c for c in self.waiting if c.group != card.group), maxlen=12)
-        self.history.append(card)
+            self._drop_waiting(lambda c: c.group == card.group)
+        self.history.append(replace(card, _timing=None) if card._timing else card)
         del self.history[:-100]
         if self.current and not (card.group and self.current.group == card.group):
             if self.bubble.pin.isChecked() or not card.urgent:
-                self.waiting.append(card)
+                self._enqueue_card(card)
                 _card_log("card_queued", card)
                 return
         self._present(card)
@@ -1207,6 +1457,9 @@ class HaloAssistant(QObject):
             self._groups[card.group] = (elapsed, entry)
 
     def _present(self, card: Card) -> None:
+        timing = card._timing
+        if timing:
+            card = replace(card, _timing=None)
         self._close_bubble_sources()
         self.current = card
         if card.intent == "budget_notice":
@@ -1233,6 +1486,11 @@ class HaloAssistant(QObject):
                 (monotonic(), card.category, " ".join(card.body.split())[:140])
             )
         self.bubble.present(card, self.prefs)
+        if timing:
+            reason = {"Web": "routed_web", "Directo IA": "direct_answer"}.get(
+                timing.path, "routed_local" if timing.semantic_ms is not None else "helpful"
+            )
+            self._finish(timing, timing.path, reason, shown=True)
         _card_log("card_shown", card)
 
     def _close_bubble_sources(self) -> None:
@@ -1318,9 +1576,10 @@ class HaloAssistant(QObject):
         if key == "skip":
             identity = _key(card)
             self.skipped.add(identity)
-            self.waiting = deque((c for c in self.waiting if _key(c) != identity), maxlen=12)
+            self._drop_waiting(lambda c: _key(c) == identity)
             for future, (_, candidate, cancel) in list(self.pending.items()):
                 if _key(candidate) == identity:
+                    self._finish(candidate._timing, "Omitida", "skipped")
                     cancel.set()
                     future.cancel()
                     del self.pending[future]
