@@ -54,8 +54,6 @@ def _tone(rms, hz=187.5, rate=24000):
 @pytest.mark.parametrize("level, target", [(0.002, 0.024), (0.15, 0.09)])
 def test_gain_tracks_notebook_and_headset_levels(level, target):
     gain = GentleGain()
-    for _ in range(8):
-        gain.process(np.zeros(N, np.float32))
     tone = _tone(level)
     packets = np.stack([gain.process(tone) for _ in range(32)])
     levels = np.sqrt(np.mean(packets**2, axis=1))
@@ -70,12 +68,17 @@ def test_gain_tracks_notebook_and_headset_levels(level, target):
         assert levels[5] < level
 
 
-def test_gain_adapts_to_a_quiet_room_without_learning_modulated_speech_as_noise():
+@pytest.mark.parametrize("rms, voiced", [(0.0014, False), (0.0024, True)])
+def test_gain_requires_an_onset_above_the_learned_spectrum(rms, voiced):
     gain = GentleGain()
     for _ in range(48):
         gain.process(_tone(0.001))
-    for _ in range(8):
-        assert np.max(np.abs(gain.process(_tone(0.0014)))) < 0.004
+    gain.process(_tone(rms))
+    assert gain.voiced == voiced
+
+
+def test_gain_adapts_to_a_quiet_room_without_learning_modulated_speech_as_noise():
+    gain = GentleGain()
     for i in range(80):
         voice = gain.process(_tone(0.0035 if i % 2 else 0.0024))
     assert np.sqrt(np.mean(voice**2)) > 0.04
@@ -181,13 +184,17 @@ def microphone(start, monkeypatch):
     monkeypatch.setattr(live_feed, "time", SimpleNamespace(monotonic=lambda: now))
     feed, sockets, _ = start()
 
-    def submit(samples, rate=24000, *, pause=False):
+    def submit(samples, rate=24000, *, pause=False, block_size=None):
         nonlocal now
         if pause:
             now += 1.0
-        # Batch whole packets so a long test never overflows the bounded capture queue.
-        feed.submit_block(MIC, samples, rate, 1)
-        channel = feed._channels[MIC]
+        size = block_size or len(samples)
+        for offset in range(0, len(samples), size):
+            feed.submit_block(MIC, samples[offset : offset + size], rate, 1)
+            channel = feed._channels[MIC]
+            # The synthetic source can outrun the bounded capture queue.
+            if channel.blocks.qsize() >= 96:
+                wait_until(lambda: channel.blocks.qsize() <= 48)
         # This marker is dequeued only after all previous packets reached the gate.
         now += 0.064
         channel.put((np.empty(0, np.float32), rate, 1, now))
@@ -200,7 +207,7 @@ def microphone(start, monkeypatch):
 
 @pytest.mark.parametrize("rate", [24000, 48000])
 @pytest.mark.parametrize("kind", ["gaussian", "dc", "fan"])
-@pytest.mark.parametrize("rms", [0.0005, 0.0012, 0.0015, 0.0020])
+@pytest.mark.parametrize("rms", [0.0005, 0.0012, 0.0015, 0.0020, 0.0050])
 def test_stationary_microphone_startup_never_opens_a_turn(microphone, rate, kind, rms):
     size = 600 * N * rate // 24000
     if kind == "gaussian":
@@ -213,6 +220,110 @@ def test_stationary_microphone_startup_never_opens_a_turn(microphone, rate, kind
         microphone(np.zeros(16 * N * 2, np.float32), rate)
     wire = microphone(samples, rate, pause=rate == 48000)
     assert (len(wire.audio) // (N * 2), len(wire.commits)) == (0, 0)
+
+
+def _normalize(samples, rms):
+    return (samples * (rms / np.sqrt(np.mean(samples**2)))).astype(np.float32)
+
+
+def _filtered_noise(size, rate, band=None, *, seed=1234):
+    spectrum = np.fft.rfft(np.random.default_rng(seed).normal(size=size))
+    hz = np.fft.rfftfreq(size, 1 / rate)
+    if band is None:  # Pink noise.
+        spectrum[0] = 0
+        spectrum[1:] /= np.sqrt(hz[1:])
+    else:
+        spectrum[(hz < band[0]) | (hz > band[1])] = 0
+    return _normalize(np.fft.irfft(spectrum, n=size), 0.002)
+
+
+@pytest.mark.parametrize("rate", [24000, 48000])
+@pytest.mark.parametrize("block_size", [960, 1024, 1920])
+@pytest.mark.parametrize("kind", ["beat", "rumble", "switched"])
+def test_low_frequency_noise_never_opens_a_turn(microphone, kind, rate, block_size):
+    size = 600 * N * rate // 24000
+    if kind == "beat":
+        phase = 2 * np.pi * np.arange(size) / rate
+        samples = _normalize(np.sin(125 * phase) + 0.2 * np.sin(128 * phase), 0.002)
+    elif kind == "rumble":
+        samples = _filtered_noise(size, rate, (80, 200))
+    else:
+        fan = np.sin(2 * np.pi * 125 * np.arange(5 * rate) / rate)
+        cycle = np.concatenate((_normalize(fan[: 3 * rate], 0.0002), _normalize(fan, 0.002)))
+        samples = np.tile(cycle, 4)
+    wire = microphone(samples, rate, block_size=block_size)
+    assert (len(wire.audio) // (2 * N), len(wire.commits)) == (0, 0)
+
+
+def test_rumble_starting_in_a_quiet_room_does_not_count_as_a_new_voice(microphone):
+    microphone(np.full(48 * N, 0.0002, np.float32))
+    wire = microphone(_filtered_noise(600 * N, 24000, (80, 200), seed=1))
+    assert not wire.audio and not wire.commits
+
+
+@pytest.mark.parametrize("kind, seed", [("pink", 1234), ("band", 1234), ("band", 1), ("hum", 1234)])
+def test_stationary_in_band_noise_cannot_keep_streaming(microphone, kind, seed):
+    if kind == "hum":
+        samples = np.tile(_tone(0.002, 375), 600)
+    else:
+        samples = _filtered_noise(600 * N, 24000, (200, 800) if kind == "band" else None, seed=seed)
+    wire = microphone(samples[: 300 * N])
+    boundary = len(wire.audio)
+    assert boundary < 300 * N * 2
+    assert wire.commits == ([boundary] if boundary else [])
+    microphone(samples[300 * N :])
+    assert len(wire.audio) == boundary
+
+
+def _harmonics(rms, depth):
+    phase = 2 * np.pi * np.arange(40 * N) / 24000
+    carrier = np.sin(187.5 * phase) + 0.6 * np.sin(375 * phase) + 0.3 * np.sin(562.5 * phase)
+    return _normalize(carrier * (1 + depth * np.sin(3.7 * phase)), rms)
+
+
+def _assert_complete_turn(wire, samples, pre):
+    # Reference the known sequence of speech and pauses, independent of detection.
+    # Only the gain ramp and soft limiter should alter these low-amplitude samples.
+    count = pre + 40 + 11
+    assert (len(wire.audio) // (N * 2), len(wire.commits)) == (count, 1)
+    assert wire.commits == [count * N * 2]
+    gains = [1.5]
+    for i, packet in enumerate(samples.reshape(count, N)):
+        target = min(12, 0.09 / np.sqrt(np.mean(packet**2))) if pre <= i < pre + 40 else 1.5
+        speed = 0.2 if target > gains[-1] else 0.3
+        gains.append(gains[-1] + speed * (target - gains[-1]))
+    ramp = np.linspace(gains[:-1], gains[1:], N, axis=1, dtype=np.float32).ravel()
+    expected = np.rint(np.tanh(samples * ramp / 0.95) * 0.95 * 32768)
+    np.testing.assert_allclose(np.frombuffer(bytes(wire.audio), dtype="<i2"), expected, atol=1)
+
+
+@pytest.mark.parametrize("rms", [0.0018, 0.0025, 0.0050])
+@pytest.mark.parametrize("harmonic", [False, True])
+def test_quiet_voice_from_the_first_sample(microphone, rms, harmonic):
+    voice = _harmonics(rms, 0.14) if harmonic else np.tile(_tone(rms), 40)
+    samples = np.concatenate((voice, np.zeros(64 * N, np.float32)))
+    wire = microphone(samples)
+    _assert_complete_turn(wire, samples[: 51 * N], 0)
+
+
+def test_quiet_intro_before_loud_voice_is_not_lost(microphone):
+    samples = np.concatenate(
+        (np.tile(_tone(0.0018), 12), np.tile(_tone(0.012), 28), np.zeros(64 * N, np.float32))
+    )
+    wire = microphone(samples)
+    _assert_complete_turn(wire, samples[: 51 * N], 0)
+
+
+@pytest.mark.parametrize("kind", ["fan", "gaussian"])
+@pytest.mark.parametrize("rms", [0.0018, 0.0020, 0.0050])
+def test_syllabic_valleys_preserve_every_packet_over_noise(microphone, rms, kind):
+    if kind == "fan":
+        samples = np.tile(_tone(0.0012, 125), 168)
+    else:
+        samples = np.random.default_rng(1234).normal(scale=0.0012, size=168 * N).astype(np.float32)
+    samples[64 * N : 104 * N] += _harmonics(rms, 0.5)
+    wire = microphone(samples)
+    _assert_complete_turn(wire, samples[58 * N : 115 * N], 6)
 
 
 @pytest.mark.parametrize("rms", [0.0018, 0.0020, 0.0050])
@@ -235,12 +346,30 @@ def test_voice_over_learned_fan_opens_one_complete_turn(microphone, rms):
 
 def test_modulated_quiet_startup_keeps_the_first_packet(microphone):
     wire = microphone(_tone(0.0018))
-    assert not wire.audio
+    assert len(wire.audio) == N * 2
     microphone(_tone(0.0025))
     assert len(wire.audio) == 2 * N * 2
     assert any(wire.audio[: N * 2])
     microphone(np.zeros(32 * N, np.float32))
     assert wire.commits == [len(wire.audio)]
+
+
+@pytest.mark.parametrize("tail", [64, 192, 256, 352])
+def test_short_fan_tail_before_pause_cannot_open_a_turn(microphone, tail):
+    fan = np.tile(_tone(0.005, 125), 3)
+    wire = microphone(fan[: 2 * N + tail])
+    microphone(np.zeros(N, np.float32), pause=True)
+    assert not wire.audio and not wire.commits
+
+
+def test_short_tail_of_ongoing_quiet_speech_is_kept_before_pause(microphone):
+    tone = _tone(0.002)
+    samples = np.concatenate((tone, tone, tone[:192]))
+    wire = microphone(samples)
+    microphone(np.zeros(N, np.float32), pause=True)
+    assert wire.commits == [3 * N * 2]
+    pcm = np.frombuffer(bytes(wire.audio), dtype="<i2")
+    assert np.any(pcm[2 * N :]) and not pcm[len(samples) :].any()
 
 
 def test_pause_padding_does_not_turn_a_flat_microphone_start_into_modulation(microphone):

@@ -74,43 +74,107 @@ def _rms(x: np.ndarray) -> float:
     return float(np.sqrt(np.mean(x * x)))
 
 
+def _analysis_window(size: int) -> np.ndarray:
+    # One-sided power per bin. Keep the same FFT grid for a short tail at pause.
+    window = np.hanning(size)
+    return window * math.sqrt(2 / (_PACKET * float(window @ window)))
+
+
+_HANN = _analysis_window(_PACKET)
+_VOICE = slice(11, 257)  # 171.875 to 4000 Hz at 24 kHz, 15.625 Hz per bin.
+
+
 class GentleGain:
-    _STARTUP_PACKETS = 4  # 256 ms, shorter than the channel's six-packet pre-roll.
-    _STATIONARY_PACKETS = 40
     _LOUD = 0.008
+    _STATIONARY_PACKETS = 72
 
     def __init__(self, target_rms: float = 0.09, max_gain: float = 12.0, floor: float = 0.0012):
         self.target, self.limit, self.floor = target_rms, max_gain, floor
         self.gain = 1.5
-        self.noise_floor = 0.0
-        self._levels: deque[float] = deque(maxlen=self._STATIONARY_PACKETS)
-        self._calibrating = True
+        self._noise: np.ndarray | None = None
+        self._recent: deque[np.ndarray] = deque(maxlen=self._STATIONARY_PACKETS)
         self.voiced = False
 
-    def _detect_voice(self, level: float) -> bool:
-        # Use unamplified levels. A loud onset or modulation can release the
-        # pre-roll immediately, but a flat start supplies the ambient baseline.
-        self._levels.append(level)
-        low, high = min(self._levels), max(self._levels)
-        stationary = high < self._LOUD and high <= 1.35 * low
-        if self._calibrating:
-            if stationary:
-                if len(self._levels) == self._STARTUP_PACKETS:
-                    self.noise_floor = sum(self._levels) / len(self._levels)
-                    self._calibrating = False
-                return False
-            self._calibrating = False
+    def _stationary(self, power: np.ndarray) -> bool:
+        # A steady carrier inside the speech band is ambiguous at onset. Require
+        # 4.6 s without a pause, envelope modulation or a change in spectral shape.
+        self._recent.append(power[:257].copy())
+        if len(self._recent) < self._STATIONARY_PACKETS:
+            return False
+        frames = np.stack(self._recent)
+        levels = np.sqrt(frames[:, _VOICE].sum(axis=1))
+        if levels.std() > 0.13 * levels.mean():
+            return False
+        # Average eight packets (512 ms) and compare 125 Hz bands, not the
+        # individual FFT bins that fluctuate even in stationary filtered noise.
+        blocks = frames.reshape(-1, 8, frames.shape[1]).mean(axis=1)
+        speech = blocks[:, _VOICE]
+        bands = np.sqrt(np.add.reduceat(speech, np.arange(0, speech.shape[1], 8), axis=1))
+        bands /= np.linalg.norm(bands, axis=1, keepdims=True)
+        if np.min(bands @ bands.T) < 0.94:
+            return False
+        self._noise = blocks.mean(axis=0)
+        return True
 
+    def _speech_candidate(self, power: np.ndarray) -> bool:
+        speech = power[_VOICE]
+        energy = float(speech.sum())
+        floor = self.floor * (0.5 if self.voiced else 1.0)
+        if energy < floor**2:
+            return False
+        low = power[1:11]
+        # Rumble can cross the lower band edge. A new, distinct fundamental
+        # above an already learned low hum can still be audible without formants.
+        if low.sum() > 0.01 * energy and power[15:257].sum() < 0.01 * energy:
+            if self._noise is None:
+                return False
+            bass_change = np.abs(low - self._noise[1:11]).sum()
+            if bass_change + self._noise[_VOICE].sum() > 0.05 * energy:
+                return False
+        # Broadband hiss has diffuse power across the speech and upper bands.
+        if power[257:].sum() > 0.1 * energy:
+            flatness = np.exp(np.mean(np.log(speech + 1e-30))) / speech.mean()
+            if flatness > 0.25 and speech.max() < 0.20 * energy:
+                return False
+        if self._noise is None:
+            return True
+        noise = self._noise[_VOICE]
+        # Demand a clear onset, then follow weaker syllables down to half the
+        # absolute floor. Do not let isolated noisy bins reopen a settled turn.
+        margin = 3.0 if self.voiced else 4.0
+        relative = 0.45 if self.voiced else 0.9
+        excess = np.maximum(0.0, speech - margin * noise)
+        return bool(excess.sum() >= max(floor**2, relative**2 * noise.sum()))
+
+    def _detect_voice(self, mono: np.ndarray, level: float) -> bool:
         if level >= self._LOUD:
+            self._recent.clear()
             return True
-        if stationary and len(self._levels) == self._STATIONARY_PACKETS:
-            # Even an initially audible fan must eventually close the gate.
-            self.noise_floor += 0.10 * (low - self.noise_floor)
-        gate = max(self.floor, self.noise_floor * 1.55)
-        # Allow for packet-to-packet jitter of hiss right at the absolute floor.
-        if level > gate and (self.voiced or level > 1.1 * self.floor):
+        if not level or mono.size < 3:
+            self._recent.clear()
+            if self._noise is not None:
+                self._noise *= 0.5
+            return False
+        window = _HANN if mono.size == _PACKET else _analysis_window(mono.size)
+        ac = mono - mono.mean()
+        power = np.abs(np.fft.rfft(ac * window, n=_PACKET)) ** 2
+        if mono.size < _PACKET and not self.voiced:
+            # A short tail spreads bass into neighbouring bins. Zero-padding
+            # cannot restore resolution: require two observed cycles and a
+            # peak in the voice band to open a new quiet turn at a pause.
+            peak = int(np.argmax(power))
+            if not 11 <= peak <= 256 or peak * mono.size < 2 * _PACKET:
+                return False
+        if self._speech_candidate(power) and not self._stationary(power):
             return True
-        self.noise_floor += 0.25 * (level - self.noise_floor)
+        self._recent.clear()
+        ambient = power[:257]
+        if self._noise is None:
+            self._noise = ambient.copy()
+        else:
+            # Learn only outside speech. Release quickly when the room goes quiet.
+            speed = 0.5 if ambient.sum() < 0.5 * self._noise.sum() else 0.10
+            self._noise += speed * (ambient - self._noise)
         return False
 
     def process(self, mono: np.ndarray) -> np.ndarray:
@@ -118,7 +182,7 @@ class GentleGain:
             self.voiced = False
             return mono
         level = _rms(mono)
-        self.voiced = self._detect_voice(level)
+        self.voiced = self._detect_voice(mono, level)
         previous = self.gain
         if self.voiced:
             # Protect both ends of the ramp from a sudden shout or isolated peak.
