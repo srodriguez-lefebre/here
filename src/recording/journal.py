@@ -75,6 +75,47 @@ def _same_value(value: Any, snapshot: Any) -> bool:
     return (kind is str or kind is int or kind is bool or value is None) and value == snapshot
 
 
+def _matches_capture_event(event: dict) -> bool:
+    """Match the exact fields emitted by _new_event and the Windows readers."""
+    if {key: type(value) for key, value in event.items()} != {
+        "kind": str,
+        "occurred_at": str,
+        "recorded_duration_seconds": float,
+        "details": dict,
+    }:
+        return False
+    details: dict = event["details"]
+    fields = {key: type(value) for key, value in details.items()}
+    match event["kind"]:
+        case "capture_stopped":
+            return details == {"error_type": None, "error_message": None}
+        case "capture_error":
+            return fields == {"error_type": str, "error_message": str}
+        case "paused" | "resumed":
+            return fields == {"source": str, "frames": int}
+        case "scheduling_gap":
+            # Only merged gaps have a count. max(0, remaining) can emit integer zero.
+            if fields.get("gap_count") is int:
+                del fields["gap_count"]
+            return fields == {
+                "source": str,
+                "gap_seconds": float,
+                "inserted_silence_frames": int,
+                "omitted_seconds": int if _same_value(details.get("omitted_seconds"), 0) else float,
+            }
+        case "device_switched":
+            return fields == {
+                "source": str,
+                "previous_device": str,
+                "device_name": str,
+                "device_index": int,
+                "device_sample_rate": int,
+                "device_channels": int,
+            }
+        case _:
+            return False
+
+
 class _JournalCheckpoint(LiveCheckpoint):
     def __init__(self) -> None:
         super().__init__()
@@ -596,8 +637,6 @@ class CaptureJournal:
             pass
 
     def _discard_orphan(self, stage: Path, pending: _PendingStage | None) -> None:
-        from here.output.metadata import SessionEventMetadata
-
         try:
             with stage.open("rb") as stream:
                 identity = os.fstat(stream.fileno())
@@ -609,15 +648,11 @@ class CaptureJournal:
                     return
                 text = stream.read().decode("utf-8")
                 candidate = JournalDocument.model_validate_json(text, strict=True, extra="forbid")
-            # Events are raw dicts, so extra="forbid" alone cannot check their field names.
             if (
                 candidate.capture_id != self.document.capture_id
                 or candidate.destination != self.document.destination
                 or candidate.model_fields_set != JournalDocument.model_fields.keys()
-                or any(
-                    event.keys() - SessionEventMetadata.model_fields.keys()
-                    for event in candidate.events
-                )
+                or not self._matches_stage_events(candidate)
             ):
                 return
             if candidate.state != "capturing" and not self._matches_finish(candidate):
@@ -634,28 +669,36 @@ class CaptureJournal:
         if identity.st_ino and os.path.samestat(identity, path.lstat()):
             path.unlink()
 
+    def _matches_stage_events(self, candidate: JournalDocument) -> bool:
+        # An older journal may contain other event formats. Only trust those
+        # verbatim, and never exempt terminal events in a finish() snapshot.
+        recorded = self.document.events
+        for index, event in enumerate(candidate.events):
+            if _matches_capture_event(event):
+                continue
+            if candidate.state != "capturing" and event.get("kind") in (
+                "capture_stopped",
+                "capture_error",
+            ):
+                return False
+            if index < len(recorded) and _same_value(event, recorded[index]):
+                continue
+            if not any(_same_value(event, previous) for previous in recorded):
+                return False
+        return True
+
     def _matches_finish(self, candidate: JournalDocument) -> bool:
         """Recognize finish() interrupted between writing the stage and replacing the journal."""
         current = self.document
         expected = "capture_stopped" if candidate.state == "closed" else "capture_error"
-        if (
-            current.state != "capturing"
-            or candidate.started_at != current.started_at
-            or candidate.updated_at.tzinfo is None
-            or current.updated_at.tzinfo is None
-            or candidate.updated_at < current.updated_at
-            or not candidate.events
-            or candidate.events[-1].get("kind") != expected
-        ):
-            return False
-        details = candidate.events[-1].get("details")
-        if candidate.state == "closed":
-            return details == {"error_type": None, "error_message": None}
         return (
-            isinstance(details, dict)
-            and details.keys() == {"error_type", "error_message"}
-            and type(details["error_type"]) is str
-            and type(details["error_message"]) is str
+            current.state == "capturing"
+            and candidate.started_at == current.started_at
+            and candidate.updated_at.tzinfo is not None
+            and current.updated_at.tzinfo is not None
+            and candidate.updated_at >= current.updated_at
+            and bool(candidate.events)
+            and candidate.events[-1].get("kind") == expected
         )
 
 

@@ -167,7 +167,7 @@ def exit_before_replace(stage, target):
     os._exit(17)
 Path.replace = exit_before_replace
 if state == 'capturing':
-    j.event('paused')
+    j.event('paused', source='microphone', frames=0)
 elif state == 'closed':
     j.finish()
 else:
@@ -258,6 +258,87 @@ def test_discard_preserves_compact_capturing_stage(tmp_path):
     stage.write_bytes(original)
     CaptureJournal.load(tmp_path, capture.document.capture_id).discard()
     assert stage.read_bytes() == original
+
+
+def _check_orphan(capture, previous, *, preserve):
+    stage = capture.directory / ".journal.json.keep_123.stage"
+    stage.write_text(capture.document.model_dump_json(indent=2), encoding="utf-8")
+    original = stage.read_bytes()
+    (capture.directory / "journal.json").write_bytes(previous)
+    CaptureJournal.load(capture.root, capture.document.capture_id).discard()
+    if preserve:
+        assert list(capture.directory.iterdir()) == [stage]
+        assert stage.read_bytes() == original
+    else:
+        assert not capture.directory.exists()
+
+
+@pytest.mark.parametrize("change", ["none", "notes", "missing", "earlier", "persisted"])
+def test_discard_verifies_every_event_before_double_error(tmp_path, change):
+    capture = CaptureJournal.create(tmp_path)
+    if change == "persisted":
+        capture.event(
+            "capture_error", error_type="OSError", error_message="old", private_notes="keep"
+        )
+    previous = (capture.directory / "journal.json").read_bytes()
+    capture.event("paused", source="microphone", frames=0)
+    capture._failure = OSError("publication failed")
+    capture.finish(RuntimeError("device failed"))
+    events = capture.document.events
+    assert [event["kind"] for event in events[-2:]] == ["capture_error", "capture_error"]
+    if change == "notes":
+        events[-2]["details"]["private_notes"] = "keep"
+    elif change == "missing":
+        del events[-2]["details"]
+    elif change == "earlier":
+        events[-3]["details"]["private_notes"] = "keep"
+    _check_orphan(capture, previous, preserve=change != "none")
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["none", "notes", "empty", "legacy_type", "unknown", "duration", "gap_count", "device"],
+)
+def test_discard_checks_new_capture_events_and_preserves_legacy_equality(tmp_path, change):
+    capture = CaptureJournal.create(tmp_path)
+    capture.event("legacy", enabled=True)
+    previous = (capture.directory / "journal.json").read_bytes()
+    capture.event("paused", source="microphone", frames=0)
+    capture.event("resumed", source="microphone", frames=0)
+    for _ in range(2):
+        capture.event(
+            "scheduling_gap",
+            source="microphone",
+            gap_seconds=PERIOD,
+            inserted_silence_frames=CHUNK,
+            omitted_seconds=0,
+        )
+    capture.event(
+        "device_switched",
+        source="microphone",
+        previous_device="A",
+        device_name="B",
+        device_index=1,
+        device_sample_rate=RATE,
+        device_channels=1,
+    )
+    legacy, pause, resume, gap, device = capture.document.events
+    assert gap["details"]["gap_count"] == 2
+    if change == "notes":
+        resume["details"]["private_notes"] = "keep"
+    elif change == "empty":
+        pause["details"] = {}
+    elif change == "legacy_type":
+        legacy["details"]["enabled"] = 1
+    elif change == "unknown":
+        resume["kind"] = "unknown"
+    elif change == "duration":
+        resume["recorded_duration_seconds"] = False
+    elif change == "gap_count":
+        gap["details"]["gap_count"] = True
+    elif change == "device":
+        device["details"]["device_index"] = True
+    _check_orphan(capture, previous, preserve=change != "none")
 
 
 @pytest.mark.parametrize("kind", ["notes", "source_notes", "event_notes", "closed", "interrupted"])
