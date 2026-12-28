@@ -41,7 +41,13 @@ def test_unpunctuated_recall_keeps_open_items_from_the_start(phrase):
 
 
 def test_meeting_context_requires_new_consent_even_if_ai_was_enabled(assistant, qtbot, tmp_path):
-    prefs = Preferences(enabled=True, ai=True, web=False, reading_time="long")
+    prefs = Preferences(
+        enabled=True,
+        ai=True,
+        web=False,
+        reading_time="long",
+        categories=("questions", "suggestions"),
+    )
     assert not prefs.meeting_context
     old = asdict(prefs)
     old.pop("meeting_context")
@@ -51,19 +57,13 @@ def test_meeting_context_requires_new_consent_even_if_ai_was_enabled(assistant, 
     dialog = AssistantDialog(assistant.host, load(path), [], assistant._source, assistant._vote)
     qtbot.addWidget(dialog)
     dialog.show()
-    control = dialog.meeting_context
-    assert "esta reunión" in control.text().casefold() and not control.isChecked()
-    control.click()
-    assert save(path, dialog.preferences())
-    assert load(path) == replace(prefs, meeting_context=True)
-    control.click()
+    assert not hasattr(dialog, "meeting_context")
     assert save(path, dialog.preferences())
     assert load(path) == prefs
-    control.click()
     dialog.ai.click()
-    assert not control.isEnabled() and not control.isChecked()
+    assert not dialog.preferences().meeting_context
     dialog.ai.click()
-    assert control.isEnabled() and not dialog.preferences().meeting_context
+    assert not dialog.preferences().meeting_context
     path.write_text(json.dumps(old | {"meeting_context": 1}), encoding="utf-8")
     assert not load(path).meeting_context
 

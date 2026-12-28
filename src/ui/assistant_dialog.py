@@ -7,19 +7,18 @@ from here.intelligence.assistant_types import (
     CATEGORIES,
     MAX_HOURLY_CARDS,
     MAX_HOURLY_REQUESTS,
+    READING_SECONDS,
     Card,
     Preferences,
 )
 from here.ui.assistant_card import label
 from here.ui.theme import ChoiceBox, desktop_theme, stylesheet
-from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QPainter, QPen
+from PySide6.QtCore import QPointF, QSignalBlocker, Qt, QTimer
+from PySide6.QtGui import QPainter, QPen, QWheelEvent
 from PySide6.QtWidgets import (
-    QAbstractSpinBox,
     QCheckBox,
     QDialog,
     QDialogButtonBox,
-    QFormLayout,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -29,10 +28,11 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSlider,
-    QSpinBox,
     QStyle,
     QStyleOptionButton,
     QTabWidget,
+    QToolButton,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
@@ -52,6 +52,33 @@ NAMES = (
     "Tipo de cambio",
     "Búsquedas",
 )
+
+
+_LEVEL_HINTS = (
+    "Solo pedidos directos y dudas concretas · pausa de 2 min entre avisos.",
+    "Dudas reales, definiciones y datos útiles · pausa de 45 s entre avisos.",
+    "Acompaña con más frecuencia (agrupa cada 7 s) · sin pausa fija entre avisos.",
+)
+_REQUESTS = {
+    0: "Sin red",
+    30: "Mínimo",
+    120: "Equilibrado",
+    360: "Alto",
+    MAX_HOURLY_REQUESTS: "Libre",
+}
+_AI = frozenset(("questions", "suggestions"))
+_LOCAL = {
+    "Cálculos y conversiones": ("calculation", "conversion"),
+    "Fechas y hora": ("dates",),
+    "Pendientes y decisiones": ("tasks", "decisions"),
+    "Precios": ("prices",),
+}
+_WEB = {
+    "Búsquedas y conceptos": ("search", "concepts"),
+    "Clima": ("weather",),
+    "Tipo de cambio": ("exchange",),
+    "Lugares": ("places",),
+}
 
 
 def detail(card: Card) -> str:
@@ -78,7 +105,106 @@ class _Checkbox(QCheckBox):
             pen = QPen(Qt.GlobalColor.white, 1.9)
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             painter.setPen(pen)
-            painter.drawPolyline([QPointF(-4, 0), QPointF(-1, 3), QPointF(4, -3)])
+            if self.checkState() == Qt.CheckState.PartiallyChecked:
+                painter.drawLine(QPointF(-4, 0), QPointF(4, 0))
+            else:
+                painter.drawPolyline([QPointF(-4, 0), QPointF(-1, 3), QPointF(4, -3)])
+
+
+def _with_help(caption: QLabel | QCheckBox, tip: str) -> QHBoxLayout:
+    badge = QToolButton()
+    badge.setProperty("role", "helpBadge")
+    badge.setText("?")
+    badge.setFixedSize(22, 22)
+    badge.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+    badge.setAccessibleName(f"Ayuda sobre {caption.text()}")
+    badge.setAccessibleDescription(tip)
+    badge.setToolTip(tip)
+    badge.clicked.connect(
+        lambda: QToolTip.showText(badge.mapToGlobal(badge.rect().bottomLeft()), tip, badge)
+    )
+    row = QHBoxLayout()
+    row.setSpacing(6)
+    row.addWidget(caption)
+    row.addWidget(badge)
+    row.addStretch()
+    return row
+
+
+class _PreferenceChoice(ChoiceBox):
+    def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
+        # Scrolling the page must never change a setting such as "Sin red".
+        event.ignore()
+
+
+class _Form(QGridLayout):
+    def field(
+        self, title: str, control: QWidget, tip: str, layout: QHBoxLayout | None = None
+    ) -> None:
+        caption = QLabel(title)
+        caption.setBuddy(control)
+        control.setAccessibleName(title)
+        control.setAccessibleDescription(tip)
+        row = self.rowCount()
+        self.addLayout(_with_help(caption, tip), row, 0)
+        if layout is None:
+            self.addWidget(control, row, 1)
+        else:
+            self.addLayout(layout, row, 1)
+
+    def option(self, box: QCheckBox, tip: str) -> None:
+        self.addLayout(_with_help(box, tip), self.rowCount(), 0, 1, 2)
+
+    def full(self, widget: QWidget) -> None:
+        self.addWidget(widget, self.rowCount(), 0, 1, 2)
+
+
+class _Topic(_Checkbox):
+    """Keep a legacy subset until the user explicitly edits this pair."""
+
+    def __init__(self, title: str, keys: tuple[str, ...], selected: tuple[str, ...]):
+        super().__init__(title)
+        self.keys = keys
+        self.previous = set(keys).intersection(selected)
+        if self.previous and len(self.previous) < len(keys):
+            self.setCheckState(Qt.CheckState.PartiallyChecked)
+        else:
+            self.setChecked(bool(self.previous))
+
+    def nextCheckState(self) -> None:  # noqa: N802
+        self.setChecked(self.checkState() != Qt.CheckState.Checked)
+
+    def selected(self) -> set[str]:
+        if self.checkState() == Qt.CheckState.PartiallyChecked:
+            return self.previous
+        return set(self.keys) if self.isChecked() else set()
+
+
+def _topics(
+    grid: QGridLayout,
+    column: int,
+    master: QCheckBox,
+    groups: dict[str, tuple[str, ...]],
+    selected: tuple[str, ...],
+) -> list[_Topic]:
+    boxes = [_Topic(title, keys, selected) for title, keys in groups.items()]
+
+    def sync_master() -> None:
+        master.setChecked(any(box.isChecked() for box in boxes))
+
+    def sync_topics(checked: bool) -> None:
+        if checked and any(box.isChecked() for box in boxes):
+            return
+        for box in boxes:
+            with QSignalBlocker(box):
+                box.setChecked(checked)
+
+    sync_master()
+    master.toggled.connect(sync_topics)
+    for row, box in enumerate(boxes, 1):
+        grid.addWidget(box, row, column)
+        box.toggled.connect(sync_master)
+    return boxes
 
 
 class AssistantDialog(QDialog):
@@ -92,21 +218,36 @@ class AssistantDialog(QDialog):
     ):
         super().__init__(parent)
         self.setWindowTitle("Here · Asistente del proyecto")
-        self.resize(576, min(800, self.screen().availableGeometry().height() - 65))
+        self.resize(620, min(770, self.screen().availableGeometry().height() - 65))
         theme = desktop_theme()
         self.setStyleSheet(
             stylesheet(theme)
             + f"""
             QTabBar::tab {{ height: 46px; }}
             QWidget#assistantPreferences {{ background:{theme.canvas}; }}
+            QWidget#assistantPreferences QLineEdit {{ placeholder-text-color:{theme.secondary}; }}
             QCheckBox::indicator {{
                 width:14px; height:14px; border-radius:4px;
                 background:{theme.surface}; border:1px solid {theme.secondary};
             }}
-            QCheckBox::indicator:checked {{
+            QCheckBox::indicator:checked, QCheckBox::indicator:indeterminate {{
                 background:#654be9; border:1px solid #654be9;
             }}
             QCheckBox::indicator:hover {{ border:1px solid {theme.accent}; }}
+            QCheckBox:disabled, QLabel:disabled {{ color:{theme.secondary}; }}
+            QCheckBox::indicator:disabled:checked, QCheckBox::indicator:disabled:indeterminate,
+            QSlider::handle:horizontal:disabled, QSlider::sub-page:horizontal:disabled {{
+                background:{theme.secondary}; border-color:{theme.secondary};
+            }}
+            QToolButton[role="helpBadge"] {{
+                padding:0; min-height:0; border:1px solid {theme.edge}; border-radius:11px;
+                color:{theme.secondary}; background:{theme.surface};
+            }}
+            QToolButton[role="helpBadge"]:focus, QToolButton[role="helpBadge"]:hover {{
+                border:2px solid {theme.accent}; color:{theme.accent};
+            }}
+            QLabel[role="validation"] {{ color:{theme.danger}; font-size:13px; }}
+            QPushButton#advanced {{ text-align:left; }}
             QCheckBox#assistantActive {{
                 background:{theme.soft}; border-radius:9px; padding:10px; font-weight:600;
             }}
@@ -115,7 +256,7 @@ class AssistantDialog(QDialog):
                 font-weight:600; padding:4px 0;
             }}
             QSlider::handle:horizontal:focus {{ border:2px solid {theme.ink}; }}
-            QSpinBox, QPlainTextEdit, QListWidget {{
+            QPlainTextEdit, QListWidget {{
                 color:{theme.ink}; background:{theme.surface}; border:1px solid {theme.edge};
                 border-radius:7px; padding:5px;
             }}
@@ -138,121 +279,23 @@ class AssistantDialog(QDialog):
         self.active.setObjectName("assistantActive")
         self.active.setChecked(p.enabled)
         stack.addWidget(self.active)
-        form = QFormLayout()
-        stack.addLayout(form)
-        self.wake = QLineEdit(p.wake)
-        self.wake.setMaxLength(32)
-        self.wake.setPlaceholderText("Vacío desactiva la invocación")
-        form.addRow("Nombre para llamar al asistente", self.wake)
-        self.city = QLineEdit(p.city)
-        self.city.setMaxLength(80)
-        self.city.setPlaceholderText("Opcional")
-        form.addRow("Ciudad o región", self.city)
-        self.level = ChoiceBox()
-        self.level.addItems(["Discreta", "Equilibrada", "Súper activa"])
-        self.level.setCurrentIndex(p.intensity)
-        form.addRow("Iniciativa", self.level)
-        self.hourly = self._slider(form, "Tarjetas por hora", (1, MAX_HOURLY_CARDS), p.hourly)
-        self.hourly.setToolTip("Máximo de tarjetas en los últimos 60 minutos.")
-        self.reading = ChoiceBox()
-        self.reading.setAccessibleName("Tiempo de lectura")
-        for preset, title in (("short", "Corto"), ("medium", "Medio"), ("long", "Largo")):
-            self.reading.addItem(title, preset)
-        self.reading.setCurrentIndex(self.reading.findData(p.reading_time))
-        self.reading.setToolTip(
-            "Los mensajes más largos quedan visibles más tiempo automáticamente."
-        )
-        form.addRow("Tiempo de lectura", self.reading)
-        stack.addWidget(label("Temas", "heading"))
-        grid = QGridLayout()
-        stack.addLayout(grid)
-        self.boxes = {}
-        for i, (key, name) in enumerate(zip(CATEGORIES, NAMES, strict=True)):
-            box = _Checkbox(name)
-            box.setChecked(key in p.categories)
-            self.boxes[key] = box
-            grid.addWidget(box, i // 3, i % 3)
-        stack.addWidget(label("Consultas opcionales", "heading"))
-        stack.addWidget(
-            label(
-                "Pueden generar cargos. Al activarlas, autorizás el envío automático a OpenAI "
-                "de la pregunta o el tema detectado, que puede incluir datos privados. "
-                "La web puede compartir consultas con buscadores e incluir tu ciudad o región. "
-                "Las opciones de memoria permiten compartir datos del proyecto.",
-                "note",
-            )
-        )
-        self.ai = _Checkbox("OpenAI para preguntas y sugerencias")
-        self.ai.setToolTip(
-            "La IA evalúa preguntas y, según la iniciativa, comentarios de la charla. "
-            "Recibe también la ciudad configurada y resúmenes de respuestas públicas. "
-            "Si hace falta buscar en la web, se usan dos consultas del cupo horario."
-        )
-        self.ai.setChecked(p.ai)
-        self.conversation_context = _Checkbox("Usar contexto reciente de la charla (90 s)")
-        self.conversation_context.setToolTip(
-            "Envía a OpenAI frases recientes filtradas de esta grabación. "
-            "La biblioteca queda en tu equipo."
-        )
-        self.conversation_context.setChecked(p.ai and p.conversation_context)
-        self.conversation_context.setEnabled(p.ai)
-        self.meeting_context = _Checkbox("Usar frases de esta reunión al consultar pendientes")
-        self.meeting_context.setToolTip(
-            "Solo al preguntar por pendientes, se envían a OpenAI hasta 8 frases "
-            "sobre posibles tareas. No se envía la biblioteca."
-        )
-        self.meeting_context.setChecked(p.ai and p.meeting_context)
-        self.meeting_context.setEnabled(p.ai)
-        self.live_memory = _Checkbox("Actualizar la memoria en vivo con IA")
-        self.live_memory.setChecked(p.ai and p.live_memory)
-        self.live_memory.setEnabled(p.ai)
-        self.project_context = _Checkbox("Usar títulos de tareas y temas del proyecto en vivo")
-        self.project_context.setToolTip(
-            "Comparte con OpenAI solo títulos breves de tareas abiertas y etiquetas de temas "
-            "del proyecto. No incluye transcripciones ni reuniones privadas."
-        )
-        self.project_context.setChecked(p.ai and p.project_context)
-        self.project_context.setEnabled(p.ai)
-        self.final_memory_ai = _Checkbox("Consolidar memoria del proyecto con IA al finalizar")
-        self.final_memory_ai.setToolTip(
-            "Al guardar una reunión no privada, envía la transcripción final, las tareas abiertas "
-            "y datos del proyecto a OpenAI en una consulta para actualizar la memoria "
-            "con citas verificadas."
-        )
-        self.final_memory_ai.setChecked(p.ai and p.final_memory_ai)
-        self.final_memory_ai.setEnabled(p.ai)
-        self.ai.toggled.connect(self._toggle_context)
-        self.web = _Checkbox("Buscar en la web con OpenAI")
-        self.web.setChecked(p.web)
-        stack.addWidget(self.ai)
-        stack.addWidget(self.conversation_context)
-        stack.addWidget(self.meeting_context)
-        stack.addWidget(self.live_memory)
-        stack.addWidget(self.project_context)
-        stack.addWidget(self.final_memory_ai)
-        stack.addWidget(
-            label(
-                "La memoria en vivo envía a OpenAI frases con posibles cambios de tareas "
-                "o acuerdos. Usa el cupo de consultas.",
-                "note",
-            )
-        )
-        stack.addWidget(self.web)
-        self.requests = QSpinBox()
-        self.requests.setRange(0, MAX_HOURLY_REQUESTS)
-        self.requests.setValue(p.requests)
-        quota_tip = (
-            "El cupo limita las intervenciones proactivas. Con IA y red habilitadas "
-            "(consultas > 0), llamar al asistente por su nombre siempre queda fuera del cupo."
-        )
-        self.hourly.setToolTip(quota_tip)
-        self.requests.setToolTip(quota_tip)
-        budget = QFormLayout()
-        budget.addRow(
-            "Consultas por hora (0 bloquea la red)", self._stepper(self.requests, "consultas")
-        )
-        stack.addLayout(budget)
+        options = QWidget()
+        stack.addWidget(options)
         stack.addStretch()
+        form = _Form(options)
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setColumnStretch(1, 1)
+        form.setVerticalSpacing(10)
+        self._identity(form, p)
+        self._assistance(form, p)
+        self._advanced(form, p)
+        options.setEnabled(p.enabled)
+        self.active.toggled.connect(options.setEnabled)
+        self.active.toggled.connect(self._clear_error)
+        self.wake.textChanged.connect(self._clear_error)
+        self._tabs = tabs
+        self._scroll = scroll
+
         past = QWidget()
         tabs.addTab(past, "Historial")
         panel = QVBoxLayout(past)
@@ -313,77 +356,230 @@ class AssistantDialog(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 
-    def _toggle_context(self, enabled: bool) -> None:
-        self.conversation_context.setEnabled(enabled)
-        self.meeting_context.setEnabled(enabled)
-        self.live_memory.setEnabled(enabled)
-        self.project_context.setEnabled(enabled)
-        self.final_memory_ai.setEnabled(enabled)
-        if not enabled:
-            self.conversation_context.setChecked(False)
-            self.meeting_context.setChecked(False)
-            self.live_memory.setChecked(False)
-            self.project_context.setChecked(False)
-            self.final_memory_ai.setChecked(False)
+    def _identity(self, form: _Form, p: Preferences) -> None:
+        self.wake = QLineEdit(p.wake)
+        self.wake.setMaxLength(32)
+        self.wake.setPlaceholderText("Ej: Here, Nova, Leo, Maya")
+        form.field(
+            "Nombre para llamar al asistente",
+            self.wake,
+            "Decí este nombre para invocar al asistente de inmediato, sin esperar pausas. "
+            "Con IA y red habilitadas, el pedido queda fuera del cupo proactivo.",
+        )
+        self.wake_error = label(
+            "Ingresá un nombre para llamar al asistente mientras la ayuda esté activa.",
+            "validation",
+        )
+        self.wake_error.hide()
+        form.full(self.wake_error)
 
-    @staticmethod
-    def _slider(
-        form: QFormLayout, title: str, limits: tuple[int, int], value: int, suffix: str = ""
-    ) -> QSlider:
-        slider = QSlider(Qt.Orientation.Horizontal)
-        slider.setAccessibleName(title)
-        slider.setRange(*limits)
-        slider.setPageStep(5)
-        slider.setValue(value)
-        slider.setMinimumHeight(28)
-        badge = QLabel(f"{slider.value()}{suffix}")
-        badge.setProperty("role", "sliderValue")
-        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        badge.setFixedWidth(50)
-        slider.valueChanged.connect(lambda n: badge.setText(f"{n}{suffix}"))
-        row = QHBoxLayout()
-        row.setSpacing(12)
-        row.addWidget(slider, 1)
-        row.addWidget(badge)
-        caption = QLabel(title)
-        caption.setBuddy(slider)
-        form.addRow(caption, row)
-        return slider
+        self.city = QLineEdit(p.city)
+        self.city.setMaxLength(80)
+        self.city.setPlaceholderText("Opcional · ej: Montevideo, Uruguay")
+        form.field(
+            "Ciudad o región",
+            self.city,
+            "Orienta el clima, la moneda, el país y las búsquedas locales. "
+            "Las consultas en línea pueden incluir esta ubicación.",
+        )
 
-    @staticmethod
-    def _stepper(field: QSpinBox, name: str) -> QHBoxLayout:
-        field.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
-        field.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        field.setAccessibleName(name.capitalize() + " por hora")
-        row = QHBoxLayout()
-        for text, method, action in (
-            ("−", field.stepDown, "Reducir"),
-            ("+", field.stepUp, "Aumentar"),
+        self.level = _PreferenceChoice()
+        self.level.addItems(["Discreta", "Equilibrada", "Súper activa"])
+        self.level.setCurrentIndex(p.intensity)
+        form.field(
+            "Iniciativa",
+            self.level,
+            "Elegí cuándo puede intervenir el asistente sin que lo llames.",
+        )
+        self.level_hint = label(_LEVEL_HINTS[p.intensity], "note")
+        self.level.currentIndexChanged.connect(lambda i: self.level_hint.setText(_LEVEL_HINTS[i]))
+        form.full(self.level_hint)
+
+        self.hourly = QSlider(Qt.Orientation.Horizontal)
+        self.hourly.setRange(1, MAX_HOURLY_CARDS)
+        self.hourly.setPageStep(5)
+        self.hourly.setValue(p.hourly)
+        self.hourly.setMinimumHeight(28)
+        value = QLabel(str(p.hourly))
+        value.setProperty("role", "sliderValue")
+        value.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        value.setFixedWidth(44)
+        self.hourly.valueChanged.connect(lambda n: value.setText(str(n)))
+        slider = QHBoxLayout()
+        slider.addWidget(self.hourly)
+        slider.addWidget(value)
+        form.field(
+            "Tarjetas por hora",
+            self.hourly,
+            "Máximo de tarjetas proactivas en los últimos 60 minutos.",
+            slider,
+        )
+
+        self.reading = _PreferenceChoice()
+        for preset, title in (("short", "Corto"), ("medium", "Medio"), ("long", "Largo")):
+            self.reading.addItem(f"{title} (base {READING_SECONDS[preset]} s)", preset)
+        self.reading.setCurrentIndex(self.reading.findData(p.reading_time))
+        form.field(
+            "Tiempo de lectura",
+            self.reading,
+            "Tiempo base para un mensaje breve; los textos más largos se extienden "
+            "automáticamente según palabras y líneas.",
+        )
+
+    def _assistance(self, form: _Form, p: Preferences) -> None:
+        form.full(label("Ayudas", "heading"))
+        self.local_help = _Checkbox("Ayudas en tu equipo")
+        self.ai = _Checkbox("Asistente inteligente (OpenAI)")
+        self.ai.setChecked(p.ai)
+        # A legacy profile may allow AI memory while denying automatic questions.
+        self._ai_categories = _AI.intersection(p.categories)
+        self.ai.toggled.connect(self._change_ai)
+        self.web = _Checkbox("Búsqueda en internet")
+        form.option(
+            self.local_help,
+            "Cálculos, hora local, fechas, conversiones y memoria local sin internet.",
+        )
+        form.option(
+            self.ai,
+            "Responde dudas y sugiere ideas. Al activarlo se habilitan el contexto reciente, "
+            "las tareas y temas del proyecto y la consolidación final. "
+            "Podés ajustar cada permiso en Opciones avanzadas.",
+        )
+        form.option(
+            self.web,
+            "Consulta clima, tipo de cambio, definiciones, distancias, lugares y "
+            "datos actuales mediante OpenAI y buscadores.",
+        )
+        self.request_preset = _PreferenceChoice()
+        for limit, title in _REQUESTS.items():
+            self.request_preset.addItem(f"{title} ({limit}/h)", limit)
+        if p.requests not in _REQUESTS:
+            self.request_preset.addItem(f"Personalizado ({p.requests}/h)", p.requests)
+        self.request_preset.setCurrentIndex(self.request_preset.findData(p.requests))
+        form.field(
+            "Uso de consultas",
+            self.request_preset,
+            "Limita las consultas automáticas por hora. Con IA activa y un cupo mayor a cero, "
+            "los pedidos por nombre quedan fuera del límite. "
+            "Sin red bloquea todo envío del asistente.",
+        )
+        self.network_note = label("", "note")
+        form.full(self.network_note)
+        self.ai.toggled.connect(self._network_status)
+        self.web.toggled.connect(self._network_status)
+        self.request_preset.currentIndexChanged.connect(self._network_status)
+        self._network_status()
+
+    def _change_ai(self, enabled: bool) -> None:
+        self._ai_categories = _AI if enabled else frozenset()
+
+    def _network_status(self) -> None:
+        online = self.ai.isChecked() or self.web.isChecked()
+        self.request_preset.setEnabled(online)
+        note = (
+            "La IA puede enviar a OpenAI la charla, datos del proyecto y la transcripción final. "
+            "La web comparte consultas con OpenAI y buscadores. Puede haber cargos."
+        )
+        if online and self.request_preset.currentData() == 0:
+            note = "Sin red bloquea los envíos. Elegí otro nivel para habilitarlos. " + note
+        if self.ai.isChecked() and self._ai_categories != _AI:
+            note += " Para incluir preguntas y sugerencias, desactivá y reactivá la IA."
+        self.network_note.setText(note)
+
+    def _advanced(self, form: _Form, p: Preferences) -> None:
+        self.advanced_toggle = QPushButton("▸ Opciones avanzadas")
+        self.advanced_toggle.setObjectName("advanced")
+        self.advanced_toggle.setAccessibleName("Opciones avanzadas")
+        self.advanced_toggle.setAutoDefault(False)
+        self.advanced_toggle.setCheckable(True)
+        form.full(self.advanced_toggle)
+        self.advanced_panel = QWidget()
+        self.advanced_panel.hide()
+        form.full(self.advanced_panel)
+        self.advanced_toggle.toggled.connect(self._expand)
+
+        panel = QVBoxLayout(self.advanced_panel)
+        panel.setContentsMargins(0, 0, 0, 0)
+        panel.addWidget(label("Privacidad y memoria con IA", "heading"))
+        self.conversation_context = _Checkbox("Usar contexto reciente de la charla (90 s)")
+        self.project_context = _Checkbox("Reconocer tareas y temas del proyecto en vivo")
+        self.final_memory_ai = _Checkbox("Consolidar memoria y título con IA al finalizar")
+        for box, saved, tip in (
+            (
+                self.conversation_context,
+                p.conversation_context,
+                "Envía a OpenAI frases recientes filtradas de esta grabación.",
+            ),
+            (
+                self.project_context,
+                p.project_context,
+                "Comparte con OpenAI títulos breves de tareas abiertas y temas del proyecto. "
+                "Excluye reuniones privadas.",
+            ),
+            (
+                self.final_memory_ai,
+                p.final_memory_ai,
+                "Al guardar una reunión no privada, envía a OpenAI la transcripción final, "
+                "tareas y datos del proyecto para actualizar la memoria y el título.",
+            ),
         ):
-            button = QPushButton(text)
-            button.setAccessibleName(action + " " + name + " por hora")
-            button.setFixedWidth(38)
-            button.setAutoDefault(False)
-            button.clicked.connect(method)
-            row.addWidget(button)
-        row.insertWidget(1, field, 1)
-        return row
+            box.setEnabled(p.ai)
+            box.setChecked(p.ai and saved)
+            self.ai.toggled.connect(box.setEnabled)
+            self.ai.toggled.connect(box.setChecked)
+            panel.addLayout(_with_help(box, tip))
+
+        panel.addWidget(label("Ajuste fino de ayudas", "heading"))
+        grid = QGridLayout()
+        panel.addLayout(grid)
+        grid.addWidget(label("Locales", "note"), 0, 0)
+        grid.addWidget(label("Web", "note"), 0, 1)
+        local = _topics(grid, 0, self.local_help, _LOCAL, p.categories)
+        # Older profiles can list every category even when web access was denied.
+        web = _topics(grid, 1, self.web, _WEB, p.categories if p.web else ())
+        self._topics = local + web
+
+    def _expand(self, expanded: bool) -> None:
+        self.advanced_toggle.setText(("▾" if expanded else "▸") + " Opciones avanzadas")
+        self.advanced_panel.setVisible(expanded)
+        if expanded:
+            QTimer.singleShot(0, self, self._reveal_advanced)
+
+    def _reveal_advanced(self) -> None:
+        if self.advanced_panel.isVisible():
+            self._scroll.ensureWidgetVisible(self.advanced_panel, 0, 12)
+
+    def _clear_error(self) -> None:
+        if not self.active.isChecked() or self.wake.text().strip():
+            self.wake_error.hide()
+
+    def accept(self) -> None:
+        if self.active.isChecked() and not self.wake.text().strip():
+            self._tabs.setCurrentIndex(0)
+            self.wake_error.show()
+            self.wake.setFocus()
+            self._scroll.ensureWidgetVisible(self.wake)
+            return
+        super().accept()
 
     def preferences(self) -> Preferences:
+        categories = {key for box in self._topics for key in box.selected()}
+        if self.ai.isChecked():
+            categories.update(self._ai_categories)
         return Preferences(
             enabled=self.active.isChecked(),
             wake=self.wake.text().strip(),
             city=self.city.text().strip(),
             ai=self.ai.isChecked(),
             conversation_context=self.ai.isChecked() and self.conversation_context.isChecked(),
-            meeting_context=self.ai.isChecked() and self.meeting_context.isChecked(),
+            meeting_context=False,
             project_context=self.ai.isChecked() and self.project_context.isChecked(),
             final_memory_ai=self.ai.isChecked() and self.final_memory_ai.isChecked(),
-            live_memory=self.ai.isChecked() and self.live_memory.isChecked(),
+            live_memory=False,
             web=self.web.isChecked(),
-            categories=tuple(k for k, v in self.boxes.items() if v.isChecked()),
+            categories=tuple(key for key in CATEGORIES if key in categories),
             intensity=self.level.currentIndex(),
             hourly=self.hourly.value(),
-            requests=self.requests.value(),
+            requests=self.request_preset.currentData(),
             reading_time=self.reading.currentData(),
         )

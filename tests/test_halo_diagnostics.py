@@ -39,17 +39,20 @@ def test_timing_starts_only_with_live_partial_after_context_load(workspace, qtbo
 def test_conversation_permission_and_request_limit(qtbot):
     host = QWidget()
     qtbot.addWidget(host)
-    prefs = Preferences(ai=True, conversation_context=True, intensity=2, requests=600)
+    prefs = Preferences(
+        enabled=True, ai=True, web=True, conversation_context=True, intensity=2, requests=600
+    )
     dialog = AssistantDialog(host, prefs, [], lambda card: None, lambda card, value: None)
     assert dialog.level.currentText() == "Súper activa"
     assert dialog.preferences() == prefs
-    assert (dialog.requests.minimum(), dialog.requests.maximum()) == (0, 600)
+    preset = dialog.request_preset
+    assert [preset.itemData(i) for i in range(preset.count())] == [0, 30, 120, 360, 600]
     dialog.ai.setChecked(False)
     assert not dialog.conversation_context.isEnabled()
     assert not dialog.preferences().conversation_context
     dialog.ai.setChecked(True)
     assert dialog.conversation_context.isEnabled()
-    assert not dialog.conversation_context.isChecked()
+    assert dialog.conversation_context.isChecked()
 
 
 def test_session_refresh_is_independent_of_disk(qtbot, tmp_path, monkeypatch):
