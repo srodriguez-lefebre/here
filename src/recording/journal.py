@@ -11,7 +11,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 import numpy as np
-import soundfile as sf
+import soundfile as sf  # type: ignore[import-untyped]
 from here.output.ownership import FileLease
 from here.output.paths import (
     LiveCheckpoint,
@@ -45,11 +45,92 @@ class JournalDocument(BaseModel):
     events: list[dict] = Field(default_factory=list)
 
 
+def _invalidate(operation):
+    """External edits invalidate the validation cache, including same-size edits."""
+
+    def mutate(self, *args, **kwargs):
+        self.history.dirty = True
+        return operation(self, *args, **kwargs)
+
+    return mutate
+
+
+class _EventFields(dict):
+    def __init__(self, fields: dict, history: _History):
+        super().__init__(fields)
+        self.history = history
+
+    __setitem__ = _invalidate(dict.__setitem__)
+    __delitem__ = _invalidate(dict.__delitem__)
+    __ior__ = _invalidate(dict.__ior__)
+    clear = _invalidate(dict.clear)
+    pop = _invalidate(dict.pop)
+    popitem = _invalidate(dict.popitem)
+    setdefault = _invalidate(dict.setdefault)
+    update = _invalidate(dict.update)
+
+
+class _History(list[dict]):
+    """Keep the public mutable list/dict contract. Internal writes replace whole records."""
+
+    dirty = False
+
+    def __init__(self) -> None:
+        super().__init__()
+        # Only validated, privately owned records may enter a disk snapshot.
+        self.records: list[dict] = []
+
+    @property
+    def history(self) -> _History:
+        return self
+
+    __setitem__ = _invalidate(list.__setitem__)
+    __delitem__ = _invalidate(list.__delitem__)
+    __iadd__ = _invalidate(list.__iadd__)
+    __imul__ = _invalidate(list.__imul__)
+    append = _invalidate(list.append)
+    clear = _invalidate(list.clear)
+    extend = _invalidate(list.extend)
+    insert = _invalidate(list.insert)
+    pop = _invalidate(list.pop)
+    remove = _invalidate(list.remove)
+    reverse = _invalidate(list.reverse)
+    sort = _invalidate(list.sort)
+
+    def store(self, event: dict, index: int | None = None) -> None:
+        from here.output.metadata import SessionEventMetadata
+
+        SessionEventMetadata.model_validate(event)
+        record = _EventFields(event, self)
+        owned = event.copy()
+        if "details" in event:
+            dict.__setitem__(record, "details", _EventFields(event["details"], self))
+            owned["details"] = event["details"].copy()
+        if index is None:
+            super().append(record)
+            self.records.append(owned)
+        else:
+            super().__setitem__(index, record)
+            self.records[index] = owned
+
+
+_MAX_GAPS_PER_SOURCE = 32
+
+
 class CaptureJournal:
     def __init__(self, root: Path, document: JournalDocument) -> None:
         self.root = root.absolute()
         self.document = document
         self._lock = threading.RLock()
+        self._io = threading.Lock()
+        self._changed = threading.Condition(self._lock)
+        self._readers = 0
+        self._worker: threading.Thread | None = None
+        self._pending = False
+        self._failure: Exception | None = None
+        self._history = _History()
+        self._gaps: dict[str, tuple[int, int, float]] = {}
+        self._unflushed: dict[str, list[dict]] = {}
         self._live_checkpoint = LiveCheckpoint()
         self._owner: FileLease | None = None
         self.validate()
@@ -64,28 +145,46 @@ class CaptureJournal:
         return self.root / self.document.destination
 
     def validate(self) -> None:
-        from here.output.metadata import SessionEventMetadata
+        with self._lock:
+            self._validate_events()
+        self._validate_paths(self.document)
 
-        if str(UUID(self.document.capture_id)) != self.document.capture_id:
+    def _validate_events(self) -> None:
+        if self.document.events is self._history and not self._history.dirty:
+            return
+        history = _History()
+        gaps: dict[str, tuple[int, int, float]] = {}
+        for event in self.document.events:
+            history.store(event)
+            if event["kind"] == "scheduling_gap":
+                source = event.get("details", {}).get("source")
+                if isinstance(source, str):
+                    count = gaps[source][0] if source in gaps else 0
+                    gaps[source] = count + 1, len(history) - 1, float("-inf")
+        self._history = history
+        self.document.events = history
+        self._gaps = gaps
+
+    def _validate_paths(self, document: JournalDocument) -> None:
+        if str(UUID(document.capture_id)) != document.capture_id:
             raise UnsafeSessionPath("Invalid capture identity")
-        validate_session_directory(self.directory)
+        directory = self.root / ".captures" / document.capture_id
+        validate_session_directory(directory)
         # Validate a directory name using the filename rules before directory checks.
-        name = self.document.destination
-        expected_name = f"{self.document.started_at:%Y%m%d_%H%M%S}_{self.document.capture_id}"
+        name = document.destination
+        expected_name = f"{document.started_at:%Y%m%d_%H%M%S}_{document.capture_id}"
         if name != expected_name:
             raise UnsafeSessionPath("Capture destination disagrees with reserved identity")
         session_artifact_path(self.root / ".captures", name)
         if name.startswith("."):
             raise UnsafeSessionPath("Invalid capture destination")
         validate_session_directory(self.root / name)
-        session_artifact_path(self.directory, "journal.json")
-        names = [item.audio_file for item in self.document.sources]
+        session_artifact_path(directory, "journal.json")
+        names = [item.audio_file for item in document.sources]
         if len(names) != len(set(names)):
             raise UnsafeSessionPath("Duplicate capture source")
         for name in names:
-            session_artifact_path(self.directory, name)
-        for event in self.document.events:
-            SessionEventMetadata.model_validate(event)
+            session_artifact_path(directory, name)
 
     @classmethod
     def create(
@@ -140,15 +239,74 @@ class CaptureJournal:
         return cls(root, document)
 
     def _publish(self, *, live: bool = False) -> None:
-        self.validate()
-        self.document.updated_at = datetime.now().astimezone()
-        path = self.directory / "journal.json"
-        content = self.document.model_dump_json(indent=2)
-        if live:
-            self._live_checkpoint.publish(path, content)
-        else:
-            self._live_checkpoint.cleanup()
-            write_artifact_text(path, content)
+        # Serialize disk writers before taking a snapshot. An older live update
+        # can never replace a newer synchronous close. Readers never take _io.
+        with self._io:
+            with self._lock:
+                self._validate_events()
+                self.document.updated_at = datetime.now().astimezone()
+                snapshot = self.document.model_copy(
+                    update={
+                        "sources": [item.model_copy() for item in self.document.sources],
+                        "events": self._history.records.copy(),
+                    }
+                )
+            self._validate_paths(snapshot)
+            path = self.root / ".captures" / snapshot.capture_id / "journal.json"
+            content = snapshot.model_dump_json(indent=2)
+            if live:
+                self._live_checkpoint.publish(path, content)
+            else:
+                self._live_checkpoint.cleanup()
+                write_artifact_text(path, content)
+
+    def _start_reader(self) -> None:
+        with self._changed:
+            if not self._readers:
+                worker = threading.Thread(
+                    target=self._publish_live, name="capture-journal", daemon=True
+                )
+                worker.start()
+                self._worker = worker
+            self._readers += 1
+
+    def _stop_reader(self) -> None:
+        with self._changed:
+            self._readers -= 1
+            if self._readers:
+                return
+            worker, self._worker = self._worker, None
+            self._pending = False  # The final synchronous checkpoint supersedes it.
+            self._changed.notify()
+        if worker is not None:
+            worker.join()
+
+    def _publish_live(self) -> None:
+        while True:
+            with self._changed:
+                self._changed.wait_for(
+                    lambda: self._pending or self._worker is not threading.current_thread()
+                )
+                if self._worker is not threading.current_thread():
+                    return
+                self._pending = False
+            try:
+                self._publish(live=True)
+            except Exception as exc:
+                with self._lock:
+                    self._failure = exc
+                return
+
+    def _request_live(self) -> None:
+        with self._changed:
+            if self._failure is not None:
+                raise self._failure
+            if self._worker is not None:
+                self._pending = True
+                self._changed.notify()
+                return
+        # Standalone writers have no device loop or publisher lifetime.
+        self._publish(live=True)
 
     def open_writer(
         self, *, label: str, sample_rate: int, channels: int, device_name: str | None = None
@@ -162,33 +320,85 @@ class CaptureJournal:
                 device_name=device_name,
             )
             self.document.sources.append(item)
-            self._publish()
-            return CaptureWriter(self, item)
+        self._publish()
+        return CaptureWriter(self, item)
 
-    def event(self, kind: str, **details: object) -> None:
+    def event(self, kind: str, *, _elapsed: float = 0.0, **details: object) -> None:
         with self._lock:
-            self.document.events.append(
-                {
-                    "kind": kind,
-                    "occurred_at": datetime.now().astimezone().isoformat(),
-                    "recorded_duration_seconds": max(
-                        (item.frames / item.sample_rate for item in self.document.sources),
-                        default=0.0,
-                    ),
-                    "details": details,
-                }
+            self._validate_events()
+            # Gaps are positioned on their own WAV timeline, even if a second
+            # reader has already advanced its header beyond this block.
+            elapsed = _elapsed or max(
+                (item.frames / item.sample_rate for item in self.document.sources), default=0.0
             )
-            # Live events stay in the document until the next successful publication.
-            self._publish(live=self.document.state == "capturing")
+            event = {
+                "kind": kind,
+                "occurred_at": datetime.now().astimezone().isoformat(),
+                "recorded_duration_seconds": elapsed,
+                "details": details,
+            }
+            live = self.document.state == "capturing"
+            if kind == "scheduling_gap" and isinstance(details.get("source"), str):
+                source = str(details["source"])
+                if live and self._readers and _elapsed:
+                    # A checkpoint from the other reader must not advertise
+                    # silence that is still beyond this WAV's readable header.
+                    from here.output.metadata import SessionEventMetadata
+
+                    SessionEventMetadata.model_validate(event)
+                    pending = self._unflushed.setdefault(source, [])
+                    if len(pending) == _MAX_GAPS_PER_SOURCE:
+                        pending[-1] = self._combined_gap(pending[-1], event)
+                    else:
+                        pending.append(event)
+                    return
+                self._record_gap(event, source)
+            else:
+                self._history.store(event)
+        if live and kind != "paused":
+            self._request_live()
+        else:
+            self._publish(live=live)
+
+    @staticmethod
+    def _combined_gap(first: dict, event: dict) -> dict:
+        totals = first["details"].copy()
+        for key in ("gap_seconds", "inserted_silence_frames", "omitted_seconds"):
+            totals[key] = totals.get(key, 0) + event["details"][key]
+        totals["gap_count"] = totals.get("gap_count", 1) + event["details"].get("gap_count", 1)
+        return {**first, "details": totals}
+
+    def _record_gap(self, event: dict, source: str) -> None:
+        # Interleaved sources have independent bursts. Retain the first timestamp
+        # and exact totals, rolling overflow into the last per-source summary.
+        elapsed = event["recorded_duration_seconds"]
+        count, index, last = self._gaps.get(source, (0, -1, float("-inf")))
+        # Keep distinct frame positions: even one real block between two gaps
+        # matters when recovering the length of the initial silent prefix.
+        if count >= _MAX_GAPS_PER_SOURCE or elapsed == last:
+            self._history.store(self._combined_gap(self._history[index], event), index)
+        else:
+            index = len(self._history)
+            self._history.store(event)
+            count += 1
+        self._gaps[source] = count, index, elapsed
+
+    def _header_updated(self, source: JournalSource, frames: int) -> None:
+        with self._lock:
+            source.frames = frames
+            if source.label in self._unflushed:
+                self._validate_events()
+                for gap in self._unflushed.pop(source.label):
+                    self._record_gap(gap, source.label)
 
     def finish(self, error: BaseException | None = None) -> None:
         with self._lock:
             self.document.state = "interrupted" if error else "closed"
-            self.event(
-                "capture_error" if error else "capture_stopped",
-                error_type=type(error).__name__ if error else None,
-                error_message=str(error) if error else None,
-            )
+        self.event(
+            "capture_error" if error else "capture_stopped",
+            error_type=type(error).__name__ if error else None,
+            error_message=str(error) if error else None,
+        )
 
     def _startup_identity(self, root: Path, session: RecordingSession) -> str | None:
         """Verify finalized PCM against the originating parent-owned native lease."""
@@ -284,6 +494,11 @@ class CaptureWriter:
         )
         self._frames = 0
         self._checkpoint_at = time.monotonic()
+        self._reading = False
+
+    def start_reader(self) -> None:
+        self.journal._start_reader()
+        self._reading = True
 
     def write(self, block: np.ndarray) -> None:
         session_artifact_path(self.journal.directory, self.source.audio_file)
@@ -292,8 +507,8 @@ class CaptureWriter:
         if time.monotonic() - self._checkpoint_at >= 0.5:
             self.checkpoint(live=True)
 
-    def checkpoint(self, *, live: bool = False) -> None:
-        self.journal.validate()
+    def _update_header(self) -> None:
+        session_artifact_path(self.journal.directory, self.source.audio_file)
         self._writer.flush()
         # libsndfile 1.2.2 sndfile.h: SFC_UPDATE_HEADER_NOW = 0x1060.
         # SoundFile exposes sf_command via its FFI but not this enum constant.
@@ -302,20 +517,30 @@ class CaptureWriter:
         if result != 0 or sf._snd.sf_error(self._writer._file):
             raise OSError("WAV header checkpoint failed")
         self._writer.flush()
-        with self.journal._lock:
-            self.source.frames = self._frames
-            # The readable WAV header already covers these frames. Never sleep on a
-            # live device thread for a locked journal. Close still requires publication.
-            if live:
-                self.journal._publish(live=True)
-            else:
-                self.journal._publish()
+        self.journal._header_updated(self.source, self._frames)
         self._checkpoint_at = time.monotonic()
+
+    def checkpoint(self, *, live: bool = False, publish: bool = True) -> None:
+        self._update_header()
+        if not live:
+            self.journal._publish()
+            if self.journal._failure is not None:
+                raise self.journal._failure
+        elif publish:
+            self.journal._request_live()
 
     def close(self) -> None:
         if self._writer.closed:
             return
         try:
-            self.checkpoint()
+            try:
+                self._update_header()
+            finally:
+                if self._reading:
+                    self.journal._stop_reader()
+                    self._reading = False
+            self.journal._publish()
+            if self.journal._failure is not None:
+                raise self.journal._failure
         finally:
             self._writer.close()
