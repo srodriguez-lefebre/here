@@ -13,7 +13,7 @@ import time
 from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import suppress
-from itertools import chain
+from itertools import chain, islice
 from typing import Any
 
 import numpy as np
@@ -74,22 +74,227 @@ def _rms(x: np.ndarray) -> float:
     return float(np.sqrt(np.mean(x * x)))
 
 
+def _analysis_window(size: int) -> np.ndarray:
+    # One-sided power per bin. Keep the same FFT grid for a short tail at pause.
+    window = np.hanning(size)
+    return window * math.sqrt(2 / (_PACKET * float(window @ window)))
+
+
+_HANN = _analysis_window(_PACKET)
+_VOICE = slice(11, 257)  # 171.875 to 4000 Hz at 24 kHz, 15.625 Hz per bin.
+_VOICE_BINS = np.arange(_VOICE.start, _VOICE.stop)
+
+
+def _diffuse(residual: np.ndarray) -> bool:
+    """Check flatness of both white and 1/f noise after background subtraction."""
+    if not residual.any():
+        return False
+    # Bins below the learned floor have zero residual. Measure the shape of
+    # the remaining spectrum without letting a single zero collapse the mean.
+    active = residual > 0
+    values = residual[active]
+    emphasized = values * _VOICE_BINS[active]
+    # A low-frequency peak in pink noise disappears with pre-emphasis.
+    if values.max() >= 0.14 * values.sum() and emphasized.max() >= 0.05 * emphasized.sum():
+        return False
+    for spectrum in (values, emphasized):
+        if np.exp(np.mean(np.log(spectrum))) > 0.30 * spectrum.mean():
+            return True
+    return False
+
+
+_TEMPORAL_HANN = np.hanning(72)  # 4.608 seconds of contiguous packets.
+
+
+def _symmetric_modulation(frames: np.ndarray, peak: int) -> bool:
+    # Preserve phase: two fixed tones produce only one sideband, whereas
+    # amplitude modulation produces a pair at opposite frequency offsets.
+    # Oversample the temporal FFT to locate a carrier between bins.
+    resolution = 4
+    peaks = np.abs(np.fft.fft(frames[:, peak] * _TEMPORAL_HANN, n=resolution * len(frames)))
+    center = int(peaks.argmax())
+    amplitude = peaks[center]
+    # Exclude the Hann main lobe on both sides, including across the FFT wrap.
+    peaks[(center + np.arange(-2 * resolution, 2 * resolution + 1)) % peaks.size] = 0
+    side = int(peaks.argmax())
+    mirror = (2 * center - side + np.arange(-1, 2)) % peaks.size
+    # Near the Hann main lobe, leakage can weaken one side. Require balance
+    # and compare their geometric mean to the carrier.
+    opposite = peaks[mirror].max()
+    if opposite <= 0.5 * peaks[side] or opposite * peaks[side] <= (0.075 * amplitude) ** 2:
+        return False
+    if side in mirror:
+        # At the packet Nyquist frequency both sides alias to one peak.
+        # Real gain alternation preserves the carrier's acoustic bin profile,
+        # while a second tone shifts its center of power by half a bin.
+        local = frames[:, peak - 2 : peak + 3] * _TEMPORAL_HANN[:, None]
+        spectra = np.fft.fft(local, n=peaks.size, axis=0)[[center, side]]
+        power = np.abs(spectra) ** 2
+        centers = (power @ np.arange(power.shape[1])) / power.sum(axis=1)
+        return bool(abs(centers[0] - centers[1]) < 0.25)
+    return True
+
+
+def _stable_profiles(power: np.ndarray, similarity: float) -> bool:
+    magnitudes = np.sqrt(power)
+    norms = np.linalg.norm(magnitudes, axis=1, keepdims=True)
+    if not norms.all():
+        return False
+    magnitudes /= norms
+    return bool(np.min(magnitudes @ magnitudes.T) >= similarity)
+
+
+def _stationary_spectrum(frames: np.ndarray, power: np.ndarray) -> bool:
+    speech = power[:, _VOICE]
+    profile = speech.mean(axis=0)
+    peak = int(profile.argmax())
+    fine = speech.reshape(-1, 4, speech.shape[1]).mean(axis=1)
+    # Follow the motion of individual harmonics over 256 ms. A discrete
+    # carrier stays in the same bins even when a beat changes its amplitude.
+    if profile[peak] > 0.16 * profile.sum():
+        return _stable_profiles(fine, 0.90) and not _symmetric_modulation(
+            frames, _VOICE.start + peak
+        )
+
+    # Diffuse noise fluctuates between adjacent bins. Allow that jitter but
+    # reject large pitch sweeps, then compare 512 ms blocks in 125 Hz bands.
+    if not _stable_profiles(fine, 0.70):
+        return False
+    blocks = speech.reshape(-1, 8, speech.shape[1]).mean(axis=1)
+    levels = np.sqrt(blocks.sum(axis=1))
+    if levels.std() > 0.13 * levels.mean():
+        return False
+    envelope = np.sqrt(speech.sum(axis=1))
+    modulation = np.abs(np.fft.rfft(envelope - envelope.mean()))
+    if modulation.max() > 0.12 * envelope.sum():
+        return False
+    bands = np.add.reduceat(blocks, np.arange(0, blocks.shape[1], 8), axis=1)
+    return _stable_profiles(bands, 0.94)
+
+
 class GentleGain:
-    def __init__(self, target_rms: float = 0.08, max_gain: float = 4.5, floor: float = 0.004):
+    _LOUD = 0.008
+
+    def __init__(self, target_rms: float = 0.09, max_gain: float = 12.0, floor: float = 0.0012):
         self.target, self.limit, self.floor = target_rms, max_gain, floor
         self.gain = 1.5
+        self._noise: np.ndarray | None = None
+        self._recent: deque[np.ndarray] = deque(maxlen=len(_TEMPORAL_HANN))
+        self._gap = 0
+        self.voiced = False
+
+    def _stationary(self, spectrum: np.ndarray) -> bool:
+        self._recent.append(spectrum[:257].copy())
+        if len(self._recent) < len(_TEMPORAL_HANN):
+            return False
+        frames = np.stack(self._recent)
+        power = np.abs(frames) ** 2
+        if not _stationary_spectrum(frames, power):
+            return False
+        self._noise = power.mean(axis=0)
+        return True
+
+    def _continues_voice(self, residual: np.ndarray) -> bool:
+        """Look for the same harmonics across a weak syllable in broadband noise."""
+        if not self.voiced or not self._recent or self._noise is None:
+            return False
+        recent = np.mean(np.abs(list(islice(reversed(self._recent), 4))) ** 2, axis=0)
+        previous = np.maximum(0.0, recent[_VOICE] - self._noise[_VOICE])
+        return bool(residual @ previous > 0.5 * np.linalg.norm(residual) * np.linalg.norm(previous))
+
+    def _speech_candidate(self, power: np.ndarray) -> bool:
+        speech = power[_VOICE]
+        energy = float(speech.sum())
+        low = power[1:11]
+        formants = power[15:257].sum()
+        # A low fundamental can carry most of a vowel's power below 160 Hz.
+        low_voice = low.sum() > 0.25 * energy and formants > 0.15 * energy
+        floor = self.floor * (0.85 if low_voice else 1.0)
+        if self.voiced:
+            floor = 0.45 * self.floor
+        if energy < floor**2:
+            return False
+        # Rumble can cross the lower band edge. A new, distinct fundamental
+        # above an already learned low hum can still be audible without formants.
+        if low.sum() > 0.01 * energy and formants < 0.01 * energy:
+            if self._noise is None:
+                return False
+            bass_change = np.abs(low - self._noise[1:11]).sum()
+            if bass_change + self._noise[_VOICE].sum() > 0.05 * energy:
+                return False
+        noise = self._noise[_VOICE] if self._noise is not None else None
+        if power[257:].sum() > 0.1 * energy:
+            residual = speech if noise is None else np.maximum(0.0, speech - noise)
+            if noise is not None and self._continues_voice(residual):
+                return bool(np.maximum(0.0, residual - noise).sum() >= floor**2)
+            if _diffuse(residual):
+                return False
+        if noise is None:
+            return True
+        # Demand a clear onset, then follow weaker syllables through valleys.
+        if self.voiced:
+            excess = np.maximum(0.0, speech - 3.0 * noise).sum()
+            return bool(excess >= max(floor**2, 0.40**2 * noise.sum()))
+        # Narrow-band noise redistributes power between its dominant bins.
+        # Pool their onset evidence, keeping new frequencies independent.
+        delta = speech - 4.0 * noise
+        dominant = noise > 4 * noise.mean()
+        excess = max(0.0, delta[dominant].sum()) + np.maximum(0.0, delta[~dominant]).sum()
+        return bool(excess >= max(floor**2, 0.65**2 * noise.sum()))
+
+    def _detect_voice(self, mono: np.ndarray, level: float) -> bool:
+        mean = float(mono.mean())
+        ac = mono - mean
+        if abs(mean) >= self._LOUD and np.max(np.abs(ac)) < 1e-6:
+            self._recent.clear()
+            return True
+        if not level or mono.size < 3:
+            self._recent.clear()
+            if self._noise is not None:
+                self._noise *= 0.5
+            return False
+        window = _HANN if mono.size == _PACKET else _analysis_window(mono.size)
+        spectrum = np.fft.rfft(ac * window, n=_PACKET)
+        power = np.abs(spectrum) ** 2
+        if mono.size < _PACKET and not self.voiced:
+            # A short tail spreads bass into neighbouring bins. Zero-padding
+            # cannot restore resolution: require two observed cycles and a
+            # peak in the voice band to open a new quiet turn at a pause.
+            peak = int(np.argmax(power))
+            if not 11 <= peak <= 256 or peak * mono.size < 2 * _PACKET:
+                return False
+        if self._speech_candidate(power):
+            self._gap = 0
+            if not self._stationary(spectrum):
+                return True
+        elif self._recent and self._gap < 4:
+            # A beat null can span a whole 256 ms block. Preserve its phase
+            # timeline without treating the dip as voice or a new noise floor.
+            self._gap += 1
+            self._recent.append(spectrum[:257].copy())
+            return False
+        self._recent.clear()
+        ambient = power[:257]
+        if self._noise is None:
+            self._noise = ambient.copy()
+        else:
+            # Average through beat nulls. Reserve fast decay for actual silence.
+            self._noise += 0.10 * (ambient - self._noise)
+        return False
 
     def process(self, mono: np.ndarray) -> np.ndarray:
-        if not mono.size:
-            return mono
+        if not mono.size or not np.isfinite(mono).all():
+            self.voiced = False
+            return np.zeros(mono.size, dtype=np.float32)
         level = _rms(mono)
-        previous = self.gain
-        if level < self.floor:
-            desired, speed = 1.5, 0.01
-        else:
-            desired = min(self.limit, self.target / level)
-            speed = 0.25 if desired < previous else 0.06
-        self.gain += speed * (desired - previous)
+        self.voiced = self._detect_voice(mono, level)
+        # Even an unvoiced impulse at a Hann window endpoint needs headroom.
+        headroom = min(0.5 / level, 1.5 / float(np.max(np.abs(mono)))) if level else math.inf
+        previous = min(self.gain, headroom)
+        target = min(self.limit, self.target / level) if self.voiced else 1.5
+        desired = min(target, headroom)
+        speed = 0.30 if desired < previous else 0.20
+        self.gain = previous + speed * (desired - previous)
         ramp = np.linspace(previous, self.gain, len(mono), dtype=np.float32)
         return np.tanh(mono * ramp / 0.95) * 0.95
 
@@ -125,7 +330,8 @@ class _Channel:
         self.blocks: queue.Queue[_Block | None] = queue.Queue(128)
         self.worker = threading.Thread(target=self.run, name="here-dictation", daemon=True)
         self.receiver: threading.Thread | None = None
-        self.threshold = 0.006 if self.mic else 0.003
+        self.gain = GentleGain() if self.mic else None
+        self.threshold = 0.003
         self.last_block_at: float | None = None
         self._drain = threading.Condition()
         self._pending = 0
@@ -153,7 +359,6 @@ class _Channel:
                 ws.close()
 
     def packets(self) -> Iterator[np.ndarray | None]:
-        gain = GentleGain() if self.mic else None
         geometry = None
         pending = np.empty(0, np.float32)
         while not self.feed._stop.is_set():
@@ -165,18 +370,21 @@ class _Channel:
                 return
             # A slow connection can leave both sides of a pause in the queue.
             at = block[3] if block is not None else time.monotonic()
-            if (
-                self.last_block_at is not None
-                and at - self.last_block_at >= self.feed.pause_seconds
+            mic_changed = self.mic and block is not None and geometry != block[1:3]
+            if self.last_block_at is not None and (
+                mic_changed or at - self.last_block_at >= self.feed.pause_seconds
             ):
                 geometry = None
                 self.last_block_at = None
                 if pending.size:
-                    tail = np.pad(pending, (0, _PACKET - pending.size))
+                    # Padding before microphone calibration looks like a drop in
+                    # level, even when the captured signal was perfectly flat.
+                    yield pending if self.mic else np.pad(pending, (0, _PACKET - pending.size))
                     pending = np.empty(0, np.float32)
-                    yield gain.process(tail) if gain else tail
                 # Finish the old turn before resampling the next captured block.
                 yield None
+                if self.mic:
+                    self.gain = GentleGain()
             elif block is None:
                 yield None
             if block is None:
@@ -188,7 +396,7 @@ class _Channel:
             pending = np.concatenate((pending, converter.process(mono)))
             while pending.size >= _PACKET and not self.feed._stop.is_set():
                 packet, pending = pending[:_PACKET], pending[_PACKET:]
-                yield gain.process(packet) if gain else packet
+                yield packet
 
     def open(self) -> Any:
         if paths.is_development():
@@ -217,7 +425,7 @@ class _Channel:
             "turn_detection": None,
         }
         if self.mic:
-            settings["noise_reduction"] = {"type": "near_field"}
+            settings["noise_reduction"] = {"type": "far_field"}
         ws.send(
             json.dumps(
                 {
@@ -336,7 +544,13 @@ class _Channel:
                     if not sent:
                         continue
                 else:
-                    audible = _rms(packet) >= self.threshold
+                    if self.gain is not None:
+                        packet = self.gain.process(packet)
+                        if packet.size < _PACKET:
+                            packet = np.pad(packet, (0, _PACKET - packet.size))
+                        audible = self.gain.voiced and _rms(packet) >= self.threshold
+                    else:
+                        audible = _rms(packet) >= self.threshold
                     if not sent and not audible:
                         pre.append(packet)
                         continue

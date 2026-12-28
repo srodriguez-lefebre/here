@@ -7,12 +7,27 @@ from here.application.models import OpenedSource
 from here.application.recovery import RecoveryCandidate, RecoveryService
 from here.ui import preview
 from here.ui.app import HereDesktop
+from here.ui.capture import CaptureMonitor
 from here.ui.contract import ApplicationUiAdapter
 from here.ui.fake_controller import FakeApplicationController
 from here.ui.first_run import FirstRunDialog
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QAccessible
 from PySide6.QtWidgets import QAbstractButton, QComboBox, QLabel
+
+
+def test_capture_meter_and_wave_show_quiet_voice_above_the_dead_zone(qtbot):
+    monitor = CaptureMonitor()
+    qtbot.addWidget(monitor)
+    monitor.set_state(ApplicationState.RECORDING)
+    values = []
+    for peak in (0.0, 0.0019, 0.002, 0.015, 0.02, 0.03, 0.1, 0.5, 1.0):
+        monitor.set_level(peak)
+        values.append(monitor.level.value())
+    assert values[:2] == [0, 0] and values[-1] == 100
+    assert 10 <= values[4] <= 25
+    assert all(a < b for a, b in zip(values[1:], values[2:]))
+    assert [round(sample * 100) for sample in monitor._history] == values
 
 
 @pytest.fixture

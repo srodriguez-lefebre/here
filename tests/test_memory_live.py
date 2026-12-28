@@ -16,9 +16,7 @@ DONE = "Dimos por confirmada la reserva del hotel."
 BUDGET = "Para el presupuesto acordamos un tope de mil pesos."
 
 
-def test_live_memory_requires_separate_consent_and_ai_revocation_clears_it(
-    assistant, qtbot, tmp_path
-):
+def test_dialog_clears_retired_memory_permissions(assistant, qtbot, tmp_path):
     previous = Preferences(enabled=True, ai=True, meeting_context=True, web=True)
     assert not previous.live_memory
     old = asdict(previous)
@@ -29,15 +27,13 @@ def test_live_memory_requires_separate_consent_and_ai_revocation_clears_it(
     dialog = AssistantDialog(assistant.host, load(path), [], assistant._source, assistant._vote)
     qtbot.addWidget(dialog)
     dialog.show()
-    control = dialog.live_memory
-    assert "memoria" in control.text().casefold() and not control.isChecked()
-    control.click()
+    assert not hasattr(dialog, "live_memory")
     assert save(path, dialog.preferences())
-    assert load(path) == replace(previous, live_memory=True)
+    assert load(path) == replace(previous, meeting_context=False)
     dialog.ai.click()
-    assert not control.isEnabled() and not control.isChecked()
+    assert not dialog.preferences().live_memory
     dialog.ai.click()
-    assert control.isEnabled() and not dialog.preferences().live_memory
+    assert not dialog.preferences().live_memory
     path.write_text(json.dumps(old | {"live_memory": 1}), encoding="utf-8")
     assert not load(path).live_memory
 

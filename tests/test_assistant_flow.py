@@ -16,7 +16,7 @@ from here.ui.assistant_preferences import load, project_file, save
 from here.ui.theme import ChoiceBox
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import QApplication, QLabel, QSlider, QTabWidget, QWidget
+from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QSlider, QTabWidget, QWidget
 
 
 @pytest.fixture
@@ -119,7 +119,7 @@ def test_consent_and_project(assistant, qtbot, tmp_path):
 
 
 def test_hourly_slider_shows_keyboard_changes_and_saves_for_project(assistant, qtbot, tmp_path):
-    prefs = replace(assistant.prefs, hourly=37, requests=9)
+    prefs = replace(assistant.prefs, hourly=37, requests=9, categories=("dates", "prices"))
     dialog = AssistantDialog(assistant.host, prefs, [], assistant._source, assistant._vote)
     qtbot.addWidget(dialog)
     dialog.show()
@@ -147,15 +147,19 @@ def test_hourly_slider_shows_keyboard_changes_and_saves_for_project(assistant, q
 
 
 def test_single_reading_time_selector_round_trips_each_preset(assistant, qtbot, tmp_path):
-    prefs = assistant.prefs
+    prefs = replace(assistant.prefs, categories=("dates",))
     dialog = AssistantDialog(assistant.host, prefs, [], assistant._source, assistant._vote)
     qtbot.addWidget(dialog)
     dialog.show()
     reading = dialog.reading
     assert isinstance(reading, ChoiceBox) and reading.isVisible()
     assert reading.accessibleName() == "Tiempo de lectura"
-    assert reading.currentText() == "Medio"
-    assert [reading.itemText(i) for i in range(reading.count())] == ["Corto", "Medio", "Largo"]
+    assert reading.currentText() == "Medio (base 6 s)"
+    assert [reading.itemText(i) for i in range(reading.count())] == [
+        "Corto (base 4 s)",
+        "Medio (base 6 s)",
+        "Largo (base 10 s)",
+    ]
     labels = {label.text() for label in dialog.findChildren(QLabel)}
     assert "Tiempo de lectura" in labels
     assert not labels.intersection({"Duración base", "Mensajes largos", "Tiempo extra"})
@@ -168,6 +172,28 @@ def test_single_reading_time_selector_round_trips_each_preset(assistant, qtbot, 
         data = json.loads(path.read_text(encoding="utf-8"))
         assert data["reading_time"] == preset
         assert "duration_seconds" not in data and "reading_multiplier" not in data
+
+
+def test_paired_topics_preserve_partial_legacy_selections_until_edited(assistant, qtbot):
+    prefs = replace(assistant.prefs, web=True, categories=("calculation", "tasks", "search"))
+    dialog = AssistantDialog(assistant.host, prefs, [], assistant._source, assistant._vote)
+    qtbot.addWidget(dialog)
+    assert dialog.preferences() == prefs
+    dialog.advanced_toggle.click()
+    boxes = {box.text(): box for box in dialog.advanced_panel.findChildren(QCheckBox)}
+    for title in ("Cálculos y conversiones", "Pendientes y decisiones", "Búsquedas y conceptos"):
+        assert boxes[title].checkState() == Qt.CheckState.PartiallyChecked
+        boxes[title].click()
+    assert dialog.preferences().categories == (
+        "calculation",
+        "conversion",
+        "tasks",
+        "decisions",
+        "concepts",
+        "search",
+    )
+    boxes["Búsquedas y conceptos"].click()
+    assert not dialog.web.isChecked()
 
 
 @pytest.mark.parametrize("legacy", [37, 61, 95, 120])

@@ -1,5 +1,21 @@
 # What's new
 
+## Here 0.8.0 · 2026-12-28
+
+**Asistente del proyecto.** Podés apagar la asistencia y volver a
+activarla sin reconfigurarla. En **Ayudas** elegí qué resolver en tu
+equipo, cuándo usar OpenAI y si habilitar búsquedas en internet. Hay
+cinco niveles de consultas y se conserva tu cupo personalizado. Los
+íconos **?** explican cada ajuste. Al activar OpenAI, revisá los tres
+permisos que se marcan en **Opciones avanzadas** antes de guardar.
+
+**Micrófono integrado.** Si hablás bajo o empezás a hablar apenas
+arranca la grabación, el dictado de **Tiempo real** ajusta la ganancia
+y analiza cómo cambian las frecuencias para distinguir tu voz del ruido
+de fondo, como el de un ventilador. El medidor de **Captura** hace más
+visibles las señales suaves. Estos cambios mantienen intactos el WAV,
+los avisos de silencio y la transcripción final con hablantes.
+
 ## Here 0.7.0 · 2026-12-25
 
 **Halo V4 escucha en silencio por defecto.** Registra tareas sin mostrar

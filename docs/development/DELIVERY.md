@@ -5094,3 +5094,44 @@ Solo cambió la versión de `here` en `uv.lock`. La
 [verificación de Nivel 2 local](ACCEPTANCE.md#here-070) precede a CI en
 Windows y **Windows package**, pendientes en el PR contra `main`. Falta
 la prueba del usuario con hardware real para el Nivel 3.
+
+### Here 0.7.0 PR 50
+
+2026-12-26 · [PR #50](https://github.com/srodriguez-lefebre/here/pull/50)
+de `codex/here-dev` a `main`. HEAD revisado y mergeado
+`db26e03f883b9e69f5dc14b13e82886ad72621c7`. Las revisiones adversariales
+independientes de solo lectura dieron **GO** a clima y compactación
+(`20ee364`), Halo V4 (`6661cf8`) y tiempos exclusivos de Here Dev
+(`5e30dd8`). Tras subir la versión en `2a6e396`, la corrección de la
+carrera TOCTOU en rutas (`db26e03`) recibió **GO** de seguridad y pasó
+las tres corridas (285/285). GPT-6.3-Astra High revisó `5e30dd8` y
+`db26e03`. Se omitió Copilot por el ruling 64.
+
+En `db26e03` pasaron [Tests (windows-latest, Python 3.13)](https://github.com/srodriguez-lefebre/here/actions/runs/51896778946)
+en 21 min 23 s y [Locked Windows bundle and installer](https://github.com/srodriguez-lefebre/here/actions/runs/51896778877)
+en 4 min 28 s. El merge con `--merge --admin --match-head-commit db26e03f883b9e69f5dc14b13e82886ad72621c7`
+generó `e3537568b504f3267083375df7e8fff8b3c63f59`. La rama `codex/here-dev`
+se sincronizó por fast-forward. El [empaquetado de main](https://github.com/srodriguez-lefebre/here/actions/runs/51899093785)
+pasó en 4 min 42 s.
+
+**Nivel 2 completo.** El SHA-256 de `here-0.7.0-windows-x64-setup.exe`
+coincidió con `SHA256SUMS.txt` (`e412d2af38c6108a4ce2dbe9b916608f1c6ae38e9c644f74d804234739dc29b6`).
+La actualización silenciosa sobre 0.6.0 terminó con código 0 en
+`C:\Users\savar\AppData\Local\Programs\here\`, con `DisplayVersion = 0.7.0`
+y `%LOCALAPPDATA%\here` intacto (`DATA_INTACT=True`). El Nivel 3 sigue
+pendiente de la prueba del usuario con hardware real.
+
+### Here 0.8.0 · Preparación del PR
+
+2026-12-28 · Ambos bloques de `codex/here-dev` recibieron **GO** en
+revisiones adversariales independientes.
+
+| Bloque | HEAD revisado | Resultado |
+| --- | --- | --- |
+| Ajustes de Halo | `8f443d1` | **GO**. El diálogo simplifica las preferencias por proyecto y conserva los permisos explícitos de red. |
+| Dictado en vivo y Captura | `eb32210` | **GO**. El dictado calibra el ruido del micrófono y distingue la voz baja de tonos estacionarios y batidos. Captura muestra mejor la señal débil. |
+
+En `uv.lock` solo cambió la versión de `here`, de 0.7.0 a 0.8.0.
+La [verificación local de Nivel 2](ACCEPTANCE.md#here-080) precede a la CI
+y al empaquetado de Windows. Queda pendiente la prueba de Nivel 3 con el
+micrófono y los auriculares físicos del usuario.
