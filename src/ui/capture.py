@@ -258,8 +258,10 @@ class CaptureMonitor(QWidget):
 
     def set_level(self, level: float) -> None:
         level = min(1.0, max(0.0, level))
-        self.level.setValue(round(level * 100))
-        self._history.append(level)
+        # Display only. Silence alerts still receive the physical peak of each source.
+        display = 0.0 if level < 0.002 else level**0.45
+        self.level.setValue(round(display * 100))
+        self._history.append(display)
         self.update()
 
     def _sync_timer(self) -> None:

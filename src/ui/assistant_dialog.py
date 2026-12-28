@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import replace
+from textwrap import fill
 
 from here.intelligence.assistant_types import (
     CATEGORIES,
@@ -111,7 +112,16 @@ class _Checkbox(QCheckBox):
                 painter.drawPolyline([QPointF(-4, 0), QPointF(-1, 3), QPointF(4, -3)])
 
 
+def _wrap_tooltip(text: str, width: int = 43) -> str:
+    return "\n".join(fill(line, width=width) for line in text.splitlines())
+
+
 def _with_help(caption: QLabel | QCheckBox, tip: str) -> QHBoxLayout:
+    wrapped = _wrap_tooltip(tip)
+    control = caption.buddy() if isinstance(caption, QLabel) else caption
+    if control is not None:
+        control.setAccessibleDescription(tip)
+        control.setToolTip(wrapped)
     badge = QToolButton()
     badge.setProperty("role", "helpBadge")
     badge.setText("?")
@@ -119,9 +129,9 @@ def _with_help(caption: QLabel | QCheckBox, tip: str) -> QHBoxLayout:
     badge.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
     badge.setAccessibleName(f"Ayuda sobre {caption.text()}")
     badge.setAccessibleDescription(tip)
-    badge.setToolTip(tip)
+    badge.setToolTip(wrapped)
     badge.clicked.connect(
-        lambda: QToolTip.showText(badge.mapToGlobal(badge.rect().bottomLeft()), tip, badge)
+        lambda: QToolTip.showText(badge.mapToGlobal(badge.rect().bottomLeft()), wrapped, badge)
     )
     row = QHBoxLayout()
     row.setSpacing(6)
@@ -144,7 +154,6 @@ class _Form(QGridLayout):
         caption = QLabel(title)
         caption.setBuddy(control)
         control.setAccessibleName(title)
-        control.setAccessibleDescription(tip)
         row = self.rowCount()
         self.addLayout(_with_help(caption, tip), row, 0)
         if layout is None:

@@ -40,9 +40,66 @@ def test_gentle_gain_tracks_speech_without_boosting_silence_or_clipping():
     silence = np.concatenate([block(0.0005) for _ in range(100)])
     assert np.max(silence) < 0.001
     quiet = np.concatenate([block(0.008) for _ in range(50)])
-    assert 0.024 < quiet[-1] <= 0.008 * 4.5
-    assert np.max(np.abs(np.diff(quiet))) < 1e-5
-    assert np.max(np.abs(block(1.0))) < 1
+    assert 0.085 < quiet[-1] <= 0.008 * 12
+    # Even the first attack is spread across the entire 64 ms packet.
+    assert np.max(np.abs(np.diff(quiet))) < 0.008 * 12 * 0.20 / (N - 1)
+    assert np.max(np.abs(block(1.0))) < 0.95
+
+
+def _tone(rms):
+    return (rms * np.sqrt(2) * np.sin(2 * np.pi * 12 * np.arange(N) / N)).astype(np.float32)
+
+
+@pytest.mark.parametrize("level, target", [(0.002, 0.024), (0.15, 0.09)])
+def test_gain_tracks_notebook_and_headset_levels(level, target):
+    gain = GentleGain()
+    tone = _tone(level)
+    packets = np.stack([gain.process(tone) for _ in range(32)])
+    levels = np.sqrt(np.mean(packets**2, axis=1))
+    assert np.max(np.abs(packets)) < 0.95
+    # The soft limiter leaves the settled RMS just below the 0.09–0.10 target.
+    assert target - 0.002 <= levels[-1] <= (0.024 if level < target else 0.10)
+    if level < target:
+        assert level < levels[0] < levels[5] < levels[-1]
+        assert levels[5] > 0.016
+    else:
+        assert levels[0] > levels[5] > levels[-1]
+        assert levels[5] < level
+
+
+def test_gain_adapts_to_a_quiet_room_without_learning_sustained_speech_as_noise():
+    gain = GentleGain()
+    for _ in range(48):
+        gain.process(_tone(0.001))
+    for _ in range(8):
+        assert np.max(np.abs(gain.process(_tone(0.0018)))) < 0.004
+    for _ in range(80):
+        voice = gain.process(_tone(0.0035))
+    assert np.sqrt(np.mean(voice**2)) > 0.04
+    # After a pause in a quieter room the old fan must not mask a softer speaker.
+    for _ in range(48):
+        gain.process(np.zeros(N, np.float32))
+    assert np.sqrt(np.mean(gain.process(_tone(0.0015)) ** 2)) > 0.003
+
+
+def test_gain_handles_a_full_scale_impulse_after_quiet_speech():
+    gain = GentleGain()
+    for _ in range(60):
+        gain.process(_tone(0.002))
+    impulse = np.zeros(N, np.float32)
+    impulse[0], impulse[-1] = 1.0, -1.0
+    assert np.max(np.abs(gain.process(impulse))) < 0.95
+
+
+def test_stationary_hiss_after_silence_stays_below_the_voice_gate():
+    gain = GentleGain()
+    for _ in range(64):
+        gain.process(np.zeros(N, np.float32))
+    rng = np.random.default_rng(12)
+    for _ in range(80):
+        noise = rng.normal(scale=0.0012, size=N).astype(np.float32)
+        gain.process(noise)
+        assert not gain.voiced
 
 
 class Wire(Socket):
@@ -104,6 +161,33 @@ def send(feed, label=MIC, count=1, value=2000):
         feed.submit_block(label, np.full((N, 1), value, dtype=np.int16), 24000, 1)
 
 
+@pytest.mark.parametrize("background, voice", [(0, 0.002), (0.0004, 0.002), (0.0012, 0.0035)])
+def test_notebook_voice_opens_one_turn_between_stationary_noise(
+    start, monkeypatch, background, voice
+):
+    now = 0.0
+    monkeypatch.setattr(live_feed, "time", SimpleNamespace(monotonic=lambda: now))
+    feed, sockets, _ = start()
+
+    def submit_background():
+        nonlocal now
+        feed.submit_block(MIC, np.full(48 * N, background, dtype=np.float32), 24000, 1)
+        # A new capture timestamp proves the worker drained all preceding packets.
+        now += 0.064
+        feed.submit_block(MIC, np.full(N, background, dtype=np.float32), 24000, 1)
+        wait_until(lambda: feed._channels[MIC].last_block_at == now)
+
+    submit_background()
+    wire = sockets[0]
+    assert not wire.audio and not wire.commits
+    feed.submit_block(MIC, _tone(voice), 24000, 1)
+    wait_until(lambda: len(wire.audio) >= 7 * N * 2)
+    feed.submit_block(MIC, np.tile(_tone(voice), 11), 24000, 1)
+    submit_background()
+    # Six pre-roll packets, twelve voiced, then only the normal pause.
+    assert wire.commits == [len(wire.audio)] == [(6 + 12 + feed.pause_blocks) * N * 2]
+
+
 def test_bad_blocks_do_not_consume_channels_and_stereo_rate_can_change(start):
     feed, sockets, _ = start()
     pcm = np.full(N, 1000, dtype=np.int16)
@@ -128,7 +212,7 @@ def test_bad_blocks_do_not_consume_channels_and_stereo_rate_can_change(start):
     send(feed, "excess", 4)
     wait_until(lambda: len(sockets) >= 2 and sockets[1].audio)
     assert len(sockets) == 2
-    assert sockets[1].config["noise_reduction"] == {"type": "near_field"}
+    assert sockets[1].config["noise_reduction"] == {"type": "far_field"}
 
 
 def test_blocked_connection_bounds_audio_backlog_and_preserves_newest(start):
@@ -191,7 +275,8 @@ def test_word_deltas_precede_pause_and_final_text_preserves_wake_word(start):
     assert opts["additional_headers"]["Authorization"] == "Bearer synthetic"
     assert opts["logger"].disabled
     assert wire.config["format"] == {"type": "audio/pcm", "rate": 24000}
-    assert wire.config["noise_reduction"] == {"type": "near_field"}
+    # A notebook's integrated microphone can be well away from the speaker.
+    assert wire.config["noise_reduction"] == {"type": "far_field"}
     assert wire.config["turn_detection"] is None
     transcription = wire.config["transcription"]
     assert transcription["model"] == "gpt-live-transcribe"
@@ -224,7 +309,7 @@ def test_two_channels_lazy_open_preroll_unity_gain_and_independent_partials(star
     wait_until(lambda: sockets and sockets[0].audio)
     assert len(sockets) == 1
     mic = sockets[0]
-    assert mic.config["noise_reduction"] == {"type": "near_field"}
+    assert mic.config["noise_reduction"] == {"type": "far_field"}
     assert max(np.frombuffer(bytes(mic.audio), dtype="<i2")) > 2000
     send(feed, SYS, 5)
     wait_until(lambda: len(sockets) == 2 and len(sockets[1].audio) >= 9 * N * 2)

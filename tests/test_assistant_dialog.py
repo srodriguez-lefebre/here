@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QTabWidget,
     QToolButton,
+    QToolTip,
     QWidget,
 )
 
@@ -142,6 +143,38 @@ def test_identity_hints_help_and_keyboard_in_both_themes(show, qtbot, background
         assert not dialog.advanced_panel.isVisible()
     finally:
         QApplication.setPalette(original)
+
+
+def test_compact_tooltips_match_on_controls_hover_and_click(show, monkeypatch):
+    dialog = show(ai=True, web=True)
+    dialog.advanced_toggle.click()
+    controls = (
+        dialog.wake,
+        dialog.city,
+        dialog.level,
+        dialog.hourly,
+        dialog.reading,
+        dialog.local_help,
+        dialog.ai,
+        dialog.web,
+        dialog.request_preset,
+        dialog.conversation_context,
+        dialog.project_context,
+        dialog.final_memory_ai,
+    )
+    badges = [b for b in dialog.findChildren(QToolButton) if b.text() == "?"]
+    assert len(badges) == len(controls) == 12
+    shown = []
+    monkeypatch.setattr(QToolTip, "showText", lambda pos, text, *args: shown.append(text))
+    for badge in badges:
+        badge.click()
+    assert shown == [b.toolTip() for b in badges]
+    for tip in shown:
+        assert tip.strip()
+        if len(tip) > 52:
+            assert "\n" in tip
+        assert max(map(len, tip.splitlines())) <= 52
+    assert sorted(c.toolTip() for c in controls) == sorted(shown)
 
 
 @pytest.mark.parametrize("custom", [4, 200])

@@ -75,21 +75,34 @@ def _rms(x: np.ndarray) -> float:
 
 
 class GentleGain:
-    def __init__(self, target_rms: float = 0.08, max_gain: float = 4.5, floor: float = 0.004):
+    def __init__(self, target_rms: float = 0.09, max_gain: float = 12.0, floor: float = 0.0012):
         self.target, self.limit, self.floor = target_rms, max_gain, floor
         self.gain = 1.5
+        self.noise_floor = floor / 2
+        self.voiced = False
 
     def process(self, mono: np.ndarray) -> np.ndarray:
         if not mono.size:
+            self.voiced = False
             return mono
         level = _rms(mono)
+        # Decide on the raw signal before boosting it.
+        # Residual gain after speech must not turn the fan into another turn.
+        self.voiced = level > max(self.floor, self.noise_floor * 2.2)
         previous = self.gain
-        if level < self.floor:
-            desired, speed = 1.5, 0.01
+        if self.voiced:
+            # Protect both ends of the ramp from a sudden shout or isolated peak.
+            headroom = min(0.5 / level, 1.5 / float(np.max(np.abs(mono))))
+            previous = min(previous, headroom)
+            desired = min(self.limit, self.target / level, headroom)
         else:
-            desired = min(self.limit, self.target / level)
-            speed = 0.25 if desired < previous else 0.06
-        self.gain += speed * (desired - previous)
+            # Bound the estimate so digital silence cannot make the next hiss sound
+            # like speech, and short pauses cannot ratchet the gate up indefinitely.
+            ambient = min(self.floor, max(self.floor / 2, level))
+            self.noise_floor += 0.1 * (ambient - self.noise_floor)
+            desired = 1.5
+        speed = 0.30 if desired < previous else 0.20
+        self.gain = previous + speed * (desired - previous)
         ramp = np.linspace(previous, self.gain, len(mono), dtype=np.float32)
         return np.tanh(mono * ramp / 0.95) * 0.95
 
@@ -125,7 +138,8 @@ class _Channel:
         self.blocks: queue.Queue[_Block | None] = queue.Queue(128)
         self.worker = threading.Thread(target=self.run, name="here-dictation", daemon=True)
         self.receiver: threading.Thread | None = None
-        self.threshold = 0.006 if self.mic else 0.003
+        self.gain = GentleGain() if self.mic else None
+        self.threshold = 0.003
         self.last_block_at: float | None = None
         self._drain = threading.Condition()
         self._pending = 0
@@ -153,7 +167,6 @@ class _Channel:
                 ws.close()
 
     def packets(self) -> Iterator[np.ndarray | None]:
-        gain = GentleGain() if self.mic else None
         geometry = None
         pending = np.empty(0, np.float32)
         while not self.feed._stop.is_set():
@@ -174,7 +187,7 @@ class _Channel:
                 if pending.size:
                     tail = np.pad(pending, (0, _PACKET - pending.size))
                     pending = np.empty(0, np.float32)
-                    yield gain.process(tail) if gain else tail
+                    yield tail
                 # Finish the old turn before resampling the next captured block.
                 yield None
             elif block is None:
@@ -188,7 +201,7 @@ class _Channel:
             pending = np.concatenate((pending, converter.process(mono)))
             while pending.size >= _PACKET and not self.feed._stop.is_set():
                 packet, pending = pending[:_PACKET], pending[_PACKET:]
-                yield gain.process(packet) if gain else packet
+                yield packet
 
     def open(self) -> Any:
         if paths.is_development():
@@ -217,7 +230,7 @@ class _Channel:
             "turn_detection": None,
         }
         if self.mic:
-            settings["noise_reduction"] = {"type": "near_field"}
+            settings["noise_reduction"] = {"type": "far_field"}
         ws.send(
             json.dumps(
                 {
@@ -336,7 +349,11 @@ class _Channel:
                     if not sent:
                         continue
                 else:
-                    audible = _rms(packet) >= self.threshold
+                    if self.gain is not None:
+                        packet = self.gain.process(packet)
+                        audible = self.gain.voiced and _rms(packet) >= self.threshold
+                    else:
+                        audible = _rms(packet) >= self.threshold
                     if not sent and not audible:
                         pre.append(packet)
                         continue
