@@ -90,6 +90,16 @@ def test_gain_adapts_to_a_quiet_room_without_learning_modulated_speech_as_noise(
     assert np.sqrt(np.mean(gain.process(_tone(0.0015)) ** 2)) > 0.003
 
 
+def test_stationarity_window_can_include_a_block_with_no_ac_power():
+    gain = GentleGain()
+    carrier = _tone(0.002, 375)
+    quiet = np.full(N, 2**-12, np.float32)
+    with np.errstate(invalid="raise", divide="raise"):
+        for i in range(72):
+            gain.process(quiet if 20 <= i < 24 else carrier)
+    assert gain.voiced
+
+
 def test_gain_handles_a_full_scale_impulse_after_quiet_speech():
     gain = GentleGain()
     for i in range(60):
@@ -301,28 +311,55 @@ def test_stationary_in_band_noise_cannot_keep_streaming(microphone, kind, seed):
 def _stationary_samples(kind, packets, rate):
     # Reuse the same 38.4 or 76.8 seconds across capture block sizes.
     size = packets * N * rate // 24000
-    if kind == "beat":
+    if kind[0] == "beat":
+        _, frequency, depth = kind
         phase = 2 * np.pi * np.arange(size) / rate
-        return _normalize(np.sin(375 * phase) + 0.2 * np.sin(378 * phase), 0.002)
+        carrier = np.sin(frequency * phase) + depth * np.sin((frequency + 3) * phase)
+        return _normalize(carrier, 0.002)
     return _filtered_noise(size, rate, kind)
 
 
-@pytest.mark.parametrize("block_size", [960, 1024, 1920])
-@pytest.mark.parametrize("rate", [24000, 48000])
-@pytest.mark.parametrize("packets", [600, 1200])
-@pytest.mark.parametrize(
-    "kind", ["beat", (200, 400), (300, 450)], ids=["beat", "200-400", "300-450"]
-)
-def test_narrow_stationary_noise_closes_and_stays_closed(
-    microphone, kind, packets, rate, block_size
-):
-    samples = _stationary_samples(kind, packets, rate)
+def _assert_stays_closed(microphone, samples, rate, block_size):
     boundary = 150 * N * rate // 24000
     wire = microphone(samples[:boundary], rate, block_size=block_size)
     sent = len(wire.audio)
     microphone(samples[boundary:], rate, block_size=block_size)
     assert (len(wire.audio) // (2 * N), len(wire.commits)) == (sent // (2 * N), int(sent > 0))
     assert wire.commits == ([sent] if sent else [])
+    assert sent < 150 * N * 2
+
+
+@pytest.mark.parametrize("block_size", [960, 1024, 1920])
+@pytest.mark.parametrize("rate", [24000, 48000])
+@pytest.mark.parametrize("packets", [600, 1200])
+@pytest.mark.parametrize(
+    "kind",
+    [
+        pytest.param(("beat", 375, 0.20), id="beat"),
+        pytest.param(("beat", 375, 0.30), id="beat-375-30"),
+        pytest.param(("beat", 375, 0.50), id="beat-375-50"),
+        pytest.param(("beat", 380, 0.30), id="beat-380-30"),
+        pytest.param((200, 400), id="200-400"),
+        pytest.param((300, 450), id="300-450"),
+    ],
+)
+def test_narrow_stationary_noise_closes_and_stays_closed(
+    microphone, kind, packets, rate, block_size
+):
+    samples = _stationary_samples(kind, packets, rate)
+    _assert_stays_closed(microphone, samples, rate, block_size)
+
+
+@pytest.mark.parametrize(
+    "frequency, depth, spacing",
+    [(375, 1.0, 3), (380, 0.8, 3), (380, 1.0, 2), (380, 1.0, 4), (380, 1.0, 24000 / (2 * N))],
+)
+def test_deep_beat_cancellations_do_not_reopen_the_turn(microphone, frequency, depth, spacing):
+    phase = 2 * np.pi * np.arange(600 * N) / 24000
+    samples = _normalize(
+        np.sin(frequency * phase) + depth * np.sin((frequency + spacing) * phase), 0.002
+    )
+    _assert_stays_closed(microphone, samples, 24000, 1024)
 
 
 @pytest.mark.parametrize("rms", [0.002, 0.005])
@@ -403,6 +440,36 @@ def test_continuous_harmonic_voice_with_small_pitch_changes(microphone, pitch, v
         w * np.sin(k * fundamental) for k, w in zip((1, 2, 3, 4, 5, 8, 12), weights, strict=True)
     )
     voice = _normalize(carrier * (1 + 0.35 * np.sin(3.7 * phase)), 0.002)
+    samples = np.concatenate((voice, np.zeros(64 * N, np.float32)))
+    wire = microphone(samples)
+    _assert_complete_turn(wire, samples[: 187 * N], 0, voiced=176)
+
+
+@pytest.mark.parametrize("rms", [0.002, 0.003, 0.005])
+@pytest.mark.parametrize(
+    "vibrato, depth, modulation_hz, changing_weights",
+    [
+        pytest.param(5, 0.20, 3.7, False, id="moderate-am"),
+        pytest.param(5, 0.0, 3.7, False, id="vibrato-only"),
+        pytest.param(0, 0.20, 3.7, False, id="fixed-pitch"),
+        pytest.param(0, 0.20, 0.5, False, id="slow-am"),
+        pytest.param(0, 0.20, 3.7, True, id="moving-harmonics"),
+    ],
+)
+def test_moderate_voice_keeps_every_packet(
+    microphone, rms, vibrato, depth, modulation_hz, changing_weights
+):
+    phase = 2 * np.pi * np.arange(176 * N) / 24000
+    pitch = 150 + vibrato * np.sin(1.1 * phase)
+    fundamental = np.cumsum(2 * np.pi * pitch / 24000)
+    weights = (1, 0.70, 0.55, 0.40, 0.30, 0.22, 0.15)
+    carrier = np.zeros_like(phase)
+    for k, weight in zip((1, 2, 3, 4, 5, 8, 12), weights, strict=True):
+        partial = weight * np.sin(k * fundamental)
+        if changing_weights and k > 1:
+            partial *= 1 + 0.45 * np.sin(0.7 * phase + k)
+        carrier += partial
+    voice = _normalize(carrier * (1 + depth * np.sin(modulation_hz * phase)), rms)
     samples = np.concatenate((voice, np.zeros(64 * N, np.float32)))
     wire = microphone(samples)
     _assert_complete_turn(wire, samples[: 187 * N], 0, voiced=176)

@@ -103,49 +103,102 @@ def _diffuse(residual: np.ndarray) -> bool:
     return False
 
 
+_TEMPORAL_HANN = np.hanning(72)  # 4.608 seconds of contiguous packets.
+
+
+def _symmetric_modulation(frames: np.ndarray, peak: int) -> bool:
+    # Preserve phase: two fixed tones produce only one sideband, whereas
+    # amplitude modulation produces a pair at opposite frequency offsets.
+    # Oversample the temporal FFT to locate a carrier between bins.
+    resolution = 4
+    peaks = np.abs(np.fft.fft(frames[:, peak] * _TEMPORAL_HANN, n=resolution * len(frames)))
+    center = int(peaks.argmax())
+    amplitude = peaks[center]
+    # Exclude the Hann main lobe on both sides, including across the FFT wrap.
+    peaks[(center + np.arange(-2 * resolution, 2 * resolution + 1)) % peaks.size] = 0
+    side = int(peaks.argmax())
+    mirror = (2 * center - side + np.arange(-1, 2)) % peaks.size
+    # Near the Hann main lobe, leakage can weaken one side. Require balance
+    # and compare their geometric mean to the carrier.
+    opposite = peaks[mirror].max()
+    if opposite <= 0.5 * peaks[side] or opposite * peaks[side] <= (0.075 * amplitude) ** 2:
+        return False
+    if side in mirror:
+        # At the packet Nyquist frequency both sides alias to one peak.
+        # Real gain alternation preserves the carrier's acoustic bin profile,
+        # while a second tone shifts its center of power by half a bin.
+        local = frames[:, peak - 2 : peak + 3] * _TEMPORAL_HANN[:, None]
+        spectra = np.fft.fft(local, n=peaks.size, axis=0)[[center, side]]
+        power = np.abs(spectra) ** 2
+        centers = (power @ np.arange(power.shape[1])) / power.sum(axis=1)
+        return bool(abs(centers[0] - centers[1]) < 0.25)
+    return True
+
+
+def _stable_profiles(power: np.ndarray, similarity: float) -> bool:
+    magnitudes = np.sqrt(power)
+    norms = np.linalg.norm(magnitudes, axis=1, keepdims=True)
+    if not norms.all():
+        return False
+    magnitudes /= norms
+    return bool(np.min(magnitudes @ magnitudes.T) >= similarity)
+
+
+def _stationary_spectrum(frames: np.ndarray, power: np.ndarray) -> bool:
+    speech = power[:, _VOICE]
+    profile = speech.mean(axis=0)
+    peak = int(profile.argmax())
+    fine = speech.reshape(-1, 4, speech.shape[1]).mean(axis=1)
+    # Follow the motion of individual harmonics over 256 ms. A discrete
+    # carrier stays in the same bins even when a beat changes its amplitude.
+    if profile[peak] > 0.16 * profile.sum():
+        return _stable_profiles(fine, 0.90) and not _symmetric_modulation(
+            frames, _VOICE.start + peak
+        )
+
+    # Diffuse noise fluctuates between adjacent bins. Allow that jitter but
+    # reject large pitch sweeps, then compare 512 ms blocks in 125 Hz bands.
+    if not _stable_profiles(fine, 0.70):
+        return False
+    blocks = speech.reshape(-1, 8, speech.shape[1]).mean(axis=1)
+    levels = np.sqrt(blocks.sum(axis=1))
+    if levels.std() > 0.13 * levels.mean():
+        return False
+    envelope = np.sqrt(speech.sum(axis=1))
+    modulation = np.abs(np.fft.rfft(envelope - envelope.mean()))
+    if modulation.max() > 0.12 * envelope.sum():
+        return False
+    bands = np.add.reduceat(blocks, np.arange(0, blocks.shape[1], 8), axis=1)
+    return _stable_profiles(bands, 0.94)
+
+
 class GentleGain:
     _LOUD = 0.008
-    _STATIONARY_PACKETS = 72
 
     def __init__(self, target_rms: float = 0.09, max_gain: float = 12.0, floor: float = 0.0012):
         self.target, self.limit, self.floor = target_rms, max_gain, floor
         self.gain = 1.5
         self._noise: np.ndarray | None = None
-        self._recent: deque[np.ndarray] = deque(maxlen=self._STATIONARY_PACKETS)
+        self._recent: deque[np.ndarray] = deque(maxlen=len(_TEMPORAL_HANN))
+        self._gap = 0
         self.voiced = False
 
-    def _stationary(self, power: np.ndarray) -> bool:
-        # A steady carrier inside the speech band is ambiguous at onset. Require
-        # 4.6 s without a pause, envelope modulation or a change in spectral shape.
-        self._recent.append(power[:257].copy())
-        if len(self._recent) < self._STATIONARY_PACKETS:
+    def _stationary(self, spectrum: np.ndarray) -> bool:
+        self._recent.append(spectrum[:257].copy())
+        if len(self._recent) < len(_TEMPORAL_HANN):
             return False
         frames = np.stack(self._recent)
-        # Average eight packets (512 ms) and compare 125 Hz bands, not the
-        # individual FFT bins that fluctuate even in stationary filtered noise.
-        blocks = frames.reshape(-1, 8, frames.shape[1]).mean(axis=1)
-        speech = blocks[:, _VOICE]
-        levels = np.sqrt(speech.sum(axis=1))
-        if levels.std() > 0.13 * levels.mean():
+        power = np.abs(frames) ** 2
+        if not _stationary_spectrum(frames, power):
             return False
-        # Coherent syllabic modulation can disappear in half-second averages.
-        # Compare its strongest component to DC, ignoring small fan beats.
-        envelope = np.sqrt(frames[:, _VOICE].sum(axis=1))
-        modulation = np.abs(np.fft.rfft(envelope - envelope.mean()))
-        if modulation.max() > 0.12 * envelope.sum():
-            return False
-        bands = np.sqrt(np.add.reduceat(speech, np.arange(0, speech.shape[1], 8), axis=1))
-        bands /= np.linalg.norm(bands, axis=1, keepdims=True)
-        if np.min(bands @ bands.T) < 0.94:
-            return False
-        self._noise = blocks.mean(axis=0)
+        self._noise = power.mean(axis=0)
         return True
 
     def _continues_voice(self, residual: np.ndarray) -> bool:
         """Look for the same harmonics across a weak syllable in broadband noise."""
         if not self.voiced or not self._recent or self._noise is None:
             return False
-        recent = np.mean(list(islice(reversed(self._recent), 4)), axis=0)
+        recent = np.mean(np.abs(list(islice(reversed(self._recent), 4))) ** 2, axis=0)
         previous = np.maximum(0.0, recent[_VOICE] - self._noise[_VOICE])
         return bool(residual @ previous > 0.5 * np.linalg.norm(residual) * np.linalg.norm(previous))
 
@@ -201,7 +254,8 @@ class GentleGain:
                 self._noise *= 0.5
             return False
         window = _HANN if mono.size == _PACKET else _analysis_window(mono.size)
-        power = np.abs(np.fft.rfft(ac * window, n=_PACKET)) ** 2
+        spectrum = np.fft.rfft(ac * window, n=_PACKET)
+        power = np.abs(spectrum) ** 2
         if mono.size < _PACKET and not self.voiced:
             # A short tail spreads bass into neighbouring bins. Zero-padding
             # cannot restore resolution: require two observed cycles and a
@@ -209,16 +263,23 @@ class GentleGain:
             peak = int(np.argmax(power))
             if not 11 <= peak <= 256 or peak * mono.size < 2 * _PACKET:
                 return False
-        if self._speech_candidate(power) and not self._stationary(power):
-            return True
+        if self._speech_candidate(power):
+            self._gap = 0
+            if not self._stationary(spectrum):
+                return True
+        elif self._recent and self._gap < 4:
+            # A beat null can span a whole 256 ms block. Preserve its phase
+            # timeline without treating the dip as voice or a new noise floor.
+            self._gap += 1
+            self._recent.append(spectrum[:257].copy())
+            return False
         self._recent.clear()
         ambient = power[:257]
         if self._noise is None:
             self._noise = ambient.copy()
         else:
-            # Learn only outside speech. Release quickly when the room goes quiet.
-            speed = 0.5 if ambient.sum() < 0.10 * self._noise.sum() else 0.10
-            self._noise += speed * (ambient - self._noise)
+            # Average through beat nulls. Reserve fast decay for actual silence.
+            self._noise += 0.10 * (ambient - self._noise)
         return False
 
     def process(self, mono: np.ndarray) -> np.ndarray:
