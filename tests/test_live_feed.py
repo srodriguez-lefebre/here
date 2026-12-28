@@ -2,6 +2,8 @@
 
 import threading
 import time
+from copy import deepcopy
+from functools import lru_cache
 from types import SimpleNamespace
 
 import numpy as np
@@ -117,6 +119,26 @@ def test_stationary_hiss_after_silence_stays_below_the_voice_gate():
         noise = rng.normal(scale=0.0012, size=N).astype(np.float32)
         gain.process(noise)
         assert not gain.voiced
+
+
+@pytest.mark.parametrize("invalid", [np.nan, np.inf, -np.inf])
+def test_gain_rejects_nonfinite_input_without_corrupting_history(invalid):
+    gain = GentleGain()
+    gain.process(_tone(0.0005, 125))
+    for _ in range(12):
+        gain.process(_tone(0.003))
+    assert gain.voiced
+    noise = deepcopy(gain._noise)
+    recent = deepcopy(list(gain._recent))
+    previous = gain.gain
+    packet = _tone(0.003)
+    packet[N // 2] = invalid
+    result = gain.process(packet)
+    assert not gain.voiced and result.dtype == np.float32
+    np.testing.assert_array_equal(result, np.zeros(N, np.float32))
+    assert gain.gain == previous
+    np.testing.assert_equal(gain._noise, noise)
+    np.testing.assert_equal(list(gain._recent), recent)
 
 
 class Wire(Socket):
@@ -275,26 +297,115 @@ def test_stationary_in_band_noise_cannot_keep_streaming(microphone, kind, seed):
     assert len(wire.audio) == boundary
 
 
+@lru_cache(maxsize=1)
+def _stationary_samples(kind, packets, rate):
+    # Reuse the same 38.4 or 76.8 seconds across capture block sizes.
+    size = packets * N * rate // 24000
+    if kind == "beat":
+        phase = 2 * np.pi * np.arange(size) / rate
+        return _normalize(np.sin(375 * phase) + 0.2 * np.sin(378 * phase), 0.002)
+    return _filtered_noise(size, rate, kind)
+
+
+@pytest.mark.parametrize("block_size", [960, 1024, 1920])
+@pytest.mark.parametrize("rate", [24000, 48000])
+@pytest.mark.parametrize("packets", [600, 1200])
+@pytest.mark.parametrize(
+    "kind", ["beat", (200, 400), (300, 450)], ids=["beat", "200-400", "300-450"]
+)
+def test_narrow_stationary_noise_closes_and_stays_closed(
+    microphone, kind, packets, rate, block_size
+):
+    samples = _stationary_samples(kind, packets, rate)
+    boundary = 150 * N * rate // 24000
+    wire = microphone(samples[:boundary], rate, block_size=block_size)
+    sent = len(wire.audio)
+    microphone(samples[boundary:], rate, block_size=block_size)
+    assert (len(wire.audio) // (2 * N), len(wire.commits)) == (sent // (2 * N), int(sent > 0))
+    assert wire.commits == ([sent] if sent else [])
+
+
+@pytest.mark.parametrize("rms", [0.002, 0.005])
+@pytest.mark.parametrize("rate", [24000, 48000])
+@pytest.mark.parametrize("seed", [1, 2, 3, 12, 1234])
+def test_pink_noise_never_opens_a_turn(microphone, rms, rate, seed):
+    noise = _filtered_noise(600 * N * rate // 24000, rate, seed=seed)
+    wire = microphone(noise * (rms / 0.002), rate)
+    assert (len(wire.audio) // (2 * N), len(wire.commits)) == (0, 0)
+
+
 def _harmonics(rms, depth):
     phase = 2 * np.pi * np.arange(40 * N) / 24000
     carrier = np.sin(187.5 * phase) + 0.6 * np.sin(375 * phase) + 0.3 * np.sin(562.5 * phase)
     return _normalize(carrier * (1 + depth * np.sin(3.7 * phase)), rms)
 
 
-def _assert_complete_turn(wire, samples, pre):
+def _assert_complete_turn(wire, samples, pre, voiced=40):
     # Reference the known sequence of speech and pauses, independent of detection.
     # Only the gain ramp and soft limiter should alter these low-amplitude samples.
-    count = pre + 40 + 11
+    count = pre + voiced + 11
     assert (len(wire.audio) // (N * 2), len(wire.commits)) == (count, 1)
     assert wire.commits == [count * N * 2]
     gains = [1.5]
     for i, packet in enumerate(samples.reshape(count, N)):
-        target = min(12, 0.09 / np.sqrt(np.mean(packet**2))) if pre <= i < pre + 40 else 1.5
+        target = min(12, 0.09 / np.sqrt(np.mean(packet**2))) if pre <= i < pre + voiced else 1.5
         speed = 0.2 if target > gains[-1] else 0.3
         gains.append(gains[-1] + speed * (target - gains[-1]))
     ramp = np.linspace(gains[:-1], gains[1:], N, axis=1, dtype=np.float32).ravel()
     expected = np.rint(np.tanh(samples * ramp / 0.95) * 0.95 * 32768)
     np.testing.assert_allclose(np.frombuffer(bytes(wire.audio), dtype="<i2"), expected, atol=1)
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3, 6, 12, 20, 1234])
+@pytest.mark.parametrize("background", [0.0012, 0.0020, "pink"])
+def test_low_register_voice_over_learned_noise_keeps_full_pcm(microphone, background, seed):
+    size = 232 * N
+    if background == "pink":
+        samples = _filtered_noise(size, 24000, seed=seed)
+    else:
+        samples = np.random.default_rng(seed).normal(scale=background, size=size).astype(np.float32)
+    phase = 2 * np.pi * np.arange(40 * N) / 24000
+    frequencies = (100, 200, 300, 400, 500, 800, 1200)
+    weights = (1, 0.70, 0.55, 0.40, 0.30, 0.22, 0.15)
+    voice = sum(w * np.sin(f * phase) for f, w in zip(frequencies, weights, strict=True))
+    samples[128 * N : 168 * N] += _normalize(voice * (1 + 0.35 * np.sin(3.7 * phase)), 0.002)
+    wire = microphone(samples)
+    _assert_complete_turn(wire, samples[122 * N : 179 * N], 6)
+
+
+@pytest.mark.parametrize("harmonics", [range(1, 13), (1, 2, 3, 4, 5, 8, 12)])
+def test_sustained_low_fundamental_with_upper_harmonics_keeps_full_pcm(microphone, harmonics):
+    phase = 2 * np.pi * 100 * np.arange(40 * N) / 24000
+    voice = sum(np.sin(k * phase) / k for k in harmonics)
+    samples = np.concatenate((_normalize(voice, 0.002), np.zeros(64 * N, np.float32)))
+    wire = microphone(samples)
+    _assert_complete_turn(wire, samples[: 51 * N], 0)
+
+
+def test_continuous_variable_voice_survives_multiple_stationarity_windows(microphone):
+    phase = 2 * np.pi * np.arange(176 * N) / 24000
+    pitch = 205 + 25 * np.sin(0.7 * phase)
+    fundamental = np.cumsum(2 * np.pi * pitch / 24000)
+    carrier = np.sin(fundamental) + 0.6 * np.sin(2 * fundamental) + 0.3 * np.sin(3 * fundamental)
+    voice = _normalize(carrier * (1 + 0.35 * np.sin(3.7 * phase)), 0.002)
+    samples = np.concatenate((voice, np.zeros(64 * N, np.float32)))
+    wire = microphone(samples)
+    _assert_complete_turn(wire, samples[: 187 * N], 0, voiced=176)
+
+
+@pytest.mark.parametrize("pitch", [100, 125, 150, 187.5, 200, 220, 250, 300])
+@pytest.mark.parametrize("variation", [5, 12])
+def test_continuous_harmonic_voice_with_small_pitch_changes(microphone, pitch, variation):
+    phase = 2 * np.pi * np.arange(176 * N) / 24000
+    fundamental = np.cumsum(2 * np.pi * (pitch + variation * np.sin(1.1 * phase)) / 24000)
+    weights = (1, 0.70, 0.55, 0.40, 0.30, 0.22, 0.15)
+    carrier = sum(
+        w * np.sin(k * fundamental) for k, w in zip((1, 2, 3, 4, 5, 8, 12), weights, strict=True)
+    )
+    voice = _normalize(carrier * (1 + 0.35 * np.sin(3.7 * phase)), 0.002)
+    samples = np.concatenate((voice, np.zeros(64 * N, np.float32)))
+    wire = microphone(samples)
+    _assert_complete_turn(wire, samples[: 187 * N], 0, voiced=176)
 
 
 @pytest.mark.parametrize("rms", [0.0018, 0.0025, 0.0050])
