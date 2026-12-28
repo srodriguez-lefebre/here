@@ -7,6 +7,7 @@ import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -145,28 +146,75 @@ def test_discard_preserves_unverified_orphan_stage(tmp_path, kind):
     assert foreign.read_bytes() == content
 
 
-def test_discard_after_abrupt_exit_removes_only_journal_stages(tmp_path):
+@pytest.mark.parametrize("state", ["capturing", "closed", "interrupted"])
+def test_discard_after_abrupt_exit_removes_only_journal_stages(tmp_path, state):
     capture = CaptureJournal.create(tmp_path)
     foreign = capture.directory / ".journal.json.personal-notes.stage"
     foreign.write_bytes(b"keep")
     child = """
-import os, sys
+import json, os, sys
 from pathlib import Path
 from here.recording.journal import CaptureJournal
 j = CaptureJournal.load(Path(sys.argv[1]), sys.argv[2])
+state = sys.argv[3]
 def exit_before_replace(stage, target):
     assert target == j.directory / 'journal.json'
+    assert json.loads(target.read_bytes())['state'] == 'capturing'
+    doc = json.loads(stage.read_bytes())
+    assert doc['state'] == state
+    expected = {'capturing': 'paused', 'closed': 'capture_stopped', 'interrupted': 'capture_error'}
+    assert doc['events'][-1]['kind'] == expected[state]
     os._exit(17)
 Path.replace = exit_before_replace
-j.event('paused')
+if state == 'capturing':
+    j.event('paused')
+elif state == 'closed':
+    j.finish()
+else:
+    j.finish(OSError('synthetic device failure'))
 """
     identity = capture.document.capture_id
-    result = subprocess.run([sys.executable, "-c", child, str(tmp_path), identity], timeout=15)
+    result = subprocess.run(
+        [sys.executable, "-c", child, str(tmp_path), identity, state], timeout=15
+    )
     assert result.returncode == 17
     assert len(list(capture.directory.glob(".journal.json.*.stage"))) == 2
     CaptureJournal.load(tmp_path, identity).discard()
     assert list(capture.directory.iterdir()) == [foreign]
     assert foreign.read_bytes() == b"keep"
+
+
+@pytest.mark.parametrize(
+    "change", ["finished", "stale", "start", "missing", "wrong", "compact", "extra"]
+)
+def test_discard_preserves_unverified_terminal_stage(tmp_path, change):
+    capture = CaptureJournal.create(tmp_path)
+    path = capture.directory / "journal.json"
+    unfinished = path.read_bytes()
+    updated = capture.document.updated_at
+    capture.finish()
+    if change != "finished":
+        path.write_bytes(unfinished)
+    candidate = capture.document
+    if change == "stale":
+        candidate.updated_at = updated - timedelta(seconds=1)
+    elif change == "start":
+        # Stay within the same second so the destination still matches.
+        start = candidate.started_at
+        candidate.started_at = start.replace(microsecond=start.microsecond ^ 1)
+    elif change == "missing":
+        candidate.events.clear()
+    elif change == "wrong":
+        candidate.events[-1]["kind"] = "capture_error"
+    elif change == "extra":
+        candidate.events[-1]["notes"] = "unrelated user data"
+    stage = capture.directory / ".journal.json.keep_123.stage"
+    stage.write_text(
+        candidate.model_dump_json(indent=None if change == "compact" else 2), encoding="utf-8"
+    )
+    original = stage.read_bytes()
+    CaptureJournal.load(tmp_path, candidate.capture_id).discard()
+    assert stage.read_bytes() == original
 
 
 @pytest.mark.parametrize("kind", ["notes", "source_notes", "event_notes", "closed", "interrupted"])
@@ -212,6 +260,23 @@ class Recording:
         kind = sys.argv[1]
         j = self.journal
         writer = j.open_writer(label="microphone", sample_rate=48000, channels=1)
+        if kind in ("kill_closed", "kill_interrupted"):
+            writer.write(np.ones(1024, np.int16))
+            writer.close()
+            def kill_finish(stage, destination):
+                assert destination == j.directory / "journal.json"
+                assert json.loads(destination.read_bytes())["state"] == "capturing"
+                doc = json.loads(stage.read_bytes())
+                assert doc["state"] == kind.removeprefix("kill_")
+                event = "capture_stopped" if kind == "kill_closed" else "capture_error"
+                assert doc["events"][-1]["kind"] == event
+                os._exit(17)
+            Path.replace = kill_finish
+            if kind == "kill_closed":
+                j.finish()
+            else:
+                j.finish(OSError("synthetic device failure"))
+            raise AssertionError("Missing final replace")
         replace = Path.replace
         held = []
         def hold_first(stage, destination):
@@ -271,7 +336,20 @@ raise SystemExit(run())
 @pytest.mark.skipif(os.name != "nt", reason="Requires Windows file sharing semantics")
 @pytest.mark.parametrize(
     "kind",
-    ["copy", "notes", "foreign", "empty", "kill", "stop", "late", "delayed", "late_copy", "error"],
+    [
+        "copy",
+        "notes",
+        "foreign",
+        "empty",
+        "kill",
+        "kill_closed",
+        "kill_interrupted",
+        "stop",
+        "late",
+        "delayed",
+        "late_copy",
+        "error",
+    ],
 )
 def test_discard_respects_stage_identity_across_helper_exit(tmp_path, kind):
     def launch(action, params):
@@ -289,7 +367,7 @@ def test_discard_respects_stage_identity_across_helper_exit(tmp_path, kind):
     helper = handle._helper
     if kind != "error":
         assert helper.get("error") is None
-    if kind == "kill":
+    if kind.startswith("kill"):
         assert helper.process.returncode == 17
         assert helper.get("result") is None
         assert not directory.exists()

@@ -607,21 +607,20 @@ class CaptureJournal:
                     and (identity.st_dev != pending[1] or identity.st_ino != pending[2])
                 ):
                     return
-                candidate = JournalDocument.model_validate_json(
-                    stream.read(), strict=True, extra="forbid"
-                )
-            # Only a complete live snapshot can establish ownership. Events are
-            # raw dicts, so extra="forbid" alone cannot check their field names.
+                text = stream.read().decode("utf-8")
+                candidate = JournalDocument.model_validate_json(text, strict=True, extra="forbid")
+            # Events are raw dicts, so extra="forbid" alone cannot check their field names.
             if (
                 candidate.capture_id != self.document.capture_id
                 or candidate.destination != self.document.destination
-                or candidate.state != "capturing"
                 or candidate.model_fields_set != JournalDocument.model_fields.keys()
                 or any(
                     event.keys() - SessionEventMetadata.model_fields.keys()
                     for event in candidate.events
                 )
             ):
+                return
+            if candidate.state != "capturing" and not self._matches_finish(candidate, text):
                 return
             # JournalDocument leaves event schemas and managed paths to the journal.
             CaptureJournal(self.root, candidate)
@@ -630,6 +629,24 @@ class CaptureJournal:
         path = session_artifact_path(self.directory, stage.name)
         if identity.st_ino and os.path.samestat(identity, path.lstat()):
             path.unlink()
+
+    def _matches_finish(self, candidate: JournalDocument, text: str) -> bool:
+        """Recognize finish() interrupted between writing the stage and replacing the journal."""
+        current = self.document
+        expected = "capture_stopped" if candidate.state == "closed" else "capture_error"
+        if (
+            current.state != "capturing"
+            or candidate.started_at != current.started_at
+            or candidate.updated_at.tzinfo is None
+            or current.updated_at.tzinfo is None
+            or candidate.updated_at < current.updated_at
+            or not candidate.events
+            or candidate.events[-1].get("kind") != expected
+        ):
+            return False
+        # Path.write_text translates the publisher's LF to CRLF on Windows.
+        canonical = candidate.model_dump_json(indent=2)
+        return text == canonical or text == canonical.replace("\n", os.linesep)
 
 
 class CaptureWriter:
