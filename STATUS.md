@@ -5,6 +5,15 @@ docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
+## Here 0.8.1 · Preparación del PR
+
+2026-12-28 · `codex/here-dev` está preparada para abrir el PR contra
+`main`. La corrección que evita que una demora al guardar el registro
+de captura genere silencios en cadena recibió **GO** adversarial
+independiente en `837638c`. Tras la [verificación local de Nivel 2](docs/development/ACCEPTANCE.md#here-081)
+quedan pendientes la CI de Windows y **Windows package** en el PR.
+Para el Nivel 3 falta certificar la grabación con hardware real.
+
 ## Here 0.8.0 integrada e instalada
 
 2026-12-28 · El [PR #51](https://github.com/srodriguez-lefebre/here/pull/51)

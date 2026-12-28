@@ -3373,3 +3373,55 @@ y `test_ui_capture_design.py` dio `29 passed in 14.42s`.
 
 Quedan pendientes CI en Windows y **Windows package** en el PR contra
 `main`. El Nivel 3 requiere la prueba del usuario con hardware real.
+
+## Here 0.8.1
+
+2026-12-28 · **Nivel 2 local** en Windows. La revisión adversarial
+independiente dio **GO** en `837638ce8723c98fe1d5981cf443241184ba461e`.
+La corrida focalizada previa al cambio de versión tuvo 294 pruebas
+aprobadas y 5 omitidas por enlaces simbólicos en Windows. La ampliada
+tuvo 527 aprobadas y 6 omitidas. No hubo llamadas reales a OpenAI.
+
+- **Captura dual.** Un hilo dedicado publica `journal.json` con una sola
+  actualización pendiente. Los lectores de audio no esperan esa escritura
+  en su ciclo de 21,3 ms. La simulación independiente de 4 min 47 s introdujo
+  una demora a los 112 s y 100 ms de latencia por publicación. Tras la
+  demora hubo cero huecos adicionales y el PCM de cada canal coincidió
+  con el esperado.
+- **Historial.** Con 2.000 eventos previos, agregar uno requirió una
+  validación de Pydantic en vez de 12.006. La comparación distingue tipos
+  y rechaza valores no finitos. Con hasta 32 registros de `scheduling_gap`
+  por canal, 5.000 huecos quedaron resumidos en 65 eventos (23 KB)
+  sin perder los totales por fuente.
+- **Recuperación y cancelación.** Las pruebas cubrieron la recuperación
+  del PCM tras un cierre abrupto. El auxiliar comunica al proceso padre
+  qué temporales proteger. Antes de borrar un temporal huérfano, Here
+  verifica la identidad del archivo, el esquema estricto de cada evento
+  y la serialización canónica. Conserva archivos ajenos o sustituidos.
+
+`uv lock` solo cambió la versión de `here`. Pasaron `uv sync --frozen --dev`
+y `uv build`. `uv version --short --frozen` devolvió `0.8.1`. Se verificaron
+los metadatos y los cuatro módulos de captura modificados en el wheel
+y el paquete fuente. En un entorno temporal con las dependencias de
+`uv.lock`, se instaló el wheel sin modo editable y `uv pip check` validó
+los 38 paquetes.
+
+La corrida de release usó Python 3.13.15, PowerShell 7.4.13 en el PATH,
+`QT_QPA_PLATFORM=offscreen`, `OPENAI_API_KEY=synthetic-test-key` y
+`HERE_WHEEL_PYTHON` apuntando al intérprete aislado.
+
+```powershell
+uv run --no-sync pytest tests/test_distribution_smoke.py tests/test_ui_about.py `
+  tests/test_capture_journal_latency.py tests/test_capture_checkpoint_contention.py `
+  tests/test_capture_durability.py tests/test_isolated_capture.py
+```
+
+Pytest informó `173 passed, 1 skipped, 4 warnings in 130.07s (0:02:10)`.
+Pasaron las pruebas de CLI y escritorio del wheel. Se eliminó el entorno
+temporal. Solo se omitió la comprobación de Qt Multimedia en el paquete
+nativo (`HERE_WINDOWS_BUNDLE`). Los cuatro avisos corresponden al uso
+de `QApplication.setActiveWindow` en `test_ui_about.py`.
+
+Quedan pendientes la CI de Windows y **Windows package** en el PR contra
+`main`. La simulación no certifica la captura en hardware real. Esa prueba
+de Nivel 3 sigue pendiente.

@@ -5171,3 +5171,17 @@ coincidió con `SHA256SUMS.txt` (`e685e5d0db94f88f6de9ba496094b01720c56432a81f38
 intacto (121 archivos antes y después, `DATA_INTACT=True`). Para el Nivel 3
 falta registrar en [ACCEPTANCE.md](ACCEPTANCE.md) la certificación con
 hardware real y en una máquina limpia.
+
+### Here 0.8.1 · Preparación del PR
+
+2026-12-28 · La revisión adversarial independiente de `codex/here-dev`
+dio **GO** en `837638ce8723c98fe1d5981cf443241184ba461e`.
+
+| Bloque | HEAD revisado | Resultado |
+| --- | --- | --- |
+| Estabilidad de la captura en Windows | `837638c` | **GO**. Here publica `journal.json` fuera de los hilos de audio, agrupa los microcortes por canal y verifica cada evento antes de descartar temporales huérfanos. |
+
+En `uv.lock` solo cambió la versión de `here`, de 0.8.0 a 0.8.1.
+Tras la [verificación local de Nivel 2](ACCEPTANCE.md#here-081), quedan
+pendientes la CI de Windows, **Windows package** y la certificación de
+Nivel 3 con hardware real y en una máquina limpia.
