@@ -1,13 +1,19 @@
 """Scheduling evidence must not turn a single device stall into lost PCM."""
 
+import os
+import subprocess
+import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 import soundfile as sf  # type: ignore[import-untyped]
 from here.output.metadata import SessionEventMetadata
-from here.output.paths import LiveCheckpoint
+from here.output.paths import LiveCheckpoint, UnsafeSessionPath
 from here.recording import journal, windows
 from here.recording.journal import CaptureJournal
 from pydantic import ValidationError
@@ -16,6 +22,218 @@ RATE = 48_000
 CHUNK = 1024
 PERIOD = CHUNK / RATE
 SOURCES = ("microphone", "system audio")
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_base_dict_mutation_cannot_bypass_journal_validation(tmp_path, nested):
+    capture = CaptureJournal.create(tmp_path)
+    capture.event("paused", source="microphone", frames=0)
+    event = capture.document.events[0]
+    if nested:
+        dict.update(event["details"], frames=[])
+    else:
+        dict.update(event, kind=[])
+    with pytest.raises(ValidationError):
+        capture.validate()
+    with pytest.raises(ValidationError):
+        capture._publish()
+    saved = CaptureJournal.load(tmp_path, capture.document.capture_id)
+    assert saved.document.events[0]["kind"] == "paused"
+    assert saved.document.events[0]["details"]["frames"] == 0
+
+
+def test_journal_events_do_not_expose_private_records(tmp_path):
+    capture = CaptureJournal.create(tmp_path)
+    capture.event("paused")
+    assert not hasattr(capture.document.events, "records")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Requires Windows file sharing semantics")
+def test_discard_retries_stage_cleanup_after_windows_reader_releases_it(tmp_path, monkeypatch):
+    capture = CaptureJournal.create(tmp_path)
+    writer = capture.open_writer(label="microphone", sample_rate=RATE, channels=1)
+    replace = Path.replace
+    held: list[Path] = []
+
+    def lock_first(stage, destination):
+        if destination == capture.directory / "journal.json" and not held:
+            readers.enter_context(stage.open("rb"))
+            held.append(stage)
+        return replace(stage, destination)
+
+    with ExitStack() as readers, monkeypatch.context() as patch:
+        patch.setattr(Path, "replace", lock_first)
+        try:
+            writer.write(np.ones(CHUNK, np.int16))
+            writer.checkpoint(live=True)
+        finally:
+            writer.close()
+        assert len(held) == 1 and held[0].is_file()
+    capture.discard()
+    assert not capture.directory.exists()
+
+
+def test_discard_after_abrupt_exit_removes_only_journal_stages(tmp_path):
+    capture = CaptureJournal.create(tmp_path)
+    foreign = capture.directory / ".journal.json.personal-notes.stage"
+    foreign.write_bytes(b"keep")
+    child = """
+import os, sys
+from pathlib import Path
+from here.recording.journal import CaptureJournal
+j = CaptureJournal.load(Path(sys.argv[1]), sys.argv[2])
+def exit_before_replace(stage, target):
+    assert target == j.directory / 'journal.json'
+    os._exit(17)
+Path.replace = exit_before_replace
+j.event('paused')
+"""
+    identity = capture.document.capture_id
+    result = subprocess.run([sys.executable, "-c", child, str(tmp_path), identity], timeout=15)
+    assert result.returncode == 17
+    assert len(list(capture.directory.glob(".journal.json.*.stage"))) == 2
+    CaptureJournal.load(tmp_path, identity).discard()
+    assert list(capture.directory.iterdir()) == [foreign]
+    assert foreign.read_bytes() == b"keep"
+
+
+def test_discard_preflights_orphan_stage_before_deleting_any_files(tmp_path):
+    capture = CaptureJournal.create(tmp_path)
+    writer = capture.open_writer(label="microphone", sample_rate=RATE, channels=1)
+    writer.close()
+    foreign = tmp_path / "unrelated"
+    foreign.write_bytes(b"keep")
+    stage = capture.directory / ".journal.json.abcd1234.stage"
+    os.link(foreign, stage)
+    with pytest.raises(UnsafeSessionPath):
+        capture.discard()
+    assert (capture.directory / "journal.json").is_file() and writer.path.is_file()
+    assert stage.read_bytes() == foreign.read_bytes() == b"keep"
+
+
+def test_discard_drains_inflight_replace_and_prevents_resurrection(tmp_path, monkeypatch):
+    capture = CaptureJournal.create(tmp_path)
+    writer = capture.open_writer(label="microphone", sample_rate=RATE, channels=1)
+    writer.write(np.ones(CHUNK, np.int16))
+    writer.close()
+    replacing, release, discarding = threading.Event(), threading.Event(), threading.Event()
+    replace = Path.replace
+
+    def delay(stage, target):
+        if target == capture.directory / "journal.json":
+            replacing.set()
+            assert release.wait(5)
+        return replace(stage, target)
+
+    def discard():
+        discarding.set()
+        capture.discard()
+
+    monkeypatch.setattr(Path, "replace", delay)
+    capture._start_reader()
+    worker = capture._worker
+    assert worker is not None
+    try:
+        capture._request_live()
+        assert replacing.wait(3)
+        with ThreadPoolExecutor(1) as executor:
+            done = executor.submit(discard)
+            try:
+                assert discarding.wait(2)
+                with pytest.raises(TimeoutError):
+                    done.result(timeout=0.2)
+            finally:
+                release.set()
+            done.result(timeout=3)
+        assert not worker.is_alive()
+    finally:
+        release.set()
+        capture._stop_reader()
+    capture._request_live()
+    capture._publish()
+    assert not capture.directory.exists()
+
+
+@pytest.mark.parametrize("error_type", [OSError, UnsafeSessionPath])
+def test_finish_surfaces_pending_publisher_failure(tmp_path, monkeypatch, error_type):
+    capture = CaptureJournal.create(tmp_path)
+    error = error_type("synthetic publication failure")
+
+    def fail(*args):
+        raise error
+
+    monkeypatch.setattr(LiveCheckpoint, "publish", fail)
+    capture._start_reader()
+    worker = capture._worker
+    assert worker is not None
+    try:
+        capture._request_live()
+        worker.join(3)
+        assert not worker.is_alive()
+        with pytest.raises(error_type) as caught:
+            capture.finish()
+        assert caught.value is error
+    finally:
+        capture._stop_reader()
+    saved = CaptureJournal.load(tmp_path, capture.document.capture_id)
+    assert saved.document.state == "interrupted"
+    assert saved.document.events[-1]["details"]["error_message"] == str(error)
+
+
+def test_finish_stops_live_publisher_before_remaining_writers_close(tmp_path):
+    capture = CaptureJournal.create(tmp_path)
+    writers = [
+        capture.open_writer(label=source, sample_rate=RATE, channels=1) for source in SOURCES
+    ]
+    try:
+        for writer in writers:
+            writer.start_reader()
+            writer.write(np.ones(CHUNK, np.int16))
+        worker = capture._worker
+        assert worker is not None and worker.is_alive()
+        capture.finish()
+        assert not worker.is_alive()
+    finally:
+        for writer in writers:
+            writer.close()
+    saved = CaptureJournal.load(tmp_path, capture.document.capture_id)
+    assert saved.document.state == "closed"
+    assert [source.frames for source in saved.recording_session().sources] == [CHUNK, CHUNK]
+
+
+def test_finish_preserves_device_error_and_concurrent_publication_failure(tmp_path, monkeypatch):
+    capture = CaptureJournal.create(tmp_path)
+    device = OSError("device disconnected")
+    failure = OSError("failed to publish")
+    entered, release = threading.Event(), threading.Event()
+
+    def fail(*args):
+        entered.set()
+        assert release.wait(5)
+        raise failure
+
+    monkeypatch.setattr(LiveCheckpoint, "publish", fail)
+    capture._start_reader()
+    try:
+        capture._request_live()
+        assert entered.wait(3)
+        with ThreadPoolExecutor(1) as executor:
+            done = executor.submit(capture.finish, device)
+            try:
+                with pytest.raises(TimeoutError):
+                    done.result(timeout=0.2)
+            finally:
+                release.set()
+            done.result(timeout=3)
+    finally:
+        release.set()
+        capture._stop_reader()
+    saved = CaptureJournal.load(tmp_path, capture.document.capture_id)
+    assert saved.document.state == "interrupted"
+    assert [event["details"]["error_message"] for event in saved.document.events] == [
+        str(device),
+        str(failure),
+    ]
 
 
 def test_busy_live_publication_never_owns_the_readers_or_overwrites_close(tmp_path, monkeypatch):

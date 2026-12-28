@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import os
+import re
 import threading
 import time
+from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
@@ -45,75 +47,6 @@ class JournalDocument(BaseModel):
     events: list[dict] = Field(default_factory=list)
 
 
-def _invalidate(operation):
-    """External edits invalidate the validation cache, including same-size edits."""
-
-    def mutate(self, *args, **kwargs):
-        self.history.dirty = True
-        return operation(self, *args, **kwargs)
-
-    return mutate
-
-
-class _EventFields(dict):
-    def __init__(self, fields: dict, history: _History):
-        super().__init__(fields)
-        self.history = history
-
-    __setitem__ = _invalidate(dict.__setitem__)
-    __delitem__ = _invalidate(dict.__delitem__)
-    __ior__ = _invalidate(dict.__ior__)
-    clear = _invalidate(dict.clear)
-    pop = _invalidate(dict.pop)
-    popitem = _invalidate(dict.popitem)
-    setdefault = _invalidate(dict.setdefault)
-    update = _invalidate(dict.update)
-
-
-class _History(list[dict]):
-    """Keep the public mutable list/dict contract. Internal writes replace whole records."""
-
-    dirty = False
-
-    def __init__(self) -> None:
-        super().__init__()
-        # Only validated, privately owned records may enter a disk snapshot.
-        self.records: list[dict] = []
-
-    @property
-    def history(self) -> _History:
-        return self
-
-    __setitem__ = _invalidate(list.__setitem__)
-    __delitem__ = _invalidate(list.__delitem__)
-    __iadd__ = _invalidate(list.__iadd__)
-    __imul__ = _invalidate(list.__imul__)
-    append = _invalidate(list.append)
-    clear = _invalidate(list.clear)
-    extend = _invalidate(list.extend)
-    insert = _invalidate(list.insert)
-    pop = _invalidate(list.pop)
-    remove = _invalidate(list.remove)
-    reverse = _invalidate(list.reverse)
-    sort = _invalidate(list.sort)
-
-    def store(self, event: dict, index: int | None = None) -> None:
-        from here.output.metadata import SessionEventMetadata
-
-        SessionEventMetadata.model_validate(event)
-        record = _EventFields(event, self)
-        owned = event.copy()
-        if "details" in event:
-            dict.__setitem__(record, "details", _EventFields(event["details"], self))
-            owned["details"] = event["details"].copy()
-        if index is None:
-            super().append(record)
-            self.records.append(owned)
-        else:
-            super().__setitem__(index, record)
-            self.records[index] = owned
-
-
 _MAX_GAPS_PER_SOURCE = 32
 
 
@@ -122,13 +55,16 @@ class CaptureJournal:
         self.root = root.absolute()
         self.document = document
         self._lock = threading.RLock()
+        self._lifecycle = threading.Lock()
+        self._live_closed = False
+        self._discarded = False
         self._io = threading.Lock()
         self._changed = threading.Condition(self._lock)
         self._readers = 0
         self._worker: threading.Thread | None = None
         self._pending = False
         self._failure: Exception | None = None
-        self._history = _History()
+        self._validated: list[dict] = []
         self._gaps: dict[str, tuple[int, int, float]] = {}
         self._unflushed: dict[str, list[dict]] = {}
         self._live_checkpoint = LiveCheckpoint()
@@ -149,21 +85,46 @@ class CaptureJournal:
             self._validate_events()
         self._validate_paths(self.document)
 
+    @staticmethod
+    def _validated_copy(event: dict) -> dict:
+        from here.output.metadata import SessionEventMetadata
+
+        # Validate the actual private copy that will be published. In particular,
+        # the mutable details dictionary must not alias the public document.
+        owned = deepcopy(event)
+        SessionEventMetadata.model_validate(owned)
+        return owned
+
     def _validate_events(self) -> None:
-        if self.document.events is self._history and not self._history.dirty:
+        events = self.document.events
+        if events == self._validated:
             return
-        history = _History()
+        # Public lists and dictionaries may be edited through base class methods.
+        # Compare their contents, revalidating only new or changed records.
+        validated: list[dict] = []
         gaps: dict[str, tuple[int, int, float]] = {}
-        for event in self.document.events:
-            history.store(event)
-            if event["kind"] == "scheduling_gap":
-                source = event.get("details", {}).get("source")
+        for index, event in enumerate(events):
+            if index < len(self._validated) and event == self._validated[index]:
+                record = self._validated[index]
+            else:
+                record = self._validated_copy(event)
+            validated.append(record)
+            if record["kind"] == "scheduling_gap":
+                source = record.get("details", {}).get("source")
                 if isinstance(source, str):
                     count = gaps[source][0] if source in gaps else 0
-                    gaps[source] = count + 1, len(history) - 1, float("-inf")
-        self._history = history
-        self.document.events = history
+                    gaps[source] = count + 1, index, record["recorded_duration_seconds"]
+        self._validated = validated
         self._gaps = gaps
+
+    def _store_event(self, event: dict, index: int | None = None) -> None:
+        owned = self._validated_copy(event)
+        if index is None:
+            self.document.events.append(event)
+            self._validated.append(owned)
+        else:
+            self.document.events[index] = event
+            self._validated[index] = owned
 
     def _validate_paths(self, document: JournalDocument) -> None:
         if str(UUID(document.capture_id)) != document.capture_id:
@@ -243,12 +204,14 @@ class CaptureJournal:
         # can never replace a newer synchronous close. Readers never take _io.
         with self._io:
             with self._lock:
+                if self._discarded or (live and self._live_closed):
+                    return
                 self._validate_events()
                 self.document.updated_at = datetime.now().astimezone()
                 snapshot = self.document.model_copy(
                     update={
                         "sources": [item.model_copy() for item in self.document.sources],
-                        "events": self._history.records.copy(),
+                        "events": self._validated.copy(),
                     }
                 )
             self._validate_paths(snapshot)
@@ -261,7 +224,9 @@ class CaptureJournal:
                 write_artifact_text(path, content)
 
     def _start_reader(self) -> None:
-        with self._changed:
+        with self._lifecycle, self._changed:
+            if self._live_closed:
+                raise RuntimeError("Capture has ended")
             if not self._readers:
                 worker = threading.Thread(
                     target=self._publish_live, name="capture-journal", daemon=True
@@ -271,10 +236,19 @@ class CaptureJournal:
             self._readers += 1
 
     def _stop_reader(self) -> None:
-        with self._changed:
+        with self._lifecycle:
             self._readers -= 1
-            if self._readers:
-                return
+            if not self._readers:
+                self._stop_publisher()
+
+    def _stop_publisher(self, *, final: bool = False, discard: bool = False) -> None:
+        # Serialize joins with reader registration and terminal operations. The
+        # worker itself never takes _lifecycle and may still need _lock or _io.
+        with self._changed:
+            if final:
+                self._live_closed = True
+            if discard:
+                self._discarded = True
             worker, self._worker = self._worker, None
             self._pending = False  # The final synchronous checkpoint supersedes it.
             self._changed.notify()
@@ -301,6 +275,8 @@ class CaptureJournal:
         with self._changed:
             if self._failure is not None:
                 raise self._failure
+            if self._live_closed:
+                return
             if self._worker is not None:
                 self._pending = True
                 self._changed.notify()
@@ -311,7 +287,9 @@ class CaptureJournal:
     def open_writer(
         self, *, label: str, sample_rate: int, channels: int, device_name: str | None = None
     ) -> CaptureWriter:
-        with self._lock:
+        with self._lifecycle:
+            if self._live_closed:
+                raise RuntimeError("Capture has ended")
             item = JournalSource(
                 audio_file=f"source_{len(self.document.sources) + 1:02d}.wav",
                 label=label,
@@ -319,24 +297,25 @@ class CaptureJournal:
                 channels=channels,
                 device_name=device_name,
             )
-            self.document.sources.append(item)
-        self._publish()
-        return CaptureWriter(self, item)
+            with self._lock:
+                self.document.sources.append(item)
+            self._publish()
+            return CaptureWriter(self, item)
+
+    def _new_event(self, kind: str, details: dict, elapsed: float = 0.0) -> dict:
+        return {
+            "kind": kind,
+            "occurred_at": datetime.now().astimezone().isoformat(),
+            # A gap uses its own WAV timeline, even if another reader is ahead.
+            "recorded_duration_seconds": elapsed
+            or max((item.frames / item.sample_rate for item in self.document.sources), default=0.0),
+            "details": details,
+        }
 
     def event(self, kind: str, *, _elapsed: float = 0.0, **details: object) -> None:
         with self._lock:
             self._validate_events()
-            # Gaps are positioned on their own WAV timeline, even if a second
-            # reader has already advanced its header beyond this block.
-            elapsed = _elapsed or max(
-                (item.frames / item.sample_rate for item in self.document.sources), default=0.0
-            )
-            event = {
-                "kind": kind,
-                "occurred_at": datetime.now().astimezone().isoformat(),
-                "recorded_duration_seconds": elapsed,
-                "details": details,
-            }
+            event = self._new_event(kind, details, _elapsed)
             live = self.document.state == "capturing"
             if kind == "scheduling_gap" and isinstance(details.get("source"), str):
                 source = str(details["source"])
@@ -354,7 +333,7 @@ class CaptureJournal:
                     return
                 self._record_gap(event, source)
             else:
-                self._history.store(event)
+                self._store_event(event)
         if live and kind != "paused":
             self._request_live()
         else:
@@ -376,10 +355,10 @@ class CaptureJournal:
         # Keep distinct frame positions: even one real block between two gaps
         # matters when recovering the length of the initial silent prefix.
         if count >= _MAX_GAPS_PER_SOURCE or elapsed == last:
-            self._history.store(self._combined_gap(self._history[index], event), index)
+            self._store_event(self._combined_gap(self._validated[index], event), index)
         else:
-            index = len(self._history)
-            self._history.store(event)
+            index = len(self._validated)
+            self._store_event(event)
             count += 1
         self._gaps[source] = count, index, elapsed
 
@@ -392,13 +371,28 @@ class CaptureJournal:
                     self._record_gap(gap, source.label)
 
     def finish(self, error: BaseException | None = None) -> None:
-        with self._lock:
-            self.document.state = "interrupted" if error else "closed"
-        self.event(
-            "capture_error" if error else "capture_stopped",
-            error_type=type(error).__name__ if error else None,
-            error_message=str(error) if error else None,
-        )
+        with self._lifecycle:
+            self._stop_publisher(final=True)
+            # Only after join is it safe to decide whether capture succeeded.
+            failure = self._failure
+            causes = [error if error is not None else failure]
+            if error is not None and failure is not None and error is not failure:
+                # The caller already owns the primary capture error. Persist both
+                # in one checkpoint without replacing it with a secondary error.
+                causes.append(failure)
+            with self._lock:
+                self._validate_events()
+                self.document.state = "interrupted" if causes[0] is not None else "closed"
+                for cause in causes:
+                    details = {
+                        "error_type": type(cause).__name__ if cause is not None else None,
+                        "error_message": str(cause) if cause is not None else None,
+                    }
+                    kind = "capture_error" if cause is not None else "capture_stopped"
+                    self._store_event(self._new_event(kind, details))
+            self._publish()
+            if failure is not None and error is None:
+                raise failure
 
     def _startup_identity(self, root: Path, session: RecordingSession) -> str | None:
         """Verify finalized PCM against the originating parent-owned native lease."""
@@ -459,6 +453,13 @@ class CaptureJournal:
         )
 
     def discard(self) -> None:
+        with self._lifecycle:
+            self._stop_publisher(final=True, discard=True)
+            # Also wait for synchronous publishers before removing any artifacts.
+            with self._io:
+                self._discard_files()
+
+    def _discard_files(self) -> None:
         if not self.directory.exists():
             return
         current = self.load(self.root, self.document.capture_id)
@@ -470,6 +471,16 @@ class CaptureJournal:
         ]
         files.append(session_artifact_path(current.directory, "transcript.partial.txt"))
         files.append(session_artifact_path(current.directory, "journal.json"))
+        # A killed helper leaves no in-memory stage identity. Only accept the
+        # exact tempfile namespace used by reserve_artifact_path for this journal.
+        stages = [
+            session_artifact_path(current.directory, entry.name)
+            for entry in current.directory.iterdir()
+            if re.fullmatch(r"\.journal\.json\.[a-z0-9_]{8}\.stage", entry.name)
+        ]
+        self._live_checkpoint.cleanup()
+        for stage in stages:
+            stage.unlink(missing_ok=True)
         for path in files:
             path.unlink(missing_ok=True)
         try:
