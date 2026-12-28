@@ -48,9 +48,36 @@ def test_journal_events_do_not_expose_private_records(tmp_path):
     assert not hasattr(capture.document.events, "records")
 
 
-@pytest.mark.skipif(os.name != "nt", reason="Requires Windows file sharing semantics")
-def test_discard_retries_stage_cleanup_after_windows_reader_releases_it(tmp_path, monkeypatch):
+@pytest.mark.parametrize("method", ["validate", "_publish"])
+@pytest.mark.parametrize(
+    "value",
+    [0j, np.array([0]), False, float("nan"), float("inf"), float("-inf")],
+    ids=["complex", "array", "bool", "nan", "inf", "negative-inf"],
+)
+def test_event_cache_rejects_invalid_frame_types(tmp_path, method, value):
     capture = CaptureJournal.create(tmp_path)
+    capture.event("paused", source="microphone", frames=0)
+    path = capture.directory / "journal.json"
+    original = path.read_bytes()
+    capture.document.events[0]["details"]["frames"] = value
+    with pytest.raises(ValidationError):
+        getattr(capture, method)()
+    assert path.read_bytes() == original
+
+
+def test_event_cache_preserves_boolean_details_but_rejects_nonfinite_numbers(tmp_path):
+    capture = CaptureJournal.create(tmp_path)
+    capture.event("paused", frames=0, muted=False)
+    capture.document.events[0]["details"]["muted"] = True
+    capture._publish()
+    saved = CaptureJournal.load(tmp_path, capture.document.capture_id)
+    assert saved.document.events[0]["details"]["muted"] is True
+    capture.document.events[0]["recorded_duration_seconds"] = float("nan")
+    with pytest.raises(ValidationError):
+        capture.validate()
+
+
+def _hold_stage_until_writer_closes(capture, monkeypatch):
     writer = capture.open_writer(label="microphone", sample_rate=RATE, channels=1)
     replace = Path.replace
     held: list[Path] = []
@@ -69,8 +96,50 @@ def test_discard_retries_stage_cleanup_after_windows_reader_releases_it(tmp_path
         finally:
             writer.close()
         assert len(held) == 1 and held[0].is_file()
+    return held[0]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Requires Windows file sharing semantics")
+def test_discard_retries_stage_cleanup_after_windows_reader_releases_it(tmp_path, monkeypatch):
+    capture = CaptureJournal.create(tmp_path)
+    _hold_stage_until_writer_closes(capture, monkeypatch)
     capture.discard()
     assert not capture.directory.exists()
+    assert not capture._live_checkpoint.protected
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Requires Windows file sharing semantics")
+@pytest.mark.parametrize("copy_journal", [False, True])
+def test_discard_preserves_replaced_pending_stage(tmp_path, monkeypatch, copy_journal):
+    capture = CaptureJournal.create(tmp_path)
+    stage = _hold_stage_until_writer_closes(capture, monkeypatch)
+    original = stage.lstat()
+    content = stage.read_bytes() if copy_journal else b"non-journal user data"
+    replacement = tmp_path / "replacement"
+    replacement.write_bytes(content)
+    replacement.replace(stage)
+    identity = stage.lstat()
+    assert not os.path.samestat(identity, original)
+    capture.discard()
+    assert list(capture.directory.iterdir()) == [stage]
+    assert os.path.samestat(identity, stage.lstat())
+    assert stage.read_bytes() == content
+
+
+@pytest.mark.parametrize("kind", ["foreign", "empty", "capture_id", "destination"])
+def test_discard_preserves_unverified_orphan_stage(tmp_path, kind):
+    capture = CaptureJournal.create(tmp_path)
+    foreign = capture.directory / ".journal.json.keep_123.stage"
+    if kind in ("capture_id", "destination"):
+        other = CaptureJournal.create(tmp_path)
+        doc = capture.document.model_copy(update={kind: getattr(other.document, kind)})
+        content = doc.model_dump_json().encode()
+    else:
+        content = b"" if kind == "empty" else b"non-journal user data"
+    foreign.write_bytes(content)
+    capture.discard()
+    assert list(capture.directory.iterdir()) == [foreign]
+    assert foreign.read_bytes() == content
 
 
 def test_discard_after_abrupt_exit_removes_only_journal_stages(tmp_path):

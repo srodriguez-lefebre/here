@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import threading
@@ -9,7 +10,7 @@ import time
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
 import numpy as np
@@ -23,7 +24,7 @@ from here.output.paths import (
     write_artifact_text,
 )
 from here.recording.models import RecordedAudioSource, RecordingSession
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 
 class JournalSource(BaseModel):
@@ -50,6 +51,47 @@ class JournalDocument(BaseModel):
 _MAX_GAPS_PER_SOURCE = 32
 
 
+def _same_value(value: Any, snapshot: Any) -> bool:
+    """Compare journal data without numeric coercion or third-party equality."""
+    kind = type(value)
+    if kind is not type(snapshot):
+        return False
+    if kind is dict:
+        if len(value) != len(snapshot):
+            return False
+        for key, item in value.items():
+            if type(key) is not str or key not in snapshot or not _same_value(item, snapshot[key]):
+                return False
+        return True
+    if kind is list or kind is tuple:
+        return len(value) == len(snapshot) and all(
+            _same_value(a, b) for a, b in zip(value, snapshot)
+        )
+    if kind is float:
+        return math.isfinite(value) and value == snapshot
+    return (kind is str or kind is int or kind is bool or value is None) and value == snapshot
+
+
+class _JournalCheckpoint(LiveCheckpoint):
+    def __init__(self) -> None:
+        super().__init__()
+        self.protected: set[Path] = set()
+
+    def cleanup(self) -> bool:
+        # Only LiveCheckpoint can unlink a known stage by its original identity.
+        # Remember surviving paths even if cleanup forgets a replaced pending file
+        # during an earlier checkpoint, before discard is requested.
+        pending = self._pending
+        cleaned = super().cleanup()
+        if pending:
+            path, _ = pending
+            if not cleaned or path.exists():
+                self.protected.add(path)
+            else:
+                self.protected.discard(path)
+        return cleaned
+
+
 class CaptureJournal:
     def __init__(self, root: Path, document: JournalDocument) -> None:
         self.root = root.absolute()
@@ -67,7 +109,7 @@ class CaptureJournal:
         self._validated: list[dict] = []
         self._gaps: dict[str, tuple[int, int, float]] = {}
         self._unflushed: dict[str, list[dict]] = {}
-        self._live_checkpoint = LiveCheckpoint()
+        self._live_checkpoint = _JournalCheckpoint()
         self._owner: FileLease | None = None
         self.validate()
 
@@ -93,18 +135,38 @@ class CaptureJournal:
         # the mutable details dictionary must not alias the public document.
         owned = deepcopy(event)
         SessionEventMetadata.model_validate(owned)
+        # Metadata allows booleans in generic details. A WAV frame count must
+        # actually be an integer, and the snapshot must survive JSON encoding.
+        details = owned.get("details", {})
+        if "frames" in details and type(details["frames"]) is not int:
+            raise ValidationError.from_exception_data(
+                "SessionEventMetadata",
+                [{"type": "int_type", "loc": ("details", "frames"), "input": details["frames"]}],
+            )
+        if not _same_value(event, owned):
+            raise ValidationError.from_exception_data(
+                "SessionEventMetadata",
+                [
+                    {
+                        "type": "value_error",
+                        "loc": (),
+                        "input": event,
+                        "ctx": {"error": ValueError("Expected finite journal values")},
+                    }
+                ],
+            )
         return owned
 
     def _validate_events(self) -> None:
         events = self.document.events
-        if events == self._validated:
+        if _same_value(events, self._validated):
             return
         # Public lists and dictionaries may be edited through base class methods.
         # Compare their contents, revalidating only new or changed records.
         validated: list[dict] = []
         gaps: dict[str, tuple[int, int, float]] = {}
         for index, event in enumerate(events):
-            if index < len(self._validated) and event == self._validated[index]:
+            if index < len(self._validated) and _same_value(event, self._validated[index]):
                 record = self._validated[index]
             else:
                 record = self._validated_copy(event)
@@ -471,22 +533,41 @@ class CaptureJournal:
         ]
         files.append(session_artifact_path(current.directory, "transcript.partial.txt"))
         files.append(session_artifact_path(current.directory, "journal.json"))
-        # A killed helper leaves no in-memory stage identity. Only accept the
-        # exact tempfile namespace used by reserve_artifact_path for this journal.
+        self._live_checkpoint.cleanup()
+        # A killed helper leaves no in-memory identity. A tempfile name alone
+        # cannot establish ownership, even inside the capture directory.
         stages = [
             session_artifact_path(current.directory, entry.name)
             for entry in current.directory.iterdir()
             if re.fullmatch(r"\.journal\.json\.[a-z0-9_]{8}\.stage", entry.name)
+            and entry not in self._live_checkpoint.protected
         ]
-        self._live_checkpoint.cleanup()
         for stage in stages:
-            stage.unlink(missing_ok=True)
+            current._discard_orphan(stage)
         for path in files:
             path.unlink(missing_ok=True)
         try:
             current.directory.rmdir()
         except OSError:
             pass
+
+    def _discard_orphan(self, stage: Path) -> None:
+        try:
+            with stage.open("rb") as stream:
+                identity = os.fstat(stream.fileno())
+                candidate = JournalDocument.model_validate_json(stream.read())
+            if (
+                candidate.capture_id != self.document.capture_id
+                or candidate.destination != self.document.destination
+            ):
+                return
+            # JournalDocument leaves event schemas and managed paths to the journal.
+            CaptureJournal(self.root, candidate)
+        except (OSError, ValueError):
+            return
+        path = session_artifact_path(self.directory, stage.name)
+        if identity.st_ino and os.path.samestat(identity, path.lstat()):
+            path.unlink()
 
 
 class CaptureWriter:
