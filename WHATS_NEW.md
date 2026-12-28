@@ -1,5 +1,17 @@
 # What's new
 
+## Here 0.8.1 · 2026-12-28
+
+**Grabación continua en Windows.** En grabaciones largas, una demora
+del disco podía hacer que un microcorte generara más silencios al grabar
+el micrófono y el audio del sistema juntos. Ahora Here actualiza el
+registro de recuperación en segundo plano y agrupa los microcortes por
+canal sin perder la duración total. Así puede seguir leyendo el audio
+mientras guarda el registro.
+
+Si cancelás, Here comprueba qué archivos temporales pertenecen a la
+captura antes de borrarlos y conserva los que otro proceso reemplazó.
+
 ## Here 0.8.0 · 2026-12-28
 
 **Asistente del proyecto.** Podés apagar la asistencia y volver a

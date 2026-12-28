@@ -10,6 +10,12 @@ from pathlib import Path
 from here.audio_helper import _encode, _read
 
 
+class _CaptureError(RuntimeError):
+    def __init__(self, cause, journal):
+        super().__init__(str(cause))
+        self.stages = journal.stage_report()
+
+
 def run():
     lock = threading.Lock()
 
@@ -46,7 +52,8 @@ def run():
         emit({"kind": "result", "value": value})
         return 0
     except Exception as exc:
-        emit({"kind": "error", "message": str(exc)[:2000]})
+        stages = exc.stages if isinstance(exc, _CaptureError) else {}
+        emit({"kind": "error", "message": str(exc)[:2000], **stages})
         return 1
 
 
@@ -168,8 +175,14 @@ def _capture(parameters, emit):
             emit({"kind": "tick", "counts": current, "progress": current_progress})
         # wait joins the actual reader/writer and all hardware cleanup.
         handle.wait()
+    except Exception as exc:
+        raise _CaptureError(exc, journal) from exc
     finally:
         with result_lock:
             ended.set()
         sender_thread.join()
-    return {"counts": counts, "live_dropped": dropped.is_set()}
+    return {
+        "counts": counts,
+        "live_dropped": dropped.is_set(),
+        **journal.stage_report(),
+    }

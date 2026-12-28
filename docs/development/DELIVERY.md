@@ -5135,3 +5135,53 @@ En `uv.lock` solo cambió la versión de `here`, de 0.7.0 a 0.8.0.
 La [verificación local de Nivel 2](ACCEPTANCE.md#here-080) precede a la CI
 y al empaquetado de Windows. Queda pendiente la prueba de Nivel 3 con el
 micrófono y los auriculares físicos del usuario.
+
+### Here 0.8.0 PR 51
+
+2026-12-28 · [PR #51](https://github.com/srodriguez-lefebre/here/pull/51)
+de `codex/here-dev` a `main`. HEAD revisado y mergeado
+`103ac8af29876b1ab52b4c3aec423616c343ec57`. Las revisiones adversariales
+independientes de solo lectura (GPT-6.3-Astra High) dieron **GO** al
+Asistente del proyecto simplificado (`8f443d1`, 1.492 pruebas aprobadas)
+y **GO** a las ayudas compactas, el medidor perceptual de Captura y el
+dictado espectral para micrófono integrado (`eb32210`, 760 aprobadas en
+30 archivos). El detector cerró el turno en 96/96 casos de batidos y banda
+estrecha. Los controles de voz dieron error PCM cero. Se omitió Copilot
+por el ruling 64.
+
+En `103ac8a` pasaron [Tests (windows-latest, Python 3.13)](https://github.com/srodriguez-lefebre/here/actions/runs/52238968507)
+en 20 min 3 s y [Locked Windows bundle and installer](https://github.com/srodriguez-lefebre/here/actions/runs/52238968520)
+en 4 min 58 s. El comando `gh pr merge 51 --merge --admin --match-head-commit 103ac8af29876b1ab52b4c3aec423616c343ec57`
+generó `0dfcf2407bb417035eb60efddb55a9c963b1f777`. Las ramas locales
+`codex/here-dev` y `main` se sincronizaron por fast-forward a `0dfcf24`.
+
+En `0dfcf24` pasó [Windows package](https://github.com/srodriguez-lefebre/here/actions/runs/52241814073).
+La [CI inicial de main](https://github.com/srodriguez-lefebre/here/actions/runs/52241814091)
+registró 5.111 pruebas aprobadas y un fallo de temporización en
+`tests/test_isolated_capture.py::test_healthy_catchup_writes_outlive_reader_timeout[pause]`.
+Se relanzó la corrida.
+
+**Nivel 2 completo.** El SHA-256 de `here-0.8.0-windows-x64-setup.exe`
+coincidió con `SHA256SUMS.txt` (`e685e5d0db94f88f6de9ba496094b01720c56432a81f380400d221fcf0e39c2a`,
+`SHA256_MATCH=True`). La actualización sobre 0.7.0 con
+`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART` terminó con código 0 en
+`C:\Users\savar\AppData\Local\Programs\here\`. Se verificaron
+`DisplayName = here version 0.8.0` y `DisplayVersion = 0.8.0`.
+`here-cli.exe --help` devolvió código 0 y `%LOCALAPPDATA%\here` quedó
+intacto (121 archivos antes y después, `DATA_INTACT=True`). Para el Nivel 3
+falta registrar en [ACCEPTANCE.md](ACCEPTANCE.md) la certificación con
+hardware real y en una máquina limpia.
+
+### Here 0.8.1 · Preparación del PR
+
+2026-12-28 · La revisión adversarial independiente de `codex/here-dev`
+dio **GO** en `837638ce8723c98fe1d5981cf443241184ba461e`.
+
+| Bloque | HEAD revisado | Resultado |
+| --- | --- | --- |
+| Estabilidad de la captura en Windows | `837638c` | **GO**. Here publica `journal.json` fuera de los hilos de audio, agrupa los microcortes por canal y verifica cada evento antes de descartar temporales huérfanos. |
+
+En `uv.lock` solo cambió la versión de `here`, de 0.8.0 a 0.8.1.
+Tras la [verificación local de Nivel 2](ACCEPTANCE.md#here-081), quedan
+pendientes la CI de Windows, **Windows package** y la certificación de
+Nivel 3 con hardware real y en una máquina limpia.

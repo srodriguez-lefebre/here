@@ -114,7 +114,7 @@ def _capture_windows_stream_to_file(
     chunk: int,
     sample_rate: int,
     channels: int,
-    writer: sf.SoundFile,
+    writer: sf.SoundFile | CaptureWriter,
     stop_event: threading.Event,
     pause_event: threading.Event | None = None,
     errors: list[Exception],
@@ -133,6 +133,8 @@ def _capture_windows_stream_to_file(
     was_paused = False
 
     try:
+        if isinstance(writer, CaptureWriter):
+            writer.start_reader()
         while True:
             if stop_event.is_set():
                 break
@@ -160,7 +162,8 @@ def _capture_windows_stream_to_file(
                         break
             if pause_event is not None and pause_event.is_set():
                 if not was_paused and isinstance(writer, CaptureWriter):
-                    writer.checkpoint(live=True)
+                    # The pause event publishes these header-backed frames before draining.
+                    writer.checkpoint(live=True, publish=False)
                     writer.journal.event("paused", source=label, frames=written_frames[0])
                 was_paused = True
                 get_read_available = getattr(stream, "get_read_available", None)
@@ -210,9 +213,9 @@ def _capture_windows_stream_to_file(
                         progress_sink(label)
                     next_deadline += chunk_duration
                 if inserted and isinstance(writer, CaptureWriter):
-                    writer.checkpoint(live=True)
                     writer.journal.event(
                         "scheduling_gap",
+                        _elapsed=written_frames[0] / sample_rate,
                         source=label,
                         gap_seconds=max(0, now - gap_start),
                         inserted_silence_frames=inserted,
