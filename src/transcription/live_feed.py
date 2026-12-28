@@ -75,20 +75,50 @@ def _rms(x: np.ndarray) -> float:
 
 
 class GentleGain:
+    _STARTUP_PACKETS = 4  # 256 ms, shorter than the channel's six-packet pre-roll.
+    _STATIONARY_PACKETS = 40
+    _LOUD = 0.008
+
     def __init__(self, target_rms: float = 0.09, max_gain: float = 12.0, floor: float = 0.0012):
         self.target, self.limit, self.floor = target_rms, max_gain, floor
         self.gain = 1.5
-        self.noise_floor = floor / 2
+        self.noise_floor = 0.0
+        self._levels: deque[float] = deque(maxlen=self._STATIONARY_PACKETS)
+        self._calibrating = True
         self.voiced = False
+
+    def _detect_voice(self, level: float) -> bool:
+        # Use unamplified levels. A loud onset or modulation can release the
+        # pre-roll immediately, but a flat start supplies the ambient baseline.
+        self._levels.append(level)
+        low, high = min(self._levels), max(self._levels)
+        stationary = high < self._LOUD and high <= 1.35 * low
+        if self._calibrating:
+            if stationary:
+                if len(self._levels) == self._STARTUP_PACKETS:
+                    self.noise_floor = sum(self._levels) / len(self._levels)
+                    self._calibrating = False
+                return False
+            self._calibrating = False
+
+        if level >= self._LOUD:
+            return True
+        if stationary and len(self._levels) == self._STATIONARY_PACKETS:
+            # Even an initially audible fan must eventually close the gate.
+            self.noise_floor += 0.10 * (low - self.noise_floor)
+        gate = max(self.floor, self.noise_floor * 1.55)
+        # Allow for packet-to-packet jitter of hiss right at the absolute floor.
+        if level > gate and (self.voiced or level > 1.1 * self.floor):
+            return True
+        self.noise_floor += 0.25 * (level - self.noise_floor)
+        return False
 
     def process(self, mono: np.ndarray) -> np.ndarray:
         if not mono.size:
             self.voiced = False
             return mono
         level = _rms(mono)
-        # Decide on the raw signal before boosting it.
-        # Residual gain after speech must not turn the fan into another turn.
-        self.voiced = level > max(self.floor, self.noise_floor * 2.2)
+        self.voiced = self._detect_voice(level)
         previous = self.gain
         if self.voiced:
             # Protect both ends of the ramp from a sudden shout or isolated peak.
@@ -96,10 +126,6 @@ class GentleGain:
             previous = min(previous, headroom)
             desired = min(self.limit, self.target / level, headroom)
         else:
-            # Bound the estimate so digital silence cannot make the next hiss sound
-            # like speech, and short pauses cannot ratchet the gate up indefinitely.
-            ambient = min(self.floor, max(self.floor / 2, level))
-            self.noise_floor += 0.1 * (ambient - self.noise_floor)
             desired = 1.5
         speed = 0.30 if desired < previous else 0.20
         self.gain = previous + speed * (desired - previous)
@@ -178,18 +204,21 @@ class _Channel:
                 return
             # A slow connection can leave both sides of a pause in the queue.
             at = block[3] if block is not None else time.monotonic()
-            if (
-                self.last_block_at is not None
-                and at - self.last_block_at >= self.feed.pause_seconds
+            mic_changed = self.mic and block is not None and geometry != block[1:3]
+            if self.last_block_at is not None and (
+                mic_changed or at - self.last_block_at >= self.feed.pause_seconds
             ):
                 geometry = None
                 self.last_block_at = None
                 if pending.size:
-                    tail = np.pad(pending, (0, _PACKET - pending.size))
+                    # Padding before microphone calibration looks like a drop in
+                    # level, even when the captured signal was perfectly flat.
+                    yield pending if self.mic else np.pad(pending, (0, _PACKET - pending.size))
                     pending = np.empty(0, np.float32)
-                    yield tail
                 # Finish the old turn before resampling the next captured block.
                 yield None
+                if self.mic:
+                    self.gain = GentleGain()
             elif block is None:
                 yield None
             if block is None:
@@ -351,6 +380,8 @@ class _Channel:
                 else:
                     if self.gain is not None:
                         packet = self.gain.process(packet)
+                        if packet.size < _PACKET:
+                            packet = np.pad(packet, (0, _PACKET - packet.size))
                         audible = self.gain.voiced and _rms(packet) >= self.threshold
                     else:
                         audible = _rms(packet) >= self.threshold

@@ -46,13 +46,16 @@ def test_gentle_gain_tracks_speech_without_boosting_silence_or_clipping():
     assert np.max(np.abs(block(1.0))) < 0.95
 
 
-def _tone(rms):
-    return (rms * np.sqrt(2) * np.sin(2 * np.pi * 12 * np.arange(N) / N)).astype(np.float32)
+def _tone(rms, hz=187.5, rate=24000):
+    t = np.arange(N * rate // 24000) / rate
+    return (rms * np.sqrt(2) * np.sin(2 * np.pi * hz * t)).astype(np.float32)
 
 
 @pytest.mark.parametrize("level, target", [(0.002, 0.024), (0.15, 0.09)])
 def test_gain_tracks_notebook_and_headset_levels(level, target):
     gain = GentleGain()
+    for _ in range(8):
+        gain.process(np.zeros(N, np.float32))
     tone = _tone(level)
     packets = np.stack([gain.process(tone) for _ in range(32)])
     levels = np.sqrt(np.mean(packets**2, axis=1))
@@ -67,14 +70,14 @@ def test_gain_tracks_notebook_and_headset_levels(level, target):
         assert levels[5] < level
 
 
-def test_gain_adapts_to_a_quiet_room_without_learning_sustained_speech_as_noise():
+def test_gain_adapts_to_a_quiet_room_without_learning_modulated_speech_as_noise():
     gain = GentleGain()
     for _ in range(48):
         gain.process(_tone(0.001))
     for _ in range(8):
-        assert np.max(np.abs(gain.process(_tone(0.0018)))) < 0.004
-    for _ in range(80):
-        voice = gain.process(_tone(0.0035))
+        assert np.max(np.abs(gain.process(_tone(0.0014)))) < 0.004
+    for i in range(80):
+        voice = gain.process(_tone(0.0035 if i % 2 else 0.0024))
     assert np.sqrt(np.mean(voice**2)) > 0.04
     # After a pause in a quieter room the old fan must not mask a softer speaker.
     for _ in range(48):
@@ -84,11 +87,22 @@ def test_gain_adapts_to_a_quiet_room_without_learning_sustained_speech_as_noise(
 
 def test_gain_handles_a_full_scale_impulse_after_quiet_speech():
     gain = GentleGain()
-    for _ in range(60):
-        gain.process(_tone(0.002))
+    for i in range(60):
+        gain.process(_tone(0.002 if i % 2 else 0.003))
+    assert gain.gain > 11
     impulse = np.zeros(N, np.float32)
     impulse[0], impulse[-1] = 1.0, -1.0
     assert np.max(np.abs(gain.process(impulse))) < 0.95
+
+
+@pytest.mark.parametrize("rms", [0.15, 0.50, 0.60])
+def test_loud_onset_above_stationary_noise_is_immediate_and_finite(rms):
+    gain = GentleGain()
+    for _ in range(16):
+        gain.process(_tone(0.001))
+    loud = gain.process(_tone(rms))
+    assert gain.voiced and np.isfinite(loud).all()
+    assert 0.08 < np.max(np.abs(loud)) < 0.95
 
 
 def test_stationary_hiss_after_silence_stays_below_the_voice_gate():
@@ -159,6 +173,107 @@ def start():
 def send(feed, label=MIC, count=1, value=2000):
     for _ in range(count):
         feed.submit_block(label, np.full((N, 1), value, dtype=np.int16), 24000, 1)
+
+
+@pytest.fixture
+def microphone(start, monkeypatch):
+    now = 0.0
+    monkeypatch.setattr(live_feed, "time", SimpleNamespace(monotonic=lambda: now))
+    feed, sockets, _ = start()
+
+    def submit(samples, rate=24000, *, pause=False):
+        nonlocal now
+        if pause:
+            now += 1.0
+        # Batch whole packets so a long test never overflows the bounded capture queue.
+        feed.submit_block(MIC, samples, rate, 1)
+        channel = feed._channels[MIC]
+        # This marker is dequeued only after all previous packets reached the gate.
+        now += 0.064
+        channel.put((np.empty(0, np.float32), rate, 1, now))
+        wait_until(lambda: channel.last_block_at == now)
+        assert len(sockets) == 1
+        return sockets[0]
+
+    return submit
+
+
+@pytest.mark.parametrize("rate", [24000, 48000])
+@pytest.mark.parametrize("kind", ["gaussian", "dc", "fan"])
+@pytest.mark.parametrize("rms", [0.0005, 0.0012, 0.0015, 0.0020])
+def test_stationary_microphone_startup_never_opens_a_turn(microphone, rate, kind, rms):
+    size = 600 * N * rate // 24000
+    if kind == "gaussian":
+        samples = np.random.default_rng(12).normal(scale=rms, size=size).astype(np.float32)
+    elif kind == "dc":
+        samples = np.full(size, rms, np.float32)
+    else:
+        samples = np.tile(_tone(rms, 125, rate), 600)
+    if rate == 48000:
+        microphone(np.zeros(16 * N * 2, np.float32), rate)
+    wire = microphone(samples, rate, pause=rate == 48000)
+    assert (len(wire.audio) // (N * 2), len(wire.commits)) == (0, 0)
+
+
+@pytest.mark.parametrize("rms", [0.0018, 0.0020, 0.0050])
+def test_voice_over_learned_fan_opens_one_complete_turn(microphone, rms):
+    fan = _tone(0.0012, 125)
+    background = np.tile(fan, 64)
+    wire = microphone(background)
+    assert not wire.audio
+    mixed = fan + _tone(rms)
+    microphone(mixed)
+    assert len(wire.audio) == 7 * N * 2  # Six pre-roll packets and the first syllable.
+    microphone(np.tile(mixed, 39))
+    assert not wire.commits
+    pcm = np.frombuffer(bytes(wire.audio), dtype="<i2").reshape(-1, N) / 32768
+    assert len(pcm) == 46 and np.max(np.abs(pcm)) < 0.95
+    assert np.std(pcm[15]) > 5 * np.std(mixed)
+    microphone(background)
+    assert wire.commits == [len(wire.audio)]
+
+
+def test_modulated_quiet_startup_keeps_the_first_packet(microphone):
+    wire = microphone(_tone(0.0018))
+    assert not wire.audio
+    microphone(_tone(0.0025))
+    assert len(wire.audio) == 2 * N * 2
+    assert any(wire.audio[: N * 2])
+    microphone(np.zeros(32 * N, np.float32))
+    assert wire.commits == [len(wire.audio)]
+
+
+def test_pause_padding_does_not_turn_a_flat_microphone_start_into_modulation(microphone):
+    size = int(2.53 * N)
+    wire = microphone(np.full(size, 0.002, np.float32))
+    assert not wire.audio
+    loud = np.full(size, 0.15, np.float32)
+    microphone(loud, pause=True)
+    assert not wire.commits
+    microphone(np.zeros(N, np.float32), pause=True)
+    assert wire.commits == [3 * N * 2]
+    pcm = np.frombuffer(bytes(wire.audio), dtype="<i2")
+    assert np.all(pcm[:size] > 0) and not pcm[size:].any()
+
+
+def test_microphone_rate_change_recalibrates_without_carrying_the_previous_floor(microphone):
+    wire = microphone(np.zeros(12 * N, np.float32))
+    fan = _tone(0.002, 125, 48000)
+    microphone(np.tile(fan, 64), 48000)
+    assert not wire.audio and not wire.commits
+    microphone(fan + _tone(0.005, rate=48000), 48000)
+    assert len(wire.audio) == 7 * N * 2
+
+
+def test_fan_switched_on_mid_recording_eventually_stops_transmission(microphone):
+    wire = microphone(np.tile(_tone(0.15), 16))
+    assert wire.audio
+    fan = np.tile(_tone(0.002, 125), 128)
+    microphone(fan)
+    boundary = len(wire.audio)
+    assert wire.commits == [boundary]
+    microphone(fan)
+    assert len(wire.audio) == boundary and wire.commits == [boundary]
 
 
 @pytest.mark.parametrize("background, voice", [(0, 0.002), (0.0004, 0.002), (0.0012, 0.0035)])
