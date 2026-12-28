@@ -5120,3 +5120,18 @@ La actualización silenciosa sobre 0.6.0 terminó con código 0 en
 `C:\Users\savar\AppData\Local\Programs\here\`, con `DisplayVersion = 0.7.0`
 y `%LOCALAPPDATA%\here` intacto (`DATA_INTACT=True`). El Nivel 3 sigue
 pendiente de la prueba del usuario con hardware real.
+
+### Here 0.8.0 · Preparación del PR
+
+2026-12-28 · Ambos bloques de `codex/here-dev` recibieron **GO** en
+revisiones adversariales independientes.
+
+| Bloque | HEAD revisado | Resultado |
+| --- | --- | --- |
+| Ajustes de Halo | `8f443d1` | **GO**. El diálogo simplifica las preferencias por proyecto y conserva los permisos explícitos de red. |
+| Dictado en vivo y Captura | `eb32210` | **GO**. El dictado calibra el ruido del micrófono y distingue la voz baja de tonos estacionarios y batidos. Captura muestra mejor la señal débil. |
+
+En `uv.lock` solo cambió la versión de `here`, de 0.7.0 a 0.8.0.
+La [verificación local de Nivel 2](ACCEPTANCE.md#here-080) precede a la CI
+y al empaquetado de Windows. Queda pendiente la prueba de Nivel 3 con el
+micrófono y los auriculares físicos del usuario.

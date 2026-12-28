@@ -18,8 +18,8 @@ charges even for audio already sent.
 
 ## Installation
 
-For **Here 0.7.0** on Windows 11 x64, run
-`here-0.7.0-windows-x64-setup.exe` from the Windows package build.
+For **Here 0.8.0** on Windows 11 x64, run
+`here-0.8.0-windows-x64-setup.exe` from the Windows package build.
 It installs for the current user under
 `%LOCALAPPDATA%\Programs\here` and creates Start entries for here and its
 uninstaller. Exit through **Salir** before reinstalling or updating so the
@@ -92,15 +92,24 @@ A los tres minutos aumenta de tamaño. Usá
 **Cambiar** para elegir otro dispositivo o **×** / **Ignorar** para
 silenciar solo ese aviso. La pausa detiene ambos contadores.
 
+El medidor de **Captura** hace más visibles los sonidos suaves. Cambia
+la escala de la barra, sin alterar el WAV ni los avisos de silencio.
+En **Tiempo real**, el dictado aplica ganancia adaptativa y filtrado
+espectral al micrófono. El audio del sistema y la transcripción final
+por intervalos conservan su procesamiento.
+
 In **Captura**, click **Asistencia** once to turn it on or off. Here Dev
 saves the choice per project. A purple check means assistance is enabled.
 For live cards, also choose **Tiempo real** or **Por intervalos**. The
 toggle leaves the recording mode, OpenAI suggestions and web permissions
 unchanged. Cloud transcription and optional online queries can incur charges.
 
-The gear to the right of **Asistencia** opens **Preferencias** and
-**Historial**. The gear beside the transcription mode replaces **Opciones**
-and opens the same capture settings.
+El engranaje de **Asistencia** abre **Asistente del proyecto**. En
+**Preferencias**, usá **Mostrar ayuda junto al Halo durante la grabación**
+para desactivar la asistencia sin perder las selecciones. Si la activás,
+ingresá un nombre para llamar al asistente, por ejemplo Here, Nova, Leo
+o Maya. Si lo dejás vacío, el formulario señala el campo al guardar.
+Pasá el puntero por **?** o hacé clic para leer una explicación breve.
 
 While recording or paused, right-click the ring. Below **Destacar momento**,
 choose **Detener asistencia**, **Activar asistencia** or **Ajustes de asistencia**.
@@ -116,8 +125,14 @@ Choose **Discreta** for direct or urgent requests, **Equilibrada** for
 conversational hints or **Súper activa** to let Halo consider ordinary
 statements too. For ordinary ungrouped cards, the minimum gaps are
 120, 45 and 0 seconds respectively. Higher initiative can use more queries.
-**Consultas por hora** admite de 0 a 600. Con cero, Halo funciona
-localmente en vivo. Con IA y cupo positivo, si llamás a Halo por su nombre,
+
+En **Ayudas**, elegí **Ayudas en tu equipo**, **Asistente inteligente
+(OpenAI)** y **Búsqueda en internet** por separado. **Uso de consultas**
+ofrece **Sin red** (0/h), **Mínimo** (30/h), **Equilibrado** (120/h),
+**Alto** (360/h) y **Libre** (600/h). Si el proyecto tenía otro cupo,
+aparece como **Personalizado**. La rueda del mouse no cambia la selección.
+**Sin red** bloquea los envíos del asistente.
+Con IA y cupo positivo, si llamás a Halo por su nombre,
 la consulta queda fuera de los límites horarios y puede generar cargos
 incluso después de agotarlos. Halo distribuye la actividad proactiva
 durante la hora y avisa una vez al agotar el cupo. En **Súper activa**
@@ -137,7 +152,7 @@ To change your vote, reveal the thumbs again.
 Right-click for **Fijar**, **No repetir**, **Silenciar** or **Fuente**
 when the original phrase is available.
 
-With **Pendientes** enabled, say “Hay que revisar el plano.” Halo tracks
+With **Pendientes y decisiones** enabled, say “Hay que revisar el plano.” Halo tracks
 the task silently. Ask “¿Qué tarea nos
 queda?” or “¿Qué pendiente nos queda?” to include open tasks from earlier
 meetings in this project and its optional [local context file](docs/development/HERE_ASSISTANT.md#local-project-tasks).
@@ -147,45 +162,41 @@ budgets, dates, owners and commitments locally. Try “El presupuesto pasó
 de 1000 a 1500 pesos.” Then ask “¿En cuánto quedó el presupuesto?”
 Check the original wording if a change looks wrong.
 
-Con **Asistencia** y **OpenAI para preguntas y sugerencias**, estas tres
-opciones usan solo la grabación actual. Vienen desactivadas y pueden generar cargos.
+Al activar **Asistente inteligente (OpenAI)** se marcan tres permisos
+que pueden generar cargos. Antes de guardar, desplegá **Opciones avanzadas**
+y desmarcá los que no quieras usar. Abrir la ventana conserva los permisos
+vigentes. También podés ajustar las categorías locales y web por separado.
 
-- **Usar contexto reciente de la charla (90 s)** lets Halo send OpenAI
-  recent speech from this recording to interpret follow-ups like “¿Y mañana?”.
-- **Actualizar la memoria en vivo con IA** automatically sends OpenAI
-  up to six confirmed sentences per batch (240 characters each at most)
-  when Halo detects possible changes it cannot interpret locally.
-- **Usar frases de esta reunión al consultar pendientes** sends up to
-  eight selected phrases (160 characters each at most) only when you
-  ask about pending tasks.
-
-Las tres opciones comparten el cupo horario. Otros dos permisos por proyecto
-vienen desactivados y pueden generar cargos de OpenAI.
-
-- **Usar títulos de tareas y temas del proyecto en vivo** comparte títulos
+- **Usar contexto reciente de la charla (90 s)** envía frases recientes
+  filtradas de esta grabación para interpretar preguntas como «¿Y mañana?».
+- **Reconocer tareas y temas del proyecto en vivo** comparte títulos
   breves de tareas abiertas y temas para reconocer referencias. Halo filtra
   los términos exclusivos de ese resumen antes de buscar en la web.
-- **Consolidar memoria del proyecto con IA al finalizar** envía la
+- **Consolidar memoria y título con IA al finalizar** envía la
   transcripción final, tareas abiertas y datos del proyecto al guardar una
   reunión no privada. Es una consulta adicional fuera del cupo en vivo.
   Here revisa las citas y comprueba qué tarea se completó antes de cerrarla.
   La misma consulta propone un título en español y respeta tu título manual.
 
-With **OpenAI para preguntas y sugerencias**, Halo can use one query to
+Al guardar las preferencias, se desactivan dos permisos anteriores.
+Halo deja de actualizar la memoria en vivo con IA y de enviar frases
+de la reunión al consultar pendientes.
+
+With **Asistente inteligente (OpenAI)**, Halo can use one query to
 evaluate unresolved speech. It may include your city, enabled categories,
 web permission, recent public card summaries and flags indicating whether
 the project has tasks, decisions or prices. Project recall runs locally.
 
-A follow-up web search requires **Buscar en la web con OpenAI**, the
+A follow-up web search requires **Búsqueda en internet**, the
 matching topic and another available query unless Halo can reuse a
 verified result from the last ten minutes. Halo checks sources before showing a
 web answer. To shorten a long answer, Halo may make one additional AI
 request without repeating the search. It stays quiet if a general
 question goes unanswered or the reply just repeats it.
 
-With **Buscar en la web con OpenAI** and **Búsquedas** enabled, try
+With **Búsqueda en internet** and **Búsquedas y conceptos** enabled, try
 “No sé cuál es la distancia entre Salto y Paysandú.” Halo can look up
-the road distance without a wake word. With **Conceptos** enabled too,
+the road distance without a wake word. You can also
 try “Habría que saber cuál es la composición del agua.” Halo favors a
 short result for a single fact and keeps numbered lists intact.
 
@@ -267,8 +278,8 @@ Older builds may refuse to open v4. Keep your original audio separately.
    enable **Asistencia** from **Captura** or Halo's right-click menu.
    It starts disabled per project. Try “Che, Here, calculá 19 + 23” or
    “¿Cuánto es 19 + 23?” during recording. Start with **Here** alone or
-   after **Che**, **Hola**, **Hey** or **Ey**. Clearing the name disables
-   direct invocation. Other cues in confirmed text can still trigger cards.
+   after **Che**, **Hola**, **Hey** or **Ey**. Replace **Here** with the name
+   you saved. Other cues in confirmed text can still trigger cards.
    OpenAI suggestions and web searches are separate opt-ins. Once enabled,
    they can automatically send detected questions or topics and incur charges.
    Web searches can include your configured city or region.

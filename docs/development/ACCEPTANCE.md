@@ -3324,3 +3324,52 @@ privacidad de los diagnósticos (`5e30dd8d4d23b94c961248dbbe15b7828352aca6`).
 Quedan pendientes CI en Windows y **Windows package** en el HEAD del PR
 contra `main`. El Nivel 3 requiere que el usuario pruebe la versión con
 su micrófono y auriculares reales.
+
+## Here 0.8.0
+
+2026-12-28 · **Nivel 2 local** en Windows. Los dos bloques recibieron
+**GO** adversarial independiente. Las corridas previas al cambio de versión
+se registran por separado de las pruebas de empaquetado.
+
+- `8f443d1` · 1.492 pruebas aprobadas en la regresión del asistente. El
+  interruptor conserva las selecciones. Guardar desactiva los permisos
+  retirados `meeting_context` y `live_memory`. El ajuste posterior
+  `01eb2c5` compactó las 12 ayudas del formulario a unas cinco líneas
+  como máximo. El formulario se probó con temas claro y oscuro.
+- `eb32210` · 760 pruebas aprobadas en 30 archivos. El detector cerró el
+  turno en 96/96 casos de batidos y ruido de banda estrecha. Las pruebas
+  de voz dieron error PCM cero. El dictado del micrófono usa ganancia de hasta 12×,
+  limitación suave con `tanh`, reducción `far_field` y una ventana de Hann.
+  El piso de ruido por frecuencia y la histéresis preservan el inicio de la
+  voz desde la primera muestra y los valles entre sílabas. El movimiento
+  espectral y la simetría de las bandas laterales ayudan a distinguir
+  voz grave, ruido rosa y ventiladores.
+  El sistema mantiene ganancia 1× y umbral 0,003. Un pico de 0,02 ocupa
+  aproximadamente el 17 % del medidor. La escala visual no modifica
+  `SilenceMonitor`, el WAV ni la diarización final por intervalos.
+
+`uv lock` solo cambió la versión de `here`. Pasaron `uv sync --frozen --dev`
+y `uv build`. `uv version --short --frozen` devolvió `0.8.0`. Se verificaron
+los metadatos del wheel y del paquete fuente. En un entorno temporal con
+las dependencias de `uv.lock`, `uv pip install --no-deps` instaló el wheel
+sin modo editable. `uv pip check` validó los 38 paquetes.
+
+Con Python 3.13.15, PowerShell 7.4.13 en el PATH, `QT_QPA_PLATFORM=offscreen`,
+`OPENAI_API_KEY=synthetic-test-key` y `HERE_WHEEL_PYTHON` apuntando al
+intérprete aislado, esta corrida no hizo llamadas reales a OpenAI.
+
+```powershell
+uv run --no-sync pytest tests/test_distribution_smoke.py tests/test_ui_about.py `
+  tests/test_assistant_dialog.py tests/test_ui_capture_design.py tests/test_live_feed.py
+```
+
+Pytest informó `331 passed, 1 skipped, 4 warnings in 237.60s (0:03:57)`.
+Pasaron las pruebas de CLI y escritorio del wheel. Solo se omitió la
+comprobación de Qt Multimedia en el paquete nativo (`HERE_WINDOWS_BUNDLE`).
+Las cuatro advertencias corresponden a `QApplication.setActiveWindow`
+en `test_ui_about.py`. Se eliminó el entorno temporal al terminar.
+Con `QT_SCALE_FACTOR=2`, una corrida adicional de `test_assistant_dialog.py`
+y `test_ui_capture_design.py` dio `29 passed in 14.42s`.
+
+Quedan pendientes CI en Windows y **Windows package** en el PR contra
+`main`. El Nivel 3 requiere la prueba del usuario con hardware real.
