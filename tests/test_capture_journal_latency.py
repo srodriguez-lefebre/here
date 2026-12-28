@@ -217,6 +217,49 @@ def test_discard_preserves_unverified_terminal_stage(tmp_path, change):
     assert stage.read_bytes() == original
 
 
+@pytest.mark.parametrize(
+    ("state", "field", "value"),
+    [
+        ("closed", "private_notes", "keep"),
+        ("closed", "details", None),
+        ("closed", "error_type", "OSError"),
+        ("closed", "error_message", "unexpected"),
+        ("interrupted", "private_notes", "keep"),
+        ("interrupted", "error_type", None),
+        ("interrupted", "error_message", None),
+        ("interrupted", "error_type", 123),
+        ("interrupted", "error_message", False),
+    ],
+)
+def test_discard_preserves_unrecognized_finish_details(tmp_path, state, field, value):
+    capture = CaptureJournal.create(tmp_path)
+    path = capture.directory / "journal.json"
+    unfinished = path.read_bytes()
+    capture.finish(OSError("synthetic failure") if state == "interrupted" else None)
+    path.write_bytes(unfinished)
+    event = capture.document.events[-1]
+    if field == "details":
+        del event["details"]
+    elif value is None:
+        del event["details"][field]
+    else:
+        event["details"][field] = value
+    stage = capture.directory / ".journal.json.keep_123.stage"
+    stage.write_text(capture.document.model_dump_json(indent=2), encoding="utf-8")
+    original = stage.read_bytes()
+    CaptureJournal.load(tmp_path, capture.document.capture_id).discard()
+    assert stage.read_bytes() == original
+
+
+def test_discard_preserves_compact_capturing_stage(tmp_path):
+    capture = CaptureJournal.create(tmp_path)
+    stage = capture.directory / ".journal.json.keep_123.stage"
+    original = capture.document.model_dump_json().encode()
+    stage.write_bytes(original)
+    CaptureJournal.load(tmp_path, capture.document.capture_id).discard()
+    assert stage.read_bytes() == original
+
+
 @pytest.mark.parametrize("kind", ["notes", "source_notes", "event_notes", "closed", "interrupted"])
 def test_discard_preserves_non_live_or_extended_orphans_after_reload(tmp_path, kind):
     capture = CaptureJournal.create(tmp_path)

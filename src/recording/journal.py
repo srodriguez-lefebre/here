@@ -620,7 +620,11 @@ class CaptureJournal:
                 )
             ):
                 return
-            if candidate.state != "capturing" and not self._matches_finish(candidate, text):
+            if candidate.state != "capturing" and not self._matches_finish(candidate):
+                return
+            # Both publishers use indent=2. Path.write_text translates LF to CRLF on Windows.
+            canonical = candidate.model_dump_json(indent=2)
+            if text != canonical and text != canonical.replace("\n", os.linesep):
                 return
             # JournalDocument leaves event schemas and managed paths to the journal.
             CaptureJournal(self.root, candidate)
@@ -630,7 +634,7 @@ class CaptureJournal:
         if identity.st_ino and os.path.samestat(identity, path.lstat()):
             path.unlink()
 
-    def _matches_finish(self, candidate: JournalDocument, text: str) -> bool:
+    def _matches_finish(self, candidate: JournalDocument) -> bool:
         """Recognize finish() interrupted between writing the stage and replacing the journal."""
         current = self.document
         expected = "capture_stopped" if candidate.state == "closed" else "capture_error"
@@ -644,9 +648,15 @@ class CaptureJournal:
             or candidate.events[-1].get("kind") != expected
         ):
             return False
-        # Path.write_text translates the publisher's LF to CRLF on Windows.
-        canonical = candidate.model_dump_json(indent=2)
-        return text == canonical or text == canonical.replace("\n", os.linesep)
+        details = candidate.events[-1].get("details")
+        if candidate.state == "closed":
+            return details == {"error_type": None, "error_message": None}
+        return (
+            isinstance(details, dict)
+            and details.keys() == {"error_type", "error_message"}
+            and type(details["error_type"]) is str
+            and type(details["error_message"]) is str
+        )
 
 
 class CaptureWriter:
