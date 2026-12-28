@@ -269,7 +269,13 @@ class WindowsRecordingHandle:
                     "Live audio IPC incomplete; offline fallback required"
                 )
             try:
-                journal = CaptureJournal.load(self._journal.root, self._journal.document.capture_id)
+                stages = final if result else helper.get("error") or {}
+                journal = CaptureJournal.load(
+                    self._journal.root,
+                    self._journal.document.capture_id,
+                    protected_stages=stages.get("protected_stages", ()),
+                    pending_stage=stages.get("pending_stage"),
+                )
                 if self._cancelled:
                     journal.discard()
                     self._error = RuntimeError("Windows audio capture was cancelled")

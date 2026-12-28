@@ -1,5 +1,6 @@
 """Scheduling evidence must not turn a single device stall into lost PCM."""
 
+import json
 import os
 import subprocess
 import sys
@@ -12,9 +13,11 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import soundfile as sf  # type: ignore[import-untyped]
+from here.audio_helper import OwnedHelper
 from here.output.metadata import SessionEventMetadata
 from here.output.paths import LiveCheckpoint, UnsafeSessionPath
 from here.recording import journal, windows
+from here.recording.isolated import WindowsRecordingHandle
 from here.recording.journal import CaptureJournal
 from pydantic import ValidationError
 
@@ -164,6 +167,153 @@ j.event('paused')
     CaptureJournal.load(tmp_path, identity).discard()
     assert list(capture.directory.iterdir()) == [foreign]
     assert foreign.read_bytes() == b"keep"
+
+
+@pytest.mark.parametrize("kind", ["notes", "source_notes", "event_notes", "closed", "interrupted"])
+def test_discard_preserves_non_live_or_extended_orphans_after_reload(tmp_path, kind):
+    capture = CaptureJournal.create(tmp_path)
+    writer = capture.open_writer(label="microphone", sample_rate=RATE, channels=1)
+    writer.close()
+    capture.event("paused", frames=0)
+    doc = capture.document.model_dump(mode="json")
+    if kind in ("closed", "interrupted"):
+        doc["state"] = kind
+    else:
+        target = {"notes": doc, "source_notes": doc["sources"][0], "event_notes": doc["events"][0]}
+        target[kind]["notes"] = "unrelated user data"
+    stage = capture.directory / ".journal.json.keep_123.stage"
+    content = json.dumps(doc).encode()
+    stage.write_bytes(content)
+    CaptureJournal.load(tmp_path, capture.document.capture_id).discard()
+    assert stage.read_bytes() == content
+    assert list(capture.directory.iterdir()) == [stage]
+
+
+# Real helper IPC, journal, writer and Windows sharing violations. Only the
+# hardware is synthetic. Wait for stop before exercising the final checkpoint.
+_STAGE_HELPER = """
+import json, os, sys, threading
+from contextlib import ExitStack
+from pathlib import Path
+import numpy as np
+from here.recording import windows
+from here.recording.helper_worker import run
+
+class Recording:
+    opened_sources = ()
+    def __init__(self, journal, **kwargs):
+        self.journal = journal
+        self._done_event = threading.Event()
+
+    def stop(self):
+        self._done_event.set()
+
+    def wait(self):
+        kind = sys.argv[1]
+        j = self.journal
+        writer = j.open_writer(label="microphone", sample_rate=48000, channels=1)
+        replace = Path.replace
+        held = []
+        def hold_first(stage, destination):
+            if held:
+                return replace(stage, destination)
+            assert destination == j.directory / "journal.json"
+            assert json.loads(stage.read_bytes())["state"] == "capturing"
+            if kind == "kill":
+                os._exit(17)
+            readers.enter_context(stage.open("rb"))
+            try:
+                return replace(stage, destination)
+            except OSError as exc:
+                assert exc.winerror == 32, exc
+                held.append(stage)
+                raise
+
+        with ExitStack() as readers:
+            Path.replace = hold_first
+            writer.write(np.ones(1024, np.int16))
+            writer.checkpoint(live=True)
+            writer.close()
+            Path.replace = replace
+            stage, = held
+            original = stage.lstat()
+            if kind in ("late", "delayed", "late_copy"):
+                j.finish()
+                assert stage.is_file()
+                if kind == "delayed":
+                    # Keep the legitimate reader open until interpreter shutdown.
+                    Recording.readers = readers.pop_all()
+                if kind != "late_copy":
+                    return
+        data = stage.read_bytes()
+        if kind == "notes":
+            data = json.dumps({**json.loads(data), "notes": "user data"}).encode()
+        elif kind == "foreign":
+            data = b"non-journal user data"
+        elif kind == "empty":
+            data = b""
+        replacement = j.root / "replacement"
+        replacement.write_bytes(data)
+        replacement.replace(stage)
+        assert not os.path.samestat(original, stage.lstat())
+        if kind != "late_copy":
+            j.finish()
+        assert stage in j._live_checkpoint.protected
+        (j.root / "expected").write_bytes(data)
+        if kind == "error":
+            raise RuntimeError("synthetic close failure")
+
+windows._ThreadedWindowsRecording = Recording
+raise SystemExit(run())
+"""
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Requires Windows file sharing semantics")
+@pytest.mark.parametrize(
+    "kind",
+    ["copy", "notes", "foreign", "empty", "kill", "stop", "late", "delayed", "late_copy", "error"],
+)
+def test_discard_respects_stage_identity_across_helper_exit(tmp_path, kind):
+    def launch(action, params):
+        return OwnedHelper(action, params, command=[sys.executable, "-c", _STAGE_HELPER, kind])
+
+    handle = WindowsRecordingHandle(sessions_root=tmp_path, helper_factory=launch)
+    directory = handle._journal.directory
+    if kind == "stop":
+        handle.stop()
+        handle.wait().cleanup()
+    else:
+        handle.cancel()
+        with pytest.raises(RuntimeError, match="cancelled"):
+            handle.wait()
+    helper = handle._helper
+    if kind != "error":
+        assert helper.get("error") is None
+    if kind == "kill":
+        assert helper.process.returncode == 17
+        assert helper.get("result") is None
+        assert not directory.exists()
+    elif kind in ("late", "delayed"):
+        assert helper.process.returncode == 0
+        assert not directory.exists()
+    else:
+        if kind == "error":
+            assert helper.process.returncode == 1
+            report = helper.get("error")
+            assert report["message"] == "synthetic close failure"
+        else:
+            assert helper.process.returncode == 0
+            report = helper.get("result")["value"]
+        (stage,) = directory.iterdir()
+        assert stage.match(".journal.json.*.stage")
+        assert stage.read_bytes() == (tmp_path / "expected").read_bytes()
+        if kind == "late_copy":
+            # The helper last saw a locked original, not the replacement.
+            name, device, inode = report["pending_stage"]
+            assert name == stage.name
+            assert (stage.stat().st_dev, stage.stat().st_ino) != (device, inode)
+        else:
+            assert report["protected_stages"] == [stage.name]
 
 
 def test_discard_preflights_orphan_stage_before_deleting_any_files(tmp_path):

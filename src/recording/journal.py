@@ -7,6 +7,7 @@ import os
 import re
 import threading
 import time
+from collections.abc import Iterable
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
@@ -49,6 +50,8 @@ class JournalDocument(BaseModel):
 
 
 _MAX_GAPS_PER_SOURCE = 32
+_STAGE_NAME = re.compile(r"\.journal\.json\.[a-z0-9_]{8}\.stage")
+_PendingStage = tuple[str, int, int]
 
 
 def _same_value(value: Any, snapshot: Any) -> bool:
@@ -76,6 +79,12 @@ class _JournalCheckpoint(LiveCheckpoint):
     def __init__(self) -> None:
         super().__init__()
         self.protected: set[Path] = set()
+
+    def pending_identity(self) -> _PendingStage | None:
+        if self._pending is None:
+            return None
+        path, identity = self._pending
+        return path.name, identity.st_dev, identity.st_ino
 
     def cleanup(self) -> bool:
         # Only LiveCheckpoint can unlink a known stage by its original identity.
@@ -110,8 +119,24 @@ class CaptureJournal:
         self._gaps: dict[str, tuple[int, int, float]] = {}
         self._unflushed: dict[str, list[dict]] = {}
         self._live_checkpoint = _JournalCheckpoint()
+        self._inherited_stages: frozenset[str] = frozenset()
+        self._inherited_pending: _PendingStage | None = None
         self._owner: FileLease | None = None
         self.validate()
+
+    @property
+    def protected_stages(self) -> frozenset[str]:
+        """Carry exclusions across helper exit and session reloads, never paths to delete."""
+        return self._inherited_stages.union(path.name for path in self._live_checkpoint.protected)
+
+    def stage_report(self) -> dict:
+        # An original still held open at helper exit may become removable when
+        # Windows releases the handles. Its name alone must never authorize removal.
+        pending = self._live_checkpoint.pending_identity()
+        protected = self.protected_stages
+        if pending is not None:
+            protected = protected.difference([pending[0]])
+        return {"protected_stages": sorted(protected), "pending_stage": pending}
 
     @property
     def directory(self) -> Path:
@@ -252,14 +277,28 @@ class CaptureJournal:
             self._owner.close()
 
     @classmethod
-    def load(cls, root: Path, capture_id: str) -> CaptureJournal:
+    def load(
+        cls,
+        root: Path,
+        capture_id: str,
+        *,
+        protected_stages: Iterable[str] = (),
+        pending_stage: _PendingStage | None = None,
+    ) -> CaptureJournal:
         if str(UUID(capture_id)) != capture_id:
             raise UnsafeSessionPath("Invalid capture identity")
         path = session_artifact_path(root / ".captures" / capture_id, "journal.json")
         document = JournalDocument.model_validate_json(path.read_text(encoding="utf-8"))
         if document.capture_id != capture_id:
             raise UnsafeSessionPath("Capture identity disagrees with directory")
-        return cls(root, document)
+        journal = cls(root, document)
+        journal._inherited_stages = frozenset(
+            name
+            for name in protected_stages
+            if isinstance(name, str) and _STAGE_NAME.fullmatch(name)
+        )
+        journal._inherited_pending = pending_stage
+        return journal
 
     def _publish(self, *, live: bool = False) -> None:
         # Serialize disk writers before taking a snapshot. An older live update
@@ -487,7 +526,12 @@ class CaptureJournal:
         return identity
 
     def recording_session(self) -> RecordingSession:
-        current = self.load(self.root, self.document.capture_id)
+        current = self.load(
+            self.root,
+            self.document.capture_id,
+            protected_stages=self.protected_stages,
+            pending_stage=self._inherited_pending,
+        )
         sources = []
         for item in current.document.sources:
             path = session_artifact_path(current.directory, item.audio_file)
@@ -534,16 +578,16 @@ class CaptureJournal:
         files.append(session_artifact_path(current.directory, "transcript.partial.txt"))
         files.append(session_artifact_path(current.directory, "journal.json"))
         self._live_checkpoint.cleanup()
+        protected = self.protected_stages
         # A killed helper leaves no in-memory identity. A tempfile name alone
         # cannot establish ownership, even inside the capture directory.
         stages = [
             session_artifact_path(current.directory, entry.name)
             for entry in current.directory.iterdir()
-            if re.fullmatch(r"\.journal\.json\.[a-z0-9_]{8}\.stage", entry.name)
-            and entry not in self._live_checkpoint.protected
+            if _STAGE_NAME.fullmatch(entry.name) and entry.name not in protected
         ]
         for stage in stages:
-            current._discard_orphan(stage)
+            current._discard_orphan(stage, self._inherited_pending)
         for path in files:
             path.unlink(missing_ok=True)
         try:
@@ -551,14 +595,32 @@ class CaptureJournal:
         except OSError:
             pass
 
-    def _discard_orphan(self, stage: Path) -> None:
+    def _discard_orphan(self, stage: Path, pending: _PendingStage | None) -> None:
+        from here.output.metadata import SessionEventMetadata
+
         try:
             with stage.open("rb") as stream:
                 identity = os.fstat(stream.fileno())
-                candidate = JournalDocument.model_validate_json(stream.read())
+                if (
+                    pending
+                    and pending[0] == stage.name
+                    and (identity.st_dev != pending[1] or identity.st_ino != pending[2])
+                ):
+                    return
+                candidate = JournalDocument.model_validate_json(
+                    stream.read(), strict=True, extra="forbid"
+                )
+            # Only a complete live snapshot can establish ownership. Events are
+            # raw dicts, so extra="forbid" alone cannot check their field names.
             if (
                 candidate.capture_id != self.document.capture_id
                 or candidate.destination != self.document.destination
+                or candidate.state != "capturing"
+                or candidate.model_fields_set != JournalDocument.model_fields.keys()
+                or any(
+                    event.keys() - SessionEventMetadata.model_fields.keys()
+                    for event in candidate.events
+                )
             ):
                 return
             # JournalDocument leaves event schemas and managed paths to the journal.
