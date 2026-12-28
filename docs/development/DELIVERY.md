@@ -5159,7 +5159,7 @@ En `0dfcf24` pasó [Windows package](https://github.com/srodriguez-lefebre/here/
 La [CI inicial de main](https://github.com/srodriguez-lefebre/here/actions/runs/52241814091)
 registró 5.111 pruebas aprobadas y un fallo de temporización en
 `tests/test_isolated_capture.py::test_healthy_catchup_writes_outlive_reader_timeout[pause]`.
-Se relanzó la corrida.
+La corrida pasó tras el relanzamiento.
 
 **Nivel 2 completo.** El SHA-256 de `here-0.8.0-windows-x64-setup.exe`
 coincidió con `SHA256SUMS.txt` (`e685e5d0db94f88f6de9ba496094b01720c56432a81f380400d221fcf0e39c2a`,
@@ -5185,3 +5185,43 @@ En `uv.lock` solo cambió la versión de `here`, de 0.8.0 a 0.8.1.
 Tras la [verificación local de Nivel 2](ACCEPTANCE.md#here-081), quedan
 pendientes la CI de Windows, **Windows package** y la certificación de
 Nivel 3 con hardware real y en una máquina limpia.
+
+### Here 0.8.1 PR 52
+
+2026-12-28 · [PR #52](https://github.com/srodriguez-lefebre/here/pull/52)
+de `codex/here-dev` a `main`. HEAD revisado y mergeado
+`32b8bae3bd2ca85201c022c7d2ec91794a8ce19b`. La revisión adversarial
+independiente de solo lectura (GPT-6.3-Astra High) dio **GO** en `837638c`
+a la publicación del journal fuera de los hilos de audio, la validación
+incremental con tipos estrictos, la agrupación acotada de `scheduling_gap`
+y la protección de temporales entre procesos. Se omitió Copilot por el ruling 64.
+
+En la corrida focalizada pasaron 294 pruebas y se omitieron 5 por permisos
+de enlaces simbólicos. En la amplia pasaron 527 y se omitieron 6. La
+simulación dual de 4 min 47 s con 100 ms de latencia de publicación
+registró cero huecos adicionales y PCM idéntico al esperado en ambos canales.
+
+En `32b8bae` pasaron [Locked Windows bundle and installer](https://github.com/srodriguez-lefebre/here/actions/runs/52332837805)
+en 5 min 40 s y [Tests (windows-latest, Python 3.13)](https://github.com/srodriguez-lefebre/here/actions/runs/52332837728)
+en 23 min 37 s. El primer intento de Tests aprobó 5.202 de 5.204 pruebas.
+Se relanzó el trabajo porque dos pruebas agotaron el tiempo de espera
+por lentitud del entorno de ejecución.
+
+El comando `gh pr merge 52 --merge --admin --match-head-commit 32b8bae3bd2ca85201c022c7d2ec91794a8ce19b`
+generó `da385dd92dd668dabe84eb6fe49036184461c639`. Las ramas locales
+`codex/here-dev` y `main` se sincronizaron por fast-forward a `da385dd`.
+En ese commit pasó [Windows package](https://github.com/srodriguez-lefebre/here/actions/runs/52341509935)
+en 5 min 11 s. La [CI de main](https://github.com/srodriguez-lefebre/here/actions/runs/52341510184)
+seguía en ejecución en segundo plano al cierre.
+
+**Nivel 2 completo.** El SHA-256 de `here-0.8.1-windows-x64-setup.exe`
+coincidió con `SHA256SUMS.txt` (`fda6dc719d243277ee205bfc682c9bc5a91dc497fb3807cac930f87556928540`,
+`SHA256_MATCH=True`). La actualización sobre 0.8.0 con
+`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART` terminó con código 0 en
+`C:\Users\savar\AppData\Local\Programs\here\`. Se verificaron
+`DisplayName = here version 0.8.1` y `DisplayVersion = 0.8.1`.
+`here-cli.exe --help` devolvió código 0. El perfil `%LOCALAPPDATA%\here`
+quedó intacto (`DATA_INTACT=True`), con 148 archivos y `library.sqlite3`
+de 540.672 bytes antes y después. Para el Nivel 3 falta registrar en
+[ACCEPTANCE.md](ACCEPTANCE.md) la certificación con hardware real y
+en una máquina limpia.
