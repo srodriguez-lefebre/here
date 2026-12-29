@@ -17,6 +17,29 @@ from here.recording.levels import SourceLevels
 from here.recording.models import CaptureFailed, RecordingSession
 
 
+def _meter_sample(
+    pair: object, frames: object, elapsed: object, rate: int | None
+) -> tuple[int, float, tuple[float, float]] | None:
+    # The PCM WAV data chunk has a 32-bit byte count. Bound JSON integers
+    # before doing any floating-point arithmetic on untrusted counters.
+    if type(frames) is not int or not 0 < frames < 2**32:
+        return None
+    if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+        return None
+    # Closed intervals also reject NaN and infinities, without coercing booleans.
+    if any(type(v) not in (int, float) or not 0 <= v <= 1 for v in pair):
+        return None
+    if type(elapsed) is not int and type(elapsed) is not float:
+        return None
+    if rate is not None:
+        if rate <= 0 or elapsed != frames / rate:
+            return None
+    elif not frames / 384000 <= elapsed <= frames / 8000:
+        # Helpers without source descriptors must still report a plausible audio rate.
+        return None
+    return frames, elapsed, (pair[0], pair[1])
+
+
 class WindowsRecordingHandle:
     @property
     def meeting_id(self) -> str:
@@ -183,21 +206,34 @@ class WindowsRecordingHandle:
     def _run(self, sink, timeout):
         helper = self._helper
         received: dict[str, int] = {}
+        wav_rates: dict[str, int] = {}
         last_counts: dict[str, int] = {}
         last_received: dict[str, int] = {}
         consumed = threading.Event()
 
         def meter(tick: dict) -> None:
-            if (helper.dropped or tick.get("live_dropped")) and self.live_error is None:
+            if (helper.dropped or tick.get("live_dropped") is True) and self.live_error is None:
                 self.live_error = RuntimeError(
                     "Live audio IPC incomplete; offline fallback required"
                 )
             if self.on_levels is None:
                 return
+            samples = tick.get("levels")
+            counts = tick.get("counts")
+            times = tick.get("recorded_seconds")
+            if not (
+                isinstance(samples, dict) and isinstance(counts, dict) and isinstance(times, dict)
+            ):
+                return
             levels: SourceLevels = {}
             seconds = {}
-            for label, (peak, rms) in tick.get("levels", {}).items():
-                frames = tick["counts"][label]
+            for label in wav_rates or ("microphone", "system audio"):
+                sample = _meter_sample(
+                    samples.get(label), counts.get(label), times.get(label), wav_rates.get(label)
+                )
+                if sample is None:
+                    continue
+                frames, elapsed, pair = sample
                 if frames <= last_counts.get(label, 0):
                     continue  # The owner polls the same tick until the next interval.
                 last_counts[label] = frames
@@ -205,8 +241,8 @@ class WindowsRecordingHandle:
                 stalled = delivered == last_received.get(label, 0) and delivered < frames
                 last_received[label] = delivered
                 if self.live_error is not None or stalled:
-                    levels[label] = peak, rms
-                    seconds[label] = tick["recorded_seconds"][label]
+                    levels[label] = pair
+                    seconds[label] = elapsed
             if levels:
                 self.on_levels(levels, seconds)
 
@@ -249,15 +285,21 @@ class WindowsRecordingHandle:
                         self.opened_sources = tuple(
                             OpenedSource(**item) for item in ready["sources"]
                         )
+                        # Hot swaps change the device rate, not the WAV clock.
+                        wav_rates = {item.label: item.sample_rate for item in self.opened_sources}
                         progressed = {item.label: now for item in self.opened_sources}
                         self._ready.set()
                     elif now >= deadline:
                         raise TimeoutError("Timed out while opening Windows audio devices")
                 else:
                     self._drain_switches()
-                    tick = helper.get("tick") or {}
+                    tick = helper.get("tick")
+                    if not isinstance(tick, dict):
+                        tick = {}
                     meter(tick)
-                    progress = tick.get("progress", {})
+                    progress = tick.get("progress")
+                    if not isinstance(progress, dict):
+                        progress = {}
                     for label in progressed:
                         value = progress.get(label)
                         # Missing, cached or older ticks cannot renew a reader's lease.

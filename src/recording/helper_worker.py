@@ -146,6 +146,9 @@ def _capture(parameters, emit):
             except Exception as exc:
                 switch_result(message, str(exc)[:500])
             else:
+                # The WAV timeline continues, but the peak belongs to the old device.
+                with count_lock:
+                    levels.pop(message["source"], None)
                 switch_result(message)
 
         def commands():

@@ -1,6 +1,7 @@
 """The loss of live PCM must not stop per-source silence detection."""
 
 from base64 import b64encode
+from dataclasses import asdict, replace
 from itertools import count
 from queue import Queue
 from types import SimpleNamespace
@@ -13,6 +14,7 @@ from here.application import (
     HereApplicationController,
     StartRequest,
 )
+from here.recording.control import OpenedSource
 from here.recording.isolated import WindowsRecordingHandle
 from here.ui.silence_alert import MIC, SYSTEM, SilenceMonitor
 from test_application_controller import FakeLive, FakeProcessor, wait_for_state
@@ -26,6 +28,7 @@ class _Helper:
     polls = 0
 
     def __init__(self):
+        self.sources: tuple[OpenedSource, ...] = ()
         self.messages: Queue[dict] = Queue()
         self.reader = SimpleNamespace(join=lambda: None)
         self.process: SimpleNamespace = SimpleNamespace(
@@ -34,7 +37,7 @@ class _Helper:
 
     def get(self, kind):
         if kind == "ready":
-            return {"sources": []}
+            return {"sources": [asdict(source) for source in self.sources]}
         if kind == "tick":
             self.polls += 1
             return self.tick
@@ -77,6 +80,91 @@ def _recording(tmp_path):
     )
     core.subscribe(lambda e: levels.put(e) if e.kind is EventKind.AUDIO_LEVEL else None)
     return core, helper, live, processor, invalidated, levels
+
+
+@pytest.mark.parametrize(
+    ("field", "invalid"),
+    [
+        ("levels", None),
+        ("levels", [0.25]),
+        ("recorded_seconds", None),
+        ("counts", "bad"),
+        ("levels", [float("nan"), 0.1]),
+        ("levels", [float("inf"), 0.1]),
+        ("recorded_seconds", float("inf")),
+        ("recorded_seconds", float("nan")),
+        ("counts", 10**15),
+        ("counts", 96000),
+        ("counts", None),
+        ("counts", -1),
+        ("levels", [0.5, True]),
+        ("levels", [1.1, 0.1]),
+        ("counts", True),
+        ("recorded_seconds", -1.0),
+        ("recorded_seconds", True),
+    ],
+)
+def test_invalid_tick_does_not_stop_capture_or_poison_channel_progress(tmp_path, field, invalid):
+    core, helper, _, _, _, levels = _recording(tmp_path)
+    core._transition(ApplicationState.RECORDING)
+    helper.sources = (
+        OpenedSource(MIC, "Original", 1, 48000, 1),
+        OpenedSource(SYSTEM, "Loopback", 2, 44100, 2),
+    )
+    handle = WindowsRecordingHandle(sessions_root=tmp_path, helper_factory=lambda *_: helper)
+    # The replacement mic runs at 96 kHz. The reader still writes a 48 kHz WAV.
+    mic, system = handle.opened_sources
+    handle.opened_sources = (replace(mic, sample_rate=96000), system)
+    handle.on_levels = core._record_levels
+    tick: dict = {
+        "levels": {MIC: [0.25, 0.1], SYSTEM: [0.5, 0.25]},
+        "counts": {MIC: 48000, SYSTEM: 44100},
+        "recorded_seconds": {MIC: 1.0, SYSTEM: 1.0},
+    }
+    if invalid is not None:
+        tick[field][MIC] = invalid
+    elif field == "levels":
+        tick[field] = None
+    else:
+        del tick[field]
+
+    def publish(message):
+        helper.tick = message
+        polls = helper.polls
+        wait_for(lambda: helper.polls >= polls + 2 or handle._done.is_set())
+        assert not handle._done.is_set()
+
+    try:
+        publish(tick)
+        assert MIC not in core._captured_seconds and MIC not in core._levels
+        if invalid is not None:
+            (other,) = levels.get_nowait().source_levels
+            assert (other.source, other.peak, other.rms) == (SYSTEM, 0.5, 0.25)
+        assert levels.empty()
+        # The rejected microphone count must not suppress this legitimate first second.
+        publish(
+            {"levels": {MIC: [0.25, 0.1]}, "counts": {MIC: 48000}, "recorded_seconds": {MIC: 1.0}}
+        )
+        (recovered,) = levels.get_nowait().source_levels
+        assert (recovered.source, recovered.peak, recovered.rms) == (MIC, 0.25, 0.1)
+        assert core._recorded_duration() == 1.0
+    finally:
+        helper.tick = {"counts": {}}
+        handle.stop()
+        handle.wait(5)
+    assert handle.live_error is None
+
+
+@pytest.mark.parametrize("invalid", [float("nan"), float("inf"), float("-inf")])
+def test_controller_rejects_nonfinite_measurements_before_updating_state(tmp_path, invalid):
+    core, _, _, _, _, levels = _recording(tmp_path)
+    core._transition(ApplicationState.RECORDING)
+    for peak, rms, seconds in [(invalid, 0.1, 1.0), (0.5, invalid, 1.0), (0.5, 0.1, invalid)]:
+        core._record_levels({MIC: (peak, rms)}, {MIC: seconds})
+        assert levels.empty() and not core._levels and not core._captured_seconds
+    core._record_levels({MIC: (0.5, 0.1)}, {MIC: 1.0})
+    assert levels.get_nowait().audio_level.peak == 0.5
+    assert core._recorded_duration() == 1.0
 
 
 @pytest.mark.parametrize(("rate", "blocks"), [(48000, 9), (44100, 30)])

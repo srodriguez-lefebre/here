@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from here.audio_helper import OwnedHelper
+from here.audio_helper import OwnedHelper, _encode
 from here.recording import helper_worker, windows
 from here.recording.journal import CaptureJournal
 
@@ -106,3 +106,59 @@ def test_child_reports_fresh_signal_and_duration_on_every_tick_after_overflow(
     assert ticks[1]["levels"][SYSTEM] == pytest.approx([0.0, 0.0])
     assert ticks[2]["levels"][MIC] == pytest.approx([0.0, 0.0])
     assert ticks[2]["levels"][SYSTEM] == pytest.approx([0.25, 0.25])
+
+
+@pytest.mark.parametrize("source,other", [(MIC, SYSTEM), (SYSTEM, MIC)])
+@pytest.mark.parametrize("succeeds", [True, False])
+def test_switch_clears_only_replaced_device_levels_before_next_tick(
+    tmp_path, monkeypatch, source, other, succeeds
+):
+    journal = CaptureJournal.create(tmp_path)
+    command = {"command": "switch_device", "source": source, "device_id": 9, "request_id": 1}
+    stdin = SimpleNamespace(buffer=io.BytesIO(_encode(command)))
+    monkeypatch.setattr(helper_worker, "sys", SimpleNamespace(stdin=stdin))
+    switched = threading.Event()
+    reports: list[dict] = []
+    ticks: list[dict] = []
+
+    def emit(message):
+        if message["kind"] == "switch_result":
+            reports.append(message)
+            switched.set()
+        elif message["kind"] == "tick":
+            ticks.append(message)
+
+    def capture(*, block_sink, **kwargs):
+        silence = np.zeros((CHUNK, 1), dtype=np.int16)
+        block_sink(other, np.full_like(silence, 8192), RATE, 1)
+
+        def run_switch():
+            # One last loud block arrives while the old device is still active.
+            block_sink(source, np.full_like(silence, 16384), RATE, 1)
+            if not succeeds:
+                raise OSError("synthetic device unavailable")
+
+        def next_interval(_timeout):
+            if ticks:
+                return True
+            assert switched.wait(3)
+            block_sink(source, silence, RATE, 1)
+            return False
+
+        return SimpleNamespace(
+            opened_sources=(),
+            _done_event=SimpleNamespace(wait=next_interval),
+            prepare_switch=lambda label, index: run_switch,
+            stop=lambda: None,
+            wait=lambda: None,
+        )
+
+    monkeypatch.setattr(windows, "_ThreadedWindowsRecording", capture)
+    parameters = {"sessions_root": str(tmp_path), "capture_id": journal.document.capture_id}
+    helper_worker._capture(parameters, emit)
+    assert reports[0]["ok"] is succeeds
+    (tick,) = ticks
+    assert tick["counts"] == {source: 2 * CHUNK, other: CHUNK}
+    assert tick["levels"][other] == pytest.approx([0.25, 0.25])
+    expected = 0.0 if succeeds else 0.5
+    assert tick["levels"][source] == pytest.approx([expected, expected])

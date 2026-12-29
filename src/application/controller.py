@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import threading
 import time
 from collections.abc import Callable
@@ -264,7 +265,15 @@ class HereApplicationController:
                 return
             state = self._snapshot.state
             for label, (peak, rms) in levels.items():
-                elapsed = seconds[label]
+                elapsed = seconds.get(label)
+                if (
+                    elapsed is None
+                    or elapsed < 0
+                    or not math.isfinite(elapsed)
+                    or not math.isfinite(peak)
+                    or not math.isfinite(rms)
+                ):
+                    continue
                 if elapsed <= self._captured_seconds.get(label, -1.0):
                     continue
                 self._captured_seconds[label] = elapsed
