@@ -41,6 +41,7 @@ class ChannelSilenceAlert:
     silent_seconds: float = 0.0
     tier: int = 0
     muted: bool = False
+    overlay_dismissed: bool = False
 
 
 class SilenceMonitor:
@@ -97,6 +98,11 @@ class SilenceMonitor:
             channel.silent_seconds = 0
             channel.tier = 0
             channel.muted = False
+            channel.overlay_dismissed = False
+
+    def dismiss_overlay(self, source: str) -> None:
+        if channel := self.channels.get(source):
+            channel.overlay_dismissed = True
 
     def mute_channel(self, source: str) -> None:
         if channel := self.channels.get(source):
@@ -344,16 +350,27 @@ class SilenceAlertOverlay(SilenceBanner):
     def set_alerts(self, alerts: tuple[ChannelSilenceAlert, ...]) -> None:
         if not isValid(self) or self._closed or self._halo is None or not isValid(self._halo):
             return
-        alerts = tuple(alert for alert in alerts if alert.tier >= 2)
+        alerts = tuple(a for a in alerts if a.tier >= 2 and not a.overlay_dismissed)
         previous = self._display
         super().set_alerts(alerts)
-        if alerts and previous != self._display:
+        if alerts:
+            changed = previous != self._display
+            if changed:
+                self._preferred_width = self.width()
             for bubble in self._halo.findChildren(Bubble):
                 if isValid(bubble) and bubble not in self._bubbles:
                     self._bubbles.add(bubble)
                     bubble.installEventFilter(self)
-                    bubble.destroyed.connect(self.shutdown)
-            self._preferred_width = self.width()
+                    bubble.destroyed.connect(self._untrack_bubble)
+                    changed = True
+            if changed:
+                self._anchor()
+
+    def _untrack_bubble(self) -> None:
+        if not isValid(self) or self._closed:
+            return
+        self._bubbles = {bubble for bubble in self._bubbles if isValid(bubble)}
+        if self.isVisible():
             self._anchor()
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:

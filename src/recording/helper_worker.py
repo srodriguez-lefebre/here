@@ -7,7 +7,7 @@ import threading
 from dataclasses import asdict
 from pathlib import Path
 
-from here.audio_helper import _encode, _read
+from here.audio_helper import PCM_QUEUE_BLOCKS, _encode, _read
 
 
 class _CaptureError(RuntimeError):
@@ -59,12 +59,15 @@ def run():
 
 def _capture(parameters, emit):
     from here.recording.journal import CaptureJournal
+    from here.recording.levels import SourceLevels, accumulate, block_levels
     from here.recording.windows import _ThreadedWindowsRecording
 
-    blocks: queue.Queue[tuple] = queue.Queue(maxsize=64)
+    blocks: queue.Queue[tuple] = queue.Queue(maxsize=PCM_QUEUE_BLOCKS)
     ended = threading.Event()
     dropped = threading.Event()
     counts: dict[str, int] = {}
+    recorded_seconds: dict[str, float] = {}
+    levels: SourceLevels = {}
     progress: dict[str, int] = {}
     count_lock = threading.Lock()
 
@@ -76,9 +79,12 @@ def _capture(parameters, emit):
 
     def sink(label, data, rate, channels):
         # Primary WAV/journal never waits for IPC or live processing.
+        peak, rms = block_levels(data)
         with count_lock:
             offset = counts.get(label, 0)
             counts[label] = offset + len(data)
+            recorded_seconds[label] = counts[label] / rate
+            accumulate(levels, label, peak, rms)
         if dropped.is_set():
             return
         try:
@@ -170,9 +176,16 @@ def _capture(parameters, emit):
         threading.Thread(target=commands, daemon=True).start()
         while not handle._done_event.wait(0.2):
             with count_lock:
-                current = dict(counts)
-                current_progress = dict(progress)
-            emit({"kind": "tick", "counts": current, "progress": current_progress})
+                tick = {
+                    "kind": "tick",
+                    "counts": counts.copy(),
+                    "progress": progress.copy(),
+                    "recorded_seconds": recorded_seconds.copy(),
+                    "levels": levels.copy(),
+                    "live_dropped": dropped.is_set(),
+                }
+                levels.clear()
+            emit(tick)
         # wait joins the actual reader/writer and all hardware cleanup.
         handle.wait()
     except Exception as exc:

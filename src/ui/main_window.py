@@ -467,10 +467,12 @@ class MainWindow(QMainWindow):
             row.addWidget(caption)
             row.addWidget(box, 1)
             boxes[source] = box
-            box.currentIndexChanged.connect(lambda _, key=source: self._device_changed(key, live))
+            box.activated.connect(lambda _, key=source: self._device_changed(key, live))
             if not live:
-                # Re-selecting the fallback clears an unplugged preference explicitly.
-                box.activated.connect(lambda _, key=source: self._device_changed(key, False))
+                # Preference changes can also come from restoring capture options.
+                box.currentIndexChanged.connect(
+                    lambda _, key=source: self._device_changed(key, False)
+                )
         refresh = self._button(
             "Actualizar", "liveRefreshDevicesButton" if live else "refreshDevicesButton"
         )

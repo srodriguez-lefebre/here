@@ -16,7 +16,7 @@ from here.recording.diagnostics import AudioDeviceInfo
 from here.ui.app import HereDesktop
 from here.ui.contract import ApplicationUiAdapter
 from here.ui.silence_alert import MIC, SYSTEM, SilenceMonitor
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtWidgets import QApplication, QPushButton
 from test_application_controller import FakeCapture, FakeLive, FakeProcessor
 from test_device_switching_ui import action
@@ -172,7 +172,7 @@ def test_switch_while_recording_preserves_pipeline(recording, qtbot, route):
         action(action(devices, "Audio del sistema").menu(), "HDMI").trigger()
     else:
         box = ui.main_window.findChild(object, "liveSystemSelector")
-        box.setCurrentIndex(box.findData(44))
+        qtbot.keyClick(box, Qt.Key.Key_Down)
     qtbot.waitUntil(lambda: not ui.jobs.busy and core.snapshot.opened_sources[1].device_index == 44)
     assert ui.main_window.snapshot.opened_sources == core.snapshot.opened_sources
     assert ui.silence_monitor.channels[SYSTEM].silent_seconds == 0

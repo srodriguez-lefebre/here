@@ -76,7 +76,7 @@ class HereDesktop:
         self.main_window.deviceSwitchRequested.connect(self._switch_device)
         self.overlay.deviceSwitchRequested.connect(self._switch_device)
         self.silence_overlay.switchRequested.connect(self._switch_device)
-        self.silence_overlay.muteRequested.connect(self._mute_channel)
+        self.silence_overlay.muteRequested.connect(self._dismiss_overlay)
         self.main_window.muteRequested.connect(self._mute_channel)
         self.application.aboutToQuit.connect(self._silence_timer.stop)
         self.application.aboutToQuit.connect(self.silence_overlay.shutdown)
@@ -396,6 +396,10 @@ class HereDesktop:
         self.silence_monitor.record_levels(levels)
         if had_alerts:
             self._show_alerts()
+
+    def _dismiss_overlay(self, source):
+        self.silence_monitor.dismiss_overlay(source)
+        self._show_alerts()
 
     def _mute_channel(self, source):
         self.silence_monitor.mute_channel(source)

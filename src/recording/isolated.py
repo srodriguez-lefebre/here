@@ -13,6 +13,7 @@ from here.config.settings import get_settings
 from here.output.ownership import _job, retain_for_job
 from here.recording.control import OpenedSource
 from here.recording.journal import CaptureJournal
+from here.recording.levels import SourceLevels
 from here.recording.models import CaptureFailed, RecordingSession
 
 
@@ -35,6 +36,7 @@ class WindowsRecordingHandle:
     ):
         self.opened_sources: tuple[OpenedSource, ...] = ()
         self.on_sources_changed: Callable[[str, tuple[OpenedSource, ...]], None] | None = None
+        self.on_levels: Callable[[SourceLevels, dict[str, float]], None] | None = None
         self._switch_lock = threading.Lock()
         self._send_lock = threading.Lock()
         self._last_applied: dict[str, int] = {}
@@ -181,7 +183,32 @@ class WindowsRecordingHandle:
     def _run(self, sink, timeout):
         helper = self._helper
         received: dict[str, int] = {}
+        last_counts: dict[str, int] = {}
+        last_received: dict[str, int] = {}
         consumed = threading.Event()
+
+        def meter(tick: dict) -> None:
+            if (helper.dropped or tick.get("live_dropped")) and self.live_error is None:
+                self.live_error = RuntimeError(
+                    "Live audio IPC incomplete; offline fallback required"
+                )
+            if self.on_levels is None:
+                return
+            levels: SourceLevels = {}
+            seconds = {}
+            for label, (peak, rms) in tick.get("levels", {}).items():
+                frames = tick["counts"][label]
+                if frames <= last_counts.get(label, 0):
+                    continue  # The owner polls the same tick until the next interval.
+                last_counts[label] = frames
+                delivered = received.get(label, 0)
+                stalled = delivered == last_received.get(label, 0) and delivered < frames
+                last_received[label] = delivered
+                if self.live_error is not None or stalled:
+                    levels[label] = peak, rms
+                    seconds[label] = tick["recorded_seconds"][label]
+            if levels:
+                self.on_levels(levels, seconds)
 
         def consume():
             while not consumed.is_set() or not helper.messages.empty():
@@ -200,9 +227,9 @@ class WindowsRecordingHandle:
                     data = np.frombuffer(
                         base64.b64decode(block["pcm"], validate=True), dtype=np.int16
                     ).reshape(-1, channels)
-                    received[label] = block["offset"] + len(data)
                     if sink is not None:
                         sink(label, data, block["rate"], channels)
+                    received[label] = block["offset"] + len(data)
                 except Exception as exc:
                     self.live_error = exc
 
@@ -229,6 +256,7 @@ class WindowsRecordingHandle:
                 else:
                     self._drain_switches()
                     tick = helper.get("tick") or {}
+                    meter(tick)
                     progress = tick.get("progress", {})
                     for label in progressed:
                         value = progress.get(label)

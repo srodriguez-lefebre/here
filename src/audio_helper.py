@@ -17,6 +17,8 @@ from pathlib import Path
 
 INTERNAL_FLAG = "--here-audio-helper-v1"
 MAX_MESSAGE = 256 * 1024
+# About 5.46 s for two 48 kHz sources at 1024 frames per block.
+PCM_QUEUE_BLOCKS = 512
 ACTIONS = {"devices", "signal", "capture"}
 
 
@@ -53,7 +55,7 @@ class OwnedHelper:
         if action not in ACTIONS:
             raise ValueError("Unsupported internal audio action")
         initial_request = _encode({"action": action, "parameters": parameters})
-        self.messages: queue.Queue[dict] = queue.Queue(maxsize=64)
+        self.messages: queue.Queue[dict] = queue.Queue(maxsize=PCM_QUEUE_BLOCKS)
         self.events: queue.Queue[dict] = queue.Queue(maxsize=32)
         self.commands: queue.Queue[bytes] = queue.Queue(maxsize=16)
         self.latest = {}

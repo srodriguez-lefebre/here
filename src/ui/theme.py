@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QPainter, QPalette, QPen
+from PySide6.QtGui import QPainter, QPalette, QPen, QWheelEvent
 from PySide6.QtWidgets import QApplication, QComboBox, QWidget
 
 
@@ -43,6 +43,12 @@ def draw_chevron(control: QWidget) -> None:
 
 
 class ChoiceBox(QComboBox):
+    def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
+        if self.view().isVisible():
+            super().wheelEvent(event)
+        else:
+            event.ignore()
+
     def paintEvent(self, event) -> None:  # noqa: N802
         super().paintEvent(event)
         draw_chevron(self)

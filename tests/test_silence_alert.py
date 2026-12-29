@@ -203,10 +203,24 @@ def test_alert_deletion_while_visible(qtbot, monitor, destroy):
     alert.set_alerts(model.active_alerts())
     assert alert._pulse.isActive()
     try:
-        delete(bubble if destroy == "bubble" else halo)
-        alert._anchor()
-        if isValid(alert):
-            assert not alert.isVisible() and not alert._pulse.isActive()
+        if destroy == "halo":
+            delete(halo)
+            alert._anchor()
+            if isValid(alert):
+                assert not alert.isVisible() and not alert._pulse.isActive()
+        else:
+            for _ in range(2):
+                assert bubble in alert._bubbles
+                delete(bubble)
+                alert._anchor()
+                assert not alert._bubbles and not alert._closed
+                assert alert.isVisible() and alert._pulse.isActive()
+                alert.set_alerts(())
+                assert not alert.isVisible()
+                bubble = Bubble(halo)
+                bubble.show()
+                alert.set_alerts(model.active_alerts())
+                assert alert.isVisible() and alert._pulse.isActive()
     finally:
         if isValid(halo):
             delete(halo)

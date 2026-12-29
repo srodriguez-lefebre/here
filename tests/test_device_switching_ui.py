@@ -9,6 +9,8 @@ from here.recording.diagnostics import AudioDeviceInfo, SignalTestResult
 from here.ui.app import HereDesktop
 from here.ui.contract import ApplicationUiAdapter
 from here.ui.fake_controller import FakeApplicationController
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QWheelEvent
 from PySide6.QtWidgets import QApplication, QPushButton
 
 MIC = AudioDeviceInfo("microphone", "USB", 7, 48000, 1)
@@ -63,6 +65,108 @@ def test_choices_survive_reindex_and_missing_device(desktop, tmp_path, qtbot):
 
 def action(menu, title):
     return next(item for item in menu.actions() if title in item.text())
+
+
+@pytest.mark.parametrize(
+    "selector",
+    [
+        "liveMicSelector",
+        "liveSystemSelector",
+        "micDeviceSelector",
+        "systemDeviceSelector",
+        "project",
+    ],
+)
+def test_wheel_over_closed_selector_ignores_scroll(desktop, selector):
+    core, ui = desktop
+    window = ui.main_window
+    window.findChild(object, "sourceBoth").click()
+    if selector.startswith("live"):
+        core.set_state(ApplicationState.RECORDING)
+    if selector == "project":
+        box = window.project_bar.selector
+        box.addItems(["First", "Second"])
+    else:
+        box = window.findChild(object, selector)
+    assert box.isEnabled() and box.count() >= 2 and box.currentIndex() == 0
+    requests = []
+    window.deviceSwitchRequested.connect(lambda *args: requests.append(args))
+    center = box.rect().center()
+    wheel = QWheelEvent(
+        center,
+        box.mapToGlobal(center),
+        QPoint(),
+        QPoint(0, -120),
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+        Qt.ScrollPhase.NoScrollPhase,
+        False,
+    )
+    QApplication.sendEvent(box, wheel)
+    assert not requests
+    assert box.currentIndex() == 0
+    assert not wheel.isAccepted()
+
+
+def test_programmatic_live_selection_does_not_request_hardware(desktop):
+    core, ui = desktop
+    core.set_state(ApplicationState.RECORDING)
+    window = ui.main_window
+    requests = []
+    window.deviceSwitchRequested.connect(lambda *args: requests.append(args))
+    for box in window._live_selectors.values():
+        box.setCurrentIndex(1)
+    assert not requests
+
+
+@pytest.mark.parametrize("reset", ["signal", "switch", "new_capture"])
+def test_silence_dismissal_scope_and_new_episode(desktop, reset):
+    from here.ui.silence_alert import SilenceMonitor
+
+    core, ui = desktop
+    now = 0
+    ui.silence_monitor = SilenceMonitor(monotonic=lambda: now)
+    window = ui.main_window
+    window.findChild(object, "sourceBoth").click()
+    core.set_state(ApplicationState.RECORDING)
+    floating, banner = ui.silence_overlay, window._silence_banner
+    both = {MIC.source, OUTPUT.source}
+
+    def dismiss(view, label):
+        button = next(
+            b
+            for b in view.findChildren(QPushButton)
+            if b.isVisibleTo(view) and label in b.accessibleName().casefold()
+        )
+        button.click()
+
+    now = 121
+    ui._update_silence()
+    assert set(floating.visible_sources) == set(banner.visible_sources) == both
+    dismiss(floating, "micrófono")
+    assert floating.visible_sources == (OUTPUT.source,)
+    assert set(banner.visible_sources) == both
+    now = 181
+    ui._update_silence()
+    assert floating.visible_sources == (OUTPUT.source,)
+    assert set(banner.visible_sources) == both
+    dismiss(banner, "sistema")
+    assert not floating.isVisible() and not floating.visible_sources
+    assert banner.visible_sources == (MIC.source,)
+    if reset == "new_capture":
+        core.stop()
+        core.set_state(ApplicationState.RECORDING)
+    else:
+        for source in (MIC.source, OUTPUT.source):
+            if reset == "signal":
+                core.set_source_levels({source: (0.2, 0.1)})
+            else:
+                ui.silence_monitor.channel_switched(source)
+            ui._update_silence()
+            assert not banner.visible_sources and not floating.visible_sources
+    now += 121
+    ui._update_silence()
+    assert set(floating.visible_sources) == set(banner.visible_sources) == both
 
 
 def test_duplicate_devices_refresh_and_restore(desktop, tmp_path):
@@ -139,7 +243,7 @@ def test_switch_live(desktop, qtbot, route, monkeypatch):
     assert "microphone" in ui.silence_overlay.visible_sources
     box = ui.main_window.findChild(object, "liveMicSelector")
     if route == "selector":
-        box.setCurrentIndex(1)
+        qtbot.keyClick(box, Qt.Key.Key_Down)
     elif route == "halo":
         menu = ui.overlay.build_context_menu()
         devices = action(menu, "Cambiar dispositivo").menu()
@@ -169,7 +273,7 @@ def test_failed_switch_preserves_capture(desktop, qtbot, monkeypatch):
     window = ui.main_window
     qtbot.waitUntil(lambda: window.snapshot.state is ApplicationState.PAUSED)
     box = window.findChild(object, "liveMicSelector")
-    box.setCurrentIndex(1)
+    qtbot.keyClick(box, Qt.Key.Key_Down)
     qtbot.waitUntil(lambda: not ui.jobs.busy)
     assert core.snapshot.state is ApplicationState.PAUSED
     assert box.currentData() is None
