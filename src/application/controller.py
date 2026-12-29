@@ -44,6 +44,7 @@ from here.output.ownership import LeaseBusy, owned_job, retain_for_job
 from here.output.session_writer import SessionArtifactPaths, read_session_metadata
 from here.recording.control import ControllableRecording, OpenedSource
 from here.recording.journal import CaptureJournal
+from here.recording.levels import SourceLevels, accumulate, block_levels
 from here.recording.models import CaptureFailed
 from here.recording.reservation import audio_reservation
 from here.recording.service import start_recording
@@ -126,7 +127,8 @@ class HereApplicationController:
         self._pause_started_at: datetime | None = None
         self._events: list[SessionEventMetadata] = []
         self._captured_seconds: dict[str, float] = {}
-        self._levels: dict[str, tuple[float, float]] = {}
+        self._pcm_frames: dict[str, int] = {}
+        self._levels: SourceLevels = {}
         self._last_level_emitted = 0.0
 
     @property
@@ -220,6 +222,7 @@ class HereApplicationController:
             self._pause_started_at = None
             self._events = []
             self._captured_seconds = {}
+            self._pcm_frames = {}
             self._levels = {}
             self._last_level_emitted = 0.0
             self._snapshot = ApplicationSnapshot(
@@ -243,34 +246,45 @@ class HereApplicationController:
             if self._cancel_recording or self._processing_cancel.is_set():
                 return
             live = self._live
-            # The sink receives blocks already committed to the disk timeline.
-            # A simultaneous pause/stop must not drop those from live processing.
-            state = self._snapshot.state
+            # The helper keeps each WAV's sample rate fixed across device switches.
+            # Match its integer timeline even when delayed PCM catches up to a tick.
+            frames = self._pcm_frames.get(label, 0) + len(data)
+            self._pcm_frames[label] = frames
+        # A simultaneous pause/stop must not drop blocks already committed to disk.
         if live is not None:
             live.submit_block(label, data, sample_rate, data.shape[1] if data.ndim > 1 else 1)
 
-        normalized = data.astype(np.float32, copy=False)
-        if np.issubdtype(data.dtype, np.integer):
-            scale = float(max(abs(np.iinfo(data.dtype).min), np.iinfo(data.dtype).max))
-            normalized = normalized / scale
-        peak = min(1.0, float(np.max(np.abs(normalized))) if normalized.size else 0.0)
-        rms = min(
-            1.0,
-            math.sqrt(float(np.mean(np.square(normalized, dtype=np.float64))))
-            if normalized.size
-            else 0.0,
-        )
+        self._record_levels({label: block_levels(data)}, {label: frames / sample_rate}, pcm=True)
+
+    def _record_levels(
+        self, levels: SourceLevels, seconds: dict[str, float], *, pcm: bool = False
+    ) -> None:
         now = self._monotonic()
         with self._lock:
-            self._captured_seconds[label] = self._captured_seconds.get(label, 0.0) + (
-                data.shape[0] / sample_rate
-            )
-            state = self._snapshot.state
-            if state is not ApplicationState.RECORDING:
+            if self._cancel_recording or self._processing_cancel.is_set():
                 return
-            previous_peak, previous_rms = self._levels.get(label, (0.0, 0.0))
-            self._levels[label] = (max(previous_peak, peak), max(previous_rms, rms))
-            if now - self._last_level_emitted < (1 / 15):
+            state = self._snapshot.state
+            for label, (peak, rms) in levels.items():
+                elapsed = seconds.get(label)
+                if (
+                    elapsed is None
+                    or elapsed < 0
+                    or not math.isfinite(elapsed)
+                    or not math.isfinite(peak)
+                    or not math.isfinite(rms)
+                ):
+                    continue
+                if elapsed <= self._captured_seconds.get(label, -1.0):
+                    continue
+                self._captured_seconds[label] = elapsed
+                if state is ApplicationState.RECORDING:
+                    if pcm:
+                        accumulate(self._levels, label, peak, rms)
+                    else:
+                        self._levels[label] = peak, rms
+            if state is not ApplicationState.RECORDING or not self._levels:
+                return
+            if pcm and now - self._last_level_emitted < (1 / 15):
                 return
             self._last_level_emitted = now
             combined = AudioLevel(
@@ -387,6 +401,8 @@ class HereApplicationController:
                 if self._cancel_recording or self._processing_cancel.is_set():
                     self._abort_pipeline()
             capture = self._capture_factory(request, self._block_sink)
+            if hasattr(capture, "on_levels"):
+                capture.on_levels = self._record_levels
             if hasattr(capture, "on_sources_changed"):
                 capture.on_sources_changed = lambda source, opened: self._sources_changed(
                     capture, source, opened, late=True

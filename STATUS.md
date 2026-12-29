@@ -1,18 +1,28 @@
 # Estado de here
 
-Actualizado el 2026-12-28. Para retomar, leé CLAUDE.md, este archivo,
+Actualizado el 2026-12-29. Para retomar, leé CLAUDE.md, este archivo,
 docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
 
-## Here 0.8.1 · Preparación del PR
+## Here 0.8.2 · Preparación del PR
 
-2026-12-28 · `codex/here-dev` está preparada para abrir el PR contra
-`main`. La corrección que evita que una demora al guardar el registro
-de captura genere silencios en cadena recibió **GO** adversarial
-independiente en `837638c`. Tras la [verificación local de Nivel 2](docs/development/ACCEPTANCE.md#here-081)
+2026-12-29 · `codex/here-dev` está preparada para abrir el PR contra
+`main`. La selección explícita de dispositivos, los avisos de silencio
+y los medidores por canal recibieron **GO** adversarial independiente
+en `a81adac`. Tras la [verificación local de Nivel 2](docs/development/ACCEPTANCE.md#here-082)
 quedan pendientes la CI de Windows y **Windows package** en el PR.
-Para el Nivel 3 falta certificar la grabación con hardware real.
+Para el Nivel 3 falta certificar la captura con hardware real.
+
+## Here 0.8.1 integrada e instalada
+
+2026-12-28 · El [PR #52](https://github.com/srodriguez-lefebre/here/pull/52)
+se integró en `main` en `da385dd` tras el **GO** independiente en `837638c`
+y la CI verde del PR en `32b8bae`. [Nivel 2 completo](docs/development/DELIVERY.md#here-081-pr-52).
+El instalador generado desde `main` actualizó esta PC de 0.8.0 a 0.8.1
+y conservó el perfil. La CI posterior al merge seguía en ejecución al cierre.
+Para el Nivel 3 falta registrar en [ACCEPTANCE.md](docs/development/ACCEPTANCE.md)
+la certificación con hardware real y en una máquina limpia.
 
 ## Here 0.8.0 integrada e instalada
 
@@ -20,7 +30,7 @@ Para el Nivel 3 falta certificar la grabación con hardware real.
 se integró en `main` en `0dfcf24` tras los **GO** independientes y la CI
 verde en `103ac8a`. [Nivel 2 completo](docs/development/DELIVERY.md#here-080-pr-51).
 El instalador generado desde `main` actualizó esta PC de 0.7.0 a 0.8.0
-y conservó el perfil. Se relanzó la CI de `main` por un fallo de temporización.
+y conservó el perfil. La CI de `main` pasó tras el relanzamiento por un fallo de temporización.
 Para el Nivel 3 falta registrar en [ACCEPTANCE.md](docs/development/ACCEPTANCE.md)
 la certificación con hardware real y en una máquina limpia.
 

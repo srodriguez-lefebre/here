@@ -73,6 +73,14 @@ def observed_event(journal, kind, **details):
         marker(f"gap-done-{source_index(details['source'])}").touch()
 CaptureWriter.checkpoint = checkpointed
 CaptureJournal.event = observed_event
+if behavior == "pipe_catchup":
+    import here.recording.windows as windows
+    capture = windows._capture_windows_stream_to_file
+    def pipe_catchup(*args, **kwargs):
+        while not marker("pipe-blocked").exists(): time.sleep(0.01)
+        kwargs["start_time"] -= 15.0
+        capture(*args, **kwargs)
+    windows._capture_windows_stream_to_file = pipe_catchup
 if behavior == "catchup":
     import here.recording.windows as windows
     capture = windows._capture_windows_stream_to_file
@@ -323,6 +331,7 @@ def pause_and_drain(handle, tmp_path, indexes=(7,)):
         reap_capture(handle, [helper])
         # Only inspect durable state after the child and its owner have stopped.
         # Preserve the pre-reap status so our cleanup is not mistaken for the cause.
+        capture_errors: list[dict] | str
         try:
             capture_errors = [
                 event
@@ -349,7 +358,7 @@ def reap_capture(handle, helpers):
 @pytest.mark.parametrize("finish", ["complete", "stop", "pause"])
 def test_healthy_catchup_writes_outlive_reader_timeout(tmp_path, finish):
     import numpy as np
-    import soundfile as sf
+    import soundfile as sf  # type: ignore[import-untyped]
 
     launch, helpers = factory(tmp_path, "catchup")
     blocks = []
@@ -599,7 +608,7 @@ def test_unexpected_child_death_keeps_parent_cause(tmp_path):
 
 
 def test_blocked_live_consumer_does_not_block_primary_and_is_owned(tmp_path):
-    launch, helpers = factory(tmp_path)
+    launch, helpers = factory(tmp_path, "pipe_catchup")
     entered, release = threading.Event(), threading.Event()
 
     def sink(*args):
@@ -614,11 +623,13 @@ def test_blocked_live_consumer_does_not_block_primary_and_is_owned(tmp_path):
         timeout=3,
     )
     try:
+        (tmp_path / "fake_hardware.pipe-blocked").touch()
         assert entered.wait(2)
         # Keep enough actual primary progress to overflow the blocked live queue,
         # observing child checkpoint markers without opening its replace target.
-        checkpoint_frames = primary_checkpoint_frames(tmp_path)
-        assert checkpoint_frames >= 48000
+        checkpoint_frames = primary_checkpoint_frames(tmp_path, minimum=600 * 1024)
+        assert checkpoint_frames >= 600 * 1024
+        wait_for(lambda: helpers[0].dropped)
         handle.stop()
         with pytest.raises(TimeoutError):
             handle.wait(0.2)
@@ -754,6 +765,8 @@ def test_running_controller_preserves_original_child_error_and_owns_closure(tmp_
 
     assert not handles[0]._journal.directory.exists()
     directory = snapshot.session_dir
+    assert directory is not None
+    assert snapshot.last_error is not None
     (error,) = ErrorMetadataDocument.model_validate_json(
         (directory / "errors.json").read_text()
     ).errors
@@ -798,18 +811,21 @@ def test_slow_pipe_never_blocks_primary_writer_and_rejects_partial_live(tmp_path
         return original(stream)
 
     monkeypatch.setattr(ipc, "_read", gated_read)
-    launch, helpers = factory(tmp_path)
+    launch, helpers = factory(tmp_path, "pipe_catchup")
     handle = WindowsRecordingHandle(
         "microphone", sessions_root=tmp_path / "sessions", helper_factory=launch, timeout=4
     )
     try:
         release.clear()
         assert blocked.wait(2)
-        checkpoint_frames = primary_checkpoint_frames(tmp_path)
-        assert checkpoint_frames >= 48000
+        # Advance the synthetic capture timeline past the full 512-block buffer.
+        (tmp_path / "fake_hardware.pipe-blocked").touch()
+        checkpoint_frames = primary_checkpoint_frames(tmp_path, minimum=600 * 1024)
+        assert checkpoint_frames >= 600 * 1024
         handle.pause()
         handle.stop()
     finally:
+        (tmp_path / "fake_hardware.pipe-blocked").touch()
         release.set()
         handle.stop()
     saved = handle.wait(5)

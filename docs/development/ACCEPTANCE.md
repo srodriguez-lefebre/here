@@ -3425,3 +3425,51 @@ de `QApplication.setActiveWindow` en `test_ui_about.py`.
 Quedan pendientes la CI de Windows y **Windows package** en el PR contra
 `main`. La simulación no certifica la captura en hardware real. Esa prueba
 de Nivel 3 sigue pendiente.
+
+## Here 0.8.2
+
+2026-12-29 · **Nivel 2 local** en Windows. La revisión adversarial
+independiente dio **GO** en `a81adac35b00475534d607c5ff61124b587d9f3c`.
+Pasaron 249 pruebas focalizadas en 15 archivos durante la revisión y
+885 de 885 en la corrida amplia de implementación. No hubo llamadas
+reales a OpenAI.
+
+- **Dispositivos.** Con el selector cerrado, `ChoiceBox` deja que la rueda
+  desplace el contenedor. Los selectores en vivo requieren `activated`
+  para cambiar el micrófono o la salida del sistema.
+- **Silencio.** Cerrar una tarjeta de Halo conserva las alertas. Descartar
+  el aviso flotante de un canal mantiene el aviso de Captura, que escala
+  a los 1, 2 y 3 minutos. Descartarlo en Captura silencia ambos avisos
+  del canal. Volver a recibir audio, cambiar de dispositivo o iniciar
+  una grabación restablece ambos estados.
+- **Niveles.** Las colas IPC pasaron de 64 a 512 bloques (unos 5,46 s
+  por canal con dos fuentes a 48 kHz). Cada `tick` comunica pico y RMS
+  por canal. Here rechaza mediciones inválidas o de dispositivos anteriores
+  según la generación del canal. Si la cola se satura y la transcripción
+  se difiere, los medidores y las alertas siguen activos.
+
+`uv lock` solo cambió la versión de `here`. Pasaron `uv sync --frozen --dev`
+y `uv build`. `uv version --short --frozen` devolvió `0.8.2`. Se verificaron
+los metadatos y los diez módulos modificados en el wheel y el paquete
+fuente. Se instaló el wheel sin modo editable en un entorno temporal con
+las dependencias de `uv.lock`. `uv pip check` validó los 38 paquetes.
+
+La corrida de release usó Python 3.13.15, PowerShell 7.4.13 en el PATH,
+`QT_QPA_PLATFORM=offscreen`, `OPENAI_API_KEY=synthetic-test-key` y
+`HERE_WHEEL_PYTHON` apuntando al intérprete aislado.
+
+```powershell
+uv run --no-sync pytest tests/test_distribution_smoke.py tests/test_ui_about.py `
+  tests/test_device_switching_ui.py tests/test_silence_alert.py `
+  tests/test_ipc_level_fallback.py tests/test_live_ipc_levels.py tests/test_isolated_capture.py
+```
+
+Pytest informó `133 passed, 1 skipped, 4 warnings in 141.80s (0:02:21)`.
+Pasaron las pruebas de CLI y escritorio del wheel. Se eliminó el entorno
+temporal. Solo se omitió la comprobación de Qt Multimedia en el paquete
+nativo (`HERE_WINDOWS_BUNDLE`). Los cuatro avisos corresponden al uso
+de `QApplication.setActiveWindow` en `test_ui_about.py`.
+
+Quedan pendientes la CI de Windows y **Windows package** en el PR contra
+`main`. Para el Nivel 3 falta certificar la captura, los cambios de
+dispositivo y las alertas con hardware real en una máquina limpia.

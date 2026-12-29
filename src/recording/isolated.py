@@ -13,7 +13,31 @@ from here.config.settings import get_settings
 from here.output.ownership import _job, retain_for_job
 from here.recording.control import OpenedSource
 from here.recording.journal import CaptureJournal
+from here.recording.levels import SourceLevels
 from here.recording.models import CaptureFailed, RecordingSession
+
+
+def _meter_sample(
+    pair: object, frames: object, elapsed: object, rate: int | None
+) -> tuple[int, float, tuple[float, float]] | None:
+    # The PCM WAV data chunk has a 32-bit byte count. Bound JSON integers
+    # before doing any floating-point arithmetic on untrusted counters.
+    if type(frames) is not int or not 0 < frames < 2**32:
+        return None
+    if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+        return None
+    # Closed intervals also reject NaN and infinities, without coercing booleans.
+    if any(type(v) not in (int, float) or not 0 <= v <= 1 for v in pair):
+        return None
+    if type(elapsed) is not int and type(elapsed) is not float:
+        return None
+    if rate is not None:
+        if rate <= 0 or elapsed != frames / rate:
+            return None
+    elif not frames / 384000 <= elapsed <= frames / 8000:
+        # Helpers without source descriptors must still report a plausible audio rate.
+        return None
+    return frames, elapsed, (pair[0], pair[1])
 
 
 class WindowsRecordingHandle:
@@ -35,9 +59,11 @@ class WindowsRecordingHandle:
     ):
         self.opened_sources: tuple[OpenedSource, ...] = ()
         self.on_sources_changed: Callable[[str, tuple[OpenedSource, ...]], None] | None = None
+        self.on_levels: Callable[[SourceLevels, dict[str, float]], None] | None = None
         self._switch_lock = threading.Lock()
         self._send_lock = threading.Lock()
         self._last_applied: dict[str, int] = {}
+        self._applied_generations: dict[str, int] = {}
         self._switch_id = 0
         self._switch_closed = False
         self._pending: dict[int, Future[tuple[OpenedSource, ...]]] = {}
@@ -170,6 +196,11 @@ class WindowsRecordingHandle:
                         changed if item.label == source else item for item in self.opened_sources
                     )
                     self._last_applied[source] = request_id
+                    generation = message.get("generation")
+                    if type(generation) is int and generation >= 0:
+                        self._applied_generations[source] = max(
+                            generation, self._applied_generations.get(source, 0)
+                        )
                     if response is not None:
                         response.set_result(self.opened_sources)
                 elif response is not None:
@@ -181,7 +212,54 @@ class WindowsRecordingHandle:
     def _run(self, sink, timeout):
         helper = self._helper
         received: dict[str, int] = {}
+        wav_rates: dict[str, int] = {}
+        last_counts: dict[str, int] = {}
+        last_received: dict[str, int] = {}
         consumed = threading.Event()
+
+        def meter(tick: dict) -> None:
+            if (helper.dropped or tick.get("live_dropped") is True) and self.live_error is None:
+                self.live_error = RuntimeError(
+                    "Live audio IPC incomplete; offline fallback required"
+                )
+            if self.on_levels is None:
+                return
+            samples = tick.get("levels")
+            counts = tick.get("counts")
+            times = tick.get("recorded_seconds")
+            if not (
+                isinstance(samples, dict) and isinstance(counts, dict) and isinstance(times, dict)
+            ):
+                return
+            levels: SourceLevels = {}
+            seconds = {}
+            generations = tick.get("level_generations")
+            if not isinstance(generations, dict):
+                generations = {}
+            for label in wav_rates or ("microphone", "system audio"):
+                # Legacy untagged ticks belong to the initial device. A newer
+                # reader can deliver its first pulse before its switch reply.
+                generation = generations.get(label, 0)
+                applied = self._applied_generations.get(label, 0)
+                if type(generation) is not int or generation < applied:
+                    continue
+                sample = _meter_sample(
+                    samples.get(label), counts.get(label), times.get(label), wav_rates.get(label)
+                )
+                if sample is None:
+                    continue
+                frames, elapsed, pair = sample
+                if frames <= last_counts.get(label, 0):
+                    continue  # The owner polls the same tick until the next interval.
+                last_counts[label] = frames
+                delivered = received.get(label, 0)
+                stalled = delivered == last_received.get(label, 0) and delivered < frames
+                last_received[label] = delivered
+                if self.live_error is not None or stalled:
+                    levels[label] = pair
+                    seconds[label] = elapsed
+            if levels:
+                self.on_levels(levels, seconds)
 
         def consume():
             while not consumed.is_set() or not helper.messages.empty():
@@ -200,9 +278,9 @@ class WindowsRecordingHandle:
                     data = np.frombuffer(
                         base64.b64decode(block["pcm"], validate=True), dtype=np.int16
                     ).reshape(-1, channels)
-                    received[label] = block["offset"] + len(data)
                     if sink is not None:
                         sink(label, data, block["rate"], channels)
+                    received[label] = block["offset"] + len(data)
                 except Exception as exc:
                     self.live_error = exc
 
@@ -222,14 +300,21 @@ class WindowsRecordingHandle:
                         self.opened_sources = tuple(
                             OpenedSource(**item) for item in ready["sources"]
                         )
+                        # Hot swaps change the device rate, not the WAV clock.
+                        wav_rates = {item.label: item.sample_rate for item in self.opened_sources}
                         progressed = {item.label: now for item in self.opened_sources}
                         self._ready.set()
                     elif now >= deadline:
                         raise TimeoutError("Timed out while opening Windows audio devices")
                 else:
                     self._drain_switches()
-                    tick = helper.get("tick") or {}
-                    progress = tick.get("progress", {})
+                    tick = helper.get("tick")
+                    if not isinstance(tick, dict):
+                        tick = {}
+                    meter(tick)
+                    progress = tick.get("progress")
+                    if not isinstance(progress, dict):
+                        progress = {}
                     for label in progressed:
                         value = progress.get(label)
                         # Missing, cached or older ticks cannot renew a reader's lease.

@@ -7,7 +7,7 @@ import threading
 from dataclasses import asdict
 from pathlib import Path
 
-from here.audio_helper import _encode, _read
+from here.audio_helper import PCM_QUEUE_BLOCKS, _encode, _read
 
 
 class _CaptureError(RuntimeError):
@@ -59,14 +59,25 @@ def run():
 
 def _capture(parameters, emit):
     from here.recording.journal import CaptureJournal
+    from here.recording.levels import SourceLevels, accumulate, block_levels
     from here.recording.windows import _ThreadedWindowsRecording
 
-    blocks: queue.Queue[tuple] = queue.Queue(maxsize=64)
+    blocks: queue.Queue[tuple] = queue.Queue(maxsize=PCM_QUEUE_BLOCKS)
     ended = threading.Event()
     dropped = threading.Event()
     counts: dict[str, int] = {}
+    recorded_seconds: dict[str, float] = {}
+    levels: SourceLevels = {}
+    level_generations: dict[str, int] = {}
     progress: dict[str, int] = {}
     count_lock = threading.Lock()
+
+    def installed(label):
+        # Only the reader knows the boundary between the last old block and
+        # the first new one. The control thread may still be waiting for a reply.
+        with count_lock:
+            level_generations[label] = level_generations.get(label, 0) + 1
+            levels.pop(label, None)
 
     def reader_progress(label):
         # Only the actual reader advances this after completing its IO, including
@@ -76,9 +87,13 @@ def _capture(parameters, emit):
 
     def sink(label, data, rate, channels):
         # Primary WAV/journal never waits for IPC or live processing.
+        peak, rms = block_levels(data)
         with count_lock:
             offset = counts.get(label, 0)
             counts[label] = offset + len(data)
+            recorded_seconds[label] = counts[label] / rate
+            level_generations.setdefault(label, 0)
+            accumulate(levels, label, peak, rms)
         if dropped.is_set():
             return
         try:
@@ -115,7 +130,11 @@ def _capture(parameters, emit):
     result_lock = threading.Lock()
     try:
         handle = _ThreadedWindowsRecording(
-            **parameters, block_sink=sink, progress_sink=reader_progress, journal=journal
+            **parameters,
+            block_sink=sink,
+            progress_sink=reader_progress,
+            installed_sink=installed,
+            journal=journal,
         )
         emit({"kind": "ready", "sources": [asdict(item) for item in handle.opened_sources]})
 
@@ -123,11 +142,14 @@ def _capture(parameters, emit):
             # Take the snapshot in emission order even when both readers switch at once.
             with result_lock:
                 if not ended.is_set():
+                    with count_lock:
+                        generation = level_generations.get(message["source"], 0)
                     emit(
                         {
                             "kind": "switch_result",
                             "request_id": message["request_id"],
                             "source": message["source"],
+                            "generation": generation,
                             "ok": error is None,
                             "sources": [asdict(item) for item in handle.opened_sources],
                             "error": error,
@@ -170,9 +192,17 @@ def _capture(parameters, emit):
         threading.Thread(target=commands, daemon=True).start()
         while not handle._done_event.wait(0.2):
             with count_lock:
-                current = dict(counts)
-                current_progress = dict(progress)
-            emit({"kind": "tick", "counts": current, "progress": current_progress})
+                tick = {
+                    "kind": "tick",
+                    "counts": counts.copy(),
+                    "progress": progress.copy(),
+                    "recorded_seconds": recorded_seconds.copy(),
+                    "levels": levels.copy(),
+                    "level_generations": level_generations.copy(),
+                    "live_dropped": dropped.is_set(),
+                }
+                levels.clear()
+            emit(tick)
         # wait joins the actual reader/writer and all hardware cleanup.
         handle.wait()
     except Exception as exc:
