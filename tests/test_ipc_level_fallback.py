@@ -29,6 +29,7 @@ class _Helper:
 
     def __init__(self):
         self.sources: tuple[OpenedSource, ...] = ()
+        self.events: Queue[dict] = Queue()
         self.messages: Queue[dict] = Queue()
         self.reader = SimpleNamespace(join=lambda: None)
         self.process: SimpleNamespace = SimpleNamespace(
@@ -47,6 +48,19 @@ class _Helper:
     def send(self, message):
         if message["command"] == "stop":
             self.process.returncode = 0
+        elif message["command"] == "switch_device":
+            mic, system = self.sources
+            mic = replace(mic, device_name="Silent", device_index=message["device_id"])
+            self.events.put(
+                {
+                    "kind": "switch_result",
+                    "request_id": message["request_id"],
+                    "source": message["source"],
+                    "ok": True,
+                    "generation": 1,
+                    "sources": [asdict(mic), asdict(system)],
+                }
+            )
 
     def close(self):
         self.process.returncode = 0
@@ -80,6 +94,70 @@ def _recording(tmp_path):
     )
     core.subscribe(lambda e: levels.put(e) if e.kind is EventKind.AUDIO_LEVEL else None)
     return core, helper, live, processor, invalidated, levels
+
+
+@pytest.mark.parametrize("overflow", ["parent", "child"])
+def test_confirmed_switch_rejects_delayed_tick_for_that_channel_only(tmp_path, overflow):
+    core, helper, _, _, _, levels = _recording(tmp_path)
+    helper.sources = (
+        OpenedSource(MIC, "Original", 1, 48000, 1),
+        OpenedSource(SYSTEM, "Loopback", 2, 44100, 2),
+    )
+    helper.dropped = overflow == "parent"
+
+    def tick(second, peak, generation):
+        return {
+            "counts": {MIC: 48000 * second},
+            "recorded_seconds": {MIC: float(second)},
+            "levels": {MIC: [peak, peak]},
+            "level_generations": {MIC: generation},
+            "live_dropped": overflow == "child",
+        }
+
+    core.start(StartRequest(output_dir=tmp_path))
+    try:
+        wait_for_state(core, ApplicationState.RECORDING, timeout=5)
+        helper.tick = tick(1, 0.25, 0)
+        assert levels.get(timeout=2).audio_level.peak == 0.25
+        # The child took a snapshot before the switch but the pipe held it back.
+        held = tick(2, 0.5, 0)
+        held["levels"][SYSTEM] = [0.125, 0.125]
+        held["level_generations"][SYSTEM] = 0
+        held["counts"][SYSTEM] = 88200
+        held["recorded_seconds"][SYSTEM] = 2.0
+        assert core.switch_device(MIC, 3)[0].device_name == "Silent"
+        helper.tick = held
+        event = levels.get(timeout=2)
+        assert [(s.source, s.peak) for s in event.source_levels] == [(SYSTEM, 0.125)]
+        assert event.audio_level.peak == 0.125
+        helper.tick = {
+            **held,
+            "level_generations": None,
+            "counts": {MIC: 144000, SYSTEM: 132300},
+            "recorded_seconds": {MIC: 3.0, SYSTEM: 3.0},
+        }
+        event = levels.get(timeout=2)
+        assert [(s.source, s.peak) for s in event.source_levels] == [(SYSTEM, 0.125)]
+        # Invalid tags cannot reserve even a much larger frame count.
+        invalid_generations: tuple[object, ...] = (None, True, 1.0, "1", -1, [], {})
+        for generation in invalid_generations:
+            bad = tick(10, 0.5, generation)
+            if generation is None:
+                del bad["level_generations"]
+            helper.tick = bad
+            polls = helper.polls
+            wait_for(lambda: helper.polls >= polls + 2)
+            assert levels.empty() and core._captured_seconds[MIC] == 1.0
+        # A newer pulse can precede its own switch_result.
+        for second, peak, generation in [(2, 0.0, 1), (3, 0.75, 1), (4, 0.875, 2)]:
+            helper.tick = tick(second, peak, generation)
+            event = levels.get(timeout=2)
+            assert [(s.source, s.peak, s.rms) for s in event.source_levels] == [(MIC, peak, peak)]
+            assert event.audio_level.peak == peak
+    finally:
+        core.stop()
+        result = core.wait_until_terminal(5)
+    assert result.state is ApplicationState.COMPLETED
 
 
 @pytest.mark.parametrize(

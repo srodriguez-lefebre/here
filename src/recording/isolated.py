@@ -63,6 +63,7 @@ class WindowsRecordingHandle:
         self._switch_lock = threading.Lock()
         self._send_lock = threading.Lock()
         self._last_applied: dict[str, int] = {}
+        self._applied_generations: dict[str, int] = {}
         self._switch_id = 0
         self._switch_closed = False
         self._pending: dict[int, Future[tuple[OpenedSource, ...]]] = {}
@@ -195,6 +196,11 @@ class WindowsRecordingHandle:
                         changed if item.label == source else item for item in self.opened_sources
                     )
                     self._last_applied[source] = request_id
+                    generation = message.get("generation")
+                    if type(generation) is int and generation >= 0:
+                        self._applied_generations[source] = max(
+                            generation, self._applied_generations.get(source, 0)
+                        )
                     if response is not None:
                         response.set_result(self.opened_sources)
                 elif response is not None:
@@ -227,7 +233,16 @@ class WindowsRecordingHandle:
                 return
             levels: SourceLevels = {}
             seconds = {}
+            generations = tick.get("level_generations")
+            if not isinstance(generations, dict):
+                generations = {}
             for label in wav_rates or ("microphone", "system audio"):
+                # Legacy untagged ticks belong to the initial device. A newer
+                # reader can deliver its first pulse before its switch reply.
+                generation = generations.get(label, 0)
+                applied = self._applied_generations.get(label, 0)
+                if type(generation) is not int or generation < applied:
+                    continue
                 sample = _meter_sample(
                     samples.get(label), counts.get(label), times.get(label), wav_rates.get(label)
                 )

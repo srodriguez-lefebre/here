@@ -123,6 +123,7 @@ def _capture_windows_stream_to_file(
     start_time: float | None = None,
     block_sink: Callable[[str, np.ndarray, int, int], None] | None = None,
     progress_sink: Callable[[str], None] | None = None,
+    installed_sink: Callable[[str], None] | None = None,
     switch_queue: SwitchQueue | None = None,
 ) -> None:
     src_rate, src_channels = sample_rate, channels
@@ -150,6 +151,8 @@ def _capture_windows_stream_to_file(
                         if not reply.set_running_or_notify_cancel():
                             continue
                         stream, src_rate, src_channels = install()
+                        if installed_sink is not None:
+                            installed_sink(label)
                     except Exception as exc:
                         reply.set_exception(exc)
                     else:
@@ -276,6 +279,7 @@ class _ThreadedWindowsRecording:
         *,
         block_sink: Callable[[str, np.ndarray, int, int], None] | None = None,
         progress_sink: Callable[[str], None] | None = None,
+        installed_sink: Callable[[str], None] | None = None,
         microphone_device_id: int | None = None,
         system_device_id: int | None = None,
         sessions_root: Path | None = None,
@@ -288,6 +292,7 @@ class _ThreadedWindowsRecording:
         self._mode = mode
         self._block_sink = block_sink
         self._progress_sink = progress_sink
+        self._installed_sink = installed_sink
         self._microphone_device_id = microphone_device_id
         self._system_device_id = system_device_id
         self._stop_event = threading.Event()
@@ -318,6 +323,7 @@ class _ThreadedWindowsRecording:
                 ready_event=self._ready_event,
                 block_sink=self._block_sink,
                 progress_sink=self._progress_sink,
+                installed_sink=self._installed_sink,
                 microphone_device_id=self._microphone_device_id,
                 system_device_id=self._system_device_id,
                 sessions_root=self._sessions_root,
@@ -490,6 +496,7 @@ def _record_windows_controlled(
     switches: dict[str, SwitchHandler] | None = None,
     opened_sink=None,
     progress_sink: Callable[[str], None] | None = None,
+    installed_sink: Callable[[str], None] | None = None,
 ) -> RecordingSession:
     import pyaudiowpatch as pyaudio
 
@@ -644,6 +651,7 @@ def _record_windows_controlled(
                         "start_time": start_time,
                         "block_sink": block_sink,
                         "progress_sink": progress_sink,
+                        "installed_sink": installed_sink,
                     },
                     daemon=True,
                 )
