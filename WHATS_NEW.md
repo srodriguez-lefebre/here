@@ -1,5 +1,21 @@
 # What's new
 
+## Here 0.8.2 · 2026-12-29
+
+**Dispositivos de audio.** Ahora podés recorrer **Captura** con la rueda
+del mouse sin cambiar de micrófono ni de salida por accidente. Durante
+una grabación, Here cambia de dispositivo solo cuando lo elegís.
+
+**Avisos de silencio.** Cerrar una tarjeta de Halo ya no desactiva los
+avisos. Si cerrás el aviso flotante, seguís viendo el de ese canal en
+**Captura**. Si lo cerrás en **Captura**, lo silenciás en ambos lugares.
+Los avisos se reactivan cuando vuelve el audio, cambiás de dispositivo
+o empezás otra grabación.
+
+**Medidores por canal.** Here admite más audio en espera. Si la cola se
+llena y la transcripción pasa a procesarse al final, las barras y los
+avisos de silencio siguen funcionando para el micrófono y el sistema.
+
 ## Here 0.8.1 · 2026-12-28
 
 **Grabación continua en Windows.** En grabaciones largas, una demora

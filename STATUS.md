@@ -1,9 +1,18 @@
 # Estado de here
 
-Actualizado el 2026-12-28. Para retomar, leé CLAUDE.md, este archivo,
+Actualizado el 2026-12-29. Para retomar, leé CLAUDE.md, este archivo,
 docs/MASTER_PLAN.md y el SPEC y PLAN del frente activo. Los rulings, las
 corridas y sus límites se registran en [DELIVERY.md](docs/development/DELIVERY.md)
 y [ACCEPTANCE.md](docs/development/ACCEPTANCE.md).
+
+## Here 0.8.2 · Preparación del PR
+
+2026-12-29 · `codex/here-dev` está preparada para abrir el PR contra
+`main`. La selección explícita de dispositivos, los avisos de silencio
+y los medidores por canal recibieron **GO** adversarial independiente
+en `a81adac`. Tras la [verificación local de Nivel 2](docs/development/ACCEPTANCE.md#here-082)
+quedan pendientes la CI de Windows y **Windows package** en el PR.
+Para el Nivel 3 falta certificar la captura con hardware real.
 
 ## Here 0.8.1 integrada e instalada
 

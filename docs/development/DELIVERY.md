@@ -5225,3 +5225,19 @@ quedó intacto (`DATA_INTACT=True`), con 148 archivos y `library.sqlite3`
 de 540.672 bytes antes y después. Para el Nivel 3 falta registrar en
 [ACCEPTANCE.md](ACCEPTANCE.md) la certificación con hardware real y
 en una máquina limpia.
+
+### Here 0.8.2 · Preparación del PR
+
+2026-12-29 · La revisión adversarial independiente de `codex/here-dev`
+dio **GO** en `a81adac35b00475534d607c5ff61124b587d9f3c`.
+
+| Bloque | HEAD revisado | Resultado |
+| --- | --- | --- |
+| Selección de dispositivos | `a81adac` | **GO**. Desplazarse con la rueda sobre un selector cerrado conserva la selección. Cambiar el dispositivo en vivo requiere una elección explícita. |
+| Alertas de silencio | `a81adac` | **GO**. Cerrar tarjetas de Halo conserva las alertas. Descartar el aviso flotante de un canal mantiene el de Captura. |
+| Niveles por canal | `a81adac` | **GO**. Las colas IPC admiten 512 bloques. Los medidores y avisos siguen activos si se interrumpe la transcripción en vivo por saturación. |
+
+En `uv.lock` solo cambió la versión de `here`, de 0.8.1 a 0.8.2.
+Tras la [verificación local de Nivel 2](ACCEPTANCE.md#here-082), quedan
+pendientes la CI de Windows, **Windows package** y la certificación de
+Nivel 3 con hardware real y en una máquina limpia.
